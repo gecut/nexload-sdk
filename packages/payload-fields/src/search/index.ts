@@ -24,16 +24,25 @@ export function searchKeyField(o: SearchKeyFieldOptions): TextField {
     },
     hooks: {
       beforeChange: [
-        ({ data, originalDoc }) =>
-          toSearchIndexText(
+        ({ data, originalDoc, previousSiblingDoc, siblingData }) => {
+          const sibling = siblingData as Record<string, unknown> | undefined;
+          const incoming = sibling ?? data;
+          const previous =
+            !sibling || sibling === data
+              ? (previousSiblingDoc ?? originalDoc)
+              : previousSiblingDoc;
+
+          return toSearchIndexText(
             ...o.sources.map((s) => {
-              const raw = data?.[s] ?? originalDoc?.[s];
+              const raw =
+                incoming && s in incoming ? incoming[s] : previous?.[s];
 
               return typeof raw === "string" || typeof raw === "number"
                 ? raw
                 : null;
             }),
-          ),
+          );
+        },
       ],
     },
   };

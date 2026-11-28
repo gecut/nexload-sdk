@@ -148,7 +148,7 @@ export const customerEntity = defineEntity({
 
 ### Persian search keys (`searchKeyField`)
 
-`searchKeyField({ name, sources, localized? })` creates a hidden, read-only, indexed `text` field whose `beforeChange` hook computes `toSearchIndexText` from the configured `sources` (reading `data?.[source] ?? originalDoc?.[source]` so partial updates keep the key, and overwriting any client-supplied value).
+`searchKeyField({ name, sources, localized? })` creates a hidden, read-only, indexed `text` field whose `beforeChange` hook computes `toSearchIndexText` from the configured `sources` (reading `siblingData` when the source key is present — so explicit `null` clears it — and falling back to `previousSiblingDoc` when absent so partial updates keep the key, while overwriting any client-supplied value). Because it resolves against `siblingData` / `previousSiblingDoc` (falling back to `originalDoc` only at the top level), it works at the top level or inside a group, array, named tab, or block.
 
 ```ts
 import { toSearchQuery } from "@nexload-sdk/persian/text";
@@ -168,15 +168,20 @@ if (q) {
 }
 ```
 
+> [!NOTE]
+> **Localization limitation:** When `localized: true` is set on `searchKeyField`, a change to a non-localized source field refreshes the search key only for the request locale. Keep all `sources` localized, or re-save each locale when a non-localized source changes.
+
 #### PostgreSQL `pg_trgm` + GIN migration
 
-Payload `index: true` creates a B-tree index, which does not accelerate `%word%` substring `ILIKE` queries. In PostgreSQL, add a `pg_trgm` GIN index in a migration:
+Payload `index: true` creates a B-tree index, which does not accelerate `%word%` substring `ILIKE` queries. In PostgreSQL, add a `pg_trgm` GIN index in a Payload migration (Payload runs migrations inside a transaction, so do not use `CONCURRENTLY` inside a migration):
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
-CREATE INDEX CONCURRENTLY IF NOT EXISTS products_search_key_trgm_idx
+CREATE INDEX IF NOT EXISTS products_search_key_trgm_idx
   ON products USING gin (search_key gin_trgm_ops);
 ```
+
+For large tables in production, create the index with `CREATE INDEX CONCURRENTLY IF NOT EXISTS ...` via `psql` outside Payload migrations to avoid blocking writes.
 
 #### Backfill workflow (expand, migrate, verify)
 

@@ -45,3 +45,46 @@ test("searchKeyField beforeChange hook merges data and originalDoc and ignores i
 
   assert.equal(zwnjResult, "می توان میتوان");
 });
+
+test("searchKeyField treats explicit null in incoming data as cleared instead of falling back", async () => {
+  const field = searchKeyField({
+    name: "searchKey",
+    sources: ["title", "sku"],
+  });
+
+  const hook = field.hooks.beforeChange[0];
+
+  const cleared = await hook({
+    data: { title: null },
+    originalDoc: { title: "كتاب", sku: "۱۲" },
+  });
+
+  assert.equal(cleared, "12");
+});
+
+test("searchKeyField resolves sources from siblingData and previousSiblingDoc when nested", async () => {
+  const field = searchKeyField({
+    name: "searchKey",
+    sources: ["title", "sku"],
+  });
+
+  const hook = field.hooks.beforeChange[0];
+
+  const nested = await hook({
+    data: { title: "root-title", sku: "999", meta: { title: "كتاب" } },
+    originalDoc: { title: "root-old", sku: "888", meta: { sku: "۱۲" } },
+    siblingData: { title: "كتاب" },
+    previousSiblingDoc: { sku: "۱۲" },
+  });
+
+  assert.equal(nested, "کتاب 12");
+
+  const newNestedWithoutPrev = await hook({
+    data: { title: "root-title", sku: "999", meta: { title: "كتاب" } },
+    originalDoc: { title: "root-old", sku: "888" },
+    siblingData: { title: "كتاب" },
+    previousSiblingDoc: undefined,
+  });
+
+  assert.equal(newNestedWithoutPrev, "کتاب");
+});

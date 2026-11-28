@@ -29,6 +29,22 @@ test("SQLite integration for searchKeyField", async () => {
             searchKeyField({ name: "searchKey", sources: ["title", "sku"] }),
           ],
         },
+        {
+          slug: "grouped-products",
+          fields: [
+            { name: "title", type: "text" },
+            {
+              name: "meta",
+              type: "group",
+              fields: [
+                { name: "title", type: "text" },
+                { name: "sku", type: "text" },
+                { name: "note", type: "text" },
+                searchKeyField({ name: "searchKey", sources: ["title", "sku"] }),
+              ],
+            },
+          ],
+        },
       ],
       db: sqliteAdapter({
         client: {
@@ -73,6 +89,57 @@ test("SQLite integration for searchKeyField", async () => {
 
     assert.equal(found.docs.length, 1);
     assert.equal(found.docs[0].id, created.id);
+
+    // Group field case
+    const groupedCreated = await payload.create({
+      collection: "grouped-products",
+      data: {
+        title: "root-ignored",
+        meta: {
+          title: "كتاب",
+          sku: "۱۲",
+          searchKey: "hacked-value",
+        },
+      },
+    });
+
+    assert.equal(groupedCreated.meta.searchKey, "کتاب 12");
+
+    const groupedUpdated = await payload.update({
+      collection: "grouped-products",
+      id: groupedCreated.id,
+      data: {
+        meta: {
+          note: "updated note",
+        },
+      },
+    });
+
+    assert.equal(groupedUpdated.meta.searchKey, "کتاب 12");
+
+    const groupedCleared = await payload.update({
+      collection: "grouped-products",
+      id: groupedCreated.id,
+      data: {
+        meta: {
+          title: null,
+        },
+      },
+    });
+
+    assert.equal(groupedCleared.meta.searchKey, "12");
+
+    const groupedFound = await payload.find({
+      collection: "grouped-products",
+      where: {
+        "meta.searchKey": {
+          like: toSearchQuery("۱۲"),
+        },
+      },
+    });
+
+    assert.equal(groupedFound.docs.length, 1);
+    assert.equal(groupedFound.docs[0].id, groupedCreated.id);
   } finally {
     await payload?.destroy?.();
     fs.rmSync(tempDir, { recursive: true, force: true });
