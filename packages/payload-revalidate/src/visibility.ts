@@ -1,4 +1,5 @@
 export type MainReader = () => Promise<Record<string, unknown> | null>;
+export type PublishedVersionsReader = () => Promise<Record<string, unknown>[]>;
 
 /**
  * Default public visibility predicate: not trashed and not a draft.
@@ -26,8 +27,9 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
   previousDoc: D | undefined;
   isPublic: (doc: D) => boolean;
   readMain: MainReader;
+  readPublishedVersions: PublishedVersionsReader;
 }): Promise<D[]> {
-  const { operation, doc, isPublic, readMain } = input;
+  const { operation, doc, isPublic, readMain, readPublishedVersions } = input;
 
   if (operation === "delete") {
     return isPublic(doc) ? [doc] : [];
@@ -35,14 +37,41 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
 
   const previousDoc = normalizePreviousDoc(input.previousDoc);
 
-  if (previousDoc?._status === "published" && doc._status === "draft") {
+  if (typeof doc._status !== "string") {
+    const snapshots: D[] = [];
+
+    if (isPublic(doc)) {
+      snapshots.push(doc);
+    }
+
+    if (previousDoc && isPublic(previousDoc)) {
+      snapshots.push(previousDoc);
+    }
+
+    return snapshots;
+  }
+
+  if (doc._status === "draft") {
+    if (!previousDoc) {
+      return [];
+    }
+
     const main = await readMain();
 
     if (main?._status === "published") {
       return [];
     }
 
-    return isPublic(previousDoc) ? [previousDoc] : [];
+    let prevPublic: D | undefined;
+
+    if (previousDoc._status === "published") {
+      prevPublic = previousDoc;
+    } else {
+      const versions = await readPublishedVersions();
+      prevPublic = versions[0] as D | undefined;
+    }
+
+    return prevPublic && isPublic(prevPublic) ? [prevPublic] : [];
   }
 
   const snapshots: D[] = [];
@@ -51,8 +80,17 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
     snapshots.push(doc);
   }
 
-  if (previousDoc && isPublic(previousDoc)) {
-    snapshots.push(previousDoc);
+  if (previousDoc) {
+    if (isPublic(previousDoc)) {
+      snapshots.push(previousDoc);
+    } else if (previousDoc._status === "draft") {
+      const versions = await readPublishedVersions();
+      const prevPublic = versions[1] as D | undefined;
+
+      if (prevPublic && isPublic(prevPublic)) {
+        snapshots.push(prevPublic);
+      }
+    }
   }
 
   return snapshots;

@@ -156,6 +156,8 @@ By default, `isPublic(doc)` returns `doc.deletedAt == null && doc._status !== "d
 
 Rules run once per resolved snapshot with `doc` set to that snapshot; results are unioned and deduplicated.
 
+When `previousDoc` is a draft (for example, publishing after a renamed draft or unpublishing after saving a draft), the hook performs one extra version lookup (`findVersions` / `findGlobalVersions` within the same transaction) to recover the prior published snapshot. Collections or globals configured with `versions: { maxPerDoc: 1 }` retain only the latest version, so older published snapshots cannot be recovered in those cases.
+
 ### Custom `isPublic` and `localizeStatus`
 
 Override `isPublic` in `Rules` for flag-based visibility (such as `isActive`) or collections with `localizeStatus: true` (where `_status` is a per-locale map rather than a string):
@@ -352,7 +354,7 @@ const { revalidator, calls, clear } = createTestRevalidator();
 
 ## Limitations
 
-- **Publish after a renamed draft:** Payload may pass the latest *draft* as `previousDoc` when publishing, so the old public slug can be missed if a draft renamed the slug before publishing.
+- **`versions.maxPerDoc: 1`:** When `previousDoc` is a draft, recovering the prior published snapshot requires at least two retained versions; setting `maxPerDoc: 1` prevents recovering older published snapshots.
 - **`localizeStatus` collections:** Collections using `localizeStatus: true` (per-locale `_status` maps) are not handled by the default `isPublic`; pass a custom `isPublic` predicate in `Rules`.
 - **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or all retries fail, the batch is dropped and logged.
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).

@@ -25,7 +25,12 @@ import type {
 
 import { createBatcher } from "./batch";
 import { createSender } from "./sender";
-import { defaultIsPublic, resolveSnapshots } from "./visibility";
+import {
+  defaultIsPublic,
+  type MainReader,
+  type PublishedVersionsReader,
+  resolveSnapshots,
+} from "./visibility";
 import { chunkBatch, normalizeTargets, REVALIDATE_ENDPOINT } from "./wire";
 
 const DEFAULT_TIMEOUT_MS = 3000;
@@ -102,7 +107,8 @@ async function processHook<D extends Record<string, unknown>>(input: {
   req: PayloadRequest;
   rules: Rules<D>;
   meta: BatchMeta;
-  readMain: () => Promise<Record<string, unknown> | null>;
+  readMain: MainReader;
+  readPublishedVersions: PublishedVersionsReader;
   batcher: ReturnType<typeof createBatcher>;
   log: Logger;
 }): Promise<void> {
@@ -114,6 +120,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
     rules,
     meta,
     readMain,
+    readPublishedVersions,
     batcher,
     log,
   } = input;
@@ -125,6 +132,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
     previousDoc,
     isPublic,
     readMain,
+    readPublishedVersions,
   });
 
   if (snapshots.length === 0) {
@@ -232,6 +240,7 @@ export function createRevalidatorWith(
 
           const record = doc as unknown as Doc;
           const prevRecord = previousDoc as unknown as Doc | undefined;
+          const id = (record as { id?: string | number }).id;
 
           await processHook<Doc>({
             operation,
@@ -241,16 +250,35 @@ export function createRevalidatorWith(
             rules: rules as unknown as Rules<Doc>,
             meta: {
               collection: slug,
-              id: (record as { id?: string | number }).id,
+              id,
             },
             readMain: () =>
               req.payload.db.findOne({
                 collection: slug,
                 where: {
-                  id: { equals: (record as { id?: string | number }).id },
+                  id: { equals: id },
                 },
                 req,
               }) as Promise<Record<string, unknown> | null>,
+            readPublishedVersions: async () => {
+              const result = await req.payload.db.findVersions({
+                collection: slug,
+                where: {
+                  and: [
+                    { parent: { equals: id } },
+                    { "version._status": { equals: "published" } },
+                  ],
+                },
+                sort: "-createdAt",
+                limit: 2,
+                req,
+              });
+
+              return result.docs.map((entry) => ({
+                ...(entry.version as Record<string, unknown>),
+                id,
+              }));
+            },
             batcher,
             log,
           });
@@ -295,6 +323,7 @@ export function createRevalidatorWith(
               id: (record as { id?: string | number }).id,
             },
             readMain: async () => null,
+            readPublishedVersions: async () => [],
             batcher,
             log,
           });
@@ -353,6 +382,19 @@ export function createRevalidatorWith(
                 slug,
                 req,
               }) as Promise<Record<string, unknown> | null>,
+            readPublishedVersions: async () => {
+              const result = await req.payload.db.findGlobalVersions({
+                global: slug,
+                where: { "version._status": { equals: "published" } },
+                sort: "-createdAt",
+                limit: 2,
+                req,
+              });
+
+              return result.docs.map(
+                (entry) => entry.version as Record<string, unknown>,
+              );
+            },
             batcher,
             log,
           });

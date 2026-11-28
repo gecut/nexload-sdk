@@ -276,4 +276,59 @@ export async function runCases(t, { payload, revalidator, downRevalidator, serve
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("settings"));
   });
+
+  await t.test("publish after renamed draft sends old and new slug tags", async () => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "DraftRename", slug: "a", _status: "published" },
+    });
+    await revalidator.flush();
+
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { slug: "b" },
+      draft: true,
+    });
+    await revalidator.flush();
+    server.reset();
+
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { _status: "published" },
+    });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+    assert.ok(server.requests[0].body.tags.includes("p:a"));
+    assert.ok(server.requests[0].body.tags.includes("p:b"));
+  });
+
+  await t.test("unpublish after draft sends last published slug tag", async () => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "UnpubDraft", slug: "c", _status: "published" },
+    });
+    await revalidator.flush();
+
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { title: "Draft edit" },
+      draft: true,
+    });
+    await revalidator.flush();
+    server.reset();
+
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { _status: "draft" },
+    });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+    assert.ok(server.requests[0].body.tags.includes("p:c"));
+  });
 }
