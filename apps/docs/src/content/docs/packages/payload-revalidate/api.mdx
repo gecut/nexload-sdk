@@ -1,0 +1,30 @@
+---
+title: "API Reference & Compatibility"
+description: "Public exports, wire format, logging events, and runtime constraints."
+sidebar:
+  label: "API Reference & Compatibility"
+  order: 3
+package: payload-revalidate
+topic: api
+---
+
+import ApiInventory from "../../../../components/docs/ApiInventory.astro";
+
+The inventory is generated from the package source exports across `.`, `./next`, and `./testing`.
+
+<ApiInventory packageId="payload-revalidate" />
+
+## Entrypoints and Runtime Constraints
+
+- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **`@nexload-sdk/payload-revalidate`:** Runs in Node.js on the Payload CMS server and never imports `next` or `next/*`.
+- **`@nexload-sdk/payload-revalidate/next`:** Uses `next/cache` (`revalidateTag(tag, "max")`, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
+- **`@nexload-sdk/payload-revalidate/testing`:** Exports `createTestRevalidator(options?)` returning `{ revalidator, calls, clear }` for zero-network in-memory tests.
+
+## Wire Format
+
+Requests are sent as `POST {url}{endpoint}` with `content-type: application/json`, `x-revalidate-timestamp` (`TIMESTAMP_HEADER`), `x-revalidate-signature` (`SIGNATURE_HEADER`, base64url HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` in signed mode), and `x-trace-id`. Limits: `MAX_TARGETS = 50` per request, `MAX_BODY_BYTES = 8192` UTF-8 bytes, and `TIMESTAMP_WINDOW_SECONDS = 60`.
+
+## Logging Events
+
+All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-revalidate" }`: `revalidate.client.disabled` (`debug`), `revalidate.batch.flushed` (`info`), `revalidate.batch.dropped` (`warn`), `revalidate.target.dropped` (`warn`), `revalidate.hook.failed` (`error`), `revalidate.request.sent` (`info`), `revalidate.request.retried` (`warn`), `revalidate.request.failed` (`error`), `revalidate.request.handled` (`info`), and `revalidate.request.rejected` (`warn`).

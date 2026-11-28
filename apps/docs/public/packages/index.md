@@ -31,6 +31,7 @@ Choose semantic fields, explicit Lexical configuration, canonical Payload-and-Zo
 * [@nexload-sdk/payload-fields](/nexload-sdk/packages/payload-fields/) — Production-grade semantic field factories and Admin integrations for Payload CMS. (v4.0.0)
 * [@nexload-sdk/payload-hooks](/nexload-sdk/packages/payload-hooks/) — Effortless, type-safe logging for Payload CMS collection operations. (v3.0.0)
 * [@nexload-sdk/payload-preset](/nexload-sdk/packages/payload-preset/) —  (v1.0.0)
+* [@nexload-sdk/payload-revalidate](/nexload-sdk/packages/payload-revalidate/) — Per-transaction Payload CMS cache revalidation hooks and Next.js route handler. (v0.0.0, unreleased)
 * [@nexload-sdk/payload-editor](/nexload-sdk/packages/payload-editor/) — Semantic, deterministic Payload Lexical editor configuration. (v2.0.0)
 * [@nexload-sdk/payload-schema](/nexload-sdk/packages/payload-schema/) — Canonical Payload field definitions with reusable Zod schemas. (v3.0.0)
 * [@nexload-sdk/payload-operations](/nexload-sdk/packages/payload-operations/) — Typed custom operations for Payload CMS with the native Payload REST SDK. (v2.0.0)

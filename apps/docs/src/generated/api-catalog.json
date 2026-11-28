@@ -3104,7 +3104,8 @@
         "line": 15,
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L15",
         "exportPaths": [
-          "@nexload-sdk/payload-fields"
+          "@nexload-sdk/payload-fields",
+          "@nexload-sdk/payload-fields/search"
         ]
       },
       {
@@ -3416,7 +3417,8 @@
         "line": 5,
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L5",
         "exportPaths": [
-          "@nexload-sdk/payload-fields"
+          "@nexload-sdk/payload-fields",
+          "@nexload-sdk/payload-fields/search"
         ]
       },
       {
@@ -3674,6 +3676,253 @@
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L16",
         "exportPaths": [
           "@nexload-sdk/payload-preset"
+        ]
+      }
+    ]
+  },
+  "payload-revalidate": {
+    "id": "payload-revalidate",
+    "name": "@nexload-sdk/payload-revalidate",
+    "sourcePath": "packages/payload-revalidate",
+    "symbols": [
+      {
+        "name": "MAX_BODY_BYTES",
+        "category": "constants",
+        "signature": "MAX_BODY_BYTES: 8192",
+        "description": "Public constant exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 7,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L7",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "MAX_TARGETS",
+        "category": "constants",
+        "signature": "MAX_TARGETS: 50",
+        "description": "Public constant exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 6,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L6",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "REVALIDATE_ENDPOINT",
+        "category": "constants",
+        "signature": "REVALIDATE_ENDPOINT: \"/api/revalidate\"",
+        "description": "Public constant exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 5,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L5",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "SIGNATURE_HEADER",
+        "category": "constants",
+        "signature": "SIGNATURE_HEADER: \"x-revalidate-signature\"",
+        "description": "Public constant exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 10,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L10",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "TIMESTAMP_HEADER",
+        "category": "constants",
+        "signature": "TIMESTAMP_HEADER: \"x-revalidate-timestamp\"",
+        "description": "Public constant exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "TIMESTAMP_WINDOW_SECONDS",
+        "category": "constants",
+        "signature": "TIMESTAMP_WINDOW_SECONDS: 60",
+        "description": "Public constant exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L8",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "createRevalidateHandler",
+        "category": "functions",
+        "signature": "createRevalidateHandler(options: ReceiverOptions) => (request: Request) => Promise<Response>",
+        "description": "Creates a Next.js App Router POST handler that verifies and applies cache revalidation requests.",
+        "source": "packages/payload-revalidate/src/next/index.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/next/index.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate/next"
+        ]
+      },
+      {
+        "name": "createRevalidator",
+        "category": "functions",
+        "signature": "createRevalidator(options: RevalidatorOptions) => Revalidator",
+        "description": "Creates a Payload revalidator that normalizes, chunks, and POSTs cache invalidations.",
+        "source": "packages/payload-revalidate/src/revalidator.ts",
+        "line": 505,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/revalidator.ts#L505",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "createTestRevalidator",
+        "category": "functions",
+        "signature": "createTestRevalidator(options?: Partial<RevalidatorOptions>) => { revalidator: Revalidator; calls: WireBatch[]; clear(): void; }",
+        "description": "Creates an in-memory test revalidator that records dispatched batches.",
+        "source": "packages/payload-revalidate/src/testing.ts",
+        "line": 13,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/testing.ts#L13",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate/testing"
+        ]
+      },
+      {
+        "name": "signRevalidateRequest",
+        "category": "functions",
+        "signature": "signRevalidateRequest(input: { body: string; secret: string; timestamp?: number; }) => { timestamp: string; signature: string; }",
+        "description": "Signs a revalidation request body with an HMAC-SHA256 base64url signature.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 22,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L22",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "verifyRevalidateRequest",
+        "category": "functions",
+        "signature": "verifyRevalidateRequest(input: { body: string; timestamp: string | null; signature: string | null; secret: string | readonly string[]; now?: number; }) => boolean",
+        "description": "Verifies a revalidation request signature and timestamp window using timing-safe comparison.",
+        "source": "packages/payload-revalidate/src/wire.ts",
+        "line": 39,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/wire.ts#L39",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "Ctx",
+        "category": "types",
+        "signature": "type Ctx<D> = {\n  doc: D;\n  previousDoc?: D;\n  locale: TypedLocale | null;\n  locales: TypedLocale[];\n  operation: \"create\" | \"update\" | \"delete\";\n  req: PayloadRequest;\n};",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 23,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L23",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "PathTarget",
+        "category": "types",
+        "signature": "type PathTarget = string | { path: string; type?: \"layout\" | \"page\" };",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 15,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L15",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "ReceiverOptions",
+        "category": "types",
+        "signature": "type ReceiverOptions = (\n  | { secret: string | readonly string[]; allowUnsigned?: never }\n  | { allowUnsigned: true; secret?: never }\n) & { logger?: Logger };",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/next/handler.ts",
+        "line": 15,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/next/handler.ts#L15",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate/next"
+        ]
+      },
+      {
+        "name": "Revalidator",
+        "category": "types",
+        "signature": "type Revalidator = {\n  hooks<S extends CollectionSlug>(\n    slug: S,\n    rules: Rules<DataFromCollectionSlug<S>>,\n  ): {\n    afterChange: CollectionAfterChangeHook[];\n    afterDelete: CollectionAfterDeleteHook[];\n  };\n  globalHooks<S extends GlobalSlug>(\n    slug: S,\n    rules: Rules<DataFromGlobalSlug<S>>,\n  ): {\n    afterChange: GlobalAfterChangeHook[];\n  };\n  send(targets: Targets): Promise<void>;\n  flush(): Promise<void>;\n};",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 56,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L56",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "RevalidatorOptions",
+        "category": "types",
+        "signature": "type RevalidatorOptions = {\n  url: string | undefined;\n  secret?: string;\n  enabled?: boolean;\n  logger?: Logger;\n  endpoint?: string;\n  timeoutMs?: number;\n  retries?: number;\n};",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 38,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L38",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "Rules",
+        "category": "types",
+        "signature": "type Rules<D> = {\n  tags?: string[] | ((ctx: Ctx<D>) => string[]);\n  paths?: PathTarget[] | ((ctx: Ctx<D>) => PathTarget[]);\n  isPublic?: (doc: D) => boolean;\n};",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 32,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L32",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "Targets",
+        "category": "types",
+        "signature": "type Targets = { tags?: string[]; paths?: PathTarget[] };",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 19,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L19",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "WireBatch",
+        "category": "types",
+        "signature": "type WireBatch = { tags: string[]; paths: WirePath[] };",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 21,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L21",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
+        ]
+      },
+      {
+        "name": "WirePath",
+        "category": "types",
+        "signature": "type WirePath = { path: string; type?: \"layout\" | \"page\" };",
+        "description": "Public type exported by @nexload-sdk/payload-revalidate.",
+        "source": "packages/payload-revalidate/src/types.ts",
+        "line": 17,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/types.ts#L17",
+        "exportPaths": [
+          "@nexload-sdk/payload-revalidate"
         ]
       }
     ]

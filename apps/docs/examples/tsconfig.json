@@ -9,6 +9,9 @@
     "noEmit": true,
     "paths": {
       "@nexload-sdk/payload-preset": ["../../packages/payload-preset/src/index.ts"],
+      "@nexload-sdk/payload-revalidate": ["../../packages/payload-revalidate/src/index.ts"],
+      "@nexload-sdk/payload-revalidate/next": ["../../packages/payload-revalidate/src/next/index.ts"],
+      "@nexload-sdk/payload-revalidate/testing": ["../../packages/payload-revalidate/src/testing.ts"],
       "@nexload-sdk/payload-hooks": ["../../packages/payload-hooks/src/index.ts"],
       "@nexload-sdk/payload-schema/payload": ["../../packages/payload-schema/src/payload/index.ts"],
       "@nexload-sdk/persian": ["../../packages/persian/src/index.ts"],

@@ -104,6 +104,10 @@ export const apiPackages = [
         exportPath: "@nexload-sdk/payload-fields/schema",
         entry: "../../packages/payload-fields/src/schema/index.ts",
       },
+      {
+        exportPath: "@nexload-sdk/payload-fields/search",
+        entry: "../../packages/payload-fields/src/search/index.ts",
+      },
     ],
     sourcePath: "packages/payload-fields",
   },
@@ -118,6 +122,25 @@ export const apiPackages = [
     name: "@nexload-sdk/payload-preset",
     entry: "../../packages/payload-preset/src/index.ts",
     sourcePath: "packages/payload-preset",
+  },
+  {
+    id: "payload-revalidate",
+    name: "@nexload-sdk/payload-revalidate",
+    entries: [
+      {
+        exportPath: "@nexload-sdk/payload-revalidate",
+        entry: "../../packages/payload-revalidate/src/index.ts",
+      },
+      {
+        exportPath: "@nexload-sdk/payload-revalidate/next",
+        entry: "../../packages/payload-revalidate/src/next/index.ts",
+      },
+      {
+        exportPath: "@nexload-sdk/payload-revalidate/testing",
+        entry: "../../packages/payload-revalidate/src/testing.ts",
+      },
+    ],
+    sourcePath: "packages/payload-revalidate",
   },
   {
     id: "payload-editor",

@@ -187,6 +187,7 @@ export default defineConfig({
             packageSidebar("Payload Fields", "packages/payload-fields"),
             packageSidebar("Payload Hooks", "packages/payload-hooks"),
             packageSidebar("Payload Preset", "packages/payload-preset"),
+            packageSidebar("Payload Revalidate", "packages/payload-revalidate"),
             packageSidebar("Payload Editor", "packages/payload-editor"),
             packageSidebar("Payload Schema", "packages/payload-schema"),
             packageSidebar("Payload Operations", "packages/payload-operations"),

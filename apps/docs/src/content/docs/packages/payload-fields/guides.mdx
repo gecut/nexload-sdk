@@ -163,6 +163,25 @@ const fields = [
 
 ---
 
+## Search Key Field
+
+Use `searchKeyField` to maintain a hidden, read-only, indexed text field populated with `toSearchIndexText` from one or more source fields on create and update:
+
+```ts
+import { searchKeyField } from "@nexload-sdk/payload-fields";
+
+const fields = [
+  { name: "title", type: "text", required: true },
+  searchKeyField({
+    name: "searchKey",
+    sources: ["title"],
+    localized: true,
+  }),
+];
+```
+
+---
+
 ## Schema Adapter (`@nexload-sdk/payload-fields/schema`)
 
 When using `@nexload-sdk/payload-schema` to share validation contracts with frontend forms or RPC endpoints:

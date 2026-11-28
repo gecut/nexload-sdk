@@ -10,6 +10,7 @@ import logger from "../../../../packages/logger/package.json";
 import payloadEditor from "../../../../packages/payload-editor/package.json";
 import payloadHooks from "../../../../packages/payload-hooks/package.json";
 import payloadPreset from "../../../../packages/payload-preset/package.json";
+import payloadRevalidate from "../../../../packages/payload-revalidate/package.json";
 import payloadFields from "../../../../packages/payload-fields/package.json";
 import payloadOperations from "../../../../packages/payload-operations/package.json";
 import payloadSchema from "../../../../packages/payload-schema/package.json";
@@ -182,6 +183,17 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/payload-preset/",
     runtimes: ["Payload CMS", "Node.js"],
     skills: ["payload-preset"],
+    ...upcomingRelease,
+  },
+  {
+    id: "payload-revalidate",
+    label: "Payload Revalidate",
+    manifest: payloadRevalidate,
+    family: "payload",
+    sourcePath: "packages/payload-revalidate",
+    docsPath: "/packages/payload-revalidate/",
+    runtimes: ["Payload CMS", "Node.js", "Next.js App Router"],
+    skills: ["payload-revalidate"],
     ...upcomingRelease,
   },
   {

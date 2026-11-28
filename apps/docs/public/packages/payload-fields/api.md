@@ -207,7 +207,7 @@ Public function exported by @nexload-sdk/payload-fields.
 searchKeyField(o: SearchKeyFieldOptions) => TextField
 ```
 
-**Exported from:** `@nexload-sdk/payload-fields`
+**Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/search`
 
 Hidden, read-only, indexed text field that maintains a normalized Persian search key
 from the given source fields on every create/update.
@@ -739,7 +739,7 @@ type SearchKeyFieldOptions = {
 };
 ```
 
-**Exported from:** `@nexload-sdk/payload-fields`
+**Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/search`
 
 Public type exported by @nexload-sdk/payload-fields.
 

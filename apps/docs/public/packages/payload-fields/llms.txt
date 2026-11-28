@@ -288,7 +288,7 @@ Public function exported by @nexload-sdk/payload-fields.
 searchKeyField(o: SearchKeyFieldOptions) => TextField
 ```
 
-**Exported from:** `@nexload-sdk/payload-fields`
+**Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/search`
 
 Hidden, read-only, indexed text field that maintains a normalized Persian search key
 from the given source fields on every create/update.
@@ -820,7 +820,7 @@ type SearchKeyFieldOptions = {
 };
 ```
 
-**Exported from:** `@nexload-sdk/payload-fields`
+**Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/search`
 
 Public type exported by @nexload-sdk/payload-fields.
 
@@ -1190,6 +1190,25 @@ const fields = [
 
 * Province selection contains all 31 Iranian provinces with localized Persian and English labels.
 * Includes city, address line (textarea), and validated postal code.
+
+***
+
+## Search Key Field
+
+Use `searchKeyField` to maintain a hidden, read-only, indexed text field populated with `toSearchIndexText` from one or more source fields on create and update:
+
+```ts
+import { searchKeyField } from "@nexload-sdk/payload-fields";
+
+const fields = [
+  { name: "title", type: "text", required: true },
+  searchKeyField({
+    name: "searchKey",
+    sources: ["title"],
+    localized: true,
+  }),
+];
+```
 
 ***
 

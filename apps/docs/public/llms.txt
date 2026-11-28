@@ -1,6 +1,6 @@
 # Nexload SDK documentation
 
-Current-version documentation for 17 Nexload SDK packages.
+Current-version documentation for 18 Nexload SDK packages.
 
 - [packages/logger/llms.txt](/nexload-sdk/packages/logger/llms.txt)
 - [packages/persian/llms.txt](/nexload-sdk/packages/persian/llms.txt)
@@ -14,6 +14,7 @@ Current-version documentation for 17 Nexload SDK packages.
 - [packages/payload-fields/llms.txt](/nexload-sdk/packages/payload-fields/llms.txt)
 - [packages/payload-hooks/llms.txt](/nexload-sdk/packages/payload-hooks/llms.txt)
 - [packages/payload-preset/llms.txt](/nexload-sdk/packages/payload-preset/llms.txt)
+- [packages/payload-revalidate/llms.txt](/nexload-sdk/packages/payload-revalidate/llms.txt)
 - [packages/payload-editor/llms.txt](/nexload-sdk/packages/payload-editor/llms.txt)
 - [packages/payload-schema/llms.txt](/nexload-sdk/packages/payload-schema/llms.txt)
 - [packages/payload-operations/llms.txt](/nexload-sdk/packages/payload-operations/llms.txt)
@@ -109,6 +110,11 @@ Current-version documentation for 17 Nexload SDK packages.
 - [Production Guides & Recipes](/nexload-sdk/packages/payload-preset/guides.md) — Options, merge rules, ordering, and logging for the Payload preset. [@nexload-sdk/payload-preset v1.0.0] [topic: guides]
 - [Overview & Quick Start](/nexload-sdk/packages/payload-preset/index.md) — Compose Payload configuration with Nexload defaults. [@nexload-sdk/payload-preset v1.0.0] [topic: overview]
 - [payload-preset — Optimization](/nexload-sdk/packages/payload-preset/optimization.md) — Production choices for @nexload-sdk/payload-preset. [@nexload-sdk/payload-preset v1.0.0] [topic: optimization]
+- [payload-revalidate — Agent usage](/nexload-sdk/packages/payload-revalidate/agents.md) — Configure a coding agent for @nexload-sdk/payload-revalidate. [@nexload-sdk/payload-revalidate v0.0.0] [topic: agents]
+- [API Reference & Compatibility](/nexload-sdk/packages/payload-revalidate/api.md) — Public exports, wire format, logging events, and runtime constraints. [@nexload-sdk/payload-revalidate v0.0.0] [topic: api]
+- [Production Guides & Recipes](/nexload-sdk/packages/payload-revalidate/guides.md) — Sender setup, hook composition, visibility rules, batching, receiver security, testing, and limitations. [@nexload-sdk/payload-revalidate v0.0.0] [topic: guides]
+- [Overview & Quick Start](/nexload-sdk/packages/payload-revalidate/index.md) — Per-transaction Payload CMS cache revalidation hooks and Next.js route handler. [@nexload-sdk/payload-revalidate v0.0.0] [topic: overview]
+- [payload-revalidate — Optimization](/nexload-sdk/packages/payload-revalidate/optimization.md) — Production choices for @nexload-sdk/payload-revalidate. [@nexload-sdk/payload-revalidate v0.0.0] [topic: optimization]
 - [payload-schema — Agent usage](/nexload-sdk/packages/payload-schema/agents.md) — Configure a coding agent for @nexload-sdk/payload-schema. [@nexload-sdk/payload-schema v3.0.0] [topic: agents]
 - [API Reference & Compatibility](/nexload-sdk/packages/payload-schema/api.md) — Complete public API symbol reference, field factory signatures, entry points, and runtime compatibility matrix for Payload Schema. [@nexload-sdk/payload-schema v3.0.0] [topic: api]
 - [Production Guides & Recipes](/nexload-sdk/packages/payload-schema/guides.md) — Exhaustive field modeling catalog, static vs dynamic defaults, polymorphic relationships, advanced schema derivation, collection layout integration, troubleshooting, and 3.0 migration. [@nexload-sdk/payload-schema v3.0.0] [topic: guides]

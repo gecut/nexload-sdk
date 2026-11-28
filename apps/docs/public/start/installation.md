@@ -26,6 +26,7 @@ This matrix reads package manifests. ESM-only packages require an ESM-compatible
 | @nexload-sdk/payload-fields | ESM only | `@nexload-sdk/payload-schema >=3.0.0` (optional), `@payloadcms/ui >=3.85.0 <4.0.0`, `payload >=3.85.0 <4.0.0`, `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1`, `react-dom ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1`, `zod >=4.1.0 <5.0.0` (optional) |
 | @nexload-sdk/payload-hooks | ESM and CJS | `payload >=3.85.0 <4.0.0` |
 | @nexload-sdk/payload-preset | ESM only | `payload >=3.85.0 <4.0.0`, `@payloadcms/translations >=3.85.0 <4.0.0` |
+| @nexload-sdk/payload-revalidate | ESM and CJS | `payload >=3.85.0 <4.0.0`, `next >=16.0.0 <17` (optional) |
 | @nexload-sdk/payload-editor | ESM only | `@payloadcms/richtext-lexical >=3.68.5 <4`, `payload >=3.68.5 <4` |
 | @nexload-sdk/payload-schema | ESM only | `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0` |
 | @nexload-sdk/payload-operations | ESM only | `@payloadcms/sdk >=3.85.0 <4.0.0` (optional), `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0` |

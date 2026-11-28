@@ -19,6 +19,7 @@ Match a storefront, CMS, service or tooling problem to its smallest SDK dependen
 | Share product validation between a form and Payload | [`@nexload-sdk/payload-schema`](/nexload-sdk/packages/payload-schema/) |
 | Configure a Lexical article editor | [`@nexload-sdk/payload-editor`](/nexload-sdk/packages/payload-editor/) |
 | Audit writes to an explicit collection | [`@nexload-sdk/payload-hooks`](/nexload-sdk/packages/payload-hooks/) |
+| Revalidate Next.js cache on Payload changes | [`@nexload-sdk/payload-revalidate`](/nexload-sdk/packages/payload-revalidate/) |
 | Call a typed CMS operation | [`@nexload-sdk/payload-operations`](/nexload-sdk/packages/payload-operations/) |
 
 ## Observe a service
