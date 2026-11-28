@@ -11,7 +11,9 @@ export const SIGNATURE_HEADER = "x-revalidate-signature";
 
 const TIMESTAMP_PATTERN = /^\d{1,12}$/;
 const SAFE_TAG_PATTERN = /^[\p{L}\p{M}\p{N}_\-.:/]{1,256}$/u;
-const SAFE_PATH_PATTERN = /^\/[A-Za-z0-9\-._~%!$&'()*+,;=:@/]*$/;
+const SAFE_PATH_PATTERN = /^\/[A-Za-z0-9\-._~%!$&'()*+,;=:@/[\]]*$/;
+const SAFE_PATH_CHAR = /^[A-Za-z0-9\-._~!$&'()*+,;=:@/[\]]$/;
+const HEX_PAIR_PATTERN = /^[0-9A-Fa-f]{2}$/;
 const MAX_PATH_LENGTH = 1024;
 
 /**
@@ -107,16 +109,44 @@ export function normalizePath(target: PathTarget): WirePath | null {
   const raw = typeof target === "string" ? target : target.path;
   const type = typeof target === "string" ? undefined : target.type;
 
-  if (typeof raw !== "string" || raw.length === 0) {
+  if (typeof raw !== "string" || !raw.startsWith("/")) {
     return null;
   }
 
-  let encoded: string;
+  let encoded = "";
 
-  try {
-    encoded = encodeURI(decodeURI(raw));
-  } catch {
-    return null;
+  for (let i = 0; i < raw.length; ) {
+    if (raw[i] === "%") {
+      const hex = raw.slice(i + 1, i + 3);
+
+      if (!HEX_PAIR_PATTERN.test(hex)) {
+        return null;
+      }
+
+      encoded += `%${hex}`;
+      i += 3;
+
+      continue;
+    }
+
+    const cp = raw.codePointAt(i);
+
+    if (cp === undefined || (cp >= 0xd800 && cp <= 0xdfff)) {
+      return null;
+    }
+
+    const charLen = cp > 0xffff ? 2 : 1;
+    const segment = raw.slice(i, i + charLen);
+
+    i += charLen;
+
+    if (SAFE_PATH_CHAR.test(segment)) {
+      encoded += segment;
+    } else {
+      for (const byte of Buffer.from(segment, "utf8")) {
+        encoded += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+      }
+    }
   }
 
   if (!isSafePath(encoded)) {

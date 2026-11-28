@@ -1,4 +1,12 @@
-export type { PathTarget, Targets, WireBatch, WirePath } from "./types";
+export { createRevalidator } from "./revalidator";
+export type {
+  PathTarget,
+  Revalidator,
+  RevalidatorOptions,
+  Targets,
+  WireBatch,
+  WirePath,
+} from "./types";
 export {
   MAX_BODY_BYTES,
   MAX_TARGETS,

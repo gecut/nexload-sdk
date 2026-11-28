@@ -28,12 +28,18 @@ test("isSafeTag accepts valid ASCII and Persian tags and rejects invalid ones", 
 test("isSafePath checks encoded path pattern and length", () => {
   assert.equal(isSafePath("/"), true);
   assert.equal(isSafePath("/shop/%D9%85%DB%8C%D8%B2"), true);
+  assert.equal(isSafePath("/product/[slug]"), true);
+  assert.equal(isSafePath("/blog/[...slug]"), true);
+  assert.equal(isSafePath("/docs/[[...slug]]"), true);
   assert.equal(isSafePath("shop"), false);
   assert.equal(isSafePath("/a b"), false);
   assert.equal(isSafePath("/" + "a".repeat(1024)), false);
 });
 
 test("normalizePath encodes, preserves already-encoded paths, and drops invalid ones", () => {
+  assert.deepEqual(normalizePath("/p/a%2Fb"), {
+    path: "/p/a%2Fb",
+  });
   assert.deepEqual(normalizePath("/shop/میز"), {
     path: "/shop/%D9%85%DB%8C%D8%B2",
   });
@@ -43,6 +49,16 @@ test("normalizePath encodes, preserves already-encoded paths, and drops invalid 
   assert.deepEqual(normalizePath({ path: "/blog", type: "layout" }), {
     path: "/blog",
     type: "layout",
+  });
+  assert.deepEqual(normalizePath({ path: "/product/[slug]", type: "page" }), {
+    path: "/product/[slug]",
+    type: "page",
+  });
+  assert.deepEqual(normalizePath("/blog/[...slug]"), {
+    path: "/blog/[...slug]",
+  });
+  assert.deepEqual(normalizePath("/docs/[[...slug]]"), {
+    path: "/docs/[[...slug]]",
   });
   assert.equal(normalizePath("shop"), null);
   assert.equal(normalizePath("/%E0%A4%A"), null);
