@@ -34,6 +34,6 @@ import { normalizeIranMobile } from "@nexload-sdk/persian/mobile";
 const mobile = normalizeIranMobile("۰۹۱۲۳۴۵۶۷۸۹");
 ```
 
-For Persian search, `@nexload-sdk/persian/text` (and the root entry) provides `toSearchKey`, `escapeLikePattern`, `toSearchQuery`, and `toSearchIndexText`. `toSearchQuery` normalizes, deduplicates, caps tokens (default `8`), and escapes `\`, `%`, `_` with `\`; the literal-wildcard guarantee applies to PostgreSQL (SQLite has no default `ESCAPE` character).
+For Persian search, `@nexload-sdk/persian/text` (and the root entry) provides `toSearchKey`, `escapeLikePattern`, `toSearchQuery`, and `toSearchIndexText`. `toSearchQuery` normalizes, deduplicates, caps tokens (default `8`), and escapes `\`, `%`, `_` with `\`; the literal-wildcard guarantee applies to PostgreSQL (SQLite has no default `ESCAPE` character, so on SQLite a query containing `%`, `_` or `\` will not match when escaped; pass `{ escape: false }` there and accept that those characters then act as wildcards). `maxTokens` must be a positive integer or `toSearchQuery` throws a `TypeError`.
 
 See the [package README](../../packages/persian/README.md) for canonical forms and caveats.

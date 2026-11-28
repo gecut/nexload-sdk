@@ -98,7 +98,8 @@ export function isSafePath(path: string): boolean {
     typeof path === "string" &&
     path.length >= 1 &&
     path.length <= MAX_PATH_LENGTH &&
-    SAFE_PATH_PATTERN.test(path)
+    SAFE_PATH_PATTERN.test(path) &&
+    !/%(?![0-9A-Fa-f]{2})/.test(path)
   );
 }
 

@@ -1213,8 +1213,8 @@
         "signature": "toSearchIndexText(...values: Array<string | number | null | undefined>) => string",
         "description": "Public function exported by @nexload-sdk/persian.",
         "source": "packages/persian/src/text/index.ts",
-        "line": 59,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L59",
+        "line": 63,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L63",
         "exportPaths": [
           "@nexload-sdk/persian",
           "@nexload-sdk/persian/text"
@@ -1236,7 +1236,7 @@
       {
         "name": "toSearchQuery",
         "category": "functions",
-        "signature": "toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; }) => string",
+        "signature": "toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; escape?: boolean; }) => string",
         "description": "Public function exported by @nexload-sdk/persian.",
         "source": "packages/persian/src/text/index.ts",
         "line": 42,
@@ -3775,8 +3775,8 @@
         "signature": "createRevalidator(options: RevalidatorOptions) => Revalidator",
         "description": "Creates a Payload revalidator that normalizes, chunks, and POSTs cache invalidations.",
         "source": "packages/payload-revalidate/src/revalidator.ts",
-        "line": 505,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/revalidator.ts#L505",
+        "line": 513,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/revalidator.ts#L513",
         "exportPaths": [
           "@nexload-sdk/payload-revalidate"
         ]

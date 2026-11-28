@@ -33,6 +33,10 @@ test("isSafePath checks encoded path pattern and length", () => {
   assert.equal(isSafePath("/docs/[[...slug]]"), true);
   assert.equal(isSafePath("shop"), false);
   assert.equal(isSafePath("/a b"), false);
+  assert.equal(isSafePath("/a%zz"), false);
+  assert.equal(isSafePath("/a%"), false);
+  assert.equal(isSafePath("/a%4"), false);
+  assert.equal(isSafePath("/a%4f"), true);
   assert.equal(isSafePath("/" + "a".repeat(1024)), false);
 });
 

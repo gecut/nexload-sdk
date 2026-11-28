@@ -294,6 +294,15 @@ export function createBatcher(options: {
         waiter: Promise.resolve(),
       };
 
+      if (isPromiseLike(entry.transactionId)) {
+        Promise.resolve(entry.transactionId).then(
+          (id) => {
+            entry.resolvedTransactionId = id;
+          },
+          () => {},
+        );
+      }
+
       mergeIntoEntry(entry, batch);
       entriesByReq.set(req, entry);
       pendingEntries.add(entry);
@@ -308,8 +317,8 @@ export function createBatcher(options: {
 
         if (remaining <= 0) {
           logger.warn(
-            { event: "revalidate.batch.dropped", outcome: "timeout" },
-            "revalidate.batch.dropped",
+            { event: "revalidate.flush.timeout", outcome: "timeout" },
+            "revalidate.flush.timeout",
           );
 
           return;
@@ -334,8 +343,8 @@ export function createBatcher(options: {
 
         if (timedOut) {
           logger.warn(
-            { event: "revalidate.batch.dropped", outcome: "timeout" },
-            "revalidate.batch.dropped",
+            { event: "revalidate.flush.timeout", outcome: "timeout" },
+            "revalidate.flush.timeout",
           );
 
           return;

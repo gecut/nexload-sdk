@@ -41,17 +41,21 @@ export function escapeLikePattern(value: string): string {
 
 export function toSearchQuery(
   input: string | number | null | undefined,
-  options?: { maxTokens?: number },
+  options?: { maxTokens?: number; escape?: boolean },
 ): string {
+  const maxTokens = options?.maxTokens ?? 8;
+
+  if (!Number.isInteger(maxTokens) || maxTokens <= 0) {
+    throw new TypeError("toSearchQuery: maxTokens must be a positive integer");
+  }
+
   const key = toSearchKey(input);
 
   if (!key) return "";
 
-  const maxTokens = options?.maxTokens ?? 8;
-
-  if (maxTokens <= 0) return "";
-
   const uniqueTokens = [...new Set(key.split(" "))].slice(0, maxTokens);
+
+  if (options?.escape === false) return uniqueTokens.join(" ");
 
   return uniqueTokens.map(escapeLikePattern).join(" ");
 }

@@ -40,7 +40,23 @@ test("toSearchQuery normalizes, deduplicates, escapes, and caps tokens", () => {
     "one two three four five six seven eight",
   );
   assert.equal(toSearchQuery(tenWords, { maxTokens: 2 }), "one two");
-  assert.equal(toSearchQuery(tenWords, { maxTokens: 0 }), "");
+});
+
+test("toSearchQuery escape:false leaves LIKE characters raw", () => {
+  assert.equal(toSearchQuery("100% a_b", { escape: false }), "100% a_b");
+  assert.equal(toSearchQuery("100%", { escape: true }), "100\\%");
+});
+
+test("toSearchQuery throws TypeError for invalid maxTokens", () => {
+  for (const maxTokens of [0, -1, 1.5, Number.NaN, Infinity]) {
+    assert.throws(
+      () => toSearchQuery("a b", { maxTokens }),
+      {
+        name: "TypeError",
+        message: "toSearchQuery: maxTokens must be a positive integer",
+      },
+    );
+  }
 });
 
 test("toSearchIndexText normalizes values and appends joined ZWNJ tokens", () => {

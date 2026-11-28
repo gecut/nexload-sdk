@@ -110,7 +110,11 @@ const escaped = escapeLikePattern("50%_off"); // "50\\%\\_off"
 const slug = slugify("کتاب فارسی"); // "کتاب-فارسی"
 ```
 
-`toSearchQuery` escapes `\`, `%`, and `_` with `\`, which matches literally in PostgreSQL `ILIKE` queries (where `\` is the default `ESCAPE` character). SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only.
+`toSearchQuery` escapes `\`, `%`, and `_` with `\`, which matches literally in PostgreSQL `ILIKE` queries (where `\` is the default `ESCAPE` character). SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only. On SQLite, a query containing `%`, `_` or `\` will not match when escaped; SQLite users pass `{ escape: false }` (those characters then act as wildcards). `maxTokens` must be a positive integer, otherwise `toSearchQuery` throws a `TypeError`.
+
+```ts
+toSearchQuery("100%", { escape: false }); // "100%"
+```
 
 ### Mobile and identity
 

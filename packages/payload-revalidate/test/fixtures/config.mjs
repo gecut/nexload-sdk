@@ -38,6 +38,17 @@ export async function createFixtureConfig({
     }),
   };
 
+  const articles = {
+    slug: "articles",
+    versions: {
+      drafts: true,
+    },
+    fields: [{ name: "slug", type: "text", localized: true }],
+    hooks: revalidator.hooks("articles", {
+      tags: ({ doc }) => [`a:${doc.slug}`],
+    }),
+  };
+
   const pages = {
     slug: "pages",
     fields: [{ name: "slug", type: "text" }],
@@ -60,7 +71,8 @@ export async function createFixtureConfig({
   const config = await buildConfig({
     secret: "payload-revalidate-integration-secret-0000000000",
     db,
-    collections: [products, pages],
+    localization: { locales: ["fa", "en"], defaultLocale: "fa" },
+    collections: [products, articles, pages],
     globals: [settings],
   });
 

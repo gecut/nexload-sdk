@@ -310,3 +310,49 @@ test("allowUnsigned accepts unsigned request and returns 200 with revalidated pa
   assert.equal(handled.tagCount, 2);
   assert.equal(handled.pathCount, 2);
 });
+
+test("cache dep throwing returns 500 cache_error and logs", async () => {
+  const { logger, entries } = createTestLogger();
+  const handler = createHandler(
+    { allowUnsigned: true, logger },
+    {
+      revalidateTag() {
+        throw new Error("boom");
+      },
+      revalidatePath() {},
+    },
+  );
+
+  const res = await handler(
+    new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tags: ["a"] }),
+    }),
+  );
+
+  assert.equal(res.status, 500);
+  assert.deepEqual(await res.json(), { error: "cache_error" });
+  const entry = entries.find((e) => e.event === "revalidate.request.failed");
+  assert.ok(entry);
+  assert.equal(entry.outcome, "cache_error");
+  assert.equal(entry.tagCount, 1);
+  assert.equal(entry.pathCount, 0);
+});
+
+test("percent-malformed path is rejected with 400 unsafe_target", async () => {
+  const { deps, pathCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+
+  const res = await handler(
+    new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ paths: [{ path: "/a%zz" }] }),
+    }),
+  );
+
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: "unsafe_target" });
+  assert.equal(pathCalls.length, 0);
+});

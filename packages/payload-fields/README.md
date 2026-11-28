@@ -192,7 +192,7 @@ For large tables in production, create the index with `CREATE INDEX CONCURRENTLY
 3. **Verify:** Check that no active rows have a missing or stale `searchKey`, then switch search reads to query `searchKey`.
 
 > [!NOTE]
-> **SQLite caveat:** `toSearchQuery` escapes `\`, `%`, and `_` with `\`. PostgreSQL uses `\` as its default `LIKE`/`ILIKE` escape character, so wildcards match literally. SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only.
+> **SQLite caveat:** `toSearchQuery` escapes `\`, `%`, and `_` with `\`. PostgreSQL uses `\` as its default `LIKE`/`ILIKE` escape character, so wildcards match literally. SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only. On SQLite, a query containing `%`, `_` or `\` will not match when escaped, so SQLite users pass `toSearchQuery(userInput, { escape: false })` (accepting that those characters then act as wildcards).
 
 ## API
 

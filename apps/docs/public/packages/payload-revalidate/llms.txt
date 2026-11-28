@@ -76,7 +76,7 @@ createRevalidator(options: RevalidatorOptions) => Revalidator
 
 Creates a Payload revalidator that normalizes, chunks, and POSTs cache invalidations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/revalidator.ts#L505)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-revalidate/src/revalidator.ts#L513)
 
 ### `createTestRevalidator`
 

@@ -198,7 +198,35 @@ test("wait cap drops batch after ~5000ms when transaction stays open", async () 
   assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
   assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
   assert.equal(calls.length, 0);
-  assert.ok(entries.some((e) => e.event === "revalidate.batch.dropped"));
+  assert.ok(entries.some((e) => e.event === "revalidate.flush.timeout"));
+  assert.ok(!entries.some((e) => e.event === "revalidate.batch.dropped"));
+});
+
+test("promise transactionID then resolved id merges into one entry", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: Promise.resolve("tx1") });
+  const run = (doc) =>
+    afterChange[0]({
+      doc,
+      previousDoc: {},
+      operation: "create",
+      req,
+      collection: { slug: "products" },
+    });
+
+  await run({ id: 1, slug: "a" });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  req.transactionID = "tx1";
+  await run({ id: 1, slug: "b" });
+  delete req.transactionID;
+  await revalidator.flush();
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual([...calls[0].tags].sort(), ["p:a", "p:b"]);
 });
 
 test("skipRevalidate and slug mismatch are no-ops without invoking rules", async () => {

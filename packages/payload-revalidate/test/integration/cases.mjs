@@ -331,4 +331,34 @@ export async function runCases(t, { payload, revalidator, downRevalidator, serve
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:c"));
   });
+
+  await t.test("localized published-version recovery sends flattened old tag", async () => {
+    const doc = await payload.create({
+      collection: "articles",
+      data: { slug: "la", _status: "published" },
+    });
+    await revalidator.flush();
+
+    await payload.update({
+      collection: "articles",
+      id: doc.id,
+      data: { slug: "lb" },
+      draft: true,
+    });
+    await revalidator.flush();
+    server.reset();
+
+    await payload.update({
+      collection: "articles",
+      id: doc.id,
+      data: { _status: "published" },
+    });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+    const tags = server.requests[0].body.tags;
+    assert.ok(tags.includes("a:la"), `tags: ${tags}`);
+    assert.ok(tags.includes("a:lb"), `tags: ${tags}`);
+    assert.ok(!tags.some((tag) => tag.includes("[object Object]")));
+  });
 }

@@ -261,8 +261,10 @@ export function createRevalidatorWith(
                 req,
               }) as Promise<Record<string, unknown> | null>,
             readPublishedVersions: async () => {
-              const result = await req.payload.db.findVersions({
-                collection: slug,
+              // Local API (not db adapter) so localized fields are flattened
+              // to the request locale like every other doc given to rules.
+              const result = await req.payload.findVersions({
+                collection: slug as never,
                 where: {
                   and: [
                     { parent: { equals: id } },
@@ -271,6 +273,9 @@ export function createRevalidatorWith(
                 },
                 sort: "-createdAt",
                 limit: 2,
+                locale: (req.locale ?? undefined) as never,
+                depth: 0,
+                overrideAccess: true,
                 req,
               });
 
@@ -383,11 +388,14 @@ export function createRevalidatorWith(
                 req,
               }) as Promise<Record<string, unknown> | null>,
             readPublishedVersions: async () => {
-              const result = await req.payload.db.findGlobalVersions({
-                global: slug,
+              const result = await req.payload.findGlobalVersions({
+                slug: slug as never,
                 where: { "version._status": { equals: "published" } },
                 sort: "-createdAt",
                 limit: 2,
+                locale: (req.locale ?? undefined) as never,
+                depth: 0,
+                overrideAccess: true,
                 req,
               });
 
@@ -467,8 +475,8 @@ export function createRevalidatorWith(
 
         if (remaining <= 0) {
           log.warn(
-            { event: "revalidate.batch.dropped", outcome: "timeout" },
-            "revalidate.batch.dropped",
+            { event: "revalidate.flush.timeout", outcome: "timeout" },
+            "revalidate.flush.timeout",
           );
 
           return;
@@ -488,8 +496,8 @@ export function createRevalidatorWith(
 
         if (timedOut) {
           log.warn(
-            { event: "revalidate.batch.dropped", outcome: "timeout" },
-            "revalidate.batch.dropped",
+            { event: "revalidate.flush.timeout", outcome: "timeout" },
+            "revalidate.flush.timeout",
           );
 
           return;

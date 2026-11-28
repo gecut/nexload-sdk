@@ -151,8 +151,8 @@ export function createRevalidateHandler(
   6. **Signed mode only (`secret` set; `!allowUnsigned && secret !== undefined`):** invalid/missing `x-revalidate-timestamp`, timestamp outside `±60` s (`TIMESTAMP_WINDOW_SECONDS`), or HMAC mismatch → `401` `{ error: "unauthorized" }`. With `allowUnsigned: true`, there is no signature or timestamp check (only method, content type, body presence/size, JSON schema, target count, and safe-pattern checks run), so anyone who can reach the route can trigger invalidations and `/api/revalidate` must be blocked at the public reverse proxy.
   7. JSON parse / shape failure → `400` (`"invalid_json"`, `"invalid_payload"`, `"invalid_tags"`, `"invalid_paths"`)
   8. `tags.length + paths.length` not in `1..50` → `400` `{ error: "invalid_batch_size" }`
-  9. Any unsafe tag or path → `400` `{ error: "unsafe_target" }` (zero cache calls executed)
-  10. Calls `revalidateTag(tag, "max")` for each tag and `revalidatePath(item.path, item.type)` for each path → `200` `{ revalidated: { tags, paths } }`.
+  9. Any unsafe tag or path (including a `%` not followed by two hex digits) → `400` `{ error: "unsafe_target" }` (zero cache calls executed)
+  10. Calls `revalidateTag(tag, "max")` for each tag and `revalidatePath(item.path, item.type)` for each path → `200` `{ revalidated: { tags, paths } }`. If a cache call throws → logs `revalidate.request.failed` (`outcome: "cache_error"`) and returns `500` `{ error: "cache_error" }`.
 
 ---
 
@@ -200,11 +200,12 @@ All logs use `@nexload-sdk/logger` child `{ module: "payload-revalidate" }`. Rec
 | --- | --- | --- | --- |
 | `revalidate.client.disabled` | Sender | `debug` | Emitted once when `enabled: false`; msg `"payload-revalidate disabled"`. |
 | `revalidate.batch.flushed` | Sender | `info` / `error` | `...meta`, `tagCount`, `pathCount`, `outcome: "ok"` (`info`) or `outcome: "failed"` + `err` (`error`). |
-| `revalidate.batch.dropped` | Sender | `warn` | Wait-cap timeout on pending batch (`...meta`, `tagCount`, `pathCount`, `outcome: "dropped"`) or `flush()` timeout (`outcome: "timeout"`). |
+| `revalidate.batch.dropped` | Sender | `warn` | Wait-cap timeout on pending batch (`...meta`, `tagCount`, `pathCount`, `outcome: "dropped"`). |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` hit its wait cap before pending work finished (`outcome: "timeout"`); nothing is dropped. |
 | `revalidate.target.dropped` | Sender | `warn` | `...meta`, `invalid`, `outcome: "dropped"`; msg `"invalid revalidate target dropped"`. |
 | `revalidate.hook.failed` | Sender | `error` | `collection`/`global`, `id?`, `err`; caught error inside hook. |
 | `revalidate.request.sent` | Sender | `info` | `...meta`, `attempt`, `durationMs`, `outcome: "ok"`, `tagCount`, `pathCount`. |
 | `revalidate.request.retried` | Sender | `warn` | `...meta`, `attempt`, `durationMs`, `outcome: "retry"`, `tagCount`, `pathCount`, `status?`, `err`. |
-| `revalidate.request.failed` | Sender | `error` | `...meta`, `attempt`, `durationMs`, `outcome: "failed"`, `tagCount`, `pathCount`, `status?`, `err`. |
+| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: `...meta`, `attempt`, `durationMs`, `outcome: "failed"`, `tagCount`, `pathCount`, `status?`, `err`. Receiver: `tagCount`, `pathCount`, `outcome: "cache_error"`, `err` (response `500` `{ error: "cache_error" }`). |
 | `revalidate.request.handled` | Receiver | `info` | `tagCount`, `pathCount`, `outcome: "ok"` (on `200`). |
 | `revalidate.request.rejected` | Receiver | `warn` | `outcome` (error reason string), `status` (`400`, `401` in signed mode only, `405`, `413`, `415`). |

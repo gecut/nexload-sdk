@@ -339,12 +339,13 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | --- | --- | --- | --- |
 | `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
 | `revalidate.batch.flushed` | Sender | `info` | Transaction batch flushed to sender |
-| `revalidate.batch.dropped` | Sender | `warn` | Wait cap exceeded (`outcome: "timeout"`) or flush failure |
+| `revalidate.batch.dropped` | Sender | `warn` | Transaction wait cap exceeded; the pending batch is discarded (`outcome: "dropped"`) |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` hit its wait cap before pending work finished (`outcome: "timeout"`); nothing is dropped |
 | `revalidate.target.dropped` | Sender | `warn` | Invalid tag or path dropped in hook (`outcome: "dropped"`) |
 | `revalidate.hook.failed` | Sender | `error` | Hook rule or snapshot resolution threw |
 | `revalidate.request.sent` | Sender | `info` | Batch POST succeeded |
 | `revalidate.request.retried` | Sender | `warn` | Retryable failure (`408`, `429`, `5xx`, network, timeout) |
-| `revalidate.request.failed` | Sender | `error` | Non-retryable response or retries exhausted |
+| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: non-retryable response or retries exhausted. Receiver: `revalidateTag`/`revalidatePath` threw (`outcome: "cache_error"`, response `500` `{ error: "cache_error" }`) |
 | `revalidate.request.handled` | Receiver | `info` | Valid request revalidated tags/paths (`200`) |
 | `revalidate.request.rejected` | Receiver | `warn` | Request rejected (`400`, `401`, `405`, `413`, `415`) |
 

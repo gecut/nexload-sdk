@@ -1448,7 +1448,7 @@ toSearchIndexText(...values: Array<string | number | null | undefined>) => strin
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L59)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L63)
 
 ### `toSearchKey`
 
@@ -1465,7 +1465,7 @@ Public function exported by @nexload-sdk/persian.
 ### `toSearchQuery`
 
 ```ts
-toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; }) => string
+toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; escape?: boolean; }) => string
 ```
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`

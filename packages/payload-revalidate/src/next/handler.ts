@@ -273,12 +273,27 @@ export function createHandler(
       return reject(400, "unsafe_target");
     }
 
-    for (const tag of tags) {
-      deps.revalidateTag(tag);
-    }
+    try {
+      for (const tag of tags) {
+        deps.revalidateTag(tag);
+      }
 
-    for (const item of paths) {
-      deps.revalidatePath(item.path, item.type);
+      for (const item of paths) {
+        deps.revalidatePath(item.path, item.type);
+      }
+    } catch (err) {
+      reqLog.error(
+        {
+          event: "revalidate.request.failed",
+          tagCount: tags.length,
+          pathCount: paths.length,
+          outcome: "cache_error",
+          err,
+        },
+        "revalidate.request.failed",
+      );
+
+      return Response.json({ error: "cache_error" }, { status: 500 });
     }
 
     reqLog.info(
