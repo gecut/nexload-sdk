@@ -2,12 +2,30 @@
 
 ## Signed Mode vs Unsigned Mode
 
-`createRevalidateHandler` enforces an exclusive union: pass either `secret` or `allowUnsigned: true`, never both and never `secret: undefined` (throws `TypeError` at route initialization).
+`createRevalidateHandler` enforces an exclusive union: pass either `secret` or `allowUnsigned: true`, never both and never `secret: undefined` (throws `TypeError` at route initialization). On the sender, `secret` is optional, so a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure).
 
 | Mode | Sender (`createRevalidator`) | Receiver (`createRevalidateHandler`) | When to use |
 | --- | --- | --- | --- |
-| Signed | `{ url, secret: process.env.WEB_REVALIDATION_SECRET }` | `{ secret: process.env.WEB_REVALIDATION_SECRET }` (or `string[]`) | Publicly reachable Next.js app or separate hosts. |
-| Unsigned | `{ url }` (omit `secret`; still sends `x-revalidate-timestamp`) | `{ allowUnsigned: true }` | Private Docker-internal network where the public reverse proxy blocks `/api/revalidate`. |
+| Signed | `{ url, secret }` (after failing fast if `WEB_REVALIDATION_SECRET` is missing or empty) | `{ secret }` or `string[]` (after failing fast if `WEB_REVALIDATION_SECRET` is missing or empty) | Publicly reachable Next.js app or separate hosts. |
+| Unsigned | `{ url }` (leave `secret` out; still sends `x-revalidate-timestamp`) | `{ allowUnsigned: true }` | Private Docker-internal network where the public reverse proxy blocks `/api/revalidate`. |
+
+In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when it is missing or empty, then pass the defined string to `createRevalidator`:
+
+```ts
+import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+
+const secret = process.env.WEB_REVALIDATION_SECRET;
+if (!secret) {
+  throw new Error("WEB_REVALIDATION_SECRET is required");
+}
+
+export const revalidator = createRevalidator({
+  url: process.env.WEB_URL,
+  secret,
+});
+```
+
+Leave `secret` out only when the receiver uses `allowUnsigned: true`.
 
 ### Signed Mode Verification Details
 

@@ -5,9 +5,10 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Wire @nexload-sdk/payload-revalidate between a localized Payload CMS app (collections: 'products' with an existing afterChange hook and localized slugs; global: 'site-settings') and a Next.js App Router storefront in signed mode.",
-      "expected_output": "A shared createRevalidator instance, spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts POST export that reads WEB_REVALIDATION_SECRET, throws when missing, and passes a defined secret string to createRevalidateHandler (which also throws TypeError at creation if secret is undefined).",
+      "expected_output": "Reads WEB_REVALIDATION_SECRET and fails fast at startup when missing or empty before creating a shared createRevalidator({ url: process.env.WEB_URL, secret }) (leaving secret out only when the receiver uses allowUnsigned: true), spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts POST export that reads WEB_REVALIDATION_SECRET, throws when missing, and passes a defined secret string to createRevalidateHandler (which also throws TypeError at creation if secret is undefined).",
       "expectations": [
-        "Creates a single shared revalidator with createRevalidator({ url: process.env.WEB_URL, secret: process.env.WEB_REVALIDATION_SECRET }).",
+        "Reads process.env.WEB_REVALIDATION_SECRET at sender startup, fails fast (throws) when it is missing or empty, and passes the defined string to a single shared createRevalidator({ url: process.env.WEB_URL, secret }) instead of passing string | undefined.",
+        "Notes that sender secret is optional (so a missing or empty WEB_REVALIDATION_SECRET silently sends unsigned requests that a signed receiver rejects with 401 and hooks only log) and that secret should be left out only when the receiver uses allowUnsigned: true.",
         "Composes products hooks by spreading existing afterChange alongside ...productHooks.afterChange and including ...productHooks.afterDelete.",
         "Builds locale-scoped tags across ctx.locales using a non-localized identifier (doc.id) rather than assuming a single locale slug.",
         "Attaches site-settings via revalidator.globalHooks('site-settings', ...).afterChange.",

@@ -41,7 +41,8 @@ Treat package implementation and README as authoritative:
 
 ```
 1. Sender Setup (@nexload-sdk/payload-revalidate):
-   ├── Normal runtime ──► Single shared createRevalidator({ url: process.env.WEB_URL, secret: process.env.WEB_REVALIDATION_SECRET })
+   ├── Signed mode    ──► Read WEB_REVALIDATION_SECRET, fail fast at startup if missing/empty (if (!secret) throw new Error(...)), then share createRevalidator({ url: process.env.WEB_URL, secret })
+   ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true behind a private proxy
    └── Disabled env   ──► enabled: false (no-op hooks/send/flush; url not required)
 
 2. Hook Composition & Rules:
@@ -78,11 +79,12 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **Node.js runtime required for `./next`:** `createRevalidateHandler` uses `next/cache`; never set `runtime = "edge"`. Root `.` never imports `next`.
 - **`versions.maxPerDoc: 1`:** Recovering a prior published snapshot when `previousDoc` is a draft needs at least two retained versions; `maxPerDoc: 1` blocks recovery.
 - **`localizeStatus: true`:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `rules.isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1, and stable or `id`-based tags alone do not fix this because when no snapshot is public the hook emits no targets. After unpublishing or publishing a renamed draft, call `await revalidator.send({ tags, paths })` with the old targets only after the owning transaction commits (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you opened it with `initTransaction`), and never inside someone else's transaction (such as a hook or a job step sharing `req`), since `send()` posts before commit and throws on failure.
+- **Optional sender `secret`:** On `createRevalidator`, `secret` is optional, so a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure). In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when it is missing or empty, then pass the defined string to `createRevalidator`. Leave `secret` out only when the receiver uses `allowUnsigned: true`.
 - **No durable delivery or fan-out:** Batches live in memory per transaction with bounded retries (`retries: 2`, `timeoutMs: 3000`); each `createRevalidator` targets one `url`.
 
 ## Review checklist for consumer setup
 
-1. Is one `createRevalidator` instance shared, and does startup fail fast with `TypeError` only if `url` is missing when `enabled !== false`?
+1. Is one `createRevalidator` instance shared, does `url` fail fast with `TypeError` only when `enabled !== false`, and in signed mode does startup read `WEB_REVALIDATION_SECRET`, fail fast if missing or empty, and pass the defined string to `createRevalidator` (leaving `secret` out only when the receiver uses `allowUnsigned: true`)?
 2. Are existing `afterChange` and `afterDelete` hooks preserved via spread (`afterChange: [...existingAfterChange, ...r.afterChange]`, `afterDelete: [...existingAfterDelete, ...r.afterDelete]`, and `afterChange: [...existingAfterChange, ...gr.afterChange]` on globals)?
 3. Do localized collections emit cross-locale tags across `locales` from a non-localized `doc.id` (or resolved locale slugs), matching a shared `CACHE_TAGS` map and handling `locale === "all"` safely?
 4. Do custom active-flag collections define `rules.isPublic`, do `localizeStatus: true` collections define a custom `rules.isPublic` handling both `_status` shapes (string compared to `"published"` on single-locale requests where localized fields are flattened; per-locale map checking the locale(s) you care about when locale is `"all"`) AND call `await revalidator.send({ tags, paths })` with old targets only after the owning transaction commits (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if passing a `req` opened with `initTransaction`)—never inside someone else's transaction such as a hook or a job step sharing `req` (since `send()` posts before commit and throws on failure, while v1 snapshot resolution is not guaranteed and stable/`id` tags emit nothing when no snapshot is public)—and do versioned collections/globals avoid `versions: { maxPerDoc: 1 }`?

@@ -57,13 +57,18 @@ Create a single `revalidator` instance in your Payload server and share it acros
 ```ts
 import { createRevalidator } from "@nexload-sdk/payload-revalidate";
 
+const secret = process.env.WEB_REVALIDATION_SECRET;
+if (!secret) {
+  throw new Error("WEB_REVALIDATION_SECRET is required");
+}
+
 export const revalidator = createRevalidator({
   url: process.env.WEB_URL,
-  secret: process.env.WEB_REVALIDATION_SECRET,
+  secret,
 });
 ```
 
-If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
+If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
 
 ### `RevalidatorOptions`
 
