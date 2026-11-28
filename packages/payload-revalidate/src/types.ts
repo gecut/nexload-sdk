@@ -45,7 +45,13 @@ export type RevalidatorOptions = {
   retries?: number;
 };
 
-export type Transport = (batch: WireBatch) => Promise<void>;
+export type BatchMeta = {
+  collection?: string;
+  global?: string;
+  id?: string | number;
+};
+
+export type Transport = (batch: WireBatch, meta?: BatchMeta) => Promise<void>;
 
 export type Revalidator = {
   hooks<S extends CollectionSlug>(

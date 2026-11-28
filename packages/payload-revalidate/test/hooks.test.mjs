@@ -551,3 +551,47 @@ test("K1: hook batch logs failed chunk and flushes remaining chunks", async () =
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("L1: hook batch whose single chunk gets 401 logs revalidate.request.failed once with collection", async () => {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(401);
+    res.end("{}");
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = server.address();
+  const { logger, entries } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: `http://127.0.0.1:${port}`,
+    retries: 2,
+    logger,
+  });
+
+  try {
+    const { afterChange } = revalidator.hooks("products", {
+      tags: ({ doc }) => [`p:${doc.slug}`],
+    });
+
+    await afterChange[0]({
+      doc: { id: 1, slug: "a" },
+      previousDoc: {},
+      operation: "create",
+      req: makeReq(),
+      collection: { slug: "products" },
+    });
+
+    await revalidator.flush();
+
+    const failed = entries.filter(
+      (e) => e.event === "revalidate.request.failed",
+    );
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].collection, "products");
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

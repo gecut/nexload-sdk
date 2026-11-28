@@ -1,4 +1,9 @@
-import type { Revalidator, RevalidatorOptions, WireBatch } from "./types";
+import type {
+  BatchMeta,
+  Revalidator,
+  RevalidatorOptions,
+  WireBatch,
+} from "./types";
 
 import { createRevalidatorWith } from "./revalidator";
 
@@ -13,7 +18,7 @@ export function createTestRevalidator(options?: Partial<RevalidatorOptions>): {
   const calls: WireBatch[] = [];
   const revalidator = createRevalidatorWith(
     { url: "http://test.invalid", ...options },
-    async (batch) => {
+    async (batch: WireBatch, _meta?: BatchMeta) => {
       calls.push(batch);
     },
   );

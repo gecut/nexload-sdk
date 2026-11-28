@@ -2,15 +2,11 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import type { Transport, WireBatch, WirePath } from "./types";
+import type { BatchMeta, Transport, WireBatch, WirePath } from "./types";
 
 import { chunkBatch } from "./wire";
 
-export type BatchMeta = {
-  collection?: string;
-  global?: string;
-  id?: string | number;
-};
+export type { BatchMeta };
 
 type BatchEntry = {
   req: PayloadRequest;
@@ -105,21 +101,10 @@ export function createBatcher(options: {
 
       for (const chunk of chunks) {
         try {
-          await transport(chunk);
+          await transport(chunk, entry.meta);
         } catch (err) {
           failedChunks += 1;
           firstError ??= err;
-          logger.error(
-            {
-              event: "revalidate.request.failed",
-              ...entry.meta,
-              tagCount: chunk.tags.length,
-              pathCount: chunk.paths.length,
-              outcome: "failed",
-              err,
-            },
-            "revalidate.request.failed",
-          );
         }
       }
 

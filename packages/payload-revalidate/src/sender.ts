@@ -2,7 +2,12 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { traceHeaders } from "@nexload-sdk/logger";
 
-import type { RevalidatorOptions, Transport, WireBatch } from "./types";
+import type {
+  BatchMeta,
+  RevalidatorOptions,
+  Transport,
+  WireBatch,
+} from "./types";
 
 import {
   SIGNATURE_HEADER,
@@ -63,7 +68,7 @@ export function createSender(options: SenderOptions): Transport {
   const targetUrl = buildTargetUrl(options.url, options.endpoint);
   const maxAttempts = Math.max(1, 1 + options.retries);
 
-  return async (batch: WireBatch): Promise<void> => {
+  return async (batch: WireBatch, meta?: BatchMeta): Promise<void> => {
     const body = JSON.stringify(batch);
     const tagCount = batch.tags.length;
     const pathCount = batch.paths.length;
@@ -103,6 +108,7 @@ export function createSender(options: SenderOptions): Transport {
           options.logger.info(
             {
               event: "revalidate.request.sent",
+              ...meta,
               attempt,
               durationMs,
               outcome: "ok",
@@ -126,6 +132,7 @@ export function createSender(options: SenderOptions): Transport {
           options.logger.warn(
             {
               event: "revalidate.request.retried",
+              ...meta,
               attempt,
               durationMs,
               outcome: "retry",
@@ -144,6 +151,7 @@ export function createSender(options: SenderOptions): Transport {
         options.logger.error(
           {
             event: "revalidate.request.failed",
+            ...meta,
             attempt,
             durationMs,
             outcome: "failed",
@@ -174,6 +182,7 @@ export function createSender(options: SenderOptions): Transport {
           options.logger.warn(
             {
               event: "revalidate.request.retried",
+              ...meta,
               attempt,
               durationMs,
               outcome: "retry",
@@ -191,6 +200,7 @@ export function createSender(options: SenderOptions): Transport {
         options.logger.error(
           {
             event: "revalidate.request.failed",
+            ...meta,
             attempt,
             durationMs,
             outcome: "failed",
