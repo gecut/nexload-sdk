@@ -1,8 +1,10 @@
 export { createRevalidator } from "./revalidator";
 export type {
+  Ctx,
   PathTarget,
   Revalidator,
   RevalidatorOptions,
+  Rules,
   Targets,
   WireBatch,
   WirePath,

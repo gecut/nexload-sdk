@@ -1,17 +1,164 @@
-import { logger } from "@nexload-sdk/logger";
-
 import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionSlug,
+  DataFromCollectionSlug,
+  DataFromGlobalSlug,
+  GlobalAfterChangeHook,
+  GlobalSlug,
+  PayloadRequest,
+  TypedLocale,
+} from "payload";
+
+import { logger, type Logger } from "@nexload-sdk/logger";
+
+import type { BatchMeta } from "./batch";
+import type {
+  Ctx,
+  PathTarget,
   Revalidator,
   RevalidatorOptions,
+  Rules,
   Targets,
   Transport,
 } from "./types";
 
+import { createBatcher } from "./batch";
 import { createSender } from "./sender";
+import { defaultIsPublic, resolveSnapshots } from "./visibility";
 import { chunkBatch, normalizeTargets, REVALIDATE_ENDPOINT } from "./wire";
 
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_RETRIES = 2;
+const DEFAULT_WAIT_CAP_MS = 5000;
+
+function normalizePreviousDoc<D extends Record<string, unknown>>(
+  previousDoc: D | undefined,
+): D | undefined {
+  if (!previousDoc || Object.keys(previousDoc).length === 0) {
+    return undefined;
+  }
+
+  return previousDoc;
+}
+
+function resolveLocales(req: PayloadRequest): {
+  locale: TypedLocale | null;
+  locales: TypedLocale[];
+} {
+  const loc = req.payload.config.localization;
+
+  if (!loc) {
+    return { locale: null, locales: [] };
+  }
+
+  const locales = loc.localeCodes as TypedLocale[];
+  const locale = (req.locale ?? loc.defaultLocale) as TypedLocale;
+
+  return { locale, locales };
+}
+
+function collectRuleTargets<D extends Record<string, unknown>>(
+  snapshots: D[],
+  previousDoc: D | undefined,
+  operation: "create" | "update" | "delete",
+  req: PayloadRequest,
+  rules: Rules<D>,
+): { tags: string[]; paths: PathTarget[] } {
+  const { locale, locales } = resolveLocales(req);
+  const tags: string[] = [];
+  const paths: PathTarget[] = [];
+
+  for (const snapshot of snapshots) {
+    const ctx: Ctx<D> = {
+      doc: snapshot,
+      previousDoc,
+      locale,
+      locales,
+      operation,
+      req,
+    };
+
+    if (typeof rules.tags === "function") {
+      tags.push(...rules.tags(ctx));
+    } else if (Array.isArray(rules.tags)) {
+      tags.push(...rules.tags);
+    }
+
+    if (typeof rules.paths === "function") {
+      paths.push(...rules.paths(ctx));
+    } else if (Array.isArray(rules.paths)) {
+      paths.push(...rules.paths);
+    }
+  }
+
+  return { tags, paths };
+}
+
+async function processHook<D extends Record<string, unknown>>(input: {
+  operation: "create" | "update" | "delete";
+  doc: D;
+  previousDoc: D | undefined;
+  req: PayloadRequest;
+  rules: Rules<D>;
+  meta: BatchMeta;
+  readMain: () => Promise<Record<string, unknown> | null>;
+  batcher: ReturnType<typeof createBatcher>;
+  log: Logger;
+}): Promise<void> {
+  const {
+    operation,
+    doc,
+    previousDoc,
+    req,
+    rules,
+    meta,
+    readMain,
+    batcher,
+    log,
+  } = input;
+
+  const isPublic = rules.isPublic ?? defaultIsPublic;
+  const snapshots = await resolveSnapshots({
+    operation,
+    doc,
+    previousDoc,
+    isPublic,
+    readMain,
+  });
+
+  if (snapshots.length === 0) {
+    return;
+  }
+
+  const normalizedPrev = normalizePreviousDoc(previousDoc);
+  const rawTargets = collectRuleTargets(
+    snapshots,
+    normalizedPrev,
+    operation,
+    req,
+    rules,
+  );
+  const { batch, invalid } = normalizeTargets(rawTargets);
+
+  if (invalid.length > 0) {
+    log.warn(
+      {
+        event: "revalidate.target.dropped",
+        ...meta,
+        invalid,
+        outcome: "dropped",
+      },
+      "invalid revalidate target dropped",
+    );
+  }
+
+  if (batch.tags.length === 0 && batch.paths.length === 0) {
+    return;
+  }
+
+  batcher.add(req, batch, meta);
+}
 
 /**
  * Internal factory accepting a custom transport for testing.
@@ -25,9 +172,23 @@ export function createRevalidatorWith(
   });
 
   if (options.enabled === false) {
-    log.debug("payload-revalidate disabled");
+    log.debug(
+      { event: "revalidate.client.disabled" },
+      "payload-revalidate disabled",
+    );
 
     return {
+      hooks() {
+        return {
+          afterChange: [({ doc }) => doc],
+          afterDelete: [({ doc }) => doc],
+        };
+      },
+      globalHooks() {
+        return {
+          afterChange: [({ doc }) => doc],
+        };
+      },
       async send() {},
       async flush() {},
     };
@@ -37,23 +198,217 @@ export function createRevalidatorWith(
     throw new TypeError("payload-revalidate: url is required");
   }
 
+  const batcher = createBatcher({
+    transport,
+    logger: log,
+    waitCapMs: DEFAULT_WAIT_CAP_MS,
+  });
+  const inFlightSends = new Set<Promise<void>>();
+
   return {
-    async send(targets: Targets): Promise<void> {
-      const { batch, invalid } = normalizeTargets(targets);
+    hooks<S extends CollectionSlug>(
+      slug: S,
+      rules: Rules<DataFromCollectionSlug<S>>,
+    ): {
+      afterChange: CollectionAfterChangeHook[];
+      afterDelete: CollectionAfterDeleteHook[];
+    } {
+      type Doc = DataFromCollectionSlug<S> & Record<string, unknown>;
 
-      if (invalid.length > 0) {
-        throw new TypeError(
-          `payload-revalidate: invalid targets: ${invalid.join(", ")}`,
-        );
-      }
+      const afterChange: CollectionAfterChangeHook = async ({
+        doc,
+        previousDoc,
+        operation,
+        req,
+        collection,
+      }) => {
+        try {
+          if (
+            req.context.skipRevalidate === true ||
+            collection.slug !== slug
+          ) {
+            return doc;
+          }
 
-      const chunks = chunkBatch(batch);
+          const record = doc as unknown as Doc;
+          const prevRecord = previousDoc as unknown as Doc | undefined;
 
-      for (const chunk of chunks) {
-        await transport(chunk);
+          await processHook<Doc>({
+            operation,
+            doc: record,
+            previousDoc: prevRecord,
+            req,
+            rules: rules as unknown as Rules<Doc>,
+            meta: {
+              collection: slug,
+              id: (record as { id?: string | number }).id,
+            },
+            readMain: () =>
+              req.payload.db.findOne({
+                collection: slug,
+                where: {
+                  id: { equals: (record as { id?: string | number }).id },
+                },
+                req,
+              }) as Promise<Record<string, unknown> | null>,
+            batcher,
+            log,
+          });
+        } catch (err) {
+          log.error(
+            {
+              event: "revalidate.hook.failed",
+              collection: slug,
+              id: (doc as { id?: string | number }).id,
+              err,
+            },
+            "revalidate hook failed",
+          );
+        }
+
+        return doc;
+      };
+
+      const afterDelete: CollectionAfterDeleteHook = async ({
+        doc,
+        req,
+        collection,
+      }) => {
+        try {
+          if (
+            req.context.skipRevalidate === true ||
+            collection.slug !== slug
+          ) {
+            return doc;
+          }
+
+          const record = doc as unknown as Doc;
+
+          await processHook<Doc>({
+            operation: "delete",
+            doc: record,
+            previousDoc: undefined,
+            req,
+            rules: rules as unknown as Rules<Doc>,
+            meta: {
+              collection: slug,
+              id: (record as { id?: string | number }).id,
+            },
+            readMain: async () => null,
+            batcher,
+            log,
+          });
+        } catch (err) {
+          log.error(
+            {
+              event: "revalidate.hook.failed",
+              collection: slug,
+              id: (doc as { id?: string | number }).id,
+              err,
+            },
+            "revalidate hook failed",
+          );
+        }
+
+        return doc;
+      };
+
+      return {
+        afterChange: [afterChange],
+        afterDelete: [afterDelete],
+      };
+    },
+
+    globalHooks<S extends GlobalSlug>(
+      slug: S,
+      rules: Rules<DataFromGlobalSlug<S>>,
+    ): {
+      afterChange: GlobalAfterChangeHook[];
+    } {
+      type Doc = DataFromGlobalSlug<S> & Record<string, unknown>;
+
+      const afterChange: GlobalAfterChangeHook = async ({
+        doc,
+        previousDoc,
+        req,
+        global,
+      }) => {
+        try {
+          if (req.context.skipRevalidate === true || global.slug !== slug) {
+            return doc;
+          }
+
+          const record = doc as unknown as Doc;
+          const prevRecord = previousDoc as unknown as Doc | undefined;
+
+          await processHook<Doc>({
+            operation: "update",
+            doc: record,
+            previousDoc: prevRecord,
+            req,
+            rules: rules as unknown as Rules<Doc>,
+            meta: { global: slug },
+            readMain: () =>
+              req.payload.db.findGlobal({
+                slug,
+                req,
+              }) as Promise<Record<string, unknown> | null>,
+            batcher,
+            log,
+          });
+        } catch (err) {
+          log.error(
+            {
+              event: "revalidate.hook.failed",
+              global: slug,
+              err,
+            },
+            "revalidate global hook failed",
+          );
+        }
+
+        return doc;
+      };
+
+      return {
+        afterChange: [afterChange],
+      };
+    },
+
+    send(targets: Targets): Promise<void> {
+      const task = (async () => {
+        const { batch, invalid } = normalizeTargets(targets);
+
+        if (invalid.length > 0) {
+          throw new TypeError(
+            `payload-revalidate: invalid targets: ${invalid.join(", ")}`,
+          );
+        }
+
+        const chunks = chunkBatch(batch);
+
+        for (const chunk of chunks) {
+          await transport(chunk);
+        }
+      })();
+
+      inFlightSends.add(task);
+      const cleanup = () => {
+        inFlightSends.delete(task);
+      };
+
+      task.then(cleanup, cleanup);
+
+      return task;
+    },
+
+    async flush(): Promise<void> {
+      await batcher.flush();
+
+      while (inFlightSends.size > 0) {
+        await Promise.allSettled(inFlightSends);
       }
     },
-    async flush(): Promise<void> {},
   };
 }
 
@@ -69,14 +424,38 @@ export function createRevalidator(options: RevalidatorOptions): Revalidator {
     throw new TypeError("payload-revalidate: url is required");
   }
 
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  if (
+    typeof timeoutMs !== "number" ||
+    !Number.isFinite(timeoutMs) ||
+    timeoutMs <= 0
+  ) {
+    throw new TypeError(
+      "payload-revalidate: timeoutMs must be a finite number > 0",
+    );
+  }
+
+  const retries = options.retries ?? DEFAULT_RETRIES;
+
+  if (
+    typeof retries !== "number" ||
+    !Number.isInteger(retries) ||
+    retries < 0
+  ) {
+    throw new TypeError(
+      "payload-revalidate: retries must be a finite integer >= 0",
+    );
+  }
+
   const log = (options.logger ?? logger).child({
     module: "payload-revalidate",
   });
   const transport = createSender({
     url: options.url,
     endpoint: options.endpoint ?? REVALIDATE_ENDPOINT,
-    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    retries: options.retries ?? DEFAULT_RETRIES,
+    timeoutMs,
+    retries,
     secret: options.secret,
     logger: log,
   });

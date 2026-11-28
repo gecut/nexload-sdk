@@ -1,0 +1,416 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createTestLogger } from "@nexload-sdk/logger/testing";
+
+import { createTestRevalidator } from "../dist/testing.mjs";
+
+function makeReq(overrides = {}) {
+  return {
+    transactionID: undefined,
+    context: {},
+    payload: {
+      config: { localization: false },
+      db: {
+        findOne: async () => null,
+        findGlobal: async () => null,
+      },
+    },
+    ...overrides,
+  };
+}
+
+test("no transaction flushes on microtask", async () => {
+  const { logger } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq();
+  const hookPromise = afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  assert.equal(calls.length, 0);
+  await hookPromise;
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["p:a"], paths: [] });
+});
+
+test("waits for transaction before flushing", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: "tx1" });
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(calls.length, 0);
+
+  delete req.transactionID;
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["p:a"], paths: [] });
+});
+
+test("waits for Promise transactionID before polling for removal", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: Promise.resolve("tx2") });
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  req.transactionID = "tx2";
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(calls.length, 0);
+
+  delete req.transactionID;
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["p:a"], paths: [] });
+});
+
+test("falsy Promise transactionID left in place flushes on microtask without waiting for cap", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: Promise.resolve(undefined) });
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  const start = Date.now();
+  await revalidator.flush();
+  const elapsed = Date.now() - start;
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["p:a"], paths: [] });
+  assert.ok(elapsed < 500, `Expected elapsed < 500ms, got ${elapsed}ms`);
+});
+
+test("two hooks in same req merge into one deduplicated batch", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => ["products", `p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: "tx-merge" });
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+  await afterChange[0]({
+    doc: { id: 2, slug: "b" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  delete req.transactionID;
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["products", "p:a", "p:b"], paths: [] });
+});
+
+test("two reqs produce two separate batches", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+  await afterChange[0]({
+    doc: { id: 2, slug: "b" },
+    previousDoc: {},
+    operation: "create",
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+
+  await revalidator.flush();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls, [
+    { tags: ["p:a"], paths: [] },
+    { tags: ["p:b"], paths: [] },
+  ]);
+});
+
+test("wait cap drops batch after ~5000ms when transaction stays open", async () => {
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: "tx-stuck" });
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  const start = Date.now();
+  await revalidator.flush();
+  const elapsed = Date.now() - start;
+
+  assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
+  assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
+  assert.equal(calls.length, 0);
+  assert.ok(entries.some((e) => e.event === "revalidate.batch.dropped"));
+});
+
+test("skipRevalidate and slug mismatch are no-ops without invoking rules", async () => {
+  let ruleCalls = 0;
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => {
+      ruleCalls += 1;
+      return [`p:${doc.slug}`];
+    },
+  });
+
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req: makeReq({ context: { skipRevalidate: true } }),
+    collection: { slug: "products" },
+  });
+  await afterChange[0]({
+    doc: { id: 2, slug: "b" },
+    previousDoc: {},
+    operation: "create",
+    req: makeReq(),
+    collection: { slug: "pages" },
+  });
+
+  await revalidator.flush();
+  assert.equal(ruleCalls, 0);
+  assert.equal(calls.length, 0);
+});
+
+test("rules throwing returns doc without throwing and logs error", async () => {
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: () => {
+      throw new Error("boom");
+    },
+  });
+
+  const doc = { id: 1, slug: "a" };
+  const returned = await afterChange[0]({
+    doc,
+    previousDoc: {},
+    operation: "create",
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+
+  assert.equal(returned, doc);
+  await revalidator.flush();
+  assert.equal(calls.length, 0);
+  assert.ok(entries.some((e) => e.level === "error" && e.event));
+});
+
+test("afterChange and afterDelete return doc", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange, afterDelete } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const doc = { id: 1, slug: "a" };
+  const afterChangeResult = await afterChange[0]({
+    doc,
+    previousDoc: {},
+    operation: "create",
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+  const afterDeleteResult = await afterDelete[0]({
+    doc,
+    id: 1,
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+
+  assert.equal(afterChangeResult, doc);
+  assert.equal(afterDeleteResult, doc);
+  await revalidator.flush();
+  assert.equal(calls.length, 2);
+});
+
+test("rename sends both new and old tags", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  await afterChange[0]({
+    doc: { id: 1, slug: "b", _status: "published" },
+    previousDoc: { id: 1, slug: "a", _status: "published" },
+    operation: "update",
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["p:b", "p:a"], paths: [] });
+});
+
+test("locales passed to rules reflect localization config and req.locale", async () => {
+  const seen = [];
+  const { revalidator } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ locale, locales }) => {
+      seen.push({ locale, locales });
+      return ["ok"];
+    },
+  });
+
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req: makeReq({
+      payload: {
+        config: {
+          localization: {
+            localeCodes: ["fa", "en"],
+            defaultLocale: "fa",
+          },
+        },
+        db: { findOne: async () => null },
+      },
+    }),
+    collection: { slug: "products" },
+  });
+
+  await afterChange[0]({
+    doc: { id: 2, slug: "b" },
+    previousDoc: {},
+    operation: "create",
+    req: makeReq(),
+    collection: { slug: "products" },
+  });
+
+  assert.deepEqual(seen, [
+    { locale: "fa", locales: ["fa", "en"] },
+    { locale: null, locales: [] },
+  ]);
+});
+
+test("enabled false hooks return doc and do not invoke rules", async () => {
+  let ruleCalls = 0;
+  const { revalidator, calls } = createTestRevalidator({ enabled: false });
+  const { afterChange, afterDelete } = revalidator.hooks("products", {
+    tags: () => {
+      ruleCalls += 1;
+      return ["x"];
+    },
+  });
+  const { afterChange: globalAfterChange } = revalidator.globalHooks(
+    "settings",
+    {
+      tags: () => {
+        ruleCalls += 1;
+        return ["y"];
+      },
+    },
+  );
+
+  const doc = { id: 1, slug: "a" };
+  assert.equal(
+    await afterChange[0]({
+      doc,
+      previousDoc: {},
+      operation: "create",
+      req: makeReq(),
+      collection: { slug: "products" },
+    }),
+    doc,
+  );
+  assert.equal(
+    await afterDelete[0]({
+      doc,
+      id: 1,
+      req: makeReq(),
+      collection: { slug: "products" },
+    }),
+    doc,
+  );
+  assert.equal(
+    await globalAfterChange[0]({
+      doc,
+      previousDoc: {},
+      req: makeReq(),
+      global: { slug: "settings" },
+    }),
+    doc,
+  );
+
+  await revalidator.flush();
+  assert.equal(ruleCalls, 0);
+  assert.equal(calls.length, 0);
+});
+
+test("globalHooks flushes through the same batcher path", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.globalHooks("settings", {
+    tags: () => ["settings"],
+  });
+
+  const doc = { title: "Site" };
+  const returned = await afterChange[0]({
+    doc,
+    previousDoc: { title: "Old" },
+    req: makeReq(),
+    global: { slug: "settings" },
+  });
+
+  assert.equal(returned, doc);
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["settings"], paths: [] });
+});

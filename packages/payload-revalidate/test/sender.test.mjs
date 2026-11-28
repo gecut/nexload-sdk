@@ -78,7 +78,13 @@ test("sends signed JSON", async () => {
       }),
       true,
     );
-    assert.ok(entries.some((e) => e.msg === "revalidate.request.sent"));
+    assert.ok(
+      entries.some(
+        (e) =>
+          e.event === "revalidate.request.sent" &&
+          e.msg === "revalidate.request.sent",
+      ),
+    );
   } finally {
     await server.close();
   }
@@ -124,9 +130,17 @@ test("retries 503 then succeeds", async () => {
     await revalidator.send({ tags: ["products"] });
 
     assert.equal(server.requests.length, 3);
-    const retried = entries.filter((e) => e.msg === "revalidate.request.retried");
+    const retried = entries.filter(
+      (e) => e.event === "revalidate.request.retried",
+    );
     assert.equal(retried.length, 2);
-    assert.ok(entries.some((e) => e.msg === "revalidate.request.sent"));
+    assert.ok(
+      entries.some(
+        (e) =>
+          e.event === "revalidate.request.sent" &&
+          e.msg === "revalidate.request.sent",
+      ),
+    );
   } finally {
     await server.close();
   }
@@ -152,7 +166,7 @@ test("does not retry 401", async () => {
     );
 
     assert.equal(server.requests.length, 1);
-    assert.ok(entries.some((e) => e.msg === "revalidate.request.failed"));
+    assert.ok(entries.some((e) => e.event === "revalidate.request.failed"));
   } finally {
     await server.close();
   }
@@ -226,7 +240,11 @@ test("throws on missing url unless enabled is false", async () => {
 
   await disabled.send({ tags: ["products"] });
   await disabled.flush();
-  assert.ok(entries.some((e) => e.level === "debug"));
+  assert.ok(
+    entries.some(
+      (e) => e.level === "debug" && e.event === "revalidate.client.disabled",
+    ),
+  );
 });
 
 test("send rejects invalid target with zero requests", async () => {
@@ -265,6 +283,73 @@ test("x-trace-id forwarded from log context", async () => {
 
     assert.equal(server.requests.length, 1);
     assert.equal(server.requests[0].headers["x-trace-id"], "trace-12345678");
+  } finally {
+    await server.close();
+  }
+});
+
+test("flush waits for unawaited in-flight send calls", async () => {
+  const server = await startTestServer(async (_req, res) => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    res.writeHead(200);
+    res.end("{}");
+  });
+
+  try {
+    const { logger } = createTestLogger();
+    const revalidator = createRevalidator({ url: server.url, logger });
+
+    void revalidator.send({ tags: ["products"] });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+  } finally {
+    await server.close();
+  }
+});
+
+test("throws TypeError for invalid retries or timeoutMs", () => {
+  for (const retries of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => createRevalidator({ url: "http://127.0.0.1:3000", retries }),
+      TypeError,
+    );
+  }
+
+  for (const timeoutMs of [
+    Number.NaN,
+    0,
+    -100,
+    Number.POSITIVE_INFINITY,
+  ]) {
+    assert.throws(
+      () => createRevalidator({ url: "http://127.0.0.1:3000", timeoutMs }),
+      TypeError,
+    );
+  }
+});
+
+test("does not follow redirects and treats 302 as non-retryable failure", async () => {
+  const server = await startTestServer((_req, res) => {
+    res.writeHead(302, { location: "/other" });
+    res.end();
+  });
+
+  try {
+    const { logger, entries } = createTestLogger();
+    const revalidator = createRevalidator({
+      url: server.url,
+      retries: 2,
+      logger,
+    });
+
+    await assert.rejects(
+      () => revalidator.send({ tags: ["products"] }),
+      (err) => err instanceof Error && err.status === 302,
+    );
+
+    assert.equal(server.requests.length, 1);
+    assert.ok(entries.some((e) => e.event === "revalidate.request.failed"));
   } finally {
     await server.close();
   }

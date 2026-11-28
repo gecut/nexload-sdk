@@ -1,0 +1,293 @@
+import type { PayloadRequest } from "payload";
+
+import type { Logger } from "@nexload-sdk/logger";
+
+import type { Transport, WireBatch, WirePath } from "./types";
+
+import { chunkBatch } from "./wire";
+
+export type BatchMeta = {
+  collection?: string;
+  global?: string;
+  id?: string | number;
+};
+
+type BatchEntry = {
+  req: PayloadRequest;
+  tags: Set<string>;
+  paths: Map<string, WirePath>;
+  meta: BatchMeta;
+  waiter: Promise<void>;
+};
+
+const POLL_INTERVAL_MS = 10;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === "object" || typeof value === "function") &&
+    "then" in value &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
+function mergeIntoEntry(entry: BatchEntry, batch: WireBatch): void {
+  for (const tag of batch.tags) {
+    entry.tags.add(tag);
+  }
+
+  for (const pathTarget of batch.paths) {
+    const key = `${pathTarget.type ?? ""}|${pathTarget.path}`;
+
+    if (!entry.paths.has(key)) {
+      entry.paths.set(key, pathTarget);
+    }
+  }
+}
+
+/**
+ * Creates a per-request batcher that waits for Payload transactions to settle before sending.
+ */
+export function createBatcher(options: {
+  transport: Transport;
+  logger: Logger;
+  waitCapMs: number;
+}): {
+  add(req: PayloadRequest, batch: WireBatch, meta: BatchMeta): void;
+  flush(): Promise<void>;
+} {
+  const { transport, logger, waitCapMs } = options;
+  const entriesByReq = new WeakMap<PayloadRequest, BatchEntry>();
+  const pendingEntries = new Set<BatchEntry>();
+  const inFlightSends = new Set<Promise<void>>();
+
+  async function doFlush(entry: BatchEntry): Promise<void> {
+    if (entriesByReq.get(entry.req) === entry) {
+      entriesByReq.delete(entry.req);
+    }
+
+    pendingEntries.delete(entry);
+
+    const wireBatch: WireBatch = {
+      tags: [...entry.tags],
+      paths: [...entry.paths.values()],
+    };
+
+    if (wireBatch.tags.length === 0 && wireBatch.paths.length === 0) {
+      return;
+    }
+
+    const chunks = chunkBatch(wireBatch);
+    const sendPromise = (async () => {
+      try {
+        for (const chunk of chunks) {
+          await transport(chunk);
+        }
+
+        logger.info(
+          {
+            event: "revalidate.batch.flushed",
+            ...entry.meta,
+            tagCount: wireBatch.tags.length,
+            pathCount: wireBatch.paths.length,
+            outcome: "ok",
+          },
+          "revalidate.batch.flushed",
+        );
+      } catch (err) {
+        logger.error(
+          {
+            event: "revalidate.batch.flushed",
+            ...entry.meta,
+            tagCount: wireBatch.tags.length,
+            pathCount: wireBatch.paths.length,
+            outcome: "failed",
+            err,
+          },
+          "revalidate.batch.flushed",
+        );
+      }
+    })();
+
+    inFlightSends.add(sendPromise);
+    const cleanup = () => {
+      inFlightSends.delete(sendPromise);
+    };
+
+    sendPromise.then(cleanup, cleanup);
+    await sendPromise;
+  }
+
+  function dropEntry(entry: BatchEntry): void {
+    if (entriesByReq.get(entry.req) === entry) {
+      entriesByReq.delete(entry.req);
+    }
+
+    pendingEntries.delete(entry);
+    logger.warn(
+      {
+        event: "revalidate.batch.dropped",
+        ...entry.meta,
+        tagCount: entry.tags.size,
+        pathCount: entry.paths.size,
+        outcome: "dropped",
+      },
+      "revalidate.batch.dropped",
+    );
+  }
+
+  async function waitForTransactionAndFlush(entry: BatchEntry): Promise<void> {
+    const t0 = entry.req.transactionID;
+
+    if (!t0) {
+      await new Promise<void>((resolve) => {
+        queueMicrotask(resolve);
+      });
+      await doFlush(entry);
+
+      return;
+    }
+
+    const deadline = Date.now() + waitCapMs;
+    let resolvedId: unknown = t0;
+
+    if (isPromiseLike(t0)) {
+      const remaining = deadline - Date.now();
+
+      if (remaining <= 0) {
+        dropEntry(entry);
+
+        return;
+      }
+
+      const TIMEOUT = Symbol("timeout");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const timeoutPromise = new Promise<typeof TIMEOUT>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(TIMEOUT);
+        }, remaining);
+      });
+
+      try {
+        const raced = await Promise.race([
+          Promise.resolve(t0),
+          timeoutPromise,
+        ]);
+
+        if (raced === TIMEOUT) {
+          dropEntry(entry);
+
+          return;
+        }
+
+        resolvedId = raced;
+      } catch {
+        // Rejected transactionID promise: treat as cleared and flush immediately.
+        await doFlush(entry);
+
+        return;
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+      }
+
+      if (!resolvedId) {
+        await new Promise<void>((resolve) => {
+          queueMicrotask(resolve);
+        });
+        await doFlush(entry);
+
+        return;
+      }
+    }
+
+    while (
+      entry.req.transactionID === t0 ||
+      entry.req.transactionID === resolvedId
+    ) {
+      if (Date.now() >= deadline) {
+        dropEntry(entry);
+
+        return;
+      }
+
+      await sleep(POLL_INTERVAL_MS);
+    }
+
+    await doFlush(entry);
+  }
+
+  return {
+    add(req: PayloadRequest, batch: WireBatch, meta: BatchMeta): void {
+      const existing = entriesByReq.get(req);
+
+      if (existing) {
+        mergeIntoEntry(existing, batch);
+
+        return;
+      }
+
+      const entry: BatchEntry = {
+        req,
+        tags: new Set<string>(),
+        paths: new Map<string, WirePath>(),
+        meta: { ...meta },
+        waiter: Promise.resolve(),
+      };
+
+      mergeIntoEntry(entry, batch);
+      entriesByReq.set(req, entry);
+      pendingEntries.add(entry);
+      entry.waiter = waitForTransactionAndFlush(entry);
+    },
+
+    async flush(): Promise<void> {
+      const deadline = Date.now() + waitCapMs;
+
+      while (pendingEntries.size > 0 || inFlightSends.size > 0) {
+        const remaining = deadline - Date.now();
+
+        if (remaining <= 0) {
+          logger.warn(
+            { event: "revalidate.batch.dropped", outcome: "timeout" },
+            "revalidate.batch.dropped",
+          );
+
+          return;
+        }
+
+        const tasks: Array<Promise<unknown>> = [
+          ...Array.from(pendingEntries, (entry) => entry.waiter),
+          ...inFlightSends,
+        ];
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = await Promise.race([
+          Promise.allSettled(tasks).then(() => false),
+          new Promise<boolean>((resolve) => {
+            timer = setTimeout(() => resolve(true), remaining);
+          }),
+        ]);
+
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+
+        if (timedOut) {
+          logger.warn(
+            { event: "revalidate.batch.dropped", outcome: "timeout" },
+            "revalidate.batch.dropped",
+          );
+
+          return;
+        }
+      }
+    },
+  };
+}

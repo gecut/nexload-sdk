@@ -1,3 +1,15 @@
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionSlug,
+  DataFromCollectionSlug,
+  DataFromGlobalSlug,
+  GlobalAfterChangeHook,
+  GlobalSlug,
+  PayloadRequest,
+  TypedLocale,
+} from "payload";
+
 import type { Logger } from "@nexload-sdk/logger";
 
 export type PathTarget = string | { path: string; type?: "layout" | "page" };
@@ -7,6 +19,21 @@ export type WirePath = { path: string; type?: "layout" | "page" };
 export type Targets = { tags?: string[]; paths?: PathTarget[] };
 
 export type WireBatch = { tags: string[]; paths: WirePath[] };
+
+export type Ctx<D> = {
+  doc: D;
+  previousDoc?: D;
+  locale: TypedLocale | null;
+  locales: TypedLocale[];
+  operation: "create" | "update" | "delete";
+  req: PayloadRequest;
+};
+
+export type Rules<D> = {
+  tags?: string[] | ((ctx: Ctx<D>) => string[]);
+  paths?: PathTarget[] | ((ctx: Ctx<D>) => PathTarget[]);
+  isPublic?: (doc: D) => boolean;
+};
 
 export type RevalidatorOptions = {
   url: string | undefined;
@@ -21,6 +48,19 @@ export type RevalidatorOptions = {
 export type Transport = (batch: WireBatch) => Promise<void>;
 
 export type Revalidator = {
+  hooks<S extends CollectionSlug>(
+    slug: S,
+    rules: Rules<DataFromCollectionSlug<S>>,
+  ): {
+    afterChange: CollectionAfterChangeHook[];
+    afterDelete: CollectionAfterDeleteHook[];
+  };
+  globalHooks<S extends GlobalSlug>(
+    slug: S,
+    rules: Rules<DataFromGlobalSlug<S>>,
+  ): {
+    afterChange: GlobalAfterChangeHook[];
+  };
   send(targets: Targets): Promise<void>;
   flush(): Promise<void>;
 };

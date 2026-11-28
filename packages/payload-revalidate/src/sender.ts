@@ -93,6 +93,7 @@ export function createSender(options: SenderOptions): Transport {
           method: "POST",
           headers,
           body,
+          redirect: "manual",
           signal: AbortSignal.timeout(options.timeoutMs),
         });
         const durationMs = Date.now() - start;
@@ -100,7 +101,14 @@ export function createSender(options: SenderOptions): Transport {
         if (res.ok) {
           await res.body?.cancel();
           options.logger.info(
-            { attempt, durationMs, outcome: "ok", tagCount, pathCount },
+            {
+              event: "revalidate.request.sent",
+              attempt,
+              durationMs,
+              outcome: "ok",
+              tagCount,
+              pathCount,
+            },
             "revalidate.request.sent",
           );
 
@@ -117,6 +125,7 @@ export function createSender(options: SenderOptions): Transport {
         if (isRetryableStatus(res.status) && attempt < maxAttempts) {
           options.logger.warn(
             {
+              event: "revalidate.request.retried",
               attempt,
               durationMs,
               outcome: "retry",
@@ -134,6 +143,7 @@ export function createSender(options: SenderOptions): Transport {
 
         options.logger.error(
           {
+            event: "revalidate.request.failed",
             attempt,
             durationMs,
             outcome: "failed",
@@ -162,7 +172,15 @@ export function createSender(options: SenderOptions): Transport {
 
         if (attempt < maxAttempts) {
           options.logger.warn(
-            { attempt, durationMs, outcome: "retry", tagCount, pathCount, err },
+            {
+              event: "revalidate.request.retried",
+              attempt,
+              durationMs,
+              outcome: "retry",
+              tagCount,
+              pathCount,
+              err,
+            },
             "revalidate.request.retried",
           );
           await sleep(backoffMs(attempt));
@@ -171,7 +189,15 @@ export function createSender(options: SenderOptions): Transport {
         }
 
         options.logger.error(
-          { attempt, durationMs, outcome: "failed", tagCount, pathCount, err },
+          {
+            event: "revalidate.request.failed",
+            attempt,
+            durationMs,
+            outcome: "failed",
+            tagCount,
+            pathCount,
+            err,
+          },
           "revalidate.request.failed",
         );
 
