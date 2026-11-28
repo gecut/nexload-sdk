@@ -1,0 +1,80 @@
+{
+  "name": "@nexload-sdk/payload-revalidate",
+  "version": "0.0.0",
+  "private": false,
+  "description": "Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.",
+  "keywords": [
+    "payload",
+    "payload-cms",
+    "nextjs",
+    "revalidate",
+    "cache",
+    "hooks",
+    "nexload",
+    "sdk"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.mjs"
+    },
+    "./next": {
+      "types": "./dist/next/index.d.ts",
+      "import": "./dist/next/index.mjs",
+      "require": "./dist/next/index.cjs",
+      "default": "./dist/next/index.mjs"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.mjs",
+      "require": "./dist/testing.cjs",
+      "default": "./dist/testing.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "package.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "lint": "eslint src",
+    "test": "pnpm build && node --test test/*.test.mjs",
+    "test:sqlite": "pnpm build && node --test test/integration/sqlite.test.mjs",
+    "test:postgres": "pnpm build && node --test test/integration/postgres.test.mjs"
+  },
+  "dependencies": {
+    "@nexload-sdk/logger": "workspace:^"
+  },
+  "peerDependencies": {
+    "payload": ">=3.85.0 <4.0.0",
+    "next": ">=16.0.0 <17"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nexload-sdk/bundler": "workspace:*",
+    "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/db-postgres": "3.86.0",
+    "@payloadcms/db-sqlite": "3.86.0",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "next": "16.2.12",
+    "payload": "3.86.0",
+    "typescript": "catalog:"
+  }
+}
