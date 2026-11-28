@@ -595,3 +595,75 @@ test("L1: hook batch whose single chunk gets 401 logs revalidate.request.failed 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("M1: merging two collection docs keeps collection and drops id", async () => {
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: "tx-m1-docs" });
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+  await afterChange[0]({
+    doc: { id: 2, slug: "b" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  delete req.transactionID;
+  await revalidator.flush();
+
+  assert.equal(calls.length, 1);
+  const flushed = entries.find((e) => e.event === "revalidate.batch.flushed");
+  assert.ok(flushed, "Expected revalidate.batch.flushed log");
+  assert.equal(flushed.collection, "products");
+  assert.equal("id" in flushed, false);
+});
+
+test("M1: merging collection hook and global hook drops collection, global, and id", async () => {
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange: productAfterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+  const { afterChange: globalAfterChange } = revalidator.globalHooks(
+    "settings",
+    {
+      tags: () => ["settings"],
+    },
+  );
+
+  const req = makeReq({ transactionID: "tx-m1-mixed" });
+  await productAfterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+  await globalAfterChange[0]({
+    doc: { title: "Site" },
+    previousDoc: {},
+    req,
+    global: { slug: "settings" },
+  });
+
+  delete req.transactionID;
+  await revalidator.flush();
+
+  assert.equal(calls.length, 1);
+  const flushed = entries.find((e) => e.event === "revalidate.batch.flushed");
+  assert.ok(flushed, "Expected revalidate.batch.flushed log");
+  assert.equal("collection" in flushed, false);
+  assert.equal("global" in flushed, false);
+  assert.equal("id" in flushed, false);
+});

@@ -48,6 +48,34 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
+const META_KEYS = ["collection", "global", "id"] as const;
+
+function pickDefinedMeta(meta: BatchMeta): BatchMeta {
+  const result: BatchMeta = {};
+
+  if (meta.collection !== undefined) {
+    result.collection = meta.collection;
+  }
+
+  if (meta.global !== undefined) {
+    result.global = meta.global;
+  }
+
+  if (meta.id !== undefined) {
+    result.id = meta.id;
+  }
+
+  return result;
+}
+
+function mergeMeta(target: BatchMeta, incoming: BatchMeta): void {
+  for (const key of META_KEYS) {
+    if (target[key] !== incoming[key]) {
+      delete target[key];
+    }
+  }
+}
+
 function mergeIntoEntry(entry: BatchEntry, batch: WireBatch): void {
   for (const tag of batch.tags) {
     entry.tags.add(tag);
@@ -251,6 +279,7 @@ export function createBatcher(options: {
 
       if (existing && isSameTransaction(existing, req.transactionID)) {
         mergeIntoEntry(existing, batch);
+        mergeMeta(existing.meta, meta);
 
         return;
       }
@@ -261,7 +290,7 @@ export function createBatcher(options: {
         resolvedTransactionId: undefined,
         tags: new Set<string>(),
         paths: new Map<string, WirePath>(),
-        meta: { ...meta },
+        meta: pickDefinedMeta(meta),
         waiter: Promise.resolve(),
       };
 
