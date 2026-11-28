@@ -1,0 +1,207 @@
+# API Contract
+
+## `@nexload-sdk/payload-revalidate` (`.`)
+
+Runtime: Node.js (`>=20.9.0`), ESM + CJS, `payload >=3.85.0 <4.0.0`. Never imports `next` or `next/*`.
+
+```ts
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionSlug,
+  DataFromCollectionSlug,
+  DataFromGlobalSlug,
+  GlobalAfterChangeHook,
+  GlobalSlug,
+  PayloadRequest,
+  TypedLocale,
+} from "payload";
+import type { Logger } from "@nexload-sdk/logger";
+
+export type PathTarget = string | { path: string; type?: "layout" | "page" };
+export type WirePath = { path: string; type?: "layout" | "page" };
+export type Targets = { tags?: string[]; paths?: PathTarget[] };
+export type WireBatch = { tags: string[]; paths: WirePath[] };
+
+export type Ctx<D> = {
+  doc: D;
+  previousDoc?: D;
+  locale: TypedLocale | null;
+  locales: TypedLocale[];
+  operation: "create" | "update" | "delete";
+  req: PayloadRequest;
+};
+
+export type Rules<D> = {
+  tags?: string[] | ((ctx: Ctx<D>) => string[]);
+  paths?: PathTarget[] | ((ctx: Ctx<D>) => PathTarget[]);
+  isPublic?: (doc: D) => boolean;
+};
+
+export type RevalidatorOptions = {
+  url: string | undefined;
+  secret?: string;
+  enabled?: boolean;
+  logger?: Logger;
+  endpoint?: string;
+  timeoutMs?: number;
+  retries?: number;
+};
+
+export type Revalidator = {
+  hooks<S extends CollectionSlug>(
+    slug: S,
+    rules: Rules<DataFromCollectionSlug<S>>,
+  ): {
+    afterChange: CollectionAfterChangeHook[];
+    afterDelete: CollectionAfterDeleteHook[];
+  };
+  globalHooks<S extends GlobalSlug>(
+    slug: S,
+    rules: Rules<DataFromGlobalSlug<S>>,
+  ): {
+    afterChange: GlobalAfterChangeHook[];
+  };
+  send(targets: Targets): Promise<void>;
+  flush(): Promise<void>;
+};
+
+export const REVALIDATE_ENDPOINT = "/api/revalidate";
+export const MAX_TARGETS = 50;
+export const MAX_BODY_BYTES = 8192;
+export const TIMESTAMP_WINDOW_SECONDS = 60;
+export const TIMESTAMP_HEADER = "x-revalidate-timestamp";
+export const SIGNATURE_HEADER = "x-revalidate-signature";
+
+export function createRevalidator(options: RevalidatorOptions): Revalidator;
+
+export function signRevalidateRequest(input: {
+  body: string;
+  secret: string;
+  timestamp?: number;
+}): { timestamp: string; signature: string };
+
+export function verifyRevalidateRequest(input: {
+  body: string;
+  timestamp: string | null;
+  signature: string | null;
+  secret: string | readonly string[];
+  now?: number;
+}): boolean;
+```
+
+### `RevalidatorOptions` Defaults & Validation
+
+| Option | Type | Default | Validation / Behavior |
+| --- | --- | --- | --- |
+| `url` | `string \| undefined` | — | Required non-empty trimmed string when `enabled !== false`; else throws `TypeError("payload-revalidate: url is required")`. Trailing slashes stripped. |
+| `secret` | `string` | `undefined` | When truthy, signs requests with `x-revalidate-signature`. Omit only with `allowUnsigned: true` behind private proxy. |
+| `enabled` | `boolean` | `true` | When `false`, logs `debug` (`revalidate.client.disabled`) and returns no-op hooks/`send`/`flush` without validating `url`, `timeoutMs`, or `retries`. |
+| `logger` | `Logger` | `@nexload-sdk/logger` | Creates child `{ module: "payload-revalidate" }`. |
+| `endpoint` | `string` | `"/api/revalidate"` (`REVALIDATE_ENDPOINT`) | Normalized with leading `/`; appended to `url`. |
+| `timeoutMs` | `number` | `3000` | Finite number `> 0` (`AbortSignal.timeout`), else throws `TypeError("payload-revalidate: timeoutMs must be a finite number > 0")`. |
+| `retries` | `number` | `2` | Integer `>= 0` (up to `1 + retries` = 3 attempts), else throws `TypeError("payload-revalidate: retries must be a finite integer >= 0")`. |
+
+### Sender Runtime Semantics
+
+- **Retry policy:** Retries on HTTP `408`, `429`, `>= 500`, network errors, and aborts. Does not follow redirects (`redirect: "manual"`). Backoff: `200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 101)` ms.
+- **Hook gating & safety:** Hooks return immediately if `req.context.skipRevalidate === true` or `collection.slug !== slug` (`global.slug !== slug`). Errors inside hooks are caught and logged as `revalidate.hook.failed`; hooks never throw or await HTTP.
+- **Visibility (`defaultIsPublic`):** `doc.deletedAt == null && doc._status !== "draft"`.
+  - Delete: `[doc]` if `isPublic(doc)` else `[]`.
+  - Non-string `_status` (no drafts or `localizeStatus: true`): includes `doc` and/or normalized `previousDoc` that satisfy `isPublic`.
+  - Draft save (`_status === "draft"`): checks main doc (`findOne`/`findGlobal`); if main `_status === "published"`, returns `[]`; else recovers prior published version via `previousDoc` or `findVersions`/`findGlobalVersions` (`limit: 2`, `versions[0]`).
+  - Publish / public update: includes `doc` if public; if `previousDoc` was `"draft"`, recovers prior published version at `versions[1]`.
+- **Locale context (`Ctx<D>`):** When `req.payload.config.localization` is unset, `locale: null` and `locales: []`. Otherwise `locales = loc.localeCodes` and `locale = req.locale ?? loc.defaultLocale` (`"all"` passed through as-is).
+- **Target validation & chunking:**
+  - Tags must match `/^[\p{L}\p{M}\p{N}_\-.:/]{1,256}$/u`.
+  - Paths accept `string` or `{ path: string; type?: "layout" | "page" }`, must start with `"/"`, percent-encode raw UTF-8 without double-encoding valid `%XX`, reject lone surrogates, and match `/^\/[A-Za-z0-9\-._~%!$&'()*+,;=:@/[\]]*$/` within `1..1024` chars.
+  - Deduplicates preserving first-seen order (`paths` keyed by `${type ?? ""}|${path}`).
+  - Hooks drop invalid targets with `revalidate.target.dropped` (`warn`). `send()` throws `TypeError("payload-revalidate: invalid targets: ...")`.
+  - Chunks batches so `tags.length + paths.length <= 50` (`MAX_TARGETS`) and UTF-8 JSON `<= 8192` bytes (`MAX_BODY_BYTES`).
+- **Transaction batching & `flush()`:** Keyed by `(req, transactionID)` via `WeakMap`. Waits `queueMicrotask` when `!req.transactionID`; otherwise resolves `PromiseLike` if needed and polls every `10` ms up to `5000` ms wait cap (`DEFAULT_WAIT_CAP_MS`). `flush()` waits for pending batches and in-flight `send()` calls up to `5000` ms. Never call `flush()` inside a hook.
+
+---
+
+## `@nexload-sdk/payload-revalidate/next` (`./next`)
+
+Runtime: Next.js App Router Node.js runtime (`next >=16.0.0 <17`, uses `next/cache.js`). Do not use `runtime = "edge"`.
+
+```ts
+import type { Logger } from "@nexload-sdk/logger";
+
+export type ReceiverOptions = (
+  | { secret: string | readonly string[]; allowUnsigned?: never }
+  | { allowUnsigned: true; secret?: never }
+) & { logger?: Logger };
+
+export function createRevalidateHandler(
+  options: ReceiverOptions,
+): (request: Request) => Promise<Response>;
+```
+
+- **Option validation (`TypeError` on invalid setup):** Requires plain object; throws if both `secret` and `allowUnsigned` are defined, if `secret` is `""`, empty array `[]`, contains non-string/empty elements, or if neither valid `secret` nor `allowUnsigned: true` is provided.
+- **Validation order & responses:**
+  1. `request.method !== "POST"` → `405` `{ error: "method_not_allowed" }`
+  2. `!contentType?.toLowerCase().startsWith("application/json")` → `415` `{ error: "unsupported_media_type" }`
+  3. `content-length > 8192` or streamed body `> 8192` bytes UTF-8 → `413` `{ error: "payload_too_large" }`
+  4. Missing `request.body` → `400` `{ error: "missing_body" }`
+  5. Signed mode (`!allowUnsigned && secret !== undefined`): invalid/missing `x-revalidate-timestamp`, timestamp outside `±60` s (`TIMESTAMP_WINDOW_SECONDS`), or HMAC mismatch → `401` `{ error: "unauthorized" }`
+  6. JSON parse / shape failure → `400` (`"invalid_json"`, `"invalid_payload"`, `"invalid_tags"`, `"invalid_paths"`)
+  7. `tags.length + paths.length` not in `1..50` → `400` `{ error: "invalid_batch_size" }`
+  8. Any unsafe tag or path → `400` `{ error: "unsafe_target" }` (zero cache calls executed)
+  9. Calls `revalidateTag(tag, "max")` for each tag and `revalidatePath(item.path, item.type)` for each path → `200` `{ revalidated: { tags, paths } }`.
+
+---
+
+## `@nexload-sdk/payload-revalidate/testing` (`./testing`)
+
+```ts
+import type { Revalidator, RevalidatorOptions, WireBatch } from "@nexload-sdk/payload-revalidate";
+
+export function createTestRevalidator(options?: Partial<RevalidatorOptions>): {
+  revalidator: Revalidator;
+  calls: WireBatch[];
+  clear(): void;
+};
+```
+
+Defaults `url` to `"http://test.invalid"` and replaces HTTP transport with an in-memory recorder pushing each `WireBatch` chunk into `calls`. `clear()` resets `calls.length = 0`. Zero network calls.
+
+---
+
+## Wire Format
+
+Request: `POST {url}{endpoint}`
+
+Headers:
+- `content-type: application/json`
+- `x-revalidate-timestamp` (`TIMESTAMP_HEADER`): Unix seconds decimal string (digits `^\d{1,12}$`)
+- `x-revalidate-signature` (`SIGNATURE_HEADER`): signed mode only; base64url HMAC-SHA256 (no padding) over `` `${timestamp}.${rawBody}` ``
+- `x-trace-id`: trace headers from `@nexload-sdk/logger` `traceHeaders()`
+
+Body JSON:
+```json
+{
+  "tags": ["products", "product:fa:میز"],
+  "paths": [{ "path": "/shop/%D9%85%DB%8C%D8%B2", "type": "page" }]
+}
+```
+
+---
+
+## Log Events
+
+All logs use `@nexload-sdk/logger` child `{ module: "payload-revalidate" }`. Receiver attaches per-request `{ traceId: resolveTraceId(request.headers) }`.
+
+| Event | Side | Level | Fields & Notes |
+| --- | --- | --- | --- |
+| `revalidate.client.disabled` | Sender | `debug` | Emitted once when `enabled: false`; msg `"payload-revalidate disabled"`. |
+| `revalidate.batch.flushed` | Sender | `info` / `error` | `...meta`, `tagCount`, `pathCount`, `outcome: "ok"` (`info`) or `outcome: "failed"` + `err` (`error`). |
+| `revalidate.batch.dropped` | Sender | `warn` | Wait-cap timeout on pending batch (`...meta`, `tagCount`, `pathCount`, `outcome: "dropped"`) or `flush()` timeout (`outcome: "timeout"`). |
+| `revalidate.target.dropped` | Sender | `warn` | `...meta`, `invalid`, `outcome: "dropped"`; msg `"invalid revalidate target dropped"`. |
+| `revalidate.hook.failed` | Sender | `error` | `collection`/`global`, `id?`, `err`; caught error inside hook. |
+| `revalidate.request.sent` | Sender | `info` | `...meta`, `attempt`, `durationMs`, `outcome: "ok"`, `tagCount`, `pathCount`. |
+| `revalidate.request.retried` | Sender | `warn` | `...meta`, `attempt`, `durationMs`, `outcome: "retry"`, `tagCount`, `pathCount`, `status?`, `err`. |
+| `revalidate.request.failed` | Sender | `error` | `...meta`, `attempt`, `durationMs`, `outcome: "failed"`, `tagCount`, `pathCount`, `status?`, `err`. |
+| `revalidate.request.handled` | Receiver | `info` | `tagCount`, `pathCount`, `outcome: "ok"` (on `200`). |
+| `revalidate.request.rejected` | Receiver | `warn` | `outcome` (error reason string), `status` (`400`, `401`, `405`, `413`, `415`). |

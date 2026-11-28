@@ -1,0 +1,73 @@
+{
+  "skill_name": "payload-revalidate",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Wire @nexload-sdk/payload-revalidate between a localized Payload CMS app (collections: 'products' with an existing afterChange hook and localized slugs; global: 'site-settings') and a Next.js App Router storefront in signed mode.",
+      "expected_output": "A shared createRevalidator instance, spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts POST export using createRevalidateHandler with secret.",
+      "expectations": [
+        "Creates a single shared revalidator with createRevalidator({ url: process.env.WEB_URL, secret: process.env.WEB_REVALIDATION_SECRET }).",
+        "Composes products hooks by spreading existing afterChange alongside ...productHooks.afterChange and including ...productHooks.afterDelete.",
+        "Builds locale-scoped tags across ctx.locales using a non-localized identifier (doc.id) rather than assuming a single locale slug.",
+        "Attaches site-settings via revalidator.globalHooks('site-settings', ...).afterChange.",
+        "Mounts export const POST = createRevalidateHandler({ secret: process.env.WEB_REVALIDATION_SECRET }) in Node.js runtime without runtime = 'edge'."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "Configure revalidation hooks for a Payload collection that uses localizeStatus: true and another collection gated by an isActive boolean flag while retaining draft/publish version recovery.",
+      "expected_output": "Custom rules.isPublic predicates for both collections and guidance to avoid versions.maxPerDoc: 1.",
+      "expectations": [
+        "Explains that defaultIsPublic checks doc.deletedAt == null && doc._status !== 'draft', which fails for localizeStatus: true because _status is a per-locale map.",
+        "Provides a custom isPublic predicate in Rules for the localizeStatus collection and for the isActive flag collection (including doc.deletedAt == null).",
+        "Warns against configuring versions: { maxPerDoc: 1 } so prior published snapshots remain recoverable when previousDoc is a draft."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "bulk_pattern",
+      "prompt": "Update discounts across 2,000 products in a Payload job without triggering 2,000 individual cache revalidation requests or hitting the 5-second transaction wait cap.",
+      "expected_output": "Uses context: { skipRevalidate: true } on payload.update and calls await revalidator.send({ tags: [...] }) afterward.",
+      "expectations": [
+        "Passes context: { skipRevalidate: true } to payload.update so per-document afterChange hooks skip queueing batches.",
+        "Calls await revalidator.send({ tags: [...] }) once after the bulk update completes.",
+        "Notes that send() throws TypeError synchronously/rejects on invalid targets whereas hooks drop invalid targets with a warning log."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "failure_security",
+      "prompt": "Set up secret rotation on an existing signed /api/revalidate Next.js route, and separately explain what is required to switch to allowUnsigned: true behind a reverse proxy.",
+      "expected_output": "Receiver secret array rotation steps ([newSecret, oldSecret]) and unsigned mode requirements linking proxy blocking rules.",
+      "expectations": [
+        "Configures createRevalidateHandler({ secret: [newSecret, oldSecret] }) on the receiver before rotating the sender's secret, then removes oldSecret afterward.",
+        "Explains that allowUnsigned: true cannot be combined with secret and requires omitting secret on createRevalidator.",
+        "States that public access to /api/revalidate must be blocked (403 or 404) at the reverse proxy (Traefik, Nginx, or Caddy) while keeping internal container access open."
+      ]
+    },
+    {
+      "id": 5,
+      "category": "review_diagnosis",
+      "prompt": "Diagnose why saving a product in Payload CMS stalls for 5 seconds and logs revalidate.batch.dropped instead of sending cache invalidations immediately.",
+      "expected_output": "Identifies await revalidator.flush() called inside a collection or global hook deadlocking against the open database transaction until the 5000 ms wait cap expires.",
+      "expectations": [
+        "Identifies flush() called inside a hook as the cause of the 5-second stall and revalidate.batch.dropped warning.",
+        "Explains the deadlock: the DB transaction waits on the hook to finish while flush() waits on req.transactionID to clear.",
+        "Removes flush() from the hook and restricts flush() to tests, CLI scripts, or Next.js after() / waitUntil()."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "testing",
+      "prompt": "Write unit tests for a Payload collection's revalidation rules without running a Next.js server or making HTTP requests.",
+      "expected_output": "Uses createTestRevalidator from @nexload-sdk/payload-revalidate/testing, triggers the operation, calls await revalidator.flush(), and asserts against calls.",
+      "expectations": [
+        "Imports createTestRevalidator from '@nexload-sdk/payload-revalidate/testing'.",
+        "Destructures { revalidator, calls, clear } and passes revalidator into collection/global hook setup.",
+        "Calls await revalidator.flush() after operations before asserting WireBatch entries in calls, and uses clear() between test cases."
+      ]
+    }
+  ]
+}

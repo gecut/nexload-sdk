@@ -1,0 +1,101 @@
+---
+name: payload-revalidate
+description: "Use when wiring, reviewing, or testing Payload CMS to Next.js cache revalidation with @nexload-sdk/payload-revalidate, configuring createRevalidator, composing hooks() or globalHooks(), designing tag/path rules, handling bulk skipRevalidate + send() jobs, or mounting createRevalidateHandler. Decides signed vs allowUnsigned receiver security, locale-scoped tags, custom isPublic predicates, flush() boundaries, and createTestRevalidator setup. Do not use for top-level Payload preset or collection audit logging (use payload-preset or payload-hooks/auditPlugin), general logging (use logger), Persian normalization/search keys (use persian), or standalone Next.js ISR without Payload."
+---
+
+# Payload Revalidate
+
+## Purpose
+
+Wire per-transaction Payload CMS cache revalidation hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and the Next.js App Router receiver (`createRevalidateHandler`) without awaiting HTTP in hooks, leaking drafts, or exposing unsigned routes.
+
+## Trigger boundary
+
+- Use when setting up `createRevalidator` in Payload CMS and composing `hooks()` or `globalHooks()` with existing collection/global hooks.
+- Use when designing tag/path rules (including localized collections), overriding `isPublic`, or skipping per-doc hooks in bulk jobs via `skipRevalidate` + `send()`.
+- Use when mounting `createRevalidateHandler` in Next.js (`app/api/revalidate/route.ts`), choosing `secret` vs `allowUnsigned`, or rotating secrets.
+- Use when testing revalidation rules in memory with `createTestRevalidator`.
+- Do not use for top-level Payload presets or audit logging (use `payload-preset` or `@nexload-sdk/payload-hooks` `auditPlugin`).
+- Do not use for general `@nexload-sdk/logger` setup or log boundary rules (use `logger`).
+- Do not use for Persian text normalization, `toSearchKey`, or slug helpers (use `persian`).
+- Do not use for standalone Next.js ISR/cache setups unrelated to Payload CMS.
+
+## Source of truth
+
+Treat package implementation and README as authoritative:
+- `packages/payload-revalidate/README.md`: setup, proxy blocking snippets, shared tag map, limitations.
+- `packages/payload-revalidate/src/revalidator.ts`: `createRevalidator`, `hooks()`, `globalHooks()`, `send()`, `flush()`.
+- `packages/payload-revalidate/src/visibility.ts`: `defaultIsPublic`, version lookup snapshot recovery.
+- `packages/payload-revalidate/src/batch.ts`: per-request transaction batching and 5000 ms wait cap.
+- `packages/payload-revalidate/src/wire.ts`: HMAC signing/verification, target normalization, chunking, limits.
+- `packages/payload-revalidate/src/next/handler.ts` & `src/next/index.ts`: `createRevalidateHandler` (`revalidateTag(tag, "max")`, `revalidatePath`).
+- `packages/payload-revalidate/src/testing.ts`: `createTestRevalidator`.
+
+## Required inspection
+
+1. Read `packages/payload-revalidate/README.md` and `packages/payload-revalidate/src/index.ts`.
+2. Inspect consumer `revalidator` setup, target collections/globals (`versions`, `localization`, `deletedAt`, custom status flags, existing `hooks`), and bulk jobs.
+3. Inspect consumer Next.js route (`app/api/revalidate/route.ts`), `WEB_URL` / `WEB_REVALIDATION_SECRET` usage, and reverse proxy rules if `allowUnsigned: true` is set.
+
+## Decision flow
+
+```
+1. Sender Setup (@nexload-sdk/payload-revalidate):
+   ├── Normal runtime ──► Single shared createRevalidator({ url: process.env.WEB_URL, secret: process.env.WEB_REVALIDATION_SECRET })
+   └── Disabled env   ──► enabled: false (no-op hooks/send/flush; url not required)
+
+2. Hook Composition & Rules:
+   ├── Collection ──► hooks: { afterChange: [existing, ...h.afterChange], afterDelete: [...h.afterDelete] }
+   ├── Global     ──► hooks: { afterChange: [existing, ...gh.afterChange] }
+   ├── Localized? ──► Map across ctx.locales using non-localized id (e.g. product:${l}:${doc.id})
+   └── Flag / localizeStatus: true? ──► Pass custom rules.isPublic (default only checks deletedAt == null && _status !== "draft")
+
+3. Bulk Jobs & Flush:
+   ├── Bulk update/delete ──► context: { skipRevalidate: true }, then await revalidator.send({ tags, paths })
+   ├── Inside any hook    ──► NEVER call flush() (deadlocks open DB transaction until 5000 ms cap drops batch)
+   └── Tests / CLI / after() / waitUntil() ──► await revalidator.flush()
+
+4. Receiver Mode (@nexload-sdk/payload-revalidate/next at app/api/revalidate/route.ts):
+   ├── Publicly reachable Next.js ──► createRevalidateHandler({ secret }) or secret: [newSecret, oldSecret]
+   └── Private Docker + proxy block ──► createRevalidateHandler({ allowUnsigned: true }) (omit secret on sender)
+```
+
+Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hooks and Next.js `"use cache"` / `cacheTag()` calls. Use `createTestRevalidator()` from `@nexload-sdk/payload-revalidate/testing` (`{ revalidator, calls, clear }`) for zero-network tests.
+
+## Invariants and Guarantees
+
+- **Non-blocking hooks:** Hooks resolve public snapshots, enqueue per `req` + `transactionID`, and return `doc` without awaiting HTTP or throwing on network errors.
+- **Draft isolation:** Default `isPublic` excludes drafts and trashed docs; saving a draft or autosave over a live published doc triggers zero revalidations.
+- **Atomic receiver gate:** `createRevalidateHandler` validates `POST` (`405`), `application/json` (`415`), `<= 8192` bytes (`413`), HMAC + `±60` s window (`401`), JSON schema, `1..50` targets, and safe tag/path patterns (`400`) before calling `revalidateTag` or `revalidatePath`.
+- **Strict `send()` vs forgiving hooks:** Hooks drop invalid targets with `revalidate.target.dropped` warnings; `send()` throws `TypeError` before making HTTP requests.
+
+## Caveats
+
+- **Node.js runtime required for `./next`:** `createRevalidateHandler` uses `next/cache`; never set `runtime = "edge"`. Root `.` never imports `next`.
+- **`versions.maxPerDoc: 1`:** Recovering a prior published snapshot when `previousDoc` is a draft needs at least two retained versions; `maxPerDoc: 1` blocks recovery.
+- **`localizeStatus: true`:** `_status` becomes a per-locale map (not a string), bypassing `defaultIsPublic`; always supply custom `isPublic`.
+- **No durable delivery or fan-out:** Batches live in memory per transaction with bounded retries (`retries: 2`, `timeoutMs: 3000`); each `createRevalidator` targets one `url`.
+
+## Review checklist for consumer setup
+
+1. Is one `createRevalidator` instance shared, and does startup fail fast with `TypeError` only if `url` is missing when `enabled !== false`?
+2. Are existing hooks preserved via spread (`...h.afterChange`, `...h.afterDelete`, `...gh.afterChange`), with `afterDelete` included on collections?
+3. Do localized collections emit cross-locale tags across `locales` from a non-localized `doc.id` (or resolved locale slugs), matching a shared `CACHE_TAGS` map and handling `locale === "all"` safely?
+4. Do collections with `localizeStatus: true` or custom active flags define `rules.isPublic`, and do versioned collections/globals avoid `versions: { maxPerDoc: 1 }`?
+5. Do bulk jobs pass `context: { skipRevalidate: true }` and call `await revalidator.send(...)` afterward instead of hitting per-doc hooks or the 5000 ms transaction wait cap?
+6. Is `flush()` never called from inside any collection or global hook (only in tests, CLI scripts, or `after()`/`waitUntil()`)?
+7. Does `app/api/revalidate/route.ts` use the Node.js runtime (not Edge), pass either `secret` or `allowUnsigned: true` (never `secret: undefined` or both), and block `/api/revalidate` at the reverse proxy when unsigned?
+8. Do tests use `createTestRevalidator` from `@nexload-sdk/payload-revalidate/testing` followed by `await revalidator.flush()`?
+
+## Reference routing
+
+- Read [API contract](references/api-contract.md) for `.`, `./next`, and `./testing` signatures, options, defaults, wire format, and log events.
+- Read [Deployment & security](references/deployment-security.md) for signed vs unsigned mode, secret rotation, proxy blocking pointers, limits, and limitations.
+
+## Verification
+
+Run package tests, lint, and typecheck:
+```bash
+pnpm -C packages/payload-revalidate test && pnpm -C packages/payload-revalidate lint
+pnpm -C packages/payload-revalidate exec tsc --noEmit -p tsconfig.json
+```

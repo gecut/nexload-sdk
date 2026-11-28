@@ -1,0 +1,16 @@
+[
+  { "query": "Wire createRevalidator and collection hooks() in Payload CMS to invalidate Next.js cache", "should_trigger": true },
+  { "query": "Mount createRevalidateHandler in app/api/revalidate/route.ts with HMAC secret rotation", "should_trigger": true },
+  { "query": "Skip per-doc revalidation during a bulk payload.update job and send a summary tag batch", "should_trigger": true },
+  { "query": "Why does calling revalidator.flush() inside afterChange stall for 5s and log revalidate.batch.dropped?", "should_trigger": true },
+  { "query": "Write custom isPublic rule for a localizeStatus: true Payload collection in @nexload-sdk/payload-revalidate", "should_trigger": true },
+  { "query": "Emit locale-scoped cache tags for localized Payload documents when slugs differ per locale", "should_trigger": true },
+  { "query": "Test Payload collection revalidation hooks in memory with createTestRevalidator", "should_trigger": true },
+  { "query": "Use allowUnsigned: true on /api/revalidate behind Nginx or Traefik reverse proxy", "should_trigger": true },
+  { "query": "Configure auditPlugin in payload.config.ts to log collection create, update, and delete events", "should_trigger": false },
+  { "query": "Configure @nexload-sdk/logger with request trace context and redaction in a Node.js API", "should_trigger": false },
+  { "query": "Normalize Persian product names and compute toSearchKey with @nexload-sdk/persian", "should_trigger": false },
+  { "query": "Set up standalone Next.js ISR route revalidation and revalidateTag for a static Markdown blog without Payload", "should_trigger": false },
+  { "query": "Add a Jalali datepicker and minor-unit Toman money field to a Payload collection", "should_trigger": false },
+  { "query": "Create a /api/health readiness route handler in Next.js using @nexload-sdk/healthcheck-next", "should_trigger": false }
+]

@@ -49,6 +49,9 @@ All skills comply with the **Agent Skills Specification v1.0**, featuring progre
 ### I. Payload Preset Skill (`skills/payload-preset`)
 - [`payload-preset`](../../skills/payload-preset/SKILL.md) covers top-level Payload CMS preset configuration, Persian defaults, logger bridge, field hooks, and collection audit logging (`auditPlugin`).
 
+### J. Payload Revalidate Skill (`skills/payload-revalidate`)
+- [`payload-revalidate`](../../skills/payload-revalidate/SKILL.md) covers per-transaction Payload CMS cache revalidation hooks, bulk `skipRevalidate` + `send()` invalidation, Next.js App Router receiver setup (`createRevalidateHandler`), and in-memory testing (`createTestRevalidator`).
+
 ---
 
 ## 2. Distributing & Installing Skills
