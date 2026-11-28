@@ -42,7 +42,7 @@ Treat package implementation and README as authoritative:
 ```
 1. Sender Setup (@nexload-sdk/payload-revalidate):
    ├── Signed mode    ──► Read WEB_REVALIDATION_SECRET, fail fast at startup if missing/empty (if (!secret) throw new Error(...)), then share createRevalidator({ url: process.env.WEB_URL, secret })
-   ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true behind a private proxy
+   ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true and the public reverse proxy blocks /api/revalidate
    └── Disabled env   ──► enabled: false (no-op hooks/send/flush; url not required)
 
 2. Hook Composition & Rules:
@@ -61,18 +61,18 @@ Treat package implementation and README as authoritative:
    └── Tests / CLI / after() / waitUntil() ──► await revalidator.flush()
 
 4. Receiver Mode (@nexload-sdk/payload-revalidate/next at app/api/revalidate/route.ts):
-   ├── Publicly reachable Next.js ──► createRevalidateHandler({ secret }) or secret: [newSecret, oldSecret]
-   └── Private Docker + proxy block ──► createRevalidateHandler({ allowUnsigned: true }) (omit secret on sender)
+   ├── Signed mode (publicly reachable Next.js) ──► createRevalidateHandler({ secret }) or secret: [newSecret, oldSecret] (checks HMAC + ±60 s window)
+   └── Unsigned mode (private network + proxy block) ──► createRevalidateHandler({ allowUnsigned: true }) (omit secret on sender; NO signature/timestamp check — block /api/revalidate at public proxy)
 ```
 
 Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hooks and Next.js `"use cache"` / `cacheTag()` calls. Use `createTestRevalidator()` from `@nexload-sdk/payload-revalidate/testing` (`{ revalidator, calls, clear }`) for zero-network tests.
 
 ## Invariants and Guarantees
 
-- **Non-blocking hooks:** Hooks resolve public snapshots, enqueue per `req` + `transactionID`, and return `doc` without awaiting HTTP or throwing on network errors.
-- **Draft isolation:** Without `localizeStatus`, default `isPublic` excludes drafts and trashed docs; saving a draft or autosave over a live published doc triggers zero revalidations.
-- **Atomic receiver gate:** `createRevalidateHandler` validates `POST` (`405`), `application/json` (`415`), `<= 8192` bytes (`413`), HMAC + `±60` s window (`401`), JSON schema, `1..50` targets, and safe tag/path patterns (`400`) before calling `revalidateTag` or `revalidatePath`.
-- **Strict `send()` vs forgiving hooks:** Hooks enqueue per transaction, drop invalid targets with `revalidate.target.dropped` warnings, and never throw on HTTP failures, whereas `send()` posts immediately and throws on failure (`TypeError` on invalid targets or request errors on HTTP/network failure). Call `send()` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`), and never inside someone else's transaction (such as a hook or a job step sharing `req`).
+- **Non-blocking hooks:** When `enabled !== false`, hooks resolve public snapshots, enqueue per `req` + `transactionID`, and return `doc` without awaiting HTTP or throwing on network errors (when `enabled: false`, hooks, `send()`, and `flush()` are no-ops).
+- **Draft isolation:** Without `localizeStatus`, `defaultIsPublic` excludes drafts (`_status === "draft"`) and trashed docs (`deletedAt != null`); saving a draft or autosave over a live published doc triggers zero revalidations.
+- **Atomic receiver gate:** `createRevalidateHandler` checks `POST` method (`405`), `application/json` content type (`415`), body presence (`400`) and `<= 8192` bytes UTF-8 (`413`), **in signed mode only (`secret` set)** HMAC signature + `±60` s timestamp window (`401`), then JSON schema, `1..50` targets, and safe tag/path patterns (`400`) before calling `revalidateTag` or `revalidatePath`. With `allowUnsigned: true`, there is no signature or timestamp check (only method, content type, body presence/size, schema, target count, and safe-pattern checks run), so anyone who can reach the route can trigger invalidations and `/api/revalidate` must be blocked at the public proxy.
+- **Strict `send()` vs forgiving hooks:** When `enabled !== false`, hooks enqueue per transaction, drop invalid targets with `revalidate.target.dropped` warnings, and never throw on HTTP failures, whereas `send()` posts immediately and rejects (throws when awaited) on failure (`TypeError` on invalid targets or request errors on HTTP/network failure; when `enabled: false`, both are no-ops). Call `send()` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`), and never inside someone else's transaction (such as a hook or a job step sharing `req`).
 
 ## Caveats
 
@@ -80,7 +80,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **`versions.maxPerDoc: 1`:** Recovering a prior published snapshot when `previousDoc` is a draft needs at least two retained versions; `maxPerDoc: 1` blocks recovery.
 - **`localizeStatus: true`:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `rules.isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1, and stable or `id`-based tags alone do not fix this because when no snapshot is public the hook emits no targets. After unpublishing or publishing a renamed draft, call `await revalidator.send({ tags, paths })` with the old targets only after the owning transaction commits (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you opened it with `initTransaction`), and never inside someone else's transaction (such as a hook or a job step sharing `req`), since `send()` posts before commit and throws on failure.
 - **Optional sender `secret`:** On `createRevalidator`, `secret` is optional, so a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure). In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when it is missing or empty, then pass the defined string to `createRevalidator`. Leave `secret` out only when the receiver uses `allowUnsigned: true`.
-- **No durable delivery or fan-out:** Batches live in memory per transaction with bounded retries (`retries: 2`, `timeoutMs: 3000`); each `createRevalidator` targets one `url`.
+- **No durable delivery or fan-out:** Batches live in memory per transaction with bounded retries (default `retries: 2`, `timeoutMs: 3000`); each `createRevalidator` targets one `url`.
 
 ## Review checklist for consumer setup
 
@@ -90,7 +90,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 4. Do custom active-flag collections define `rules.isPublic`, do `localizeStatus: true` collections define a custom `rules.isPublic` handling both `_status` shapes (string compared to `"published"` on single-locale requests where localized fields are flattened; per-locale map checking the locale(s) you care about when locale is `"all"`) AND call `await revalidator.send({ tags, paths })` with old targets only after the owning transaction commits (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if passing a `req` opened with `initTransaction`)—never inside someone else's transaction such as a hook or a job step sharing `req` (since `send()` posts before commit and throws on failure, while v1 snapshot resolution is not guaranteed and stable/`id` tags emit nothing when no snapshot is public)—and do versioned collections/globals avoid `versions: { maxPerDoc: 1 }`?
 5. Do bulk jobs pass `context: { skipRevalidate: true }` and call `await revalidator.send(...)` only after the owning transaction commits (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if passing a `req` opened with `initTransaction`)—never inside someone else's transaction such as a hook or a job step sharing `req`—instead of hitting per-doc hooks or the 5000 ms transaction wait cap?
 6. Are neither `flush()` nor `send()` ever called from inside any collection or global hook (`flush()` belongs only in tests, CLI scripts, or `after()`/`waitUntil()`, and `send()` belongs only after the owning transaction commits—when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` after `initTransaction`—and never inside a job step sharing someone else's `req`)?
-7. Does `app/api/revalidate/route.ts` use the Node.js runtime (not Edge), pass either `secret` or `allowUnsigned: true` (never `secret: undefined` or both), and block `/api/revalidate` at the reverse proxy when unsigned?
+7. Does `app/api/revalidate/route.ts` use the Node.js runtime (not Edge), pass either `secret` or `allowUnsigned: true` (never `secret: undefined` or both), and—when `allowUnsigned: true` (no signature or timestamp check; anyone who can reach the route can trigger invalidations)—block `/api/revalidate` at the public reverse proxy?
 8. Do tests use `createTestRevalidator` from `@nexload-sdk/payload-revalidate/testing` followed by `await revalidator.flush()`?
 
 ## Reference routing

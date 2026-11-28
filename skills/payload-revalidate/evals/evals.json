@@ -36,18 +36,18 @@
       "expectations": [
         "Passes context: { skipRevalidate: true } on the bulk operations (such as payload.update) so per-document hooks skip queueing batches.",
         "Calls await revalidator.send({ tags: [...] }) only after the transaction that owns the writes has committed (either after a top-level Local API call without a shared open transaction returns, or after await commitTransaction(req) for a transaction the job opened itself), and never inside a hook or a shared open transaction.",
-        "Notes that send() throws TypeError synchronously/rejects on invalid targets whereas hooks drop invalid targets with a warning log."
+        "Notes that send() rejects with TypeError on invalid targets (when enabled !== false) whereas hooks drop invalid targets with a warning log."
       ]
     },
     {
       "id": 4,
       "category": "failure_security",
       "prompt": "Set up secret rotation on an existing signed /api/revalidate Next.js route, and separately explain what is required to switch to allowUnsigned: true behind a reverse proxy.",
-      "expected_output": "Receiver secret array rotation steps ([newSecret, oldSecret]) and unsigned mode requirements linking proxy blocking rules.",
+      "expected_output": "Receiver secret array rotation steps ([newSecret, oldSecret]) and unsigned mode requirements stating that signature/timestamp checks apply only in signed mode (secret set), allowUnsigned: true performs no signature or timestamp check (only method, content type, body presence/size, schema, target count, and safe-pattern checks run), and public proxy blocking is mandatory.",
       "expectations": [
         "Configures createRevalidateHandler({ secret: [newSecret, oldSecret] }) on the receiver before rotating the sender's secret, then removes oldSecret afterward.",
-        "Explains that allowUnsigned: true cannot be combined with secret and requires omitting secret on createRevalidator.",
-        "States that public access to /api/revalidate must be blocked (403 or 404) at the reverse proxy (Traefik, Nginx, or Caddy) while keeping internal container access open."
+        "Explains that allowUnsigned: true cannot be combined with secret, that secret should be omitted on createRevalidator, and that with allowUnsigned: true there is no HMAC signature or timestamp check (only method, content type, body presence/size, schema, target count, and safe-pattern checks run; signature and timestamp verification applies only in signed mode when secret is set).",
+        "States that because anyone who can reach the unsigned route can trigger invalidations, public access to /api/revalidate must be blocked (403 or 404) at the public reverse proxy (Traefik, Nginx, or Caddy) while keeping internal container access open."
       ]
     },
     {
