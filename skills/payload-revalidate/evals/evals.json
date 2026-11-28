@@ -18,10 +18,12 @@
       "id": 2,
       "category": "edge_case",
       "prompt": "Configure revalidation hooks for a Payload collection that uses localizeStatus: true and another collection gated by an isActive boolean flag while retaining draft/publish version recovery.",
-      "expected_output": "Custom rules.isPublic predicates for both collections and guidance to avoid versions.maxPerDoc: 1.",
+      "expected_output": "Custom rules.isPublic predicates for both collections (handling both _status shapes on localizeStatus: true — string on normal single-locale requests and per-locale map on locale 'all'), statement that snapshot resolution and published-version recovery are not guaranteed to be correct for localizeStatus collections in v1 (and stable or id-based tags alone emit nothing when no snapshot is public), explicit invalidation of old targets via await revalidator.send({ tags, paths }) for unpublishing or publishing a renamed draft only after the owning transaction commits (never inside a hook or shared transaction), and guidance to avoid versions: { maxPerDoc: 1 }.",
       "expectations": [
-        "Explains that defaultIsPublic checks doc.deletedAt == null && doc._status !== 'draft', which fails for localizeStatus: true because _status is a per-locale map.",
-        "Provides a custom isPublic predicate in Rules for the localizeStatus collection and for the isActive flag collection (including doc.deletedAt == null).",
+        "Explains that defaultIsPublic only checks doc.deletedAt == null && doc._status !== 'draft', whereas on localizeStatus: true collections _status reaches hooks as a string on normal single-locale requests (localized fields are flattened) and as a per-locale map when the request locale is 'all' (causing defaultIsPublic to fail on map-shaped _status).",
+        "Provides a custom rules.isPublic predicate for the localizeStatus collection that handles both _status shapes (string: compare to 'published'; per-locale map: check the locale(s) you care about) and a custom rules.isPublic predicate for the isActive flag collection (including doc.deletedAt == null).",
+        "States that snapshot resolution and published-version recovery are not guaranteed to be correct for localizeStatus collections in v1, and that stable or id-based tags alone do not fix this because when no snapshot is public the hook emits no targets.",
+        "States that after unpublishing or publishing a renamed draft, old targets must be invalidated explicitly by calling await revalidator.send({ tags, paths }) only after the owning transaction commits (when a top-level Local API call without an open-transaction req returns, or after await commitTransaction(req) if you opened it with initTransaction), and never inside someone else's transaction (such as a hook or a job step sharing req), since send() posts before commit and throws on failure.",
         "Warns against configuring versions: { maxPerDoc: 1 } so prior published snapshots remain recoverable when previousDoc is a draft."
       ]
     },
