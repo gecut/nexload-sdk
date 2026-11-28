@@ -49,7 +49,10 @@ Treat package implementation and README as authoritative:
    ├── Global     ──► hooks: { afterChange: [...existingAfterChange, ...gr.afterChange] } (gr = globalHooks(...))
    ├── Localized? ──► Map across ctx.locales using non-localized id (e.g. product:${l}:${doc.id})
    ├── Custom flag? ──► Pass custom rules.isPublic (default only checks deletedAt == null && _status !== "draft")
-   └── localizeStatus: true? ──► Custom rules.isPublic is required, AND no version recovery runs (_status is a map, not a string): publishing a renamed draft or unpublishing after a draft can miss old targets — emit locale-independent tags (from a non-localized id) or call revalidator.send(...) for old targets
+   └── localizeStatus: true? ──► _status arrives as a string on normal single-locale requests (flattened) and a per-locale map on locale "all":
+                                 • Custom rules.isPublic must handle both (string: === "published"; map: check the locale(s) you care about)
+                                 • Snapshot resolution and published-version recovery are not guaranteed to be correct in v1
+                                 • After unpublishing or publishing a renamed draft, call await revalidator.send({ tags, paths }) explicitly with the old targets (e.g. from your own afterChange hook or transition code); stable or id-based tags alone do not fix this, because when no snapshot is public the hook emits no targets
 
 3. Bulk Jobs & Flush:
    ├── Bulk update/delete ──► context: { skipRevalidate: true }, then await revalidator.send({ tags, paths })
@@ -66,7 +69,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 ## Invariants and Guarantees
 
 - **Non-blocking hooks:** Hooks resolve public snapshots, enqueue per `req` + `transactionID`, and return `doc` without awaiting HTTP or throwing on network errors.
-- **Draft isolation:** With string `_status`, default `isPublic` excludes drafts and trashed docs; saving a draft or autosave over a live published doc triggers zero revalidations.
+- **Draft isolation:** Without `localizeStatus`, default `isPublic` excludes drafts and trashed docs; saving a draft or autosave over a live published doc triggers zero revalidations.
 - **Atomic receiver gate:** `createRevalidateHandler` validates `POST` (`405`), `application/json` (`415`), `<= 8192` bytes (`413`), HMAC + `±60` s window (`401`), JSON schema, `1..50` targets, and safe tag/path patterns (`400`) before calling `revalidateTag` or `revalidatePath`.
 - **Strict `send()` vs forgiving hooks:** Hooks drop invalid targets with `revalidate.target.dropped` warnings; `send()` throws `TypeError` before making HTTP requests.
 
@@ -74,7 +77,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 
 - **Node.js runtime required for `./next`:** `createRevalidateHandler` uses `next/cache`; never set `runtime = "edge"`. Root `.` never imports `next`.
 - **`versions.maxPerDoc: 1`:** Recovering a prior published snapshot when `previousDoc` is a draft needs at least two retained versions; `maxPerDoc: 1` blocks recovery.
-- **`localizeStatus: true`:** `_status` is a per-locale map (not a string), so `defaultIsPublic` treats drafts as public and a custom `rules.isPublic` is required. However, `resolveSnapshots` only performs published-version recovery when `_status` is a string (`isPublic` only decides whether `doc` or `previousDoc` counts as public), so publishing a renamed draft or unpublishing after a draft can miss old targets; emit locale-independent tags (from a non-localized `id`) or call `revalidator.send(...)` for the old targets yourself.
+- **`localizeStatus: true`:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `rules.isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1; therefore, after unpublishing or publishing a renamed draft in such a collection, call `await revalidator.send({ tags, paths })` explicitly with the old targets (for example from an `afterChange` hook of your own or from the code that performs the transition). Stable or `id`-based tags alone do not fix this, because when no snapshot is public the hook emits no targets.
 - **No durable delivery or fan-out:** Batches live in memory per transaction with bounded retries (`retries: 2`, `timeoutMs: 3000`); each `createRevalidator` targets one `url`.
 
 ## Review checklist for consumer setup
@@ -82,7 +85,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 1. Is one `createRevalidator` instance shared, and does startup fail fast with `TypeError` only if `url` is missing when `enabled !== false`?
 2. Are existing `afterChange` and `afterDelete` hooks preserved via spread (`afterChange: [...existingAfterChange, ...r.afterChange]`, `afterDelete: [...existingAfterDelete, ...r.afterDelete]`, and `afterChange: [...existingAfterChange, ...gr.afterChange]` on globals)?
 3. Do localized collections emit cross-locale tags across `locales` from a non-localized `doc.id` (or resolved locale slugs), matching a shared `CACHE_TAGS` map and handling `locale === "all"` safely?
-4. Do custom active-flag collections define `rules.isPublic`, do `localizeStatus: true` collections BOTH define `rules.isPublic` AND avoid missed old targets on renamed-draft publish / unpublish after draft (emit locale-independent tags from a non-localized `id` or call `revalidator.send(...)` for old targets), and do versioned collections/globals avoid `versions: { maxPerDoc: 1 }`?
+4. Do custom active-flag collections define `rules.isPublic`, do `localizeStatus: true` collections define a custom `rules.isPublic` handling both `_status` shapes (string compared to `"published"` on single-locale requests where localized fields are flattened; per-locale map checking the locale(s) you care about when locale is `"all"`) AND call `await revalidator.send({ tags, paths })` explicitly with old targets after unpublishing or publishing a renamed draft (for example from an `afterChange` hook of your own or from the transition code, since v1 snapshot resolution and published-version recovery are not guaranteed to be correct and stable or `id`-based tags alone emit nothing when no snapshot is public), and do versioned collections/globals avoid `versions: { maxPerDoc: 1 }`?
 5. Do bulk jobs pass `context: { skipRevalidate: true }` and call `await revalidator.send(...)` afterward instead of hitting per-doc hooks or the 5000 ms transaction wait cap?
 6. Is `flush()` never called from inside any collection or global hook (only in tests, CLI scripts, or `after()`/`waitUntil()`)?
 7. Does `app/api/revalidate/route.ts` use the Node.js runtime (not Edge), pass either `secret` or `allowUnsigned: true` (never `secret: undefined` or both), and block `/api/revalidate` at the reverse proxy when unsigned?
