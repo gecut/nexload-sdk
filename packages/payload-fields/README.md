@@ -169,7 +169,9 @@ if (q) {
 ```
 
 > [!NOTE]
-> **Localization limitation:** When `localized: true` is set on `searchKeyField`, a change to a non-localized source field refreshes the search key only for the request locale. Keep all `sources` localized, or re-save each locale when a non-localized source changes.
+> **Limitations:**
+> - **Localization:** When `localized: true` is set on `searchKeyField`, a change to a non-localized source field refreshes the search key only for the request locale. Keep all `sources` localized, or re-save each locale when a non-localized source changes.
+> - **Sibling `beforeChange` hooks:** Payload runs sibling field `beforeChange` hooks concurrently, so `searchKeyField` reads each source's incoming value, not the value after that source's own `beforeChange` hook. The key is normalized by `toSearchIndexText` (letters, digits, diacritics, whitespace), so trimming or Persian normalization in the source does not matter; any other transform of a source must run in `beforeValidate` so the key sees the final value.
 
 #### PostgreSQL `pg_trgm` + GIN migration
 
