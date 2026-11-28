@@ -173,7 +173,7 @@ const postHooks = revalidator.hooks("posts", {
 
 ### Bulk jobs with `skipRevalidate`
 
-Skip per-document hooks inside bulk operations with `req.context.skipRevalidate = true`, then send a single summary batch with `await revalidator.send(...)`:
+Skip per-document hooks inside bulk operations with `req.context.skipRevalidate = true`, then send a single summary batch with `await revalidator.send(...)` **after** the Payload operation has returned (the transaction has committed), in the code that performed the operation:
 
 ```ts
 await payload.update({
@@ -188,7 +188,8 @@ await revalidator.send({
 });
 ```
 
-Unlike hooks, `send()` throws `TypeError` if any target in `targets` is invalid.
+> [!CAUTION]
+> **Never call `revalidator.send(...)` from inside a hook.** Unlike hooks, `send()` posts immediately (before commit) and throws on failure (`TypeError` if any target in `targets` is invalid, or a request error if delivery fails), which would fail the save. Always call `send()` after the Payload operation has returned (once the transaction has committed), in the code that performed the operation.
 
 ### `flush()`
 
@@ -355,11 +356,11 @@ const { revalidator, calls, clear } = createTestRevalidator();
 ## Limitations
 
 - **`versions.maxPerDoc: 1`:** When `previousDoc` is a draft, recovering the prior published snapshot requires at least two retained versions; setting `maxPerDoc: 1` prevents recovering older published snapshots.
-- **`localizeStatus` collections:** With `localizeStatus`, `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` predicate in `Rules` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1; therefore, after unpublishing, or after publishing a renamed draft, in such a collection, call `await revalidator.send({ tags, paths })` explicitly with the old targets (for example from an `afterChange` hook of your own or from the code that performs the transition). Stable or `id`-based tags alone do not fix this, because when no snapshot is public the hook emits no targets.
+- **`localizeStatus` collections:** With `localizeStatus`, `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` predicate in `Rules` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1; therefore, after unpublishing, or after publishing a renamed draft, in such a collection, call `await revalidator.send({ tags, paths })` explicitly with the old targets **after** the Payload operation has returned (the transaction has committed), in the code that performs the transition, and **never** from inside a hook (because `send()` posts immediately before commit and throws on failure, which would fail the save). Stable or `id`-based tags alone do not fix this, because when no snapshot is public the hook emits no targets.
 - **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or all retries fail, the batch is dropped and logged.
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).
-- **Never call `flush()` from a hook:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires.
-- **5-second transaction wait cap:** A batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and `await revalidator.send(...)` after the job.
+- **Never call `flush()` or `send()` from a hook:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires. Calling `revalidator.send(...)` inside a hook posts immediately (before commit) and throws on failure, which would fail the save; call `send()` only after the Payload operation has returned (the transaction has committed), in the code that performed the operation.
+- **5-second transaction wait cap:** A batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and call `await revalidator.send(...)` **after** the Payload operation has returned (the transaction has committed), in the code that performed the operation, and **never** from inside a hook.
 
 ## License
 
