@@ -56,7 +56,7 @@ Atomic validation: a batch with even one invalid target is rejected by the recei
 ## Limitations (from README)
 
 - **`versions.maxPerDoc: 1`:** Recovering the prior published snapshot when `previousDoc` is a draft requires at least two retained versions; `maxPerDoc: 1` prevents recovering older published snapshots.
-- **`localizeStatus: true` collections:** Collections using `localizeStatus: true` store `_status` as a per-locale map rather than a string and are not handled by `defaultIsPublic`; pass a custom `isPublic` predicate in `Rules`.
+- **`localizeStatus: true` collections:** Collections using `localizeStatus: true` store `_status` as a per-locale map rather than a string, so `defaultIsPublic` does not handle them and a custom `isPublic` predicate in `Rules` is required. However, published-version recovery (`resolveSnapshots`) only runs when `_status` is a string; `isPublic` only decides which of `doc` and `previousDoc` count as public and cannot bring back prior published versions, so publishing a renamed draft or unpublishing after a draft can miss old targets. Emit locale-independent tags (from a non-localized `id`) or call `revalidator.send(...)` for the old targets yourself.
 - **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or retries exhaust, the batch is dropped and logged.
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators to notify multiple frontends).
 - **Never call `flush()` from a hook:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires.

@@ -355,7 +355,7 @@ const { revalidator, calls, clear } = createTestRevalidator();
 ## Limitations
 
 - **`versions.maxPerDoc: 1`:** When `previousDoc` is a draft, recovering the prior published snapshot requires at least two retained versions; setting `maxPerDoc: 1` prevents recovering older published snapshots.
-- **`localizeStatus` collections:** Collections using `localizeStatus: true` (per-locale `_status` maps) are not handled by the default `isPublic`; pass a custom `isPublic` predicate in `Rules`.
+- **`localizeStatus` collections:** Collections using `localizeStatus: true` store `_status` as a per-locale map rather than a string, so a custom `isPublic` predicate in `Rules` is required. Because published-version recovery only runs when `_status` is a string, `isPublic` only decides which of `doc` and `previousDoc` count as public and cannot recover prior published versions—publishing a renamed draft or unpublishing after a draft can miss old targets, so emit locale-independent tags (from a non-localized `id`) or call `revalidator.send(...)` for the old targets yourself.
 - **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or all retries fail, the batch is dropped and logged.
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).
 - **Never call `flush()` from a hook:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires.
