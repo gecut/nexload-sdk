@@ -5,13 +5,13 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Wire @nexload-sdk/payload-revalidate between a localized Payload CMS app (collections: 'products' with an existing afterChange hook and localized slugs; global: 'site-settings') and a Next.js App Router storefront in signed mode.",
-      "expected_output": "A shared createRevalidator instance, spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts POST export using createRevalidateHandler with secret.",
+      "expected_output": "A shared createRevalidator instance, spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts POST export that reads WEB_REVALIDATION_SECRET, throws when missing, and passes a defined secret string to createRevalidateHandler (which also throws TypeError at creation if secret is undefined).",
       "expectations": [
         "Creates a single shared revalidator with createRevalidator({ url: process.env.WEB_URL, secret: process.env.WEB_REVALIDATION_SECRET }).",
         "Composes products hooks by spreading existing afterChange alongside ...productHooks.afterChange and including ...productHooks.afterDelete.",
         "Builds locale-scoped tags across ctx.locales using a non-localized identifier (doc.id) rather than assuming a single locale slug.",
         "Attaches site-settings via revalidator.globalHooks('site-settings', ...).afterChange.",
-        "Mounts export const POST = createRevalidateHandler({ secret: process.env.WEB_REVALIDATION_SECRET }) in Node.js runtime without runtime = 'edge'."
+        "In app/api/revalidate/route.ts (Node.js runtime without runtime = 'edge'), reads process.env.WEB_REVALIDATION_SECRET, throws (fails fast) when it is missing, and passes the defined string to export const POST = createRevalidateHandler({ secret }) instead of passing string | undefined (noting createRevalidateHandler also throws TypeError at creation when secret is undefined)."
       ]
     },
     {
@@ -29,10 +29,10 @@
       "id": 3,
       "category": "bulk_pattern",
       "prompt": "Update discounts across 2,000 products in a Payload job without triggering 2,000 individual cache revalidation requests or hitting the 5-second transaction wait cap.",
-      "expected_output": "Uses context: { skipRevalidate: true } on payload.update and calls await revalidator.send({ tags: [...] }) afterward.",
+      "expected_output": "Uses context: { skipRevalidate: true } on the bulk operations and calls await revalidator.send({ tags: [...] }) only after the transaction that owns the writes has committed (top-level call without a shared open transaction, or after await commitTransaction(req) for a transaction the job opened itself), never inside a hook or a shared transaction.",
       "expectations": [
-        "Passes context: { skipRevalidate: true } to payload.update so per-document afterChange hooks skip queueing batches.",
-        "Calls await revalidator.send({ tags: [...] }) once after the bulk update completes.",
+        "Passes context: { skipRevalidate: true } on the bulk operations (such as payload.update) so per-document hooks skip queueing batches.",
+        "Calls await revalidator.send({ tags: [...] }) only after the transaction that owns the writes has committed (either after a top-level Local API call without a shared open transaction returns, or after await commitTransaction(req) for a transaction the job opened itself), and never inside a hook or a shared open transaction.",
         "Notes that send() throws TypeError synchronously/rejects on invalid targets whereas hooks drop invalid targets with a warning log."
       ]
     },
