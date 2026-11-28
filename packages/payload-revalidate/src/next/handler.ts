@@ -82,6 +82,37 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+async function readBodyWithinLimit(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<{ ok: true; rawBody: string } | { ok: false }> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    for (
+      let result = await reader.read();
+      !result.done;
+      result = await reader.read()
+    ) {
+      totalBytes += result.value.byteLength;
+
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+
+        return { ok: false };
+      }
+
+      chunks.push(result.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { ok: true, rawBody: Buffer.concat(chunks).toString("utf8") };
+}
+
 function parseWirePayload(
   rawBody: string,
 ): { ok: true; tags: string[]; paths: WirePath[] } | { ok: false; reason: string } {
@@ -197,13 +228,17 @@ export function createHandler(
       }
     }
 
-    const bodyBytes = new Uint8Array(await request.arrayBuffer());
+    if (!request.body) {
+      return reject(400, "missing_body");
+    }
 
-    if (bodyBytes.byteLength > MAX_BODY_BYTES) {
+    const bodyResult = await readBodyWithinLimit(request.body, MAX_BODY_BYTES);
+
+    if (!bodyResult.ok) {
       return reject(413, "payload_too_large");
     }
 
-    const rawBody = Buffer.from(bodyBytes).toString("utf8");
+    const { rawBody } = bodyResult;
 
     if (!allowUnsigned && secret !== undefined) {
       const verified = verifyRevalidateRequest({

@@ -76,6 +76,12 @@ jobs:
       - name: Test payload-preset SQLite integration
         run: pnpm -C packages/payload-preset test:sqlite
 
+      - name: Test payload-revalidate
+        run: pnpm -C packages/payload-revalidate test
+
+      - name: Test payload-revalidate SQLite integration
+        run: pnpm -C packages/payload-revalidate test:sqlite
+
   postgres:
     runs-on: ubuntu-latest
     services:
@@ -94,6 +100,7 @@ jobs:
           --health-retries 5
     env:
       PAYLOAD_SCHEMA_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      PAYLOAD_REVALIDATE_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -115,3 +122,6 @@ jobs:
 
       - name: Test payload-schema Postgres integration
         run: pnpm -C packages/payload-schema test:postgres
+
+      - name: Test payload-revalidate Postgres integration
+        run: pnpm -C packages/payload-revalidate test:postgres

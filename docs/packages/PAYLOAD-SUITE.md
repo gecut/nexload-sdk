@@ -14,6 +14,7 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
 | **`@nexload-sdk/payload-fields`** | Semantic field factories and Admin UI components (Unicode slugs, Jalali datepicker, integer money). | General schema compilation or editor feature policies. |
 | **`@nexload-sdk/payload-hooks`** | Type-safe collection operation logging hooks for auditability and debugging. | Domain mutations, access validation, data manipulation. |
 | **`@nexload-sdk/payload-preset`** | Composing Persian admin defaults, SDK logging settings, field hooks, and audit logging (preset changes top-level config only; fields belong to payload-schema / payload-fields). | Admin branding, font setup, database adapter configuration. |
+| **`@nexload-sdk/payload-revalidate`** | Per-transaction Payload CMS cache revalidation hooks (`createRevalidator`) and Next.js App Router receiver (`createRevalidateHandler`). | Durable delivery queues, multi-target fan-out, or automatic `localizeStatus` handling. |
 
 ---
 
@@ -95,6 +96,16 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
 - **Location:** `packages/payload-preset`
 - **Usage:** Add `nexloadPreset()` to Payload's plugins for Persian admin defaults, SDK logging settings, field hooks, and audit logging. Preset changes top-level config only; fields belong to payload-schema / payload-fields.
 - **Logger bridge:** Call `configureLogger()` before `buildConfig()`. With no host logger configured, the plugin gives Payload the SDK's logger options and explicit destination so Payload creates its own logger. The `success` threshold maps to `warn`. Set `logger: false` in the preset options to disable the bridge.
+
+### G. `@nexload-sdk/payload-revalidate`
+- **Location:** `packages/payload-revalidate`
+- **Problem Solved:** Avoiding stale Next.js cache reads or dropped invalidations when Payload saves run inside database transactions, draft saves, or bulk updates.
+- **Core Mechanism:**
+  - In Payload (Node.js): `createRevalidator` from `@nexload-sdk/payload-revalidate` attaches non-blocking `hooks(slug, rules)` and `globalHooks(slug, rules)`. Hooks resolve public snapshots (`doc.deletedAt == null && doc._status !== "draft"` by default, with a single main-row read to distinguish draft saves over live docs from unpublishes), collect targets per `(req, transactionID)` batch, wait until `req.transactionID` clears (bounded by a 5000 ms wait cap), then deduplicate, chunk (up to 50 targets and 8192 bytes UTF-8), and POST signed requests with timeout and retries.
+  - Bulk jobs use `req.context.skipRevalidate = true` with `await revalidator.send(...)`; `flush()` awaits pending batches in tests, scripts, or `after()` / `waitUntil()` (never call `flush()` from a hook).
+  - In Next.js (`./next`, Node.js runtime only): `createRevalidateHandler` verifies method, `application/json`, streaming 8192-byte body limit, HMAC-SHA256 signature and `±60` s timestamp window (or `allowUnsigned: true` behind a blocked reverse proxy), safe tag/path patterns, and calls `revalidateTag(tag, "max")` and `revalidatePath(path, type)`.
+  - In tests (`./testing`): `createTestRevalidator()` records batches in memory without network calls.
+- **Known Limitations:** Publish after a renamed draft can miss the old public slug (Payload may pass the latest draft as `previousDoc`); `localizeStatus` collections require a custom `isPublic`; no durable delivery or multi-target fan-out.
 
 ### Payload fields: money, slug, and plugin behavior
 

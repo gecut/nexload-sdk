@@ -126,6 +126,51 @@ test("rejects 8193-byte UTF-8 body with 413 (measured in bytes, not .length)", a
   assert.equal(pathCalls.length, 0);
 });
 
+test("rejects request with no body with 400", async () => {
+  const { deps, tagCalls, pathCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+
+  const res = await handler(
+    new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    }),
+  );
+
+  assert.equal(res.status, 400);
+  assert.equal(tagCalls.length, 0);
+  assert.equal(pathCalls.length, 0);
+});
+
+test("cancels streaming body and rejects with 413 as soon as 8192 bytes are exceeded", async () => {
+  const { deps, tagCalls, pathCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+  let cancelled = false;
+
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(4096));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+
+  const res = await handler(
+    new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    }),
+  );
+
+  assert.equal(res.status, 413);
+  assert.equal(cancelled, true);
+  assert.equal(tagCalls.length, 0);
+  assert.equal(pathCalls.length, 0);
+});
+
 test("rejects bad signature and stale timestamp with 401", async () => {
   const { deps, tagCalls, pathCalls } = makeDeps();
   const handler = createHandler({ secret: "k" }, deps);
