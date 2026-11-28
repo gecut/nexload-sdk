@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { test } from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
+import { createRevalidator } from "../dist/index.mjs";
 import { createTestRevalidator } from "../dist/testing.mjs";
 
 function makeReq(overrides = {}) {
@@ -413,4 +415,77 @@ test("globalHooks flushes through the same batcher path", async () => {
   await revalidator.flush();
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0], { tags: ["settings"], paths: [] });
+});
+
+test("F1: replacing req.transactionID starts a new batch without merging", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  const req = makeReq({ transactionID: "tx1" });
+
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  req.transactionID = "tx2";
+
+  await afterChange[0]({
+    doc: { id: 2, slug: "b" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { tags: ["p:a"], paths: [] });
+
+  delete req.transactionID;
+  await revalidator.flush();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], { tags: ["p:b"], paths: [] });
+});
+
+test("F2: flush() bounds unawaited send() by the 5000ms wait cap", async () => {
+  const server = http.createServer(() => {
+    // Intentionally never respond.
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = server.address();
+  const { logger, entries } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: `http://127.0.0.1:${port}`,
+    timeoutMs: 20000,
+    retries: 0,
+    logger,
+  });
+
+  try {
+    void revalidator.send({ tags: ["products"] }).catch(() => {});
+
+    const start = Date.now();
+    await revalidator.flush();
+    const elapsed = Date.now() - start;
+
+    assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
+    assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
+    assert.ok(
+      entries.some((entry) => entry.level === "warn"),
+      "Expected a warn log entry on flush timeout",
+    );
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

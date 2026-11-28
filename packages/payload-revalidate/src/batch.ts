@@ -14,11 +14,28 @@ export type BatchMeta = {
 
 type BatchEntry = {
   req: PayloadRequest;
+  transactionId: unknown;
+  resolvedTransactionId: unknown;
   tags: Set<string>;
   paths: Map<string, WirePath>;
   meta: BatchMeta;
   waiter: Promise<void>;
 };
+
+function isSameTransaction(entry: BatchEntry, currentTxId: unknown): boolean {
+  if (!entry.transactionId && !currentTxId) {
+    return true;
+  }
+
+  if (currentTxId === entry.transactionId) {
+    return true;
+  }
+
+  return (
+    Boolean(entry.resolvedTransactionId) &&
+    currentTxId === entry.resolvedTransactionId
+  );
+}
 
 const POLL_INTERVAL_MS = 10;
 
@@ -58,7 +75,7 @@ export function createBatcher(options: {
   waitCapMs: number;
 }): {
   add(req: PayloadRequest, batch: WireBatch, meta: BatchMeta): void;
-  flush(): Promise<void>;
+  flush(deadline?: number): Promise<void>;
 } {
   const { transport, logger, waitCapMs } = options;
   const entriesByReq = new WeakMap<PayloadRequest, BatchEntry>();
@@ -186,6 +203,7 @@ export function createBatcher(options: {
         }
 
         resolvedId = raced;
+        entry.resolvedTransactionId = resolvedId;
       } catch {
         // Rejected transactionID promise: treat as cleared and flush immediately.
         await doFlush(entry);
@@ -227,7 +245,7 @@ export function createBatcher(options: {
     add(req: PayloadRequest, batch: WireBatch, meta: BatchMeta): void {
       const existing = entriesByReq.get(req);
 
-      if (existing) {
+      if (existing && isSameTransaction(existing, req.transactionID)) {
         mergeIntoEntry(existing, batch);
 
         return;
@@ -235,6 +253,8 @@ export function createBatcher(options: {
 
       const entry: BatchEntry = {
         req,
+        transactionId: req.transactionID,
+        resolvedTransactionId: undefined,
         tags: new Set<string>(),
         paths: new Map<string, WirePath>(),
         meta: { ...meta },
@@ -247,8 +267,8 @@ export function createBatcher(options: {
       entry.waiter = waitForTransactionAndFlush(entry);
     },
 
-    async flush(): Promise<void> {
-      const deadline = Date.now() + waitCapMs;
+    async flush(customDeadline?: number): Promise<void> {
+      const deadline = customDeadline ?? Date.now() + waitCapMs;
 
       while (pendingEntries.size > 0 || inFlightSends.size > 0) {
         const remaining = deadline - Date.now();

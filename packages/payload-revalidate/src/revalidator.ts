@@ -403,10 +403,42 @@ export function createRevalidatorWith(
     },
 
     async flush(): Promise<void> {
-      await batcher.flush();
+      const deadline = Date.now() + DEFAULT_WAIT_CAP_MS;
+
+      await batcher.flush(deadline);
 
       while (inFlightSends.size > 0) {
-        await Promise.allSettled(inFlightSends);
+        const remaining = deadline - Date.now();
+
+        if (remaining <= 0) {
+          log.warn(
+            { event: "revalidate.batch.dropped", outcome: "timeout" },
+            "revalidate.batch.dropped",
+          );
+
+          return;
+        }
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = await Promise.race([
+          Promise.allSettled(inFlightSends).then(() => false),
+          new Promise<boolean>((resolve) => {
+            timer = setTimeout(() => resolve(true), remaining);
+          }),
+        ]);
+
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+
+        if (timedOut) {
+          log.warn(
+            { event: "revalidate.batch.dropped", outcome: "timeout" },
+            "revalidate.batch.dropped",
+          );
+
+          return;
+        }
       }
     },
   };
