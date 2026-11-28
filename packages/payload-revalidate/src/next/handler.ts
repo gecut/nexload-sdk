@@ -99,7 +99,7 @@ async function readBodyWithinLimit(
       totalBytes += result.value.byteLength;
 
       if (totalBytes > maxBytes) {
-        await reader.cancel();
+        reader.cancel().catch(() => {});
 
         return { ok: false };
       }

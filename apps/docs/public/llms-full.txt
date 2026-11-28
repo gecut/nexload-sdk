@@ -5789,6 +5789,19 @@ Public function exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L38)
 
+### `searchKeyField`
+
+```ts
+searchKeyField(o: SearchKeyFieldOptions) => TextField
+```
+
+**Exported from:** `@nexload-sdk/payload-fields`
+
+Hidden, read-only, indexed text field that maintains a normalized Persian search key
+from the given source fields on every create/update.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L15)
+
 ### `shebaField`
 
 ```ts
@@ -6303,6 +6316,22 @@ type PostalCodeFieldOptions = FieldOptions;
 Public type exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/identity/index.ts#L48)
+
+### `SearchKeyFieldOptions`
+
+```ts
+type SearchKeyFieldOptions = {
+  name: string;
+  sources: string[];
+  localized?: boolean;
+};
+```
+
+**Exported from:** `@nexload-sdk/payload-fields`
+
+Public type exported by @nexload-sdk/payload-fields.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L5)
 
 ### `ShebaFieldOptions`
 
@@ -11124,6 +11153,18 @@ Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L303)
 
+### `escapeLikePattern`
+
+```ts
+escapeLikePattern(value: string) => string
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
+
+Public function exported by @nexload-sdk/persian.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L38)
+
 ### `findProvince`
 
 ```ts
@@ -11772,6 +11813,18 @@ Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L6)
 
+### `toSearchIndexText`
+
+```ts
+toSearchIndexText(...values: Array<string | number | null | undefined>) => string
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
+
+Public function exported by @nexload-sdk/persian.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L59)
+
 ### `toSearchKey`
 
 ```ts
@@ -11783,6 +11836,18 @@ toSearchKey(input: string | number | null | undefined) => string
 Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L30)
+
+### `toSearchQuery`
+
+```ts
+toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; }) => string
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
+
+Public function exported by @nexload-sdk/persian.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L42)
 
 ### `toValidDate`
 

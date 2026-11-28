@@ -502,6 +502,19 @@
         ]
       },
       {
+        "name": "escapeLikePattern",
+        "category": "functions",
+        "signature": "escapeLikePattern(value: string) => string",
+        "description": "Public function exported by @nexload-sdk/persian.",
+        "source": "packages/persian/src/text/index.ts",
+        "line": 38,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L38",
+        "exportPaths": [
+          "@nexload-sdk/persian",
+          "@nexload-sdk/persian/text"
+        ]
+      },
+      {
         "name": "findProvince",
         "category": "functions",
         "signature": "findProvince(input: string | number | null | undefined) => Province | null",
@@ -1195,6 +1208,19 @@
         ]
       },
       {
+        "name": "toSearchIndexText",
+        "category": "functions",
+        "signature": "toSearchIndexText(...values: Array<string | number | null | undefined>) => string",
+        "description": "Public function exported by @nexload-sdk/persian.",
+        "source": "packages/persian/src/text/index.ts",
+        "line": 59,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L59",
+        "exportPaths": [
+          "@nexload-sdk/persian",
+          "@nexload-sdk/persian/text"
+        ]
+      },
+      {
         "name": "toSearchKey",
         "category": "functions",
         "signature": "toSearchKey(input: string | number | null | undefined) => string",
@@ -1202,6 +1228,19 @@
         "source": "packages/persian/src/text/index.ts",
         "line": 30,
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L30",
+        "exportPaths": [
+          "@nexload-sdk/persian",
+          "@nexload-sdk/persian/text"
+        ]
+      },
+      {
+        "name": "toSearchQuery",
+        "category": "functions",
+        "signature": "toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; }) => string",
+        "description": "Public function exported by @nexload-sdk/persian.",
+        "source": "packages/persian/src/text/index.ts",
+        "line": 42,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L42",
         "exportPaths": [
           "@nexload-sdk/persian",
           "@nexload-sdk/persian/text"
@@ -3057,6 +3096,18 @@
         ]
       },
       {
+        "name": "searchKeyField",
+        "category": "functions",
+        "signature": "searchKeyField(o: SearchKeyFieldOptions) => TextField",
+        "description": "Hidden, read-only, indexed text field that maintains a normalized Persian search key\nfrom the given source fields on every create/update.",
+        "source": "packages/payload-fields/src/search/index.ts",
+        "line": 15,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L15",
+        "exportPaths": [
+          "@nexload-sdk/payload-fields"
+        ]
+      },
+      {
         "name": "shebaField",
         "category": "functions",
         "signature": "shebaField(options?: ShebaFieldOptions) => TextField",
@@ -3352,6 +3403,18 @@
         "source": "packages/payload-fields/src/identity/index.ts",
         "line": 48,
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/identity/index.ts#L48",
+        "exportPaths": [
+          "@nexload-sdk/payload-fields"
+        ]
+      },
+      {
+        "name": "SearchKeyFieldOptions",
+        "category": "types",
+        "signature": "type SearchKeyFieldOptions = {\n  name: string;\n  sources: string[];\n  localized?: boolean;\n};",
+        "description": "Public type exported by @nexload-sdk/payload-fields.",
+        "source": "packages/payload-fields/src/search/index.ts",
+        "line": 5,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L5",
         "exportPaths": [
           "@nexload-sdk/payload-fields"
         ]

@@ -114,10 +114,12 @@ Because a save in one locale can stale other locales via non-localized fields, e
 const productHooks = revalidator.hooks("products", {
   tags: ({ doc, locales }) => [
     "products",
-    ...locales.map((l) => `product:${l}:${doc.slug}`),
+    ...locales.map((l) => `product:${l}:${doc.id}`),
   ],
 });
 ```
+
+When slugs are localized, build cross-locale tags from a non-localized identifier or resolve each locale's slug yourself.
 
 ### Global hooks
 

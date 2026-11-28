@@ -126,6 +126,18 @@ Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L303)
 
+### `escapeLikePattern`
+
+```ts
+escapeLikePattern(value: string) => string
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
+
+Public function exported by @nexload-sdk/persian.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L38)
+
 ### `findProvince`
 
 ```ts
@@ -774,6 +786,18 @@ Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L6)
 
+### `toSearchIndexText`
+
+```ts
+toSearchIndexText(...values: Array<string | number | null | undefined>) => string
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
+
+Public function exported by @nexload-sdk/persian.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L59)
+
 ### `toSearchKey`
 
 ```ts
@@ -785,6 +809,18 @@ toSearchKey(input: string | number | null | undefined) => string
 Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L30)
+
+### `toSearchQuery`
+
+```ts
+toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?: number; }) => string
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
+
+Public function exported by @nexload-sdk/persian.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L42)
 
 ### `toValidDate`
 

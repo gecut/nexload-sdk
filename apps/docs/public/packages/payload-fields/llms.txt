@@ -282,6 +282,19 @@ Public function exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L38)
 
+### `searchKeyField`
+
+```ts
+searchKeyField(o: SearchKeyFieldOptions) => TextField
+```
+
+**Exported from:** `@nexload-sdk/payload-fields`
+
+Hidden, read-only, indexed text field that maintains a normalized Persian search key
+from the given source fields on every create/update.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L15)
+
 ### `shebaField`
 
 ```ts
@@ -796,6 +809,22 @@ type PostalCodeFieldOptions = FieldOptions;
 Public type exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/identity/index.ts#L48)
+
+### `SearchKeyFieldOptions`
+
+```ts
+type SearchKeyFieldOptions = {
+  name: string;
+  sources: string[];
+  localized?: boolean;
+};
+```
+
+**Exported from:** `@nexload-sdk/payload-fields`
+
+Public type exported by @nexload-sdk/payload-fields.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L5)
 
 ### `ShebaFieldOptions`
 

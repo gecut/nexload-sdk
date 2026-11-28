@@ -124,6 +124,7 @@ Register `payloadFieldsPlugin()` in `payload.config.ts` if clients submit money 
 | `ltrTextField(options)` | `text` | Raw text with `nexload-ltr` class and optional `monospace` styling | Standard LTR text input |
 | `sortOrderField(options)` | `number` | Non-negative integer (default `0`) | Sidebar number input |
 | `iranAddressField(options)` | `group` | Province, city, line, postalCode, recipient | Native group with 31 provinces |
+| `searchKeyField(options)` | `text` | Normalized Persian search key (`toSearchIndexText` of `sources`) | Hidden, read-only, indexed |
 
 ### Schema adapter (`@nexload-sdk/payload-fields/schema`)
 
@@ -145,12 +146,54 @@ export const customerEntity = defineEntity({
 });
 ```
 
+### Persian search keys (`searchKeyField`)
+
+`searchKeyField({ name, sources, localized? })` creates a hidden, read-only, indexed `text` field whose `beforeChange` hook computes `toSearchIndexText` from the configured `sources` (reading `data?.[source] ?? originalDoc?.[source]` so partial updates keep the key, and overwriting any client-supplied value).
+
+```ts
+import { toSearchQuery } from "@nexload-sdk/persian/text";
+import { searchKeyField } from "@nexload-sdk/payload-fields/search";
+
+// Collection config
+fields: [
+  { name: "title", type: "text" },
+  { name: "sku", type: "text" },
+  searchKeyField({ name: "searchKey", sources: ["title", "sku"] }),
+];
+
+// Querying with Payload Local API
+const q = toSearchQuery(userInput);
+if (q) {
+  where.and.push({ searchKey: { like: q } });
+}
+```
+
+#### PostgreSQL `pg_trgm` + GIN migration
+
+Payload `index: true` creates a B-tree index, which does not accelerate `%word%` substring `ILIKE` queries. In PostgreSQL, add a `pg_trgm` GIN index in a migration:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS products_search_key_trgm_idx
+  ON products USING gin (search_key gin_trgm_ops);
+```
+
+#### Backfill workflow (expand, migrate, verify)
+
+1. **Expand:** Deploy the collection with `searchKeyField(...)` and run migrations so new writes populate `searchKey`.
+2. **Migrate:** Backfill existing rows in bounded, restartable batches per locale (e.g. `payload.find` + `payload.update` with `depth: 0`) so the `beforeChange` hook computes keys without locking the table.
+3. **Verify:** Check that no active rows have a missing or stale `searchKey`, then switch search reads to query `searchKey`.
+
+> [!NOTE]
+> **SQLite caveat:** `toSearchQuery` escapes `\`, `%`, and `_` with `\`. PostgreSQL uses `\` as its default `LIKE`/`ILIKE` escape character, so wildcards match literally. SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only.
+
 ## API
 
 | Subpath | Key exports | Summary |
 | --- | --- | --- |
 | `@nexload-sdk/payload-fields` | All field factories, `withJalaliTimestamps`, `payloadFieldsPlugin`, `PAYLOAD_FIELDS_PLUGIN_ORDER`, `IRR`, `IRT`, `resolveCurrency`, `parseMoneyToMinorUnits`, `formatMoney`, `formatJalaliDate`, `toStoredJalaliInstant`, and option types | Main server/config entry |
 | `@nexload-sdk/payload-fields/slug` | `slugField`, `formatSlug`, `SlugFieldOptions`, `SlugFieldResult` | Standalone slug factory & formatter |
+| `@nexload-sdk/payload-fields/search` | `searchKeyField`, `SearchKeyFieldOptions` | Hidden indexed Persian search key field |
 | `@nexload-sdk/payload-fields/date` | `jalaliDateField`, `jalaliDateRangeField`, `withJalaliTimestamps`, `toStoredJalaliInstant`, `formatJalaliDate` | Standalone Jalali date utilities |
 | `@nexload-sdk/payload-fields/money` | `moneyField`, `IRR`, `IRT`, `resolveCurrency`, `parseMoneyToMinorUnits`, `formatMoney` | Standalone money field & helpers |
 | `@nexload-sdk/payload-fields/schema` | `schemaFields` | `@nexload-sdk/payload-schema` adapter |

@@ -6,4 +6,5 @@ export * from "./date";
 export * from "./identity";
 export * from "./money";
 export * from "./plugin";
+export * from "./search";
 export * from "./slug";

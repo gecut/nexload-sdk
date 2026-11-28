@@ -30,5 +30,59 @@ export function normalizePersianText(
 export function toSearchKey(input: string | number | null | undefined): string {
   return removeDiacritics(normalizePersianText(input, { digits: "latin" }))
     .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
     .toLowerCase();
+}
+
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+export function toSearchQuery(
+  input: string | number | null | undefined,
+  options?: { maxTokens?: number },
+): string {
+  const key = toSearchKey(input);
+
+  if (!key) return "";
+
+  const maxTokens = options?.maxTokens ?? 8;
+
+  if (maxTokens <= 0) return "";
+
+  const uniqueTokens = [...new Set(key.split(" "))].slice(0, maxTokens);
+
+  return uniqueTokens.map(escapeLikePattern).join(" ");
+}
+
+export function toSearchIndexText(
+  ...values: Array<string | number | null | undefined>
+): string {
+  const parts: string[] = [];
+
+  for (const value of values) {
+    const normalized = removeDiacritics(
+      normalizePersianText(value, { digits: "latin" }),
+    );
+
+    if (!normalized) continue;
+
+    for (const token of normalized.split(/\s+/)) {
+      const keyed = toSearchKey(token);
+
+      if (!keyed) continue;
+      parts.push(keyed);
+
+      if (token.includes("\u200c")) {
+        const joined = toSearchKey(token.replace(/\u200c/g, ""));
+
+        if (joined && joined !== keyed) {
+          parts.push(joined);
+        }
+      }
+    }
+  }
+
+  return parts.join(" ");
 }

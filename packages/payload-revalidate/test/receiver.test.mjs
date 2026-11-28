@@ -171,6 +171,32 @@ test("cancels streaming body and rejects with 413 as soon as 8192 bytes are exce
   assert.equal(pathCalls.length, 0);
 });
 
+test("rejects cloned oversized streaming request without content-length with 413 and finishes", async () => {
+  const { deps, tagCalls, pathCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(4096));
+    },
+  });
+
+  const original = new Request("http://localhost/api/revalidate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: stream,
+    duplex: "half",
+  });
+
+  const cloned = original.clone();
+  const res = await handler(original);
+
+  assert.equal(res.status, 413);
+  assert.equal(tagCalls.length, 0);
+  assert.equal(pathCalls.length, 0);
+  await cloned.body?.cancel();
+});
+
 test("rejects bad signature and stale timestamp with 401", async () => {
   const { deps, tagCalls, pathCalls } = makeDeps();
   const handler = createHandler({ secret: "k" }, deps);

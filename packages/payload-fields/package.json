@@ -27,6 +27,11 @@
       "import": "./dist/slug/index.js",
       "default": "./dist/slug/index.js"
     },
+    "./search": {
+      "types": "./dist/search/index.d.ts",
+      "import": "./dist/search/index.js",
+      "default": "./dist/search/index.js"
+    },
     "./date": {
       "types": "./dist/date/index.d.ts",
       "import": "./dist/date/index.js",
@@ -91,7 +96,8 @@
     "lint": "eslint src",
     "test": "pnpm build && node --test test/*.test.mjs",
     "test:tz": "pnpm build && TZ=America/New_York node --test test/jalali.test.mjs",
-    "test:sqlite": "pnpm build && node --test test/integration/*.test.mjs"
+    "test:sqlite": "pnpm build && node --test test/integration/sqlite.test.mjs test/integration/search-key.sqlite.test.mjs",
+    "test:postgres": "pnpm build && node --test test/integration/search-key.postgres.test.mjs"
   },
   "dependencies": {
     "react-day-picker": "^9.12.0",
@@ -117,6 +123,7 @@
     "eslint": "catalog:",
     "typescript": "catalog:",
     "@nexload-sdk/payload-schema": "workspace:*",
+    "@payloadcms/db-postgres": "3.86.0",
     "@payloadcms/db-sqlite": "3.86.0",
     "zod": "4.4.3"
   },

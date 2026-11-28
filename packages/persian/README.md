@@ -90,15 +90,27 @@ const display = formatNumber(amount); // "۱۲٬۳۴۵"
 
 `formatNumber` accepts finite numbers with absolute value below `1e21`; strings are parsed via `parseNumber`. Invalid input throws `RangeError`.
 
-### Text normalization and slugs
+### Text normalization, search, and slugs
 
 ```ts
-import { normalizePersianText, slugify, toSearchKey } from "@nexload-sdk/persian/text";
+import {
+  escapeLikePattern,
+  normalizePersianText,
+  slugify,
+  toSearchIndexText,
+  toSearchKey,
+  toSearchQuery,
+} from "@nexload-sdk/persian/text";
 
 const text = normalizePersianText("كالا ۱۲۳"); // "کالا ۱۲۳"
 const key = toSearchKey(text); // "کالا 123"
+const indexed = toSearchIndexText("می‌توان", "۱۲"); // "می توان میتوان 12"
+const query = toSearchQuery("100% تحرير"); // "100\\% تحریر"
+const escaped = escapeLikePattern("50%_off"); // "50\\%\\_off"
 const slug = slugify("کتاب فارسی"); // "کتاب-فارسی"
 ```
+
+`toSearchQuery` escapes `\`, `%`, and `_` with `\`, which matches literally in PostgreSQL `ILIKE` queries (where `\` is the default `ESCAPE` character). SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only.
 
 ### Mobile and identity
 
@@ -211,7 +223,7 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 | --- | --- | --- |
 | `@nexload-sdk/persian` | All non-Zod exports + `Validation`, `InputValue`, `toInputString` | Full core bundle |
 | `@nexload-sdk/persian/digits` | `toEnglishDigits`, `toPersianDigits`, `parseNumber`, `formatNumber`, `NumberFormatOptions` | Digit conversion and number formatting |
-| `@nexload-sdk/persian/text` | `normalizePersianLetters`, `stripInvisible`, `removeDiacritics`, `normalizePersianText`, `toSearchKey`, `slugify` | Text cleanup, search keys, and Unicode slugs |
+| `@nexload-sdk/persian/text` | `normalizePersianLetters`, `stripInvisible`, `removeDiacritics`, `normalizePersianText`, `toSearchKey`, `escapeLikePattern`, `toSearchQuery`, `toSearchIndexText`, `slugify` | Text cleanup, search keys/queries, and Unicode slugs |
 | `@nexload-sdk/persian/mobile` | `validateIranMobile`, `normalizeIranMobile`, `isValidIranMobile`, `toE164Mobile`, `formatIranMobile`, `MOBILE_ERROR_MESSAGES_FA` | Iranian mobile validation and formatting |
 | `@nexload-sdk/persian/identity` | `validateNationalCode`, `normalizeNationalCode`, `isValidNationalCode`, `validateLegalId`, `normalizeLegalId`, `isValidLegalId`, `validatePostalCode`, `normalizePostalCode`, `isValidPostalCode`, `validateIranLandline`, `normalizeIranLandline`, `isValidIranLandline`, error message constants | National code, legal ID, postal code, and landline utilities |
 | `@nexload-sdk/persian/bank` | `validateCardNumber`, `normalizeCardNumber`, `isValidCardNumber`, `formatCardNumber`, `detectBankByCard`, `validateSheba`, `normalizeSheba`, `isValidSheba`, `formatSheba`, `detectBankBySheba`, `BANK_IDS`, `IRAN_BANKS`, `getBank`, `CARD_BINS`, `SHEBA_CODES` | Card Luhn, Sheba ISO 7064, and bank detection |
