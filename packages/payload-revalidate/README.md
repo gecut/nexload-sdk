@@ -357,6 +357,7 @@ const { revalidator, calls, clear } = createTestRevalidator();
 - **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or all retries fail, the batch is dropped and logged.
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).
 - **Never call `flush()` from a hook:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires.
+- **5-second transaction wait cap:** A batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and `await revalidator.send(...)` after the job.
 
 ## License
 

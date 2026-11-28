@@ -106,7 +106,7 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
   - Bulk jobs use `req.context.skipRevalidate = true` with `await revalidator.send(...)`; `flush()` awaits pending batches in tests, scripts, or `after()` / `waitUntil()` (never call `flush()` from a hook).
   - In Next.js (`./next`, Node.js runtime only): `createRevalidateHandler` verifies method, `application/json`, streaming 8192-byte body limit, HMAC-SHA256 signature and `±60` s timestamp window (or `allowUnsigned: true` behind a blocked reverse proxy), safe tag/path patterns, and calls `revalidateTag(tag, "max")` and `revalidatePath(path, type)`.
   - In tests (`./testing`): `createTestRevalidator()` records batches in memory without network calls.
-- **Known Limitations:** Publish after a renamed draft can miss the old public slug (Payload may pass the latest draft as `previousDoc`); `localizeStatus` collections require a custom `isPublic`; no durable delivery or multi-target fan-out.
+- **Known Limitations:** Publish after a renamed draft can miss the old public slug (Payload may pass the latest draft as `previousDoc`); `localizeStatus` collections require a custom `isPublic`; no durable delivery or multi-target fan-out; a batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data), so long bulk jobs should use `context.skipRevalidate` and `await revalidator.send(...)` after the job.
 
 ### Payload fields: money, slug, and plugin behavior
 

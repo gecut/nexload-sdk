@@ -386,9 +386,22 @@ export function createRevalidatorWith(
         }
 
         const chunks = chunkBatch(batch);
+        let firstError: unknown;
+        let hasError = false;
 
         for (const chunk of chunks) {
-          await transport(chunk);
+          try {
+            await transport(chunk);
+          } catch (err) {
+            if (!hasError) {
+              firstError = err;
+              hasError = true;
+            }
+          }
+        }
+
+        if (hasError) {
+          throw firstError;
         }
       })();
 

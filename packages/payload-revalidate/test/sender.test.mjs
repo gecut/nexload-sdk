@@ -354,3 +354,35 @@ test("does not follow redirects and treats 302 as non-retryable failure", async 
     await server.close();
   }
 });
+
+test("K1: send attempts all chunks when first chunk fails and rejects with first error status", async () => {
+  let count = 0;
+  const server = await startTestServer((_req, res) => {
+    count += 1;
+    res.writeHead(count === 1 ? 401 : 200);
+    res.end("{}");
+  });
+
+  try {
+    const { logger } = createTestLogger();
+    const revalidator = createRevalidator({
+      url: server.url,
+      retries: 2,
+      logger,
+    });
+    const tags = Array.from({ length: 120 }, (_, i) => `tag:${i}`);
+
+    await assert.rejects(
+      () => revalidator.send({ tags }),
+      (err) => err instanceof Error && err.status === 401,
+    );
+
+    assert.equal(server.requests.length, 3);
+    assert.deepEqual(
+      server.requests.map((r) => JSON.parse(r.rawBody).tags.length),
+      [50, 50, 20],
+    );
+  } finally {
+    await server.close();
+  }
+});

@@ -489,3 +489,65 @@ test("F2: flush() bounds unawaited send() by the 5000ms wait cap", async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("K1: hook batch logs failed chunk and flushes remaining chunks", async () => {
+  const requests = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    requests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    res.writeHead(requests.length === 1 ? 401 : 200);
+    res.end("{}");
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = server.address();
+  const { logger, entries } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: `http://127.0.0.1:${port}`,
+    retries: 2,
+    logger,
+  });
+
+  try {
+    const tags = Array.from({ length: 120 }, (_, i) => `tag:${i}`);
+    const { afterChange } = revalidator.hooks("products", {
+      tags: () => tags,
+    });
+
+    await afterChange[0]({
+      doc: { id: 1, slug: "a" },
+      previousDoc: {},
+      operation: "create",
+      req: makeReq(),
+      collection: { slug: "products" },
+    });
+
+    await revalidator.flush();
+
+    assert.equal(requests.length, 3);
+    assert.deepEqual(
+      requests.map((r) => r.tags.length),
+      [50, 50, 20],
+    );
+
+    const batchFailures = entries.filter(
+      (e) =>
+        e.event === "revalidate.request.failed" && e.collection === "products",
+    );
+    assert.equal(batchFailures.length, 1);
+    assert.equal(batchFailures[0].tagCount, 50);
+    assert.equal(batchFailures[0].pathCount, 0);
+
+    const sent = entries.filter((e) => e.event === "revalidate.request.sent");
+    assert.equal(sent.length, 2);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

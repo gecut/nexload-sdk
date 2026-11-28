@@ -100,11 +100,30 @@ export function createBatcher(options: {
 
     const chunks = chunkBatch(wireBatch);
     const sendPromise = (async () => {
-      try {
-        for (const chunk of chunks) {
-          await transport(chunk);
-        }
+      let failedChunks = 0;
+      let firstError: unknown;
 
+      for (const chunk of chunks) {
+        try {
+          await transport(chunk);
+        } catch (err) {
+          failedChunks += 1;
+          firstError ??= err;
+          logger.error(
+            {
+              event: "revalidate.request.failed",
+              ...entry.meta,
+              tagCount: chunk.tags.length,
+              pathCount: chunk.paths.length,
+              outcome: "failed",
+              err,
+            },
+            "revalidate.request.failed",
+          );
+        }
+      }
+
+      if (failedChunks === 0) {
         logger.info(
           {
             event: "revalidate.batch.flushed",
@@ -115,7 +134,7 @@ export function createBatcher(options: {
           },
           "revalidate.batch.flushed",
         );
-      } catch (err) {
+      } else {
         logger.error(
           {
             event: "revalidate.batch.flushed",
@@ -123,7 +142,7 @@ export function createBatcher(options: {
             tagCount: wireBatch.tags.length,
             pathCount: wireBatch.paths.length,
             outcome: "failed",
-            err,
+            err: firstError,
           },
           "revalidate.batch.flushed",
         );
