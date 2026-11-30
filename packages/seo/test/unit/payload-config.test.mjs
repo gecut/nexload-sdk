@@ -284,4 +284,69 @@ test("rejects bad options", () => {
       ),
     /\[nexload-seo\]/,
   );
+
+  assert.throws(
+    () =>
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: validAccess,
+        redirects: true,
+        collections: {
+          posts: { path: (doc) => `/posts/${doc.slug ?? ""}` },
+        },
+      })(
+        makeBaseConfig({
+          collections: [
+            ...makeBaseConfig().collections,
+            {
+              slug: "redirects",
+              fields: [
+                { name: "from", type: "text" },
+                {
+                  name: "to",
+                  type: "group",
+                  fields: [
+                    {
+                      name: "reference",
+                      type: "relationship",
+                      relationTo: ["pages"],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    /\[nexload-seo\] @payloadcms\/plugin-redirects "collections" must include "posts"/,
+  );
+
+  assert.throws(
+    () =>
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: validAccess,
+        collections: { posts: {} },
+      })(
+        makeBaseConfig({
+          collections: [
+            {
+              slug: "posts",
+              fields: [
+                {
+                  type: "tabs",
+                  tabs: [
+                    {
+                      label: "x",
+                      fields: [{ name: "publishedAt", type: "date" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    /\[nexload-seo\] collection "posts" already defines "publishedAt"/,
+  );
 });

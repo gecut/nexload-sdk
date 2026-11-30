@@ -3,6 +3,8 @@ import type {
   CollectionBeforeChangeHook,
   CollectionConfig,
   Config,
+  Field,
+  FieldHook,
 } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
@@ -26,8 +28,19 @@ export type PublicationHandoff = {
   previousPublicPath?: string;
 };
 
+type FreshnessContextState = {
+  kind: PublicationWriteKind;
+  previousContentUpdatedAt: string | null;
+  publishTimestamp: string;
+  previousFreshnessValues: Record<string, unknown>;
+};
+
 function handoffKey(collectionSlug: string, id: unknown): string {
   return `nexload-seo:${collectionSlug}:${String(id)}`;
+}
+
+function freshnessKey(collectionSlug: string): string {
+  return `nexload-seo:freshness:${collectionSlug}`;
 }
 
 function hasDraftsEnabled(collection: CollectionConfig): boolean {
@@ -89,13 +102,14 @@ async function readPreviousPublicDoc(args: {
   }
 
   try {
+    const isolatedReq = Object.assign(Object.create(req), req, { context: {} });
     const doc = await req.payload.findByID({
       collection: collectionSlug,
       id: id as string | number,
       draft: false,
       depth: 0,
       overrideAccess: true,
-      req,
+      req: isolatedReq,
     });
 
     return (doc as Record<string, unknown> | null) ?? null;
@@ -108,59 +122,6 @@ async function readPreviousPublicDoc(args: {
   }
 }
 
-function hasFreshnessChange(
-  freshness: ReadonlyArray<string>,
-  data: Record<string, unknown>,
-  previousPublic: Record<string, unknown> | null,
-): boolean {
-  if (freshness.length === 0) {
-    return false;
-  }
-
-  return freshness.some((field) => {
-    const nextValue =
-      field in data && data[field] !== undefined ? data[field] : previousPublic?.[field];
-    const prevValue = previousPublic?.[field];
-
-    return JSON.stringify(nextValue) !== JSON.stringify(prevValue);
-  });
-}
-
-function computePublicationDates(params: {
-  kind: PublicationWriteKind;
-  data: Record<string, unknown>;
-  previousPublic: Record<string, unknown> | null;
-  freshness: ReadonlyArray<string>;
-  now: string;
-}): { publishedAt: string | null; contentUpdatedAt: string | null } {
-  const { kind, data, previousPublic, freshness, now } = params;
-  const prevPublishedAt =
-    typeof previousPublic?.publishedAt === "string" ? previousPublic.publishedAt : null;
-  const prevContentUpdatedAt =
-    typeof previousPublic?.contentUpdatedAt === "string" ? previousPublic.contentUpdatedAt : null;
-
-  if (kind === "draft-only") {
-    return {
-      publishedAt: prevPublishedAt,
-      contentUpdatedAt: prevContentUpdatedAt,
-    };
-  }
-
-  if (kind === "publish") {
-    return {
-      publishedAt: prevPublishedAt ?? now,
-      contentUpdatedAt: now,
-    };
-  }
-
-  return {
-    publishedAt: prevPublishedAt,
-    contentUpdatedAt: hasFreshnessChange(freshness, data, previousPublic)
-      ? now
-      : prevContentUpdatedAt,
-  };
-}
-
 function createPublicationBeforeChange(
   collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
@@ -168,7 +129,7 @@ function createPublicationBeforeChange(
   const hasDrafts = hasDraftsEnabled(collection);
   const freshness = collectionOptions.freshness ?? [];
 
-  return async ({ data, operation, originalDoc, req }) => {
+  return async ({ context, data, operation, originalDoc, req }) => {
     const incoming = data as Record<string, unknown>;
     const previousPublic = await readPreviousPublicDoc({
       hasDrafts,
@@ -185,16 +146,27 @@ function createPublicationBeforeChange(
       previousPublic,
     });
 
-    const dates = computePublicationDates({
-      kind,
-      data: incoming,
-      previousPublic,
-      freshness,
-      now: new Date().toISOString(),
-    });
+    const now = new Date().toISOString();
+    const prevPublishedAt =
+      typeof previousPublic?.publishedAt === "string" ? previousPublic.publishedAt : null;
+    const prevContentUpdatedAt =
+      typeof previousPublic?.contentUpdatedAt === "string" ? previousPublic.contentUpdatedAt : null;
 
-    incoming.publishedAt = dates.publishedAt;
-    incoming.contentUpdatedAt = dates.contentUpdatedAt;
+    incoming.publishedAt = kind === "publish" ? (prevPublishedAt ?? now) : prevPublishedAt;
+    incoming.contentUpdatedAt = kind === "publish" ? now : prevContentUpdatedAt;
+
+    const previousFreshnessValues: Record<string, unknown> = {};
+
+    for (const field of freshness) {
+      previousFreshnessValues[field] = previousPublic?.[field];
+    }
+
+    context[freshnessKey(collection.slug)] = {
+      kind,
+      previousContentUpdatedAt: prevContentUpdatedAt,
+      publishTimestamp: now,
+      previousFreshnessValues,
+    } satisfies FreshnessContextState;
 
     const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
 
@@ -211,11 +183,89 @@ function createPublicationBeforeChange(
         );
       }
 
-      req.context[handoffKey(collection.slug, id)] = handoff;
+      context[handoffKey(collection.slug, id)] = handoff;
     }
 
     return incoming;
   };
+}
+
+function createContentUpdatedAtBeforeChange(
+  collectionSlug: string,
+  collectionOptions: NexloadSeoCollectionOptions,
+): FieldHook {
+  const freshness = collectionOptions.freshness ?? [];
+
+  return async ({ context, siblingData }) => {
+    // Payload's traverseFields runs field hooks via Promise.all, so earlier
+    // synchronous field hooks only write back to siblingData after one microtask.
+    await Promise.resolve();
+
+    const key = freshnessKey(collectionSlug);
+    const state = context[key] as FreshnessContextState | undefined;
+    delete context[key];
+
+    if (!state) {
+      return undefined;
+    }
+
+    if (state.kind === "draft-only") {
+      return state.previousContentUpdatedAt;
+    }
+
+    if (state.kind === "publish") {
+      return state.publishTimestamp;
+    }
+
+    if (freshness.length === 0) {
+      return state.previousContentUpdatedAt;
+    }
+
+    const sibling = siblingData as Record<string, unknown>;
+    const changed = freshness.some((field) => {
+      const nextValue =
+        field in sibling && sibling[field] !== undefined
+          ? sibling[field]
+          : state.previousFreshnessValues[field];
+
+      return JSON.stringify(nextValue) !== JSON.stringify(state.previousFreshnessValues[field]);
+    });
+
+    return changed ? new Date().toISOString() : state.previousContentUpdatedAt;
+  };
+}
+
+function attachContentUpdatedAtHook(fields: Field[], hook: FieldHook): Field[] {
+  return fields.map((field) => {
+    if (field.type === "date" && field.name === "contentUpdatedAt") {
+      return {
+        ...field,
+        hooks: {
+          ...field.hooks,
+          beforeChange: [...(field.hooks?.beforeChange ?? []), hook],
+        },
+      };
+    }
+
+    if (field.type === "tabs") {
+      return {
+        ...field,
+        tabs: field.tabs.map((tab) => ({
+          ...tab,
+          fields: attachContentUpdatedAtHook(tab.fields, hook),
+        })),
+      };
+    }
+
+    if ((field.type === "row" || field.type === "collapsible") && Array.isArray(field.fields)) {
+      return {
+        ...field,
+        fields: attachContentUpdatedAtHook(field.fields, hook),
+      };
+    }
+
+    return field;
+  });
 }
 
 function createPublicationAfterChange(
@@ -223,7 +273,7 @@ function createPublicationAfterChange(
   collectionOptions: NexloadSeoCollectionOptions,
   redirectsEnabled: boolean,
 ): CollectionAfterChangeHook {
-  return async ({ doc, req }) => {
+  return async ({ context, doc, req }) => {
     const id = (doc as { id?: unknown } | undefined)?.id;
 
     if (id === undefined || id === null) {
@@ -231,8 +281,8 @@ function createPublicationAfterChange(
     }
 
     const key = handoffKey(collectionSlug, id);
-    const handoff = req.context[key] as PublicationHandoff | undefined;
-    delete req.context[key];
+    const handoff = context[key] as PublicationHandoff | undefined;
+    delete context[key];
 
     if (
       redirectsEnabled &&
@@ -240,8 +290,17 @@ function createPublicationAfterChange(
       typeof handoff.previousPublicPath === "string" &&
       typeof collectionOptions.path === "function"
     ) {
+      const persistedDoc = await req.payload.findByID({
+        collection: collectionSlug,
+        id: id as string | number,
+        draft: false,
+        depth: 0,
+        overrideAccess: true,
+        req,
+      });
+
       const nextPath = collectionOptions.path(
-        doc as { slug?: string | null } & Record<string, unknown>,
+        persistedDoc as { slug?: string | null } & Record<string, unknown>,
       );
 
       await writeRedirect({
@@ -269,8 +328,14 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
       return collection;
     }
 
+    const contentUpdatedAtHook = createContentUpdatedAtBeforeChange(
+      collection.slug,
+      collectionOptions,
+    );
+
     return {
       ...collection,
+      fields: attachContentUpdatedAtHook(collection.fields, contentUpdatedAtHook),
       hooks: {
         ...collection.hooks,
         beforeChange: [

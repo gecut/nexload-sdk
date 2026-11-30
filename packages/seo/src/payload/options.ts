@@ -23,8 +23,57 @@ export type NexloadSeoOptions = {
 
 const RESERVED_PUBLICATION_FIELDS = ["publishedAt", "contentUpdatedAt"] as const;
 
-function hasTopLevelField(collection: CollectionConfig, fieldName: string): boolean {
-  return collection.fields.some((field: Field) => "name" in field && field.name === fieldName);
+function hasTopLevelField(fields: Field[], fieldName: string): boolean {
+  for (const field of fields) {
+    if ("name" in field && field.name === fieldName) {
+      return true;
+    }
+
+    if (field.type === "row" || field.type === "collapsible") {
+      if (hasTopLevelField(field.fields, fieldName)) {
+        return true;
+      }
+    } else if (field.type === "tabs") {
+      for (const tab of field.tabs) {
+        if (!("name" in tab && tab.name) && hasTopLevelField(tab.fields, fieldName)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+function readRedirectTargetCollections(redirectsCollection: CollectionConfig): Set<string> {
+  const toField = redirectsCollection.fields.find(
+    (field): field is Field & { fields: Field[] } =>
+      "name" in field &&
+      field.name === "to" &&
+      field.type === "group" &&
+      "fields" in field &&
+      Array.isArray(field.fields),
+  );
+
+  const referenceField = toField?.fields.find(
+    (field) => "name" in field && field.name === "reference" && field.type === "relationship",
+  );
+
+  if (!referenceField || !("relationTo" in referenceField)) {
+    return new Set();
+  }
+
+  if (typeof referenceField.relationTo === "string") {
+    return new Set([referenceField.relationTo]);
+  }
+
+  if (Array.isArray(referenceField.relationTo)) {
+    return new Set(
+      referenceField.relationTo.filter((value): value is string => typeof value === "string"),
+    );
+  }
+
+  return new Set();
 }
 
 /** Validate `nexloadSeo` options eagerly before transforming the Payload config. */
@@ -55,7 +104,7 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
     }
 
     for (const reserved of RESERVED_PUBLICATION_FIELDS) {
-      if (hasTopLevelField(collection, reserved)) {
+      if (hasTopLevelField(collection.fields, reserved)) {
         throw new Error(
           `[nexload-seo] collection "${slug}" already defines "${reserved}"; the SEO plugin owns this field`,
         );
@@ -75,9 +124,23 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
     );
   }
 
-  if (options.redirects === true && !bySlug.has("redirects")) {
-    throw new Error(
-      "[nexload-seo] redirects: true requires @payloadcms/plugin-redirects to be configured before nexloadSeo",
-    );
+  if (options.redirects === true) {
+    const redirectsCollection = bySlug.get("redirects");
+
+    if (!redirectsCollection) {
+      throw new Error(
+        "[nexload-seo] redirects: true requires @payloadcms/plugin-redirects to be configured before nexloadSeo",
+      );
+    }
+
+    const targets = readRedirectTargetCollections(redirectsCollection);
+
+    for (const slug of Object.keys(options.collections)) {
+      if (!targets.has(slug)) {
+        throw new Error(
+          `[nexload-seo] @payloadcms/plugin-redirects "collections" must include "${slug}"`,
+        );
+      }
+    }
   }
 }

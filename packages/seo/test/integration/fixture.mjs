@@ -3,6 +3,14 @@ import { buildConfig } from "payload";
 
 import { nexloadSeo } from "../../dist/payload/index.js";
 
+function slugify(value) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export async function createSeoFixtureConfig({
   db,
   logger: _logger,
@@ -36,6 +44,26 @@ export async function createSeoFixtureConfig({
     ],
   };
 
+  const articles = {
+    slug: "articles",
+    versions: {
+      drafts: true,
+    },
+    fields: [
+      { name: "title", type: "text" },
+      {
+        name: "slug",
+        type: "text",
+        hooks: {
+          beforeChange: [
+            ({ siblingData, value }) =>
+              typeof siblingData?.title === "string" ? slugify(siblingData.title) : value,
+          ],
+        },
+      },
+    ],
+  };
+
   const users = {
     slug: "users",
     auth: true,
@@ -52,10 +80,10 @@ export async function createSeoFixtureConfig({
   return buildConfig({
     secret: "nexload-seo-integration-secret-0000000000",
     db,
-    collections: [media, posts, pages, users],
+    collections: [media, posts, pages, articles, users],
     plugins: [
       redirectsPlugin({
-        collections: ["posts", "pages"],
+        collections: ["posts", "pages", "articles"],
         ...(failRedirectWrites
           ? {
               overrides: {
@@ -82,6 +110,10 @@ export async function createSeoFixtureConfig({
           },
           pages: {
             path: (doc) => `/${doc.slug}`,
+          },
+          articles: {
+            freshness: ["slug"],
+            path: (doc) => `/articles/${doc.slug}`,
           },
         },
         uploadsCollection: "media",

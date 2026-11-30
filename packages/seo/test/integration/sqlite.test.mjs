@@ -367,6 +367,127 @@ test("SQLite integration", async (t) => {
       assert.equal(fromPersian.docs[0].to?.reference?.relationTo, "posts");
       assert.equal(fromPersian.docs[0].to?.reference?.value, persianPost.id);
     });
+
+    await t.test("select projection update does not write spurious redirect", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: {
+          title: "T1",
+          slug: "s1",
+          _status: "published",
+        },
+      });
+
+      await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: {
+          title: "T2",
+          _status: "published",
+        },
+        select: {
+          title: true,
+        },
+      });
+
+      const fromS1 = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/s1" } },
+        depth: 0,
+      });
+
+      assert.equal(fromS1.totalDocs, 0);
+    });
+
+    await t.test("version restore preserves hook context handoff", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: {
+          title: "Restore 1",
+          slug: "r1",
+          _status: "published",
+        },
+      });
+
+      await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: {
+          slug: "r2",
+          _status: "published",
+        },
+      });
+
+      const fromR1 = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/r1" } },
+        depth: 0,
+      });
+      assert.equal(fromR1.totalDocs, 1);
+
+      const versions = await payload.findVersions({
+        collection: "posts",
+        where: {
+          parent: { equals: post.id },
+          "version.slug": { equals: "r1" },
+          "version._status": { equals: "published" },
+        },
+      });
+      assert.ok(versions.docs.length >= 1, "expected a published version for r1");
+
+      await payload.restoreVersion({
+        collection: "posts",
+        id: versions.docs[0].id,
+      });
+
+      const mainDoc = await payload.findByID({
+        collection: "posts",
+        id: post.id,
+        draft: false,
+      });
+
+      const fromR2 = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/r2" } },
+        depth: 0,
+      });
+
+      if (mainDoc.slug === "r1" && mainDoc._status === "published") {
+        assert.equal(fromR2.totalDocs, 1);
+        assert.equal(fromR2.docs[0].to?.type, "reference");
+        assert.equal(fromR2.docs[0].to?.reference?.relationTo, "posts");
+        assert.equal(fromR2.docs[0].to?.reference?.value, post.id);
+      } else {
+        assert.equal(fromR2.totalDocs, 0);
+      }
+    });
+
+    await t.test("freshness sees field-level beforeChange mutations", async () => {
+      const article = await payload.create({
+        collection: "articles",
+        data: {
+          title: "One",
+          _status: "published",
+        },
+      });
+
+      assert.equal(article.slug, "one");
+      const firstUpdatedAt = article.contentUpdatedAt;
+      assert.ok(firstUpdatedAt);
+
+      await sleep(10);
+      const updated = await payload.update({
+        collection: "articles",
+        id: article.id,
+        data: {
+          title: "Two",
+          _status: "published",
+        },
+      });
+
+      assert.equal(updated.slug, "two");
+      assert.ok(updated.contentUpdatedAt > firstUpdatedAt);
+    });
   } finally {
     await payload.destroy();
     await rm(directory, { force: true, recursive: true });
