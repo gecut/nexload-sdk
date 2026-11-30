@@ -3,7 +3,11 @@ import { buildConfig } from "payload";
 
 import { nexloadSeo } from "../../dist/payload/index.js";
 
-export async function createSeoFixtureConfig({ db, logger: _logger }) {
+export async function createSeoFixtureConfig({
+  db,
+  logger: _logger,
+  failRedirectWrites = false,
+}) {
   const media = {
     slug: "media",
     upload: true,
@@ -50,7 +54,22 @@ export async function createSeoFixtureConfig({ db, logger: _logger }) {
     db,
     collections: [media, posts, pages, users],
     plugins: [
-      redirectsPlugin({ collections: ["posts", "pages"] }),
+      redirectsPlugin({
+        collections: ["posts", "pages"],
+        ...(failRedirectWrites
+          ? {
+              overrides: {
+                hooks: {
+                  beforeChange: [
+                    () => {
+                      throw new Error("Simulated redirect write failure");
+                    },
+                  ],
+                },
+              },
+            }
+          : {}),
+      }),
       nexloadSeo({
         siteUrl: "https://shop.example",
         settingsAccess: {
