@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { toSeoDocument, toSeoSite } from "../../dist/index.js";
+import { resolveSeo } from "../../dist/next/index.js";
+
+const site = toSeoSite(
+  {
+    general: {
+      siteName: "Shop",
+      titleTemplate: "%s | Shop",
+    },
+    organization: {
+      name: "Shop Org",
+      logo: { url: "/logo.png", alt: "Logo" },
+      sameAs: [{ url: "https://instagram.com/shop" }],
+    },
+  },
+  { url: "https://shop.example" },
+);
+
+test("escapes script-breaking characters", () => {
+  const doc = toSeoDocument(
+    {
+      id: 1,
+      title: "</script><script>alert(1)</script> & \u2028\u2029",
+    },
+    {
+      path: "/post",
+      entity: { kind: "article", author: { id: "1", name: "Author" } },
+    },
+  );
+
+  const { jsonLd } = resolveSeo(doc, site);
+
+  assert.equal(typeof jsonLd, "string");
+  assert.equal(jsonLd.includes("</script>"), false);
+  assert.equal(jsonLd.includes("\\u003c/script\\u003e"), true);
+  assert.equal(jsonLd.includes("\\u0026"), true);
+  assert.equal(jsonLd.includes("\\u2028"), true);
+  assert.equal(jsonLd.includes("\\u2029"), true);
+
+  const parsed = JSON.parse(jsonLd);
+  const org = parsed["@graph"].find((node) => node["@type"] === "Organization");
+
+  assert.ok(org);
+  assert.equal(org["@id"], "https://shop.example/#organization");
+  assert.equal(org.name, "Shop Org");
+  assert.equal(org.url, "https://shop.example");
+  assert.equal(org.logo, "https://shop.example/logo.png");
+  assert.deepEqual(org.sameAs, ["https://instagram.com/shop"]);
+});
+
+test("converts IRT to an IRR Offer", () => {
+  const doc = toSeoDocument(
+    {
+      id: 2,
+      title: "کفش",
+      meta: { description: "Good shoes" },
+    },
+    {
+      path: "/shop/کفش",
+      entity: {
+        kind: "product",
+        sku: "SKU-1",
+        images: ["/img/1.jpg"],
+        price: { amount: 12500, unit: "IRT" },
+        inStock: true,
+      },
+    },
+  );
+
+  const { jsonLd } = resolveSeo(doc, site);
+  assert.equal(typeof jsonLd, "string");
+
+  const parsed = JSON.parse(jsonLd);
+  const product = parsed["@graph"].find((node) => node["@type"] === "Product");
+
+  assert.ok(product);
+  assert.equal(product["@id"], "https://shop.example/shop/%DA%A9%D9%81%D8%B4#product");
+  assert.equal(product.name, "کفش");
+  assert.equal(product.sku, "SKU-1");
+  assert.equal(product.description, "Good shoes");
+  assert.deepEqual(product.image, ["https://shop.example/img/1.jpg"]);
+  assert.deepEqual(product.offers, {
+    "@type": "Offer",
+    price: "125000",
+    priceCurrency: "IRR",
+    availability: "https://schema.org/InStock",
+    url: "https://shop.example/shop/%DA%A9%D9%81%D8%B4",
+  });
+
+  const freeDoc = {
+    ...doc,
+    entity: {
+      ...doc.entity,
+      price: { amount: 0, unit: "IRT" },
+      inStock: false,
+    },
+  };
+  const freeParsed = JSON.parse(resolveSeo(freeDoc, site).jsonLd);
+  const freeProduct = freeParsed["@graph"].find((node) => node["@type"] === "Product");
+
+  assert.equal(freeProduct.offers.price, "0");
+  assert.equal(freeProduct.offers.availability, "https://schema.org/OutOfStock");
+});
+
+test("skips an invalid Offer and logs once", () => {
+  const doc = toSeoDocument(
+    { id: "p-invalid", title: "Invalid Price Product" },
+    {
+      path: "/shop/invalid",
+      entity: {
+        kind: "product",
+        sku: "SKU-BAD",
+        images: [],
+        price: { amount: 1.5, unit: "IRT" },
+        inStock: true,
+      },
+    },
+  );
+
+  const testLog = createTestLogger();
+  const { jsonLd } = resolveSeo(doc, site, { logger: testLog.logger });
+
+  assert.equal(typeof jsonLd, "string");
+  const parsed = JSON.parse(jsonLd);
+  const product = parsed["@graph"].find((node) => node["@type"] === "Product");
+
+  assert.ok(product);
+  assert.equal("offers" in product, false);
+
+  const offerLogs = testLog.entries.filter((entry) => entry.event === "seo.schema.offer_skipped");
+  assert.equal(offerLogs.length, 1);
+  assert.equal(offerLogs[0].documentId, "p-invalid");
+
+  const negativeLog = createTestLogger();
+  const negativeDoc = {
+    ...doc,
+    entity: {
+      ...doc.entity,
+      price: { amount: -10, unit: "IRR" },
+    },
+  };
+  const negativeResult = resolveSeo(negativeDoc, site, { logger: negativeLog.logger });
+  const negativeProduct = JSON.parse(negativeResult.jsonLd)["@graph"].find(
+    (node) => node["@type"] === "Product",
+  );
+
+  assert.equal("offers" in negativeProduct, false);
+  assert.equal(
+    negativeLog.entries.filter((entry) => entry.event === "seo.schema.offer_skipped").length,
+    1,
+  );
+});
+
+test("links article author and publisher by @id", () => {
+  const doc = toSeoDocument(
+    {
+      id: 10,
+      title: "News",
+      publishedAt: "2026-01-01T00:00:00.000Z",
+      contentUpdatedAt: "2026-02-01T00:00:00.000Z",
+      meta: {
+        title: "Meta News",
+        image: { url: "/cover.jpg", alt: "Cover" },
+      },
+    },
+    {
+      path: "/blog/news",
+      entity: {
+        kind: "article",
+        author: { id: "author 1", name: "Sara" },
+      },
+    },
+  );
+
+  const { jsonLd } = resolveSeo(doc, site);
+  assert.equal(typeof jsonLd, "string");
+
+  const graph = JSON.parse(jsonLd)["@graph"];
+  const org = graph.find((node) => node["@type"] === "Organization");
+  const website = graph.find((node) => node["@type"] === "WebSite");
+  const person = graph.find((node) => node["@type"] === "Person");
+  const article = graph.find((node) => node["@type"] === "Article");
+
+  assert.ok(org);
+  assert.ok(website);
+  assert.ok(person);
+  assert.ok(article);
+
+  assert.deepEqual(website.publisher, { "@id": org["@id"] });
+  assert.equal(person["@id"], "https://shop.example/#/person/author%201");
+  assert.equal(person.name, "Sara");
+  assert.equal(article["@id"], "https://shop.example/blog/news#article");
+  assert.equal(article.headline, "Meta News");
+  assert.equal(article.url, "https://shop.example/blog/news");
+  assert.equal(article.mainEntityOfPage, "https://shop.example/blog/news");
+  assert.equal(article.datePublished, "2026-01-01T00:00:00.000Z");
+  assert.equal(article.dateModified, "2026-02-01T00:00:00.000Z");
+  assert.equal(article.image, "https://shop.example/cover.jpg");
+  assert.deepEqual(article.author, { "@id": person["@id"] });
+  assert.deepEqual(article.publisher, { "@id": org["@id"] });
+});
+
+test("returns null for noindex, site noindex and canonicalized pages", () => {
+  const doc = toSeoDocument({ id: 3, title: "Page" }, { path: "/page" });
+
+  assert.equal(resolveSeo({ ...doc, meta: { ...doc.meta, noIndex: true } }, site).jsonLd, null);
+  assert.equal(resolveSeo(doc, { ...site, indexing: false }).jsonLd, null);
+  assert.equal(
+    resolveSeo({ ...doc, meta: { ...doc.meta, canonicalUrl: "/other" } }, site).jsonLd,
+    null,
+  );
+});
+
+test("emits breadcrumbs with absolute encoded items", () => {
+  const doc = toSeoDocument(
+    { id: 4, title: "کفش" },
+    {
+      path: "/shop/کفش",
+      breadcrumbs: [
+        { name: "Home", path: "/" },
+        { name: "Shop", path: "/shop" },
+        { name: "کفش", path: "/shop/کفش" },
+      ],
+    },
+  );
+
+  const { jsonLd } = resolveSeo(doc, site);
+  assert.equal(typeof jsonLd, "string");
+
+  const graph = JSON.parse(jsonLd)["@graph"];
+  const breadcrumb = graph.find((node) => node["@type"] === "BreadcrumbList");
+
+  assert.ok(breadcrumb);
+  assert.equal(breadcrumb["@id"], "https://shop.example/shop/%DA%A9%D9%81%D8%B4#breadcrumb");
+  assert.deepEqual(breadcrumb.itemListElement, [
+    { "@type": "ListItem", position: 1, name: "Home", item: "https://shop.example/" },
+    { "@type": "ListItem", position: 2, name: "Shop", item: "https://shop.example/shop" },
+    {
+      "@type": "ListItem",
+      position: 3,
+      name: "کفش",
+      item: "https://shop.example/shop/%DA%A9%D9%81%D8%B4",
+    },
+  ]);
+});

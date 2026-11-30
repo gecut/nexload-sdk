@@ -29,7 +29,7 @@ const doc = toSeoDocument(
 test("applies the title template once as an absolute title", () => {
   const { metadata, jsonLd } = resolveSeo(doc, site);
 
-  assert.equal(jsonLd, null);
+  assert.equal(typeof jsonLd, "string");
   assert.deepEqual(metadata.title, { absolute: "کفش | Shop" });
 
   const withMetaTitle = resolveSeo(

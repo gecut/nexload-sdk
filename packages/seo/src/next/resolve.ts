@@ -7,6 +7,7 @@ import { logger } from "@nexload-sdk/logger";
 import type { SeoDocument, SeoImage, SeoSite } from "../types";
 
 import { canonicalUrlOf, toAbsoluteUrl } from "../url";
+import { buildJsonLd } from "./graph";
 
 type ResolvedOgImage = {
   url: string;
@@ -156,8 +157,6 @@ export function resolveSeo(
 ): { metadata: Metadata; jsonLd: string | null } {
   const log = options?.logger ?? logger.child({ module: "seo-next" });
 
-  void log;
-
   const title = formatTitle(doc, site);
   const canonical = canonicalUrlOf(doc, site.url);
   const rawImage = doc.meta.image ?? site.defaultImage;
@@ -182,5 +181,5 @@ export function resolveSeo(
     metadata.verification = verification;
   }
 
-  return { metadata, jsonLd: null };
+  return { metadata, jsonLd: buildJsonLd(doc, site, log) };
 }
