@@ -32,21 +32,21 @@ function encodeQueryPart(part: string): string {
   return part.split("+").map(encodeSegment).join("+");
 }
 
-function removeDotSegments(pathname: string): string {
-  const parts = pathname.split("/");
+function removeDotSegments(parts: string[]): string[] {
   const output: string[] = [];
 
   for (let i = 0; i < parts.length; i += 1) {
     const seg = parts[i] ?? "";
+    const decoded = safeDecode(seg);
     const isLast = i === parts.length - 1;
 
-    if (seg === ".") {
+    if (decoded === ".") {
       if (isLast && output.length > 0) {
         output.push("");
       }
       continue;
     }
-    if (seg === "..") {
+    if (decoded === "..") {
       if (output.length > 1) {
         output.pop();
       }
@@ -58,7 +58,7 @@ function removeDotSegments(pathname: string): string {
     output.push(seg);
   }
 
-  return output.length <= 1 ? "/" : output.join("/");
+  return output;
 }
 
 function parseAbsoluteUrl(value: string): URL | null {
@@ -104,13 +104,13 @@ export function encodePath(path: string): string {
   const rawPath = queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex);
   const rawQuery = queryIndex === -1 ? "" : withoutHash.slice(queryIndex + 1);
 
-  const normalizedPath = removeDotSegments(
-    rawPath === "" ? "/" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`,
-  );
+  const leadingSlashPath =
+    rawPath === "" ? "/" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  const normalizedSegments = removeDotSegments(leadingSlashPath.split("/"));
   const encodedPath =
-    normalizedPath === "/"
+    normalizedSegments.length <= 1
       ? "/"
-      : normalizedPath.split("/").map(encodeSegment).join("/");
+      : normalizedSegments.map(encodeSegment).join("/");
 
   if (queryIndex === -1 || rawQuery.length === 0) {
     return encodedPath;
@@ -185,6 +185,10 @@ export function validateCanonicalInput(
     return invalidMessage;
   }
 
+  if (parsed.username !== "" || parsed.password !== "") {
+    return "Canonical URL must not contain credentials";
+  }
+
   const siteOriginUrl = new URL(origin);
   const allowedProtocol =
     parsed.protocol === "https:" ||
@@ -192,12 +196,7 @@ export function validateCanonicalInput(
       siteOriginUrl.protocol === "http:" &&
       isLocalhost(siteOriginUrl.hostname));
 
-  if (
-    !allowedProtocol ||
-    parsed.origin !== origin ||
-    parsed.username !== "" ||
-    parsed.password !== ""
-  ) {
+  if (!allowedProtocol || parsed.origin !== origin) {
     return invalidMessage;
   }
 

@@ -16,6 +16,12 @@ type ResolvedOgImage = {
   height?: number;
 };
 
+let defaultLogger: Logger | undefined;
+
+function getDefaultLogger(): Logger {
+  return (defaultLogger ??= logger.child({ module: "seo-next" }));
+}
+
 function formatTitle(doc: SeoDocument, site: SeoSite): string {
   const raw = doc.meta.title || doc.title;
 
@@ -86,13 +92,13 @@ function buildOpenGraph(
   ogImage: ResolvedOgImage | undefined,
 ): NonNullable<Metadata["openGraph"]> {
   const shared: {
-    title: string;
+    title: { absolute: string };
     url: string;
     siteName?: string;
     description?: string;
     images?: ResolvedOgImage[];
   } = {
-    title,
+    title: { absolute: title },
     url: canonical,
   };
 
@@ -136,7 +142,7 @@ function buildTwitter(
 ): NonNullable<Metadata["twitter"]> {
   const twitter: NonNullable<Metadata["twitter"]> = {
     card: ogImage !== undefined ? "summary_large_image" : "summary",
-    title,
+    title: { absolute: title },
   };
 
   if (doc.meta.description) {
@@ -155,7 +161,7 @@ export function resolveSeo(
   site: SeoSite,
   options?: { logger?: Logger },
 ): { metadata: Metadata; jsonLd: string | null } {
-  const log = options?.logger ?? logger.child({ module: "seo-next" });
+  const log = options?.logger ?? getDefaultLogger();
 
   const title = formatTitle(doc, site);
   const canonical = canonicalUrlOf(doc, site.url);

@@ -104,7 +104,7 @@ test("robots decision", () => {
 test("open graph and twitter reuse the same fields", () => {
   const { metadata } = resolveSeo(doc, site);
 
-  assert.equal(metadata.openGraph?.title, "کفش | Shop");
+  assert.equal(metadata.openGraph?.title?.absolute, "کفش | Shop");
   assert.equal(metadata.openGraph?.description, "d");
   assert.equal(
     metadata.openGraph?.url,
@@ -118,7 +118,7 @@ test("open graph and twitter reuse the same fields", () => {
     height: 20,
   });
   assert.equal(metadata.twitter?.card, "summary_large_image");
-  assert.equal(metadata.twitter?.title, "کفش | Shop");
+  assert.equal(metadata.twitter?.title?.absolute, "کفش | Shop");
   assert.equal(metadata.twitter?.description, "d");
   assert.deepEqual(metadata.twitter?.images, ["https://shop.example/m.jpg"]);
 

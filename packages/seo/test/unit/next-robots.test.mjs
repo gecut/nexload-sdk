@@ -112,3 +112,44 @@ test("site noindex keeps crawl rules and drops the sitemap", () => {
   assert.equal("sitemap" in robots, false);
   assert.deepEqual(robots.rules, [{ userAgent: "*", allow: ["/"] }]);
 });
+
+test("omits default allow when root is disallowed", () => {
+  const robots = createRobots({
+    site: makeSite({ aiCrawlers: "search-only", disallow: ["/"] }),
+  });
+
+  const wildcard = robots.rules.find((rule) => rule.userAgent === "*");
+  const oaiSearchBot = robots.rules.find((rule) => rule.userAgent === "OAI-SearchBot");
+
+  assert.equal("allow" in wildcard, false);
+  assert.equal(wildcard.disallow.includes("/"), true);
+  assert.equal("allow" in oaiSearchBot, false);
+  assert.equal(oaiSearchBot.disallow.includes("/"), true);
+});
+
+test("trims custom userAgent before matching and skips empty ones", () => {
+  const robots = createRobots({
+    site: makeSite({
+      aiCrawlers: "search-only",
+      rules: [
+        { userAgent: " GPTBot ", allow: ["/"], disallow: [] },
+        { userAgent: "   ", allow: ["/"], disallow: [] },
+        { userAgent: " Bingbot ", allow: ["/"], disallow: ["/tmp"] },
+      ],
+    }),
+  });
+
+  const gptBotMatches = robots.rules.filter(
+    (rule) => typeof rule.userAgent === "string" && rule.userAgent.toLowerCase() === "gptbot",
+  );
+  assert.equal(gptBotMatches.length, 1);
+  assert.deepEqual(gptBotMatches[0], { userAgent: "GPTBot", disallow: ["/"] });
+  assert.equal(
+    robots.rules.some((rule) => typeof rule.userAgent === "string" && rule.userAgent.trim() === ""),
+    false,
+  );
+  assert.deepEqual(
+    robots.rules.find((rule) => rule.userAgent === "Bingbot"),
+    { userAgent: "Bingbot", allow: ["/"], disallow: ["/tmp"] },
+  );
+});

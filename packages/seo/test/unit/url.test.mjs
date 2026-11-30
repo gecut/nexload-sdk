@@ -26,6 +26,8 @@ test("encodePath encodes each segment once", () => {
   assert.equal(encodePath("/catalog/a/../item"), "/catalog/item");
   assert.equal(encodePath("/a/./b/../../c"), "/c");
   assert.equal(encodePath("/../x"), "/x");
+  assert.equal(encodePath("/old/%2e%2e/item"), "/item");
+  assert.equal(encodePath("/a/%2E/b"), "/a/b");
 });
 
 test("toRedirectKey decodes segments but keeps separators and percent literal", () => {
@@ -76,6 +78,10 @@ test("validateCanonicalInput", () => {
   ]) {
     assert.equal(typeof validateCanonicalInput(bad, site), "string");
   }
+  assert.equal(
+    validateCanonicalInput("https://u:p@shop.example/a", site),
+    "Canonical URL must not contain credentials",
+  );
 });
 
 test("toAbsoluteUrl normalizes paths and full URLs", () => {
@@ -106,6 +112,18 @@ test("canonicalUrlOf and isSelfCanonical", () => {
         path: "/catalog/a/../item",
         title: "t",
         meta: { canonicalUrl: "https://shop.example/catalog/item" },
+      },
+      site,
+    ),
+    true,
+  );
+  assert.equal(
+    isSelfCanonical(
+      {
+        id: "1",
+        path: "/old/%2e%2e/item",
+        title: "t",
+        meta: { canonicalUrl: "https://shop.example/item" },
       },
       site,
     ),

@@ -18,6 +18,7 @@ type RobotGroup = {
   allow: string[];
   disallow: string[];
   blockedPreset: boolean;
+  defaultAllow: boolean;
 };
 
 function unique(values: ReadonlyArray<string>): string[] {
@@ -30,9 +31,13 @@ function toRobotsRule(group: RobotGroup): RobotsRule {
   }
 
   const rule: RobotsRule = { userAgent: group.userAgent };
+  const effectiveAllow =
+    group.defaultAllow && !group.disallow.includes("/")
+      ? unique(["/", ...group.allow])
+      : group.allow;
 
-  if (group.allow.length > 0) {
-    rule.allow = group.allow;
+  if (effectiveAllow.length > 0) {
+    rule.allow = effectiveAllow;
   }
 
   if (group.disallow.length > 0) {
@@ -51,24 +56,48 @@ export function createRobots(options: {
   const baseline = unique([...(options.disallow ?? []), ...site.robots.disallow]);
 
   const groups: RobotGroup[] = [
-    { userAgent: "*", allow: ["/"], disallow: [...baseline], blockedPreset: false },
+    { userAgent: "*", allow: [], disallow: [...baseline], blockedPreset: false, defaultAllow: true },
   ];
 
   if (site.robots.aiCrawlers === "search-only") {
     for (const agent of SEARCH_AGENTS) {
-      groups.push({ userAgent: agent, allow: ["/"], disallow: [...baseline], blockedPreset: false });
+      groups.push({
+        userAgent: agent,
+        allow: [],
+        disallow: [...baseline],
+        blockedPreset: false,
+        defaultAllow: true,
+      });
     }
     for (const agent of TRAINING_AGENTS) {
-      groups.push({ userAgent: agent, allow: [], disallow: ["/"], blockedPreset: true });
+      groups.push({
+        userAgent: agent,
+        allow: [],
+        disallow: ["/"],
+        blockedPreset: true,
+        defaultAllow: false,
+      });
     }
   } else if (site.robots.aiCrawlers === "block-all-ai") {
     for (const agent of [...SEARCH_AGENTS, ...TRAINING_AGENTS]) {
-      groups.push({ userAgent: agent, allow: [], disallow: ["/"], blockedPreset: true });
+      groups.push({
+        userAgent: agent,
+        allow: [],
+        disallow: ["/"],
+        blockedPreset: true,
+        defaultAllow: false,
+      });
     }
   }
 
   for (const custom of site.robots.rules) {
-    const key = custom.userAgent.toLowerCase();
+    const userAgent = custom.userAgent.trim();
+
+    if (userAgent.length === 0) {
+      continue;
+    }
+
+    const key = userAgent.toLowerCase();
     const existing = groups.find((group) => group.userAgent.toLowerCase() === key);
 
     if (existing) {
@@ -80,10 +109,11 @@ export function createRobots(options: {
       existing.disallow = unique([...baseline, ...existing.disallow, ...custom.disallow]);
     } else {
       groups.push({
-        userAgent: custom.userAgent,
+        userAgent,
         allow: unique(custom.allow),
         disallow: unique([...baseline, ...custom.disallow]),
         blockedPreset: false,
+        defaultAllow: false,
       });
     }
   }

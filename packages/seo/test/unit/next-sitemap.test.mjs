@@ -297,3 +297,54 @@ test("warns at 45000 URLs", async () => {
   assert.equal(warnings[0].level, "warn");
   assert.equal(warnings[0].count, 45000);
 });
+
+test("escapes XML special characters in returned url and images", async () => {
+  const sitemap = createSitemap({
+    site: makeSite({ images: true }),
+    sources: {
+      pages: async () => ({
+        docs: [
+          makeDoc(1, "/browse?page=2&sort=name", {
+            entity: {
+              kind: "product",
+              sku: "SKU-2",
+              images: ["/img?a=1&b=2"],
+              inStock: true,
+            },
+          }),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].url, "https://shop.example/browse?page=2&amp;sort=name");
+  assert.deepEqual(entries[0].images, ["https://shop.example/img?a=1&amp;b=2"]);
+});
+
+test("excludes normalized pathnames regardless of trailing slash or query", async () => {
+  const sitemap = createSitemap({
+    site: makeSite({ excludePaths: ["/admin/"] }),
+    sources: {
+      pages: async () => ({
+        docs: [
+          makeDoc(1, "/admin"),
+          makeDoc(2, "/admin?page=2"),
+          makeDoc(3, "/admin/x"),
+          makeDoc(4, "/admin-public"),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    ["https://shop.example/admin-public"],
+  );
+});

@@ -17,17 +17,54 @@ export type SeoSitemapSource = (
 
 type SitemapEntry = MetadataRoute.Sitemap[number];
 
+let defaultLogger: Logger | undefined;
+
+function getDefaultLogger(): Logger {
+  return (defaultLogger ??= logger.child({ module: "seo-next" }));
+}
+
+const XML_ESCAPE_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&apos;",
+};
+
+function escapeXml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => XML_ESCAPE_MAP[ch] ?? ch);
+}
+
+// Next.js 16.2.12 writes <loc> and <image:loc> without XML escaping
+// (node_modules/next/dist/build/webpack/loaders/metadata/resolve-route-data.js:100).
+function escapeSitemapEntry(entry: SitemapEntry): SitemapEntry {
+  const escaped: SitemapEntry = {
+    ...entry,
+    url: escapeXml(entry.url),
+  };
+
+  if (entry.images !== undefined) {
+    escaped.images = entry.images.map(escapeXml);
+  }
+
+  return escaped;
+}
+
+function normalizeExcludedPrefix(rawPrefix: string): string {
+  const pathname = encodePath(rawPrefix).split("?", 1)[0] ?? "/";
+
+  return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+}
+
 function isExcludedPath(docPath: string, excludedPrefixes: ReadonlyArray<string>): boolean {
   if (excludedPrefixes.length === 0) {
     return false;
   }
 
-  const encodedDocPath = encodePath(docPath);
+  const pathname = encodePath(docPath).split("?", 1)[0] ?? "/";
 
-  return excludedPrefixes.some(
-    (prefix) =>
-      encodedDocPath === prefix ||
-      encodedDocPath.startsWith(`${prefix.replace(/\/$/, "")}/`),
+  return excludedPrefixes.some((prefix) =>
+    prefix === "/" ? true : pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
 
@@ -92,7 +129,7 @@ export function createSitemap(options: {
   logger?: Logger;
 }): () => Promise<MetadataRoute.Sitemap> {
   const { site, sources } = options;
-  const log = options.logger ?? logger.child({ module: "seo-next" });
+  const log = options.logger ?? getDefaultLogger();
 
   return async () => {
     if (!site.indexing) {
@@ -100,7 +137,7 @@ export function createSitemap(options: {
     }
 
     const disabled = new Set(site.sitemap.disabledSources);
-    const excludedPrefixes = site.sitemap.excludePaths.map(encodePath);
+    const excludedPrefixes = site.sitemap.excludePaths.map(normalizeExcludedPrefix);
     const entries: MetadataRoute.Sitemap = [];
     const seen = new Set<string>();
     let attempted = 0;
@@ -119,7 +156,7 @@ export function createSitemap(options: {
         for (const entry of staged) {
           if (!seen.has(entry.url)) {
             seen.add(entry.url);
-            entries.push(entry);
+            entries.push(escapeSitemapEntry(entry));
           }
         }
       } catch (err) {
