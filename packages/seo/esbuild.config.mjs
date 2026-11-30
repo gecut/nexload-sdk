@@ -11,7 +11,7 @@ process.on("beforeExit", async () => {
 });
 
 createBundler(
-  ["src/index.ts", "src/next/index.ts", "src/payload/index.ts"],
+  ["src/index.ts", "src/internal.ts", "src/next/index.ts", "src/payload/index.ts"],
   "dist",
   process.cwd(),
   { platform: "neutral", outbase: "src" },

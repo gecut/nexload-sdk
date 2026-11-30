@@ -1,7 +1,7 @@
 {
   "name": "@nexload-sdk/seo",
   "version": "0.0.0",
-  "private": false,
+  "private": true,
   "type": "module",
   "description": "SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.",
   "keywords": [
@@ -51,8 +51,7 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test test/unit/*.test.mjs",
-    "test:integration": "pnpm build && node --test test/integration/*.test.mjs"
+    "test": "pnpm build && node --test test/unit/*.test.mjs"
   },
   "dependencies": {
     "@nexload-sdk/logger": "workspace:^",

@@ -3,6 +3,32 @@ import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+function specifiers(code) {
+  const found = [];
+  const patterns = [
+    /\bfrom\s*["']([^"']+)["']/g,
+    /\bimport\s*["']([^"']+)["']/g,
+    /\bimport\s*\(\s*["']([^"']+)["']/g,
+    /\brequire\s*\(\s*["']([^"']+)["']/g,
+  ];
+  for (const re of patterns) {
+    for (const match of code.matchAll(re)) {
+      found.push(match[1]);
+    }
+  }
+  return found;
+}
+
+function hasForbiddenSpecifier(code, prefixes) {
+  return specifiers(code).some((spec) =>
+    prefixes.some((prefix) =>
+      prefix.endsWith("/")
+        ? spec.startsWith(prefix)
+        : spec === prefix || spec.startsWith(`${prefix}/`),
+    ),
+  );
+}
+
 test("ships three ESM entries without cross-framework imports", async () => {
   const manifest = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
   assert.equal(manifest.type, "module");
@@ -15,13 +41,9 @@ test("ships three ESM entries without cross-framework imports", async () => {
   const root = await readFile(new URL("../../dist/index.js", import.meta.url), "utf8");
   const next = await readFile(new URL("../../dist/next/index.js", import.meta.url), "utf8");
   const payload = await readFile(new URL("../../dist/payload/index.js", import.meta.url), "utf8");
-  for (const forbidden of [/from\s+["']payload/, /from\s+["']@payloadcms\//, /from\s+["']next/]) {
-    assert.doesNotMatch(root, forbidden);
-  }
-  for (const forbidden of [/from\s+["']payload/, /from\s+["']@payloadcms\//]) {
-    assert.doesNotMatch(next, forbidden);
-  }
-  assert.doesNotMatch(payload, /from\s+["']next/);
+  assert.equal(hasForbiddenSpecifier(root, ["next", "payload", "@payloadcms/"]), false);
+  assert.equal(hasForbiddenSpecifier(next, ["payload", "@payloadcms/"]), false);
+  assert.equal(hasForbiddenSpecifier(payload, ["next"]), false);
   assert.ok(existsSync(new URL("../../dist/payload/admin.css", import.meta.url)));
   assert.equal(
     readdirSync(new URL("../../dist/", import.meta.url), { recursive: true }).some((f) =>

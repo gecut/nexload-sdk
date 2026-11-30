@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toRedirectKey } from "../../dist/index.js";
+import {
+  assertSiteUrl,
+  canonicalUrlOf,
+  encodePath,
+  isSelfCanonical,
+  toAbsoluteUrl,
+  validateCanonicalInput,
+} from "../../dist/internal.js";
+
+test("encodePath encodes each segment once", () => {
+  const expected = "/blog/%D8%B3%D9%84%D8%A7%D9%85";
+  assert.equal(encodePath("/blog/سلام"), expected);
+  assert.equal(encodePath("/blog/%D8%B3%D9%84%D8%A7%D9%85"), expected);
+  assert.equal(encodePath("/off/100%25"), "/off/100%25");
+  assert.equal(encodePath("/off/100%"), "/off/100%25");
+  assert.equal(encodePath("/a%2Fb/c"), "/a%2Fb/c");
+  assert.equal(encodePath("/shop?q=کفش#top"), "/shop?q=%DA%A9%D9%81%D8%B4");
+  assert.equal(encodePath(""), "/");
+});
+
+test("toRedirectKey decodes segments but keeps separators and percent literal", () => {
+  assert.equal(toRedirectKey("/blog/%D8%B3%D9%84%D8%A7%D9%85"), "/blog/سلام");
+  assert.equal(toRedirectKey("/blog/سلام"), "/blog/سلام");
+  assert.equal(toRedirectKey("/a%2Fb/c"), "/a%2Fb/c");
+  assert.equal(toRedirectKey("/off/100%25"), "/off/100%25");
+  assert.equal(toRedirectKey("/old/?x=1#f"), "/old");
+});
+
+test("assertSiteUrl accepts https origins and http localhost only", () => {
+  assert.equal(assertSiteUrl("https://shop.example/"), "https://shop.example");
+  assert.equal(assertSiteUrl("http://localhost:3000"), "http://localhost:3000");
+  assert.equal(assertSiteUrl("http://127.0.0.1:3000"), "http://127.0.0.1:3000");
+  for (const bad of [
+    "http://shop.example",
+    "https://shop.example/path",
+    "https://u:p@shop.example",
+    "ftp://x",
+    "nope",
+  ]) {
+    assert.throws(() => assertSiteUrl(bad), TypeError);
+  }
+});
+
+test("validateCanonicalInput", () => {
+  const site = "https://shop.example";
+  for (const ok of [
+    undefined,
+    null,
+    "",
+    "/shop/a",
+    "https://shop.example/shop/a",
+    "https://shop.example/shop/a?p=2",
+  ]) {
+    assert.equal(validateCanonicalInput(ok, site), true);
+  }
+  for (const bad of [
+    "https://other.example/a",
+    "http://shop.example/a",
+    "/a#frag",
+    "https://u:p@shop.example/a",
+    "shop/a",
+    "//evil.example/a",
+  ]) {
+    assert.equal(typeof validateCanonicalInput(bad, site), "string");
+  }
+});
+
+test("toAbsoluteUrl normalizes paths and full URLs", () => {
+  const site = "https://shop.example";
+  assert.equal(toAbsoluteUrl(site, "/blog/سلام"), "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85");
+  assert.equal(
+    toAbsoluteUrl(site, "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85"),
+    "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85",
+  );
+  assert.equal(toAbsoluteUrl(site, "/off/100%25"), "https://shop.example/off/100%25");
+});
+
+test("canonicalUrlOf and isSelfCanonical", () => {
+  const site = "https://shop.example";
+  const doc = { id: "1", path: "/blog/سلام", title: "t", meta: {} };
+  assert.equal(canonicalUrlOf(doc, site), "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85");
+  assert.equal(isSelfCanonical(doc, site), true);
+  assert.equal(
+    isSelfCanonical({ ...doc, meta: { canonicalUrl: "/blog/%D8%B3%D9%84%D8%A7%D9%85" } }, site),
+    true,
+  );
+  assert.equal(isSelfCanonical({ ...doc, meta: { canonicalUrl: "/other" } }, site), false);
+});
