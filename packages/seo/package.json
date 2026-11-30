@@ -51,7 +51,8 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test test/unit/*.test.mjs"
+    "test": "pnpm build && node --test test/unit/*.test.mjs",
+    "test:integration": "pnpm build && node --test test/integration/*.test.mjs"
   },
   "dependencies": {
     "@nexload-sdk/logger": "workspace:^",
