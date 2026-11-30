@@ -1,0 +1,93 @@
+{
+  "name": "@nexload-sdk/seo",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "description": "SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.",
+  "keywords": [
+    "seo",
+    "payload",
+    "payload-cms",
+    "nextjs",
+    "sitemap",
+    "robots",
+    "json-ld",
+    "nexload",
+    "sdk"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./next": {
+      "types": "./dist/next/index.d.ts",
+      "import": "./dist/next/index.js",
+      "default": "./dist/next/index.js"
+    },
+    "./payload": {
+      "types": "./dist/payload/index.d.ts",
+      "import": "./dist/payload/index.js",
+      "default": "./dist/payload/index.js"
+    },
+    "./payload/admin.css": "./dist/payload/admin.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "package.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "lint": "eslint src",
+    "test": "pnpm build && node --test test/unit/*.test.mjs",
+    "test:integration": "pnpm build && node --test test/integration/*.test.mjs"
+  },
+  "dependencies": {
+    "@nexload-sdk/logger": "workspace:^",
+    "@nexload-sdk/persian": "workspace:^"
+  },
+  "peerDependencies": {
+    "next": ">=16.0.0 <17.0.0",
+    "payload": ">=3.85.0 <4.0.0",
+    "@payloadcms/plugin-seo": ">=3.85.0 <4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "payload": {
+      "optional": true
+    },
+    "@payloadcms/plugin-seo": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nexload-sdk/bundler": "workspace:*",
+    "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/db-postgres": "3.86.0",
+    "@payloadcms/db-sqlite": "3.86.0",
+    "@payloadcms/plugin-redirects": "3.86.0",
+    "@payloadcms/plugin-seo": "3.86.0",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "next": "16.2.12",
+    "payload": "3.86.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "catalog:"
+  }
+}

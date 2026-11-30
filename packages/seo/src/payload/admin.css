@@ -1,0 +1,6 @@
+/* Right-to-left search preview for @payloadcms/plugin-seo. Import from the admin stylesheet. */
+html[dir="rtl"] .plugin-seo__preview,
+html[lang="fa"] .plugin-seo__preview {
+  direction: rtl;
+  text-align: right;
+}
