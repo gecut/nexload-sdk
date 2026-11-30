@@ -36,21 +36,18 @@ function hasDraftsEnabled(collection: CollectionConfig): boolean {
   return typeof collection.versions === "object" && Boolean(collection.versions.drafts);
 }
 
-function isNotFoundError(err: unknown): boolean {
-  if (!(err instanceof Error)) {
-    return false;
-  }
-
-  return err.name === "NotFound" || (err as { status?: unknown }).status === 404;
-}
-
 function classifyWrite(params: {
   hasDrafts: boolean;
   operation: "create" | "update";
   incomingStatus: unknown;
+  isTrashing: boolean;
   previousPublic: Record<string, unknown> | null;
 }): PublicationWriteKind {
-  const { hasDrafts, operation, incomingStatus, previousPublic } = params;
+  const { hasDrafts, operation, incomingStatus, isTrashing, previousPublic } = params;
+
+  if (isTrashing) {
+    return "draft-only";
+  }
 
   if (!hasDrafts) {
     return operation === "create" ? "publish" : "public-update";
@@ -90,25 +87,13 @@ async function readPreviousPublicDoc(args: {
     return null;
   }
 
-  try {
-    const isolatedReq = Object.assign(Object.create(req), req, { context: {} });
-    const doc = await req.payload.findByID({
-      collection: collectionSlug,
-      id: id as string | number,
-      draft: false,
-      depth: 0,
-      overrideAccess: true,
-      req: isolatedReq,
-    });
+  const doc = await req.payload.db.findOne({
+    collection: collectionSlug,
+    where: { id: { equals: id as string | number } },
+    req,
+  });
 
-    return (doc as Record<string, unknown> | null) ?? null;
-  } catch (err) {
-    if (isNotFoundError(err)) {
-      return null;
-    }
-
-    throw err;
-  }
+  return (doc as Record<string, unknown> | null) ?? null;
 }
 
 function createPublicationBeforeChange(
@@ -116,10 +101,12 @@ function createPublicationBeforeChange(
   collectionOptions: NexloadSeoCollectionOptions,
 ): CollectionBeforeChangeHook {
   const hasDrafts = hasDraftsEnabled(collection);
+  const hasTrash = Boolean(collection.trash);
   const freshness = collectionOptions.freshness ?? [];
 
   return async ({ context, data, operation, originalDoc, req }) => {
     const incoming = data as Record<string, unknown>;
+    const isTrashing = operation === "update" && hasTrash && Boolean(incoming.deletedAt);
     const previousPublic = await readPreviousPublicDoc({
       hasDrafts,
       operation,
@@ -132,6 +119,7 @@ function createPublicationBeforeChange(
       hasDrafts,
       operation,
       incomingStatus: incoming._status,
+      isTrashing,
       previousPublic,
     });
 
@@ -146,7 +134,7 @@ function createPublicationBeforeChange(
 
     const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
 
-    if (id !== undefined && id !== null) {
+    if (!isTrashing && id !== undefined && id !== null) {
       const handoff: PublicationHandoff = { kind };
 
       if (kind === "public-update") {
@@ -181,10 +169,12 @@ function createPublicationBeforeChange(
 }
 
 function createPublicationAfterChange(
-  collectionSlug: string,
+  collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
   redirectsEnabled: boolean,
 ): CollectionAfterChangeHook {
+  const collectionSlug = collection.slug;
+  const hasVersions = Boolean(collection.versions);
   const freshness = collectionOptions.freshness ?? [];
 
   return async ({ context, doc, req }) => {
@@ -212,14 +202,15 @@ function createPublicationAfterChange(
       return doc;
     }
 
-    const persistedDoc = (await req.payload.findByID({
+    const persistedDoc = (await req.payload.db.findOne({
       collection: collectionSlug,
-      id: id as string | number,
-      draft: false,
-      depth: 0,
-      overrideAccess: true,
+      where: { id: { equals: id as string | number } },
       req,
-    })) as Record<string, unknown>;
+    })) as Record<string, unknown> | null;
+
+    if (!persistedDoc) {
+      return doc;
+    }
 
     if (needsFreshnessCheck) {
       const previousValues = handoff.previousFreshnessValues ?? {};
@@ -239,7 +230,34 @@ function createPublicationAfterChange(
           req,
         });
 
-        (doc as Record<string, unknown>).contentUpdatedAt = nextTimestamp;
+        if (hasVersions) {
+          const versions = await req.payload.db.findVersions({
+            collection: collectionSlug,
+            where: { parent: { equals: id as string | number } },
+            sort: "-updatedAt",
+            limit: 1,
+            req,
+          });
+          const versionDoc = versions.docs[0];
+
+          if (versionDoc) {
+            await req.payload.db.updateVersion({
+              collection: collectionSlug,
+              id: versionDoc.id,
+              versionData: {
+                version: {
+                  ...versionDoc.version,
+                  contentUpdatedAt: nextTimestamp,
+                },
+              },
+              req,
+            });
+          }
+        }
+
+        if ("contentUpdatedAt" in (doc as Record<string, unknown>)) {
+          (doc as Record<string, unknown>).contentUpdatedAt = nextTimestamp;
+        }
       }
     }
 
@@ -287,7 +305,7 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
         ],
         afterChange: [
           ...(collection.hooks?.afterChange ?? []),
-          createPublicationAfterChange(collection.slug, collectionOptions, redirectsEnabled),
+          createPublicationAfterChange(collection, collectionOptions, redirectsEnabled),
         ],
       },
     };

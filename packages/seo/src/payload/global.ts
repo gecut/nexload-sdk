@@ -26,7 +26,7 @@ function validateHttpsUrl(value: unknown): true | string {
 
 function validateLeadingSlashPath(value: unknown): true | string {
   if (typeof value !== "string" || !value.startsWith("/")) {
-    return 'Path must start with "/"';
+    return "Path must start with /";
   }
 
   return true;
@@ -131,7 +131,7 @@ export function createSeoSettingsGlobal(options: NexloadSeoOptions): GlobalConfi
           } satisfies Field,
         ]
       : []),
-    createPathArrayField("excludePaths", false),
+    createPathArrayField("excludePaths", true),
     {
       name: "images",
       type: "checkbox",

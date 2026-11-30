@@ -94,7 +94,10 @@ test("toAbsoluteUrl normalizes paths and full URLs", () => {
   );
   assert.equal(toAbsoluteUrl(site, "HTTPS://shop.example/item"), "https://shop.example/item");
   assert.equal(toAbsoluteUrl(site, "/off/100%25"), "https://shop.example/off/100%25");
-  assert.throws(() => toAbsoluteUrl(site, "https://"), TypeError);
+  assert.throws(
+    () => toAbsoluteUrl(site, "https://"),
+    (err) => err instanceof TypeError && err.message === "Invalid absolute URL",
+  );
 });
 
 test("canonicalUrlOf and isSelfCanonical", () => {

@@ -103,6 +103,12 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
       throw new Error(`[nexload-seo] collection "${slug}" is not defined in config.collections`);
     }
 
+    if (collection.auth) {
+      throw new Error(
+        `[nexload-seo] collection "${slug}" is an auth collection; SEO fields are not supported on auth collections`,
+      );
+    }
+
     for (const reserved of RESERVED_PUBLICATION_FIELDS) {
       if (hasTopLevelField(collection.fields, reserved)) {
         throw new Error(

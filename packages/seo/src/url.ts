@@ -153,7 +153,7 @@ export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
     const parsed = parseAbsoluteUrl(pathOrUrl);
 
     if (parsed === null) {
-      throw new TypeError(`Invalid absolute URL: ${pathOrUrl}`);
+      throw new TypeError("Invalid absolute URL");
     }
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
       return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
@@ -161,6 +161,19 @@ export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
   }
 
   return `${origin}${encodePath(pathOrUrl)}`;
+}
+
+/** Resolve a relative path or absolute URL against the site origin, returning undefined on TypeError. */
+export function tryAbsoluteUrl(siteUrl: string, value: string): string | undefined {
+  try {
+    return toAbsoluteUrl(siteUrl, value);
+  } catch (err) {
+    if (err instanceof TypeError) {
+      return undefined;
+    }
+
+    throw err;
+  }
 }
 
 /** Validate a user-entered canonical URL or path for a given site origin. */

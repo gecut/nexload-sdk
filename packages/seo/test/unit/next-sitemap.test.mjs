@@ -368,3 +368,69 @@ test("normalizes valid lastModified timestamps and omits invalid ones", async ()
   assert.equal(entries[0].lastModified, "2026-01-01T00:00:00.000Z");
   assert.equal("lastModified" in entries[1], false);
 });
+
+test("omits malformed product image URLs and keeps the page entry", async () => {
+  const sitemap = createSitemap({
+    site: makeSite({ images: true }),
+    sources: {
+      pages: async () => ({
+        docs: [
+          makeDoc(1, "/shop/item-bad-img", {
+            entity: {
+              kind: "product",
+              sku: "SKU-BAD",
+              images: ["https://"],
+              inStock: true,
+            },
+          }),
+          makeDoc(2, "/shop/item-mixed-img", {
+            entity: {
+              kind: "product",
+              sku: "SKU-MIXED",
+              images: ["https://", "/img/ok.jpg"],
+              inStock: true,
+            },
+          }),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].url, "https://shop.example/shop/item-bad-img");
+  assert.equal("images" in entries[0], false);
+  assert.deepEqual(entries[1].images, ["https://shop.example/img/ok.jpg"]);
+});
+
+test("ignores exclusion entries that do not start with /", async () => {
+  const withoutSlash = createSitemap({
+    site: makeSite({ excludePaths: ["?x=1", "#a"] }),
+    sources: {
+      pages: async () => ({
+        docs: [makeDoc(1, "/"), makeDoc(2, "/about")],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await withoutSlash();
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    ["https://shop.example/", "https://shop.example/about"],
+  );
+
+  const rootExcluded = createSitemap({
+    site: makeSite({ excludePaths: ["/"] }),
+    sources: {
+      pages: async () => ({
+        docs: [makeDoc(1, "/"), makeDoc(2, "/about")],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  assert.deepEqual(await rootExcluded(), []);
+});

@@ -521,6 +521,103 @@ test("SQLite integration", async (t) => {
       assert.equal(persisted.slug, "two");
       assert.ok(persisted.contentUpdatedAt > firstUpdatedAt);
     });
+
+    await t.test("trashing a page preserves dates and writes no redirect", async () => {
+      const page = await payload.create({
+        collection: "pages",
+        data: {
+          title: "Trash Page",
+          slug: "trash-me",
+        },
+      });
+
+      const trashed = await payload.update({
+        collection: "pages",
+        id: page.id,
+        data: {
+          deletedAt: new Date().toISOString(),
+        },
+      });
+
+      assert.equal(trashed.publishedAt, page.publishedAt);
+      assert.equal(trashed.contentUpdatedAt, page.contentUpdatedAt);
+      assert.ok(trashed.deletedAt);
+
+      const redirects = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/trash-me" } },
+        depth: 0,
+      });
+
+      assert.equal(redirects.totalDocs, 0);
+    });
+
+    await t.test("freshness-changing publish updates latest version contentUpdatedAt", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: {
+          title: "Version Freshness 1",
+          slug: "vf-1",
+          _status: "published",
+        },
+      });
+
+      await sleep(10);
+      const updated = await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: {
+          title: "Version Freshness 2",
+          _status: "published",
+        },
+      });
+
+      assert.ok(updated.contentUpdatedAt > post.contentUpdatedAt);
+
+      const versions = await payload.findVersions({
+        collection: "posts",
+        where: { parent: { equals: post.id } },
+        sort: "-updatedAt",
+        limit: 1,
+      });
+
+      assert.equal(versions.docs.length, 1);
+      assert.equal(versions.docs[0].version.contentUpdatedAt, updated.contentUpdatedAt);
+    });
+
+    await t.test("afterChange respects select when setting contentUpdatedAt", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: {
+          title: "Select 1",
+          slug: "sel-1",
+          _status: "published",
+        },
+      });
+
+      await sleep(10);
+      const updated = await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: {
+          title: "Select 2",
+          _status: "published",
+        },
+        select: {
+          title: true,
+        },
+      });
+
+      assert.equal("contentUpdatedAt" in updated, false);
+
+      const persisted = await payload.findByID({
+        collection: "posts",
+        id: post.id,
+        draft: false,
+      });
+
+      assert.ok(persisted.contentUpdatedAt > post.contentUpdatedAt);
+    });
   } finally {
     await payload.destroy();
     await rm(directory, { force: true, recursive: true });

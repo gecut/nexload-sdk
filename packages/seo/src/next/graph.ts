@@ -5,7 +5,7 @@ import { convertMoney } from "@nexload-sdk/persian/money";
 
 import type { SeoDocument, SeoSite } from "../types";
 
-import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, toAbsoluteUrl } from "../url";
+import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, toAbsoluteUrl, tryAbsoluteUrl } from "../url";
 
 type JsonLdNode = Record<string, unknown>;
 
@@ -73,7 +73,11 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
   };
 
   if (site.organization.logoUrl) {
-    organization.logo = toAbsoluteUrl(siteOrigin, site.organization.logoUrl);
+    const logoUrl = tryAbsoluteUrl(siteOrigin, site.organization.logoUrl);
+
+    if (logoUrl !== undefined) {
+      organization.logo = logoUrl;
+    }
   }
   if (site.organization.sameAs.length > 0) {
     organization.sameAs = site.organization.sameAs;
@@ -129,7 +133,11 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
       article.dateModified = modifiedDate;
     }
     if (doc.meta.image) {
-      article.image = toAbsoluteUrl(siteOrigin, doc.meta.image.url);
+      const imageUrl = tryAbsoluteUrl(siteOrigin, doc.meta.image.url);
+
+      if (imageUrl !== undefined) {
+        article.image = imageUrl;
+      }
     }
 
     graph.push(article);
@@ -146,7 +154,13 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
       product.description = doc.meta.description;
     }
     if (doc.entity.images.length > 0) {
-      product.image = doc.entity.images.map((imageUrl) => toAbsoluteUrl(siteOrigin, imageUrl));
+      const images = doc.entity.images
+        .map((imageUrl) => tryAbsoluteUrl(siteOrigin, imageUrl))
+        .filter((url): url is string => url !== undefined);
+
+      if (images.length > 0) {
+        product.image = images;
+      }
     }
     if (doc.entity.price !== undefined) {
       const offer = buildOffer(

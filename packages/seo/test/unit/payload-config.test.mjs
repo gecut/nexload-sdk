@@ -349,4 +349,44 @@ test("rejects bad options", () => {
       ),
     /\[nexload-seo\] collection "posts" already defines "publishedAt"/,
   );
+
+  assert.throws(
+    () =>
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: validAccess,
+        collections: { users: {} },
+      })(
+        makeBaseConfig({
+          collections: [
+            {
+              slug: "users",
+              auth: true,
+              fields: [],
+            },
+          ],
+        }),
+      ),
+    /\[nexload-seo\] collection "users" is an auth collection; SEO fields are not supported on auth collections/,
+  );
+});
+
+test("seo-settings path validators require leading slash", () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  })(makeBaseConfig());
+
+  const globalConfig = transformed.globals.find((g) => g.slug === "seo-settings");
+  const tabsField = globalConfig.fields[0];
+  const robotsTab = tabsField.tabs.find((t) => t.name === "robots");
+  const sitemapTab = tabsField.tabs.find((t) => t.name === "sitemap");
+  const disallowPath = robotsTab.fields.find((f) => f.name === "disallow").fields[0];
+  const excludePath = sitemapTab.fields.find((f) => f.name === "excludePaths").fields[0];
+
+  assert.equal(disallowPath.validate("admin"), "Path must start with /");
+  assert.equal(disallowPath.validate("/admin"), true);
+  assert.equal(excludePath.validate("?x=1"), "Path must start with /");
+  assert.equal(excludePath.validate("/admin"), true);
 });

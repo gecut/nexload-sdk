@@ -6,7 +6,7 @@ import { logger } from "@nexload-sdk/logger";
 
 import type { SeoDocument, SeoSite } from "../types";
 
-import { canonicalUrlOf, encodePath, isSelfCanonical, toAbsoluteUrl } from "../url";
+import { canonicalUrlOf, encodePath, isSelfCanonical, tryAbsoluteUrl } from "../url";
 
 const MAX_PAGES = 1000;
 const SIZE_WARNING_THRESHOLD = 45000;
@@ -92,7 +92,13 @@ function toSitemapEntry(doc: SeoDocument, site: SeoSite): SitemapEntry {
   }
 
   if (site.sitemap.images && doc.entity?.kind === "product" && doc.entity.images.length > 0) {
-    entry.images = doc.entity.images.map((imageUrl) => toAbsoluteUrl(site.url, imageUrl));
+    const images = doc.entity.images
+      .map((imageUrl) => tryAbsoluteUrl(site.url, imageUrl))
+      .filter((url): url is string => url !== undefined);
+
+    if (images.length > 0) {
+      entry.images = images;
+    }
   }
 
   return entry;
@@ -137,7 +143,9 @@ export function createSitemap(options: {
     }
 
     const disabled = new Set(site.sitemap.disabledSources);
-    const excludedPrefixes = site.sitemap.excludePaths.map(normalizeExcludedPrefix);
+    const excludedPrefixes = site.sitemap.excludePaths
+      .filter((prefix) => prefix.startsWith("/"))
+      .map(normalizeExcludedPrefix);
     const entries: MetadataRoute.Sitemap = [];
     const seen = new Set<string>();
     let attempted = 0;

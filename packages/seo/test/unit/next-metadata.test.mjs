@@ -193,3 +193,18 @@ test("verification", () => {
 
   assert.equal("verification" in metadata, false);
 });
+
+test("omits malformed optional images instead of throwing", () => {
+  const badImageDoc = {
+    ...doc,
+    meta: {
+      ...doc.meta,
+      image: { url: "https://", alt: "bad" },
+    },
+  };
+  const { metadata } = resolveSeo(badImageDoc, site);
+
+  assert.equal("images" in metadata.openGraph, false);
+  assert.equal(metadata.twitter?.card, "summary");
+  assert.equal("images" in metadata.twitter, false);
+});

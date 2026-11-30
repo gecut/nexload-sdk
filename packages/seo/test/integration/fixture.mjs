@@ -38,6 +38,7 @@ export async function createSeoFixtureConfig({
 
   const pages = {
     slug: "pages",
+    trash: true,
     fields: [
       { name: "title", type: "text" },
       { name: "slug", type: "text" },
