@@ -38,8 +38,15 @@ function createExtraMetaFields(siteUrl: string): Field[] {
         en: "Canonical URL",
         fa: "آدرس کنونیکال",
       },
-      validate: (value: unknown) =>
-        validateCanonicalInput(typeof value === "string" || value == null ? value : undefined, siteUrl),
+      validate: (
+        value: unknown,
+        options?: { req?: { i18n?: { language?: string } } },
+      ) =>
+        validateCanonicalInput(
+          typeof value === "string" || value == null ? value : undefined,
+          siteUrl,
+          options?.req?.i18n?.language,
+        ),
     },
     {
       name: "noIndex",

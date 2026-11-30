@@ -390,3 +390,83 @@ test("seo-settings path validators require leading slash", () => {
   assert.equal(excludePath.validate("?x=1"), "Path must start with /");
   assert.equal(excludePath.validate("/admin"), true);
 });
+
+test("rejects config.localization and duplicate seo-settings global", () => {
+  const validAccess = { update: () => true };
+
+  assert.throws(
+    () =>
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: validAccess,
+        collections: { posts: {} },
+      })(
+        makeBaseConfig({
+          localization: {
+            locales: ["en", "fa"],
+            defaultLocale: "en",
+          },
+        }),
+      ),
+    /\[nexload-seo\] Payload content localization \(config\.localization\) is not supported in v1/,
+  );
+
+  assert.throws(
+    () =>
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: validAccess,
+        collections: { posts: {} },
+      })(
+        makeBaseConfig({
+          globals: [{ slug: "seo-settings", fields: [] }],
+        }),
+      ),
+    /\[nexload-seo\] a global named "seo-settings" already exists/,
+  );
+});
+
+test("validators return Persian messages when req.i18n.language is fa and English otherwise", () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  })(makeBaseConfig());
+
+  const faOpts = { req: { i18n: { language: "fa" } } };
+  const enOpts = { req: { i18n: { language: "en" } } };
+
+  const posts = transformed.collections.find((c) => c.slug === "posts");
+  const canonical = findFieldByName(posts.fields, "canonicalUrl");
+  assert.equal(
+    canonical.validate("https://other.example/a", faOpts),
+    "یک مسیر که با / شروع میشود یا آدرس https روی https://shop.example وارد کنید",
+  );
+  assert.equal(
+    canonical.validate("https://other.example/a", enOpts),
+    "Use a path that starts with / or an https URL on https://shop.example",
+  );
+  assert.equal(canonical.validate("/a#frag", faOpts), "آدرس کنونیکال نباید # داشته باشد");
+  assert.equal(
+    canonical.validate("https://u:p@shop.example/a", faOpts),
+    "آدرس کنونیکال نباید نام کاربری یا رمز داشته باشد",
+  );
+
+  const globalConfig = transformed.globals.find((g) => g.slug === "seo-settings");
+  const tabsField = globalConfig.fields[0];
+  const generalTab = tabsField.tabs.find((t) => t.name === "general");
+  const organizationTab = tabsField.tabs.find((t) => t.name === "organization");
+  const robotsTab = tabsField.tabs.find((t) => t.name === "robots");
+
+  const titleTemplate = findFieldByName(generalTab.fields, "titleTemplate");
+  assert.equal(titleTemplate.validate("no-placeholder", faOpts), "قالب عنوان باید دقیقا یک بار %s داشته باشد");
+  assert.equal(titleTemplate.validate("no-placeholder", enOpts), "Title template must contain %s exactly once");
+
+  const sameAsUrl = findFieldByName(organizationTab.fields, "sameAs").fields[0];
+  assert.equal(sameAsUrl.validate("http://example.com", faOpts), "آدرس باید با https شروع شود");
+  assert.equal(sameAsUrl.validate("http://example.com", enOpts), "Enter a valid https:// URL");
+
+  const disallowPath = findFieldByName(robotsTab.fields, "disallow").fields[0];
+  assert.equal(disallowPath.validate("admin", faOpts), "مسیر باید با / شروع شود");
+  assert.equal(disallowPath.validate("admin", enOpts), "Path must start with /");
+});

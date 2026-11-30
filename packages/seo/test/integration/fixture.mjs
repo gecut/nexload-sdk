@@ -41,7 +41,15 @@ export async function createSeoFixtureConfig({
     trash: true,
     fields: [
       { name: "title", type: "text" },
-      { name: "slug", type: "text" },
+      {
+        name: "slug",
+        type: "text",
+        hooks: {
+          afterRead: [
+            ({ value }) => (typeof value === "string" ? value.toUpperCase() : value),
+          ],
+        },
+      },
     ],
   };
 
@@ -112,6 +120,7 @@ export async function createSeoFixtureConfig({
             path: (doc) => `/blog/${doc.slug}`,
           },
           pages: {
+            freshness: ["slug"],
             path: (doc) => `/${doc.slug}`,
           },
           articles: {

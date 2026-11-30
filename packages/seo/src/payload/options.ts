@@ -89,6 +89,12 @@ export function assertValidEntryOptions(options: NexloadSeoOptions): void {
 
 /** Validate `nexloadSeo` options against the incoming Payload config. */
 export function validateOptions(config: Config, options: NexloadSeoOptions): void {
+  if (config.localization) {
+    throw new Error(
+      "[nexload-seo] Payload content localization (config.localization) is not supported in v1",
+    );
+  }
+
   if (config.experimental?.localizeStatus) {
     throw new Error("[nexload-seo] experimental.localizeStatus is not supported in v1");
   }

@@ -2,31 +2,43 @@ import type { Config, Field, GlobalConfig } from "payload";
 
 import type { NexloadSeoOptions } from "./options";
 
-function validateTitleTemplate(value: unknown): true | string {
+type ValidateOptions = { req?: { i18n?: { language?: string } } };
+
+function isPersian(options?: ValidateOptions): boolean {
+  return options?.req?.i18n?.language === "fa";
+}
+
+function validateTitleTemplate(value: unknown, options?: ValidateOptions): true | string {
   if (typeof value !== "string" || value.split("%s").length - 1 !== 1) {
-    return "Title template must contain %s exactly once";
+    return isPersian(options)
+      ? "قالب عنوان باید دقیقا یک بار %s داشته باشد"
+      : "Title template must contain %s exactly once";
   }
 
   return true;
 }
 
-function validateHttpsUrl(value: unknown): true | string {
+function validateHttpsUrl(value: unknown, options?: ValidateOptions): true | string {
+  const invalidMessage = isPersian(options)
+    ? "آدرس باید با https شروع شود"
+    : "Enter a valid https:// URL";
+
   if (typeof value !== "string" || value.trim() === "") {
-    return "Enter a valid https:// URL";
+    return invalidMessage;
   }
 
   try {
     const parsed = new URL(value);
 
-    return parsed.protocol === "https:" ? true : "Enter a valid https:// URL";
+    return parsed.protocol === "https:" ? true : invalidMessage;
   } catch {
-    return "Enter a valid https:// URL";
+    return invalidMessage;
   }
 }
 
-function validateLeadingSlashPath(value: unknown): true | string {
+function validateLeadingSlashPath(value: unknown, options?: ValidateOptions): true | string {
   if (typeof value !== "string" || !value.startsWith("/")) {
-    return "Path must start with /";
+    return isPersian(options) ? "مسیر باید با / شروع شود" : "Path must start with /";
   }
 
   return true;
@@ -165,6 +177,10 @@ export function createSeoSettingsGlobal(options: NexloadSeoOptions): GlobalConfi
 
 /** Append the `seo-settings` global to the Payload config. */
 export function appendSeoSettingsGlobal(config: Config, options: NexloadSeoOptions): Config {
+  if ((config.globals ?? []).some((globalConfig) => globalConfig.slug === "seo-settings")) {
+    throw new Error('[nexload-seo] a global named "seo-settings" already exists');
+  }
+
   return {
     ...config,
     globals: [...(config.globals ?? []), createSeoSettingsGlobal(options)],

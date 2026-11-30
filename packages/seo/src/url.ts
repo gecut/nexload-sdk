@@ -180,15 +180,21 @@ export function tryAbsoluteUrl(siteUrl: string, value: string): string | undefin
 export function validateCanonicalInput(
   value: string | null | undefined,
   siteUrl: string,
+  language?: string,
 ): true | string {
   if (value == null || value === "") {
     return true;
   }
   const origin = assertSiteUrl(siteUrl);
-  const invalidMessage = `Use a path that starts with / or an https URL on ${origin}`;
+  const isFa = language === "fa";
+  const invalidMessage = isFa
+    ? `یک مسیر که با / شروع میشود یا آدرس https روی ${origin} وارد کنید`
+    : `Use a path that starts with / or an https URL on ${origin}`;
 
   if (value.includes("#")) {
-    return "Canonical URL must not contain a fragment (#)";
+    return isFa
+      ? "آدرس کنونیکال نباید # داشته باشد"
+      : "Canonical URL must not contain a fragment (#)";
   }
   if (value.startsWith("/")) {
     if (value.startsWith("//")) {
@@ -205,7 +211,9 @@ export function validateCanonicalInput(
   }
 
   if (parsed.username !== "" || parsed.password !== "") {
-    return "Canonical URL must not contain credentials";
+    return isFa
+      ? "آدرس کنونیکال نباید نام کاربری یا رمز داشته باشد"
+      : "Canonical URL must not contain credentials";
   }
 
   const siteOriginUrl = new URL(origin);

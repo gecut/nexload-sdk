@@ -6,8 +6,9 @@ import test from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
-import { getPayload } from "payload";
+import { buildConfig, getPayload } from "payload";
 
+import { nexloadSeo } from "../../dist/payload/index.js";
 import { createSeoFixtureConfig } from "./fixture.mjs";
 
 function sleep(ms) {
@@ -618,6 +619,157 @@ test("SQLite integration", async (t) => {
 
       assert.ok(persisted.contentUpdatedAt > post.contentUpdatedAt);
     });
+
+    await t.test(
+      "non-draft collection compares stored values (ignores afterRead) for redirects and freshness",
+      async () => {
+        const page = await payload.create({
+          collection: "pages",
+          data: {
+            title: "Stored One",
+            slug: "stored-one",
+          },
+        });
+
+        await sleep(10);
+        const updated = await payload.update({
+          collection: "pages",
+          id: page.id,
+          data: {
+            title: "Stored Two",
+            slug: "stored-one",
+          },
+        });
+
+        assert.equal(updated.contentUpdatedAt, page.contentUpdatedAt);
+
+        const redirects = await payload.find({
+          collection: "redirects",
+          where: {
+            or: [
+              { from: { equals: "/stored-one" } },
+              { from: { equals: "/STORED-ONE" } },
+            ],
+          },
+          depth: 0,
+        });
+
+        assert.equal(redirects.totalDocs, 0);
+      },
+    );
+
+    await t.test(
+      "never redirects from a trashed path when restoring with a new slug",
+      async () => {
+        const page = await payload.create({
+          collection: "pages",
+          data: {
+            title: "Trash Restore",
+            slug: "t1",
+          },
+        });
+
+        await payload.update({
+          collection: "pages",
+          id: page.id,
+          data: {
+            deletedAt: new Date().toISOString(),
+          },
+        });
+
+        await payload.update({
+          collection: "pages",
+          id: page.id,
+          trash: true,
+          data: {
+            deletedAt: null,
+            slug: "t2",
+          },
+        });
+
+        const redirects = await payload.find({
+          collection: "redirects",
+          where: { from: { equals: "/t1" } },
+          depth: 0,
+        });
+
+        assert.equal(redirects.totalDocs, 0);
+      },
+    );
+  } finally {
+    await payload.destroy();
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test("path callback is not called when redirects are disabled or write is not public-update", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "nexload-seo-sqlite-noredir-"));
+  let pathCalls = 0;
+
+  const config = await buildConfig({
+    secret: "nexload-seo-integration-secret-0000000000",
+    db: sqliteAdapter({
+      client: { url: `file:${path.join(directory, "db.sqlite")}` },
+      transactionOptions: {},
+    }),
+    collections: [
+      {
+        slug: "posts",
+        versions: { drafts: true },
+        fields: [
+          { name: "title", type: "text" },
+          { name: "slug", type: "text" },
+        ],
+      },
+    ],
+    plugins: [
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: { update: () => true },
+        redirects: false,
+        collections: {
+          posts: {
+            path: (doc) => {
+              pathCalls += 1;
+              if (!doc.slug) {
+                throw new Error("slug is required for path");
+              }
+              return `/posts/${doc.slug}`;
+            },
+          },
+        },
+      }),
+    ],
+  });
+
+  const payload = await getPayload({
+    key: `nexload-seo-sqlite-noredir-${Date.now()}`,
+    config,
+  });
+
+  try {
+    const published = await payload.create({
+      collection: "posts",
+      data: {
+        title: "Published",
+        slug: "pub-1",
+        _status: "published",
+      },
+    });
+
+    const draft = await payload.update({
+      collection: "posts",
+      id: published.id,
+      data: {
+        title: "Draft without slug",
+        slug: null,
+        _status: "draft",
+      },
+      draft: true,
+    });
+
+    assert.equal(draft.title, "Draft without slug");
+    assert.equal(pathCalls, 0);
   } finally {
     await payload.destroy();
     await rm(directory, { force: true, recursive: true });

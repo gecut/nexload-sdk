@@ -83,6 +83,18 @@ test("validateCanonicalInput", () => {
     "Canonical URL must not contain credentials",
   );
   assert.equal(typeof validateCanonicalInput("https://", site), "string");
+  assert.equal(
+    validateCanonicalInput("https://other.example/a", site, "fa"),
+    "یک مسیر که با / شروع میشود یا آدرس https روی https://shop.example وارد کنید",
+  );
+  assert.equal(
+    validateCanonicalInput("/a#frag", site, "fa"),
+    "آدرس کنونیکال نباید # داشته باشد",
+  );
+  assert.equal(
+    validateCanonicalInput("https://u:p@shop.example/a", site, "fa"),
+    "آدرس کنونیکال نباید نام کاربری یا رمز داشته باشد",
+  );
 });
 
 test("toAbsoluteUrl normalizes paths and full URLs", () => {

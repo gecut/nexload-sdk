@@ -65,20 +65,15 @@ function classifyWrite(params: {
 }
 
 async function readPreviousPublicDoc(args: {
-  hasDrafts: boolean;
   operation: "create" | "update";
   collectionSlug: string;
   originalDoc: Record<string, unknown> | undefined;
   req: Parameters<CollectionBeforeChangeHook>[0]["req"];
 }): Promise<Record<string, unknown> | null> {
-  const { hasDrafts, operation, collectionSlug, originalDoc, req } = args;
+  const { operation, collectionSlug, originalDoc, req } = args;
 
   if (operation !== "update") {
     return null;
-  }
-
-  if (!hasDrafts) {
-    return originalDoc ?? null;
   }
 
   const id = originalDoc?.id;
@@ -99,6 +94,7 @@ async function readPreviousPublicDoc(args: {
 function createPublicationBeforeChange(
   collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
+  redirectsEnabled: boolean,
 ): CollectionBeforeChangeHook {
   const hasDrafts = hasDraftsEnabled(collection);
   const hasTrash = Boolean(collection.trash);
@@ -108,7 +104,6 @@ function createPublicationBeforeChange(
     const incoming = data as Record<string, unknown>;
     const isTrashing = operation === "update" && hasTrash && Boolean(incoming.deletedAt);
     const previousPublic = await readPreviousPublicDoc({
-      hasDrafts,
       operation,
       collectionSlug: collection.slug,
       originalDoc: originalDoc as Record<string, unknown> | undefined,
@@ -152,7 +147,10 @@ function createPublicationBeforeChange(
       }
 
       if (
+        redirectsEnabled &&
+        kind === "public-update" &&
         previousPublic &&
+        !previousPublic.deletedAt &&
         (!hasDrafts || previousPublic._status === "published") &&
         typeof collectionOptions.path === "function"
       ) {
@@ -301,7 +299,7 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
         ...collection.hooks,
         beforeChange: [
           ...(collection.hooks?.beforeChange ?? []),
-          createPublicationBeforeChange(collection, collectionOptions),
+          createPublicationBeforeChange(collection, collectionOptions, redirectsEnabled),
         ],
         afterChange: [
           ...(collection.hooks?.afterChange ?? []),
