@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { toSeoDocument, toSeoSite } from "../../dist/index.js";
+import { createSitemap } from "../../dist/next/index.js";
+
+function makeSite(overrides = {}) {
+  return toSeoSite(
+    {
+      general: {
+        siteName: "Shop",
+        indexing: overrides.indexing ?? true,
+      },
+      sitemap: {
+        disabledSources: overrides.disabledSources ?? [],
+        excludePaths: (overrides.excludePaths ?? []).map((path) => ({ path })),
+        images: overrides.images ?? true,
+      },
+    },
+    { url: "https://shop.example" },
+  );
+}
+
+function makeDoc(id, path, overrides = {}) {
+  return toSeoDocument(
+    {
+      id,
+      title: `Doc ${id}`,
+      publishedAt: overrides.publishedAt,
+      contentUpdatedAt: overrides.contentUpdatedAt,
+      meta: overrides.meta,
+    },
+    {
+      path,
+      entity: overrides.entity,
+    },
+  );
+}
+
+test("reads every page so entry 51 is present", async () => {
+  const pages = [
+    Array.from({ length: 25 }, (_, i) => makeDoc(i + 1, `/p/${i + 1}`)),
+    Array.from({ length: 25 }, (_, i) => makeDoc(i + 26, `/p/${i + 26}`)),
+    Array.from({ length: 25 }, (_, i) => makeDoc(i + 51, `/p/${i + 51}`)),
+  ];
+
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      products: async (page) => ({
+        docs: pages[page - 1] ?? [],
+        hasNextPage: page < 3,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(entries.length, 75);
+  assert.equal(
+    entries.some((entry) => entry.url === "https://shop.example/p/51"),
+    true,
+  );
+});
+
+test("one failing source keeps the rest", async () => {
+  const { logger, entries: logEntries } = createTestLogger();
+
+  const sitemap = createSitemap({
+    site: makeSite(),
+    logger,
+    sources: {
+      a: async () => ({
+        docs: [makeDoc(1, "/a-1")],
+        hasNextPage: false,
+      }),
+      b: async (page) => {
+        if (page === 1) {
+          return { docs: [makeDoc(2, "/b-1")], hasNextPage: true };
+        }
+        throw new Error("boom on page 2");
+      },
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    ["https://shop.example/a-1"],
+  );
+
+  const failedLogs = logEntries.filter((entry) => entry.event === "seo.sitemap.source_failed");
+  assert.equal(failedLogs.length, 1);
+  assert.equal(failedLogs[0].source, "b");
+  assert.equal(failedLogs[0].level, "warn");
+});
+
+test("all failing sources throw", async () => {
+  const { logger, entries: logEntries } = createTestLogger();
+
+  const sitemap = createSitemap({
+    site: makeSite(),
+    logger,
+    sources: {
+      a: async () => {
+        throw new Error("a failed");
+      },
+      b: async () => {
+        throw new Error("b failed");
+      },
+    },
+  });
+
+  await assert.rejects(() => sitemap(), /All sitemap sources failed/);
+  assert.equal(
+    logEntries.filter((entry) => entry.event === "seo.sitemap.source_failed").length,
+    2,
+  );
+});
+
+test("site noindex returns an empty sitemap without reading sources", async () => {
+  let called = 0;
+
+  const sitemap = createSitemap({
+    site: makeSite({ indexing: false }),
+    sources: {
+      pages: async () => {
+        called += 1;
+        return { docs: [makeDoc(1, "/about")], hasNextPage: false };
+      },
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.deepEqual(entries, []);
+  assert.equal(called, 0);
+});
+
+test("filters noindex, canonicalized, excluded and disabled; dedupes", async () => {
+  let disabledCalled = 0;
+
+  const sitemap = createSitemap({
+    site: makeSite({
+      disabledSources: ["ignored"],
+      excludePaths: ["/admin", "/بخش خصوصی"],
+    }),
+    sources: {
+      ignored: async () => {
+        disabledCalled += 1;
+        return { docs: [makeDoc(1, "/ignored")], hasNextPage: false };
+      },
+      first: async () => ({
+        docs: [
+          makeDoc(2, "/ok"),
+          makeDoc(3, "/no-index", { meta: { noIndex: true } }),
+          makeDoc(4, "/canonicalized", { meta: { canonicalUrl: "/other" } }),
+          makeDoc(5, "/admin"),
+          makeDoc(6, "/admin/users"),
+          makeDoc(7, "/بخش خصوصی/secret"),
+          makeDoc(8, "/admin-public"),
+        ],
+        hasNextPage: false,
+      }),
+      second: async () => ({
+        docs: [
+          makeDoc(9, "/ok", { contentUpdatedAt: "2026-05-01T00:00:00.000Z" }),
+          makeDoc(10, "/second"),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(disabledCalled, 0);
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    [
+      "https://shop.example/ok",
+      "https://shop.example/admin-public",
+      "https://shop.example/second",
+    ],
+  );
+  assert.equal(entries[0].lastModified, undefined);
+});
+
+test("uses contentUpdatedAt and product images", async () => {
+  const docWithBothDates = makeDoc(1, "/shop/item-1", {
+    publishedAt: "2026-01-01T00:00:00.000Z",
+    contentUpdatedAt: "2026-02-01T00:00:00.000Z",
+    entity: {
+      kind: "product",
+      sku: "SKU-1",
+      images: ["/img/1.jpg", "https://cdn.example/2.jpg"],
+      inStock: true,
+    },
+  });
+  const docWithPublishedOnly = makeDoc(2, "/blog/post-1", {
+    publishedAt: "2026-01-15T00:00:00.000Z",
+    entity: {
+      kind: "article",
+      author: { id: "a1", name: "Sara" },
+    },
+  });
+
+  const withImages = createSitemap({
+    site: makeSite({ images: true }),
+    sources: {
+      all: async () => ({ docs: [docWithBothDates, docWithPublishedOnly], hasNextPage: false }),
+    },
+  });
+
+  const entriesWithImages = await withImages();
+  assert.deepEqual(entriesWithImages, [
+    {
+      url: "https://shop.example/shop/item-1",
+      lastModified: "2026-02-01T00:00:00.000Z",
+      images: ["https://shop.example/img/1.jpg", "https://cdn.example/2.jpg"],
+    },
+    {
+      url: "https://shop.example/blog/post-1",
+      lastModified: "2026-01-15T00:00:00.000Z",
+    },
+  ]);
+
+  const withoutImages = createSitemap({
+    site: makeSite({ images: false }),
+    sources: {
+      all: async () => ({ docs: [docWithBothDates], hasNextPage: false }),
+    },
+  });
+
+  const entriesWithoutImages = await withoutImages();
+  assert.equal("images" in entriesWithoutImages[0], false);
+  assert.deepEqual(entriesWithoutImages, [
+    {
+      url: "https://shop.example/shop/item-1",
+      lastModified: "2026-02-01T00:00:00.000Z",
+    },
+  ]);
+});
+
+test("a never-ending source fails after 1000 pages", async () => {
+  const { logger, entries: logEntries } = createTestLogger();
+  let calls = 0;
+
+  const sitemap = createSitemap({
+    site: makeSite(),
+    logger,
+    sources: {
+      ok: async () => ({
+        docs: [makeDoc(1, "/ok")],
+        hasNextPage: false,
+      }),
+      infinite: async (page) => {
+        calls += 1;
+        return {
+          docs: [makeDoc(page, `/inf/${page}`)],
+          hasNextPage: true,
+        };
+      },
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(calls, 1000);
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    ["https://shop.example/ok"],
+  );
+  const failedLogs = logEntries.filter((entry) => entry.event === "seo.sitemap.source_failed");
+  assert.equal(failedLogs.length, 1);
+  assert.equal(failedLogs[0].source, "infinite");
+});
+
+test("warns at 45000 URLs", async () => {
+  const { logger, entries: logEntries } = createTestLogger();
+  const docs = Array.from({ length: 45000 }, (_, i) => makeDoc(i + 1, `/u/${i + 1}`));
+
+  const sitemap = createSitemap({
+    site: makeSite(),
+    logger,
+    sources: {
+      big: async () => ({ docs, hasNextPage: false }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(entries.length, 45000);
+  const warnings = logEntries.filter((entry) => entry.event === "seo.sitemap.size_warning");
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].level, "warn");
+  assert.equal(warnings[0].count, 45000);
+});

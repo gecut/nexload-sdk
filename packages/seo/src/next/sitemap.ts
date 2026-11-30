@@ -1,0 +1,144 @@
+import type { MetadataRoute } from "next";
+
+import type { Logger } from "@nexload-sdk/logger";
+
+import { logger } from "@nexload-sdk/logger";
+
+import type { SeoDocument, SeoSite } from "../types";
+
+import { canonicalUrlOf, encodePath, isSelfCanonical, toAbsoluteUrl } from "../url";
+
+const MAX_PAGES = 1000;
+const SIZE_WARNING_THRESHOLD = 45000;
+
+export type SeoSitemapSource = (
+  page: number,
+) => Promise<{ docs: SeoDocument[]; hasNextPage: boolean }>;
+
+type SitemapEntry = MetadataRoute.Sitemap[number];
+
+function isExcludedPath(docPath: string, excludedPrefixes: ReadonlyArray<string>): boolean {
+  if (excludedPrefixes.length === 0) {
+    return false;
+  }
+
+  const encodedDocPath = encodePath(docPath);
+
+  return excludedPrefixes.some(
+    (prefix) =>
+      encodedDocPath === prefix ||
+      encodedDocPath.startsWith(`${prefix.replace(/\/$/, "")}/`),
+  );
+}
+
+function isEligibleDoc(
+  doc: SeoDocument,
+  site: SeoSite,
+  excludedPrefixes: ReadonlyArray<string>,
+): boolean {
+  return (
+    !doc.meta.noIndex &&
+    isSelfCanonical(doc, site.url) &&
+    !isExcludedPath(doc.path, excludedPrefixes)
+  );
+}
+
+function toSitemapEntry(doc: SeoDocument, site: SeoSite): SitemapEntry {
+  const entry: SitemapEntry = {
+    url: canonicalUrlOf(doc, site.url),
+  };
+
+  const lastModified = doc.contentUpdatedAt ?? doc.publishedAt;
+
+  if (lastModified) {
+    entry.lastModified = lastModified;
+  }
+
+  if (site.sitemap.images && doc.entity?.kind === "product" && doc.entity.images.length > 0) {
+    entry.images = doc.entity.images.map((imageUrl) => toAbsoluteUrl(site.url, imageUrl));
+  }
+
+  return entry;
+}
+
+async function collectSource(
+  source: SeoSitemapSource,
+  site: SeoSite,
+  excludedPrefixes: ReadonlyArray<string>,
+): Promise<SitemapEntry[]> {
+  const staged: SitemapEntry[] = [];
+
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const result = await source(page);
+
+    for (const doc of result.docs) {
+      if (isEligibleDoc(doc, site, excludedPrefixes)) {
+        staged.push(toSitemapEntry(doc, site));
+      }
+    }
+
+    if (!result.hasNextPage) {
+      return staged;
+    }
+  }
+
+  throw new Error(`Sitemap source exceeded ${MAX_PAGES} pages`);
+}
+
+/** Create a Next.js sitemap collector with fault isolation, pagination, and deduplication. */
+export function createSitemap(options: {
+  site: SeoSite;
+  sources: Record<string, SeoSitemapSource>;
+  logger?: Logger;
+}): () => Promise<MetadataRoute.Sitemap> {
+  const { site, sources } = options;
+  const log = options.logger ?? logger.child({ module: "seo-next" });
+
+  return async () => {
+    if (!site.indexing) {
+      return [];
+    }
+
+    const disabled = new Set(site.sitemap.disabledSources);
+    const excludedPrefixes = site.sitemap.excludePaths.map(encodePath);
+    const entries: MetadataRoute.Sitemap = [];
+    const seen = new Set<string>();
+    let attempted = 0;
+    let failed = 0;
+
+    for (const [name, source] of Object.entries(sources)) {
+      if (disabled.has(name)) {
+        continue;
+      }
+
+      attempted += 1;
+
+      try {
+        const staged = await collectSource(source, site, excludedPrefixes);
+
+        for (const entry of staged) {
+          if (!seen.has(entry.url)) {
+            seen.add(entry.url);
+            entries.push(entry);
+          }
+        }
+      } catch (err) {
+        failed += 1;
+        log.warn({ event: "seo.sitemap.source_failed", source: name, err }, "Sitemap source failed");
+      }
+    }
+
+    if (attempted > 0 && failed === attempted) {
+      throw new Error("All sitemap sources failed");
+    }
+
+    if (entries.length >= SIZE_WARNING_THRESHOLD) {
+      log.warn(
+        { event: "seo.sitemap.size_warning", count: entries.length },
+        "Sitemap is close to the 50,000 URL limit",
+      );
+    }
+
+    return entries;
+  };
+}
