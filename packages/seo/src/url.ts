@@ -148,10 +148,16 @@ export function toRedirectKey(path: string): string {
 /** Resolve a relative path or absolute URL against the site origin using single-encoding normalization. */
 export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
   const origin = assertSiteUrl(siteUrl);
-  const parsed = parseAbsoluteUrl(pathOrUrl);
 
-  if (parsed !== null && (parsed.protocol === "https:" || parsed.protocol === "http:")) {
-    return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
+  if (SCHEME_RE.test(pathOrUrl)) {
+    const parsed = parseAbsoluteUrl(pathOrUrl);
+
+    if (parsed === null) {
+      throw new TypeError(`Invalid absolute URL: ${pathOrUrl}`);
+    }
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
+    }
   }
 
   return `${origin}${encodePath(pathOrUrl)}`;

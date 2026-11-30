@@ -87,8 +87,8 @@ function toSitemapEntry(doc: SeoDocument, site: SeoSite): SitemapEntry {
 
   const lastModified = doc.contentUpdatedAt ?? doc.publishedAt;
 
-  if (lastModified) {
-    entry.lastModified = lastModified;
+  if (lastModified && Number.isFinite(Date.parse(lastModified))) {
+    entry.lastModified = new Date(lastModified).toISOString();
   }
 
   if (site.sitemap.images && doc.entity?.kind === "product" && doc.entity.images.length > 0) {

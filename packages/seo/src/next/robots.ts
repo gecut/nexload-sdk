@@ -25,16 +25,21 @@ function unique(values: ReadonlyArray<string>): string[] {
   return [...new Set(values)];
 }
 
-function toRobotsRule(group: RobotGroup): RobotsRule {
+function toRobotsRule(group: RobotGroup): RobotsRule | null {
   if (group.blockedPreset) {
     return { userAgent: group.userAgent, disallow: ["/"] };
   }
 
-  const rule: RobotsRule = { userAgent: group.userAgent };
   const effectiveAllow =
     group.defaultAllow && !group.disallow.includes("/")
       ? unique(["/", ...group.allow])
       : group.allow;
+
+  if (effectiveAllow.length === 0 && group.disallow.length === 0) {
+    return null;
+  }
+
+  const rule: RobotsRule = { userAgent: group.userAgent };
 
   if (effectiveAllow.length > 0) {
     rule.allow = effectiveAllow;
@@ -118,7 +123,11 @@ export function createRobots(options: {
     }
   }
 
-  const rules = groups.map(toRobotsRule);
+  const rules = groups.flatMap((group) => {
+    const rule = toRobotsRule(group);
+
+    return rule === null ? [] : [rule];
+  });
 
   if (site.indexing) {
     return {

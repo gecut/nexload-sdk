@@ -348,3 +348,23 @@ test("excludes normalized pathnames regardless of trailing slash or query", asyn
     ["https://shop.example/admin-public"],
   );
 });
+
+test("normalizes valid lastModified timestamps and omits invalid ones", async () => {
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      pages: async () => ({
+        docs: [
+          makeDoc(1, "/valid", { contentUpdatedAt: "2026-01-01T00:00:00Z" }),
+          makeDoc(2, "/invalid", { contentUpdatedAt: "bad&date" }),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.equal(entries[0].lastModified, "2026-01-01T00:00:00.000Z");
+  assert.equal("lastModified" in entries[1], false);
+});

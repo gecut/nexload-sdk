@@ -82,6 +82,7 @@ test("validateCanonicalInput", () => {
     validateCanonicalInput("https://u:p@shop.example/a", site),
     "Canonical URL must not contain credentials",
   );
+  assert.equal(typeof validateCanonicalInput("https://", site), "string");
 });
 
 test("toAbsoluteUrl normalizes paths and full URLs", () => {
@@ -93,6 +94,7 @@ test("toAbsoluteUrl normalizes paths and full URLs", () => {
   );
   assert.equal(toAbsoluteUrl(site, "HTTPS://shop.example/item"), "https://shop.example/item");
   assert.equal(toAbsoluteUrl(site, "/off/100%25"), "https://shop.example/off/100%25");
+  assert.throws(() => toAbsoluteUrl(site, "https://"), TypeError);
 });
 
 test("canonicalUrlOf and isSelfCanonical", () => {

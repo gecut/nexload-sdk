@@ -153,3 +153,18 @@ test("trims custom userAgent before matching and skips empty ones", () => {
     { userAgent: "Bingbot", allow: ["/"], disallow: ["/tmp"] },
   );
 });
+
+test("drops custom groups with neither allow nor disallow entries", () => {
+  const robots = createRobots({
+    site: makeSite({
+      aiCrawlers: "allow-all",
+      disallow: [],
+      rules: [{ userAgent: "Bingbot", allow: [], disallow: [] }],
+    }),
+  });
+
+  assert.equal(
+    robots.rules.some((rule) => rule.userAgent === "Bingbot"),
+    false,
+  );
+});
