@@ -56,8 +56,10 @@ export async function createSeoFixtureConfig({
         type: "text",
         hooks: {
           beforeChange: [
-            ({ siblingData, value }) =>
-              typeof siblingData?.title === "string" ? slugify(siblingData.title) : value,
+            async ({ siblingData, value }) => {
+              await new Promise((r) => setTimeout(r, 20));
+              return typeof siblingData?.title === "string" ? slugify(siblingData.title) : value;
+            },
           ],
         },
       },

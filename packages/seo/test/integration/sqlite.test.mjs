@@ -488,6 +488,39 @@ test("SQLite integration", async (t) => {
       assert.equal(updated.slug, "two");
       assert.ok(updated.contentUpdatedAt > firstUpdatedAt);
     });
+
+    await t.test("freshness sees async field-level beforeChange mutations on persisted doc", async () => {
+      const article = await payload.create({
+        collection: "articles",
+        data: {
+          title: "One",
+          _status: "published",
+        },
+      });
+
+      assert.equal(article.slug, "one");
+      const firstUpdatedAt = article.contentUpdatedAt;
+      assert.ok(firstUpdatedAt);
+
+      await sleep(10);
+      await payload.update({
+        collection: "articles",
+        id: article.id,
+        data: {
+          title: "Two",
+          _status: "published",
+        },
+      });
+
+      const persisted = await payload.findByID({
+        collection: "articles",
+        id: article.id,
+        draft: false,
+      });
+
+      assert.equal(persisted.slug, "two");
+      assert.ok(persisted.contentUpdatedAt > firstUpdatedAt);
+    });
   } finally {
     await payload.destroy();
     await rm(directory, { force: true, recursive: true });
