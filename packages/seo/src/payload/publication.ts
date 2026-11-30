@@ -5,7 +5,19 @@ import type {
   Config,
 } from "payload";
 
+import type { Logger } from "@nexload-sdk/logger";
+
+import { logger } from "@nexload-sdk/logger";
+
 import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options";
+
+import { writeRedirect } from "./redirects";
+
+let defaultLogger: Logger | undefined;
+
+function getDefaultLogger(): Logger {
+  return (defaultLogger ??= logger.child({ module: "payload-seo" }));
+}
 
 export type PublicationWriteKind = "draft-only" | "publish" | "public-update";
 
@@ -206,12 +218,40 @@ function createPublicationBeforeChange(
   };
 }
 
-function createPublicationAfterChange(collectionSlug: string): CollectionAfterChangeHook {
-  return ({ doc, req }) => {
+function createPublicationAfterChange(
+  collectionSlug: string,
+  collectionOptions: NexloadSeoCollectionOptions,
+  redirectsEnabled: boolean,
+): CollectionAfterChangeHook {
+  return async ({ doc, req }) => {
     const id = (doc as { id?: unknown } | undefined)?.id;
 
-    if (id !== undefined && id !== null) {
-      delete req.context[handoffKey(collectionSlug, id)];
+    if (id === undefined || id === null) {
+      return doc;
+    }
+
+    const key = handoffKey(collectionSlug, id);
+    const handoff = req.context[key] as PublicationHandoff | undefined;
+    delete req.context[key];
+
+    if (
+      redirectsEnabled &&
+      handoff?.kind === "public-update" &&
+      typeof handoff.previousPublicPath === "string" &&
+      typeof collectionOptions.path === "function"
+    ) {
+      const nextPath = collectionOptions.path(
+        doc as { slug?: string | null } & Record<string, unknown>,
+      );
+
+      await writeRedirect({
+        req,
+        collection: collectionSlug,
+        doc: { id: id as string | number },
+        previousPath: handoff.previousPublicPath,
+        nextPath,
+        logger: getDefaultLogger(),
+      });
     }
 
     return doc;
@@ -220,6 +260,8 @@ function createPublicationAfterChange(collectionSlug: string): CollectionAfterCh
 
 /** Attach public publication date hooks (`beforeChange` and `afterChange`) per configured collection. */
 export function applyPublication(config: Config, options: NexloadSeoOptions): Config {
+  const redirectsEnabled = options.redirects === true;
+
   const collections = (config.collections ?? []).map((collection) => {
     const collectionOptions = options.collections[collection.slug];
 
@@ -237,7 +279,7 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
         ],
         afterChange: [
           ...(collection.hooks?.afterChange ?? []),
-          createPublicationAfterChange(collection.slug),
+          createPublicationAfterChange(collection.slug, collectionOptions, redirectsEnabled),
         ],
       },
     };

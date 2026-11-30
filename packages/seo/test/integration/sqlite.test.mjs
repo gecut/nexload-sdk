@@ -209,6 +209,164 @@ test("SQLite integration", async (t) => {
         (err) => err?.name === "Forbidden" || err?.status === 403,
       );
     });
+
+    let redirectPostId;
+
+    await t.test("rename twice gives two one-hop redirects", async () => {
+      const created = await payload.create({
+        collection: "posts",
+        data: {
+          title: "Redirect A",
+          slug: "redir-a",
+          content: "Body",
+          _status: "published",
+        },
+      });
+      redirectPostId = created.id;
+
+      await payload.update({
+        collection: "posts",
+        id: redirectPostId,
+        data: {
+          slug: "redir-b",
+          _status: "published",
+        },
+      });
+
+      await payload.update({
+        collection: "posts",
+        id: redirectPostId,
+        data: {
+          slug: "redir-c",
+          _status: "published",
+        },
+      });
+
+      const fromA = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/redir-a" } },
+        depth: 0,
+      });
+      const fromB = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/redir-b" } },
+        depth: 0,
+      });
+
+      assert.equal(fromA.totalDocs, 1);
+      assert.equal(fromA.docs[0].to?.type, "reference");
+      assert.equal(fromA.docs[0].to?.reference?.relationTo, "posts");
+      assert.equal(fromA.docs[0].to?.reference?.value, redirectPostId);
+
+      assert.equal(fromB.totalDocs, 1);
+      assert.equal(fromB.docs[0].to?.type, "reference");
+      assert.equal(fromB.docs[0].to?.reference?.relationTo, "posts");
+      assert.equal(fromB.docs[0].to?.reference?.value, redirectPostId);
+    });
+
+    await t.test("draft rename writes no redirect", async () => {
+      await payload.update({
+        collection: "posts",
+        id: redirectPostId,
+        data: {
+          slug: "redir-d",
+        },
+        draft: true,
+        autosave: true,
+      });
+
+      const fromC = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/redir-c" } },
+        depth: 0,
+      });
+
+      assert.equal(fromC.totalDocs, 0);
+    });
+
+    await t.test("existing manual redirect is preserved", async () => {
+      await payload.create({
+        collection: "redirects",
+        data: {
+          from: "/blog/redir-c",
+          to: {
+            type: "custom",
+            url: "/elsewhere",
+          },
+        },
+      });
+
+      const updated = await payload.update({
+        collection: "posts",
+        id: redirectPostId,
+        data: {
+          slug: "redir-e",
+          _status: "published",
+        },
+      });
+
+      assert.equal(updated.slug, "redir-e");
+
+      const fromC = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/redir-c" } },
+        depth: 0,
+      });
+
+      assert.equal(fromC.totalDocs, 1);
+      assert.equal(fromC.docs[0].to?.type, "custom");
+      assert.equal(fromC.docs[0].to?.url, "/elsewhere");
+    });
+
+    await t.test("unpublish writes no redirect", async () => {
+      await payload.update({
+        collection: "posts",
+        id: redirectPostId,
+        data: {
+          _status: "draft",
+        },
+      });
+
+      const fromE = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/redir-e" } },
+        depth: 0,
+      });
+
+      assert.equal(fromE.totalDocs, 0);
+    });
+
+    await t.test("Persian slug key is decoded", async () => {
+      const persianPost = await payload.create({
+        collection: "posts",
+        data: {
+          title: "Persian Post",
+          slug: "سلام",
+          _status: "published",
+        },
+      });
+
+      await payload.update({
+        collection: "posts",
+        id: persianPost.id,
+        data: {
+          slug: "درود",
+          _status: "published",
+        },
+      });
+
+      const fromPersian = await payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/blog/سلام" } },
+        depth: 0,
+      });
+
+      assert.equal(fromPersian.totalDocs, 1);
+      assert.equal(fromPersian.docs[0].from, "/blog/سلام");
+      assert.equal(fromPersian.docs[0].to?.type, "reference");
+      assert.equal(fromPersian.docs[0].to?.reference?.relationTo, "posts");
+      assert.equal(fromPersian.docs[0].to?.reference?.value, persianPost.id);
+    });
   } finally {
     await payload.destroy();
     await rm(directory, { force: true, recursive: true });
