@@ -1,8 +1,10 @@
 import type {
   CollectionAfterChangeHook,
   CollectionBeforeChangeHook,
+  CollectionBeforeOperationHook,
   CollectionConfig,
   Config,
+  Where,
 } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
@@ -32,37 +34,34 @@ function handoffKey(collectionSlug: string, id: unknown): string {
   return `nexload-seo:${collectionSlug}:${String(id)}`;
 }
 
-function pushHandoff(
-  context: Record<string, unknown>,
-  key: string,
-  handoff: PublicationHandoff,
-): void {
+function restoreDraftKey(collectionSlug: string): string {
+  return `nexload-seo:restore-draft:${collectionSlug}`;
+}
+
+function pushStack<T>(context: Record<string, unknown>, key: string, value: T): void {
   const existing = context[key];
 
   if (Array.isArray(existing)) {
-    existing.push(handoff);
+    existing.push(value);
   } else {
-    context[key] = [handoff];
+    context[key] = [value];
   }
 }
 
-function popHandoff(
-  context: Record<string, unknown>,
-  key: string,
-): PublicationHandoff | undefined {
+function popStack<T>(context: Record<string, unknown>, key: string): T | undefined {
   const existing = context[key];
 
   if (!Array.isArray(existing) || existing.length === 0) {
     return undefined;
   }
 
-  const handoff = existing.pop() as PublicationHandoff | undefined;
+  const value = existing.pop() as T | undefined;
 
   if (existing.length === 0) {
     delete context[key];
   }
 
-  return handoff;
+  return value;
 }
 
 function hasDraftsEnabled(collection: CollectionConfig): boolean {
@@ -74,11 +73,13 @@ function classifyWrite(params: {
   operation: "create" | "update";
   incomingStatus: unknown;
   isTrashing: boolean;
+  isRestoringAsDraft: boolean;
   previousPublic: Record<string, unknown> | null;
 }): PublicationWriteKind {
-  const { hasDrafts, operation, incomingStatus, isTrashing, previousPublic } = params;
+  const { hasDrafts, operation, incomingStatus, isTrashing, isRestoringAsDraft, previousPublic } =
+    params;
 
-  if (isTrashing) {
+  if (isTrashing || isRestoringAsDraft) {
     return "draft-only";
   }
 
@@ -124,6 +125,23 @@ async function readPreviousPublicDoc(args: {
   return (doc as Record<string, unknown> | null) ?? null;
 }
 
+// Known limitation: Payload 3.86's `restoreVersionLocal` (`payload.restoreVersion`) drops `options.draft`,
+// so Local API `restoreVersion({ draft: true })` executes with `draft = false` and publishes the document.
+// `restoreVersionOperation` (used by the REST endpoint `?draft=true`) forwards `args.draft` to `beforeOperation`.
+function createPublicationBeforeOperation(collectionSlug: string): CollectionBeforeOperationHook {
+  return ({ args, context, operation }) => {
+    if (operation !== "restoreVersion") {
+      return args;
+    }
+
+    const isDraft = Boolean((args as { draft?: unknown }).draft);
+
+    pushStack(context, restoreDraftKey(collectionSlug), isDraft);
+
+    return args;
+  };
+}
+
 function createPublicationBeforeChange(
   collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
@@ -136,6 +154,9 @@ function createPublicationBeforeChange(
   return async ({ context, data, operation, originalDoc, req }) => {
     const incoming = data as Record<string, unknown>;
     const isTrashing = operation === "update" && hasTrash && Boolean(incoming.deletedAt);
+    const isRestoringAsDraft =
+      Boolean(context.isRestoringVersion) &&
+      popStack<boolean>(context, restoreDraftKey(collection.slug)) === true;
     const previousPublic = await readPreviousPublicDoc({
       operation,
       collectionSlug: collection.slug,
@@ -148,6 +169,7 @@ function createPublicationBeforeChange(
       operation,
       incomingStatus: incoming._status,
       isTrashing,
+      isRestoringAsDraft,
       previousPublic,
     });
 
@@ -168,7 +190,7 @@ function createPublicationBeforeChange(
 
     const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
 
-    if (!isTrashing && id !== undefined && id !== null) {
+    if (id !== undefined && id !== null) {
       const handoff: PublicationHandoff = { kind };
 
       if (kind === "public-update") {
@@ -198,11 +220,56 @@ function createPublicationBeforeChange(
         );
       }
 
-      pushHandoff(context, handoffKey(collection.slug, id), handoff);
+      pushStack(context, handoffKey(collection.slug, id), handoff);
     }
 
     return incoming;
   };
+}
+
+async function findVersionToStamp(params: {
+  collectionSlug: string;
+  hasDrafts: boolean;
+  id: string | number;
+  updatedAt: unknown;
+  req: Parameters<CollectionAfterChangeHook>[0]["req"];
+}) {
+  const { collectionSlug, hasDrafts, id, updatedAt, req } = params;
+  const baseWhere: Where = hasDrafts
+    ? {
+        parent: { equals: id },
+        "version._status": { equals: "published" },
+      }
+    : {
+        parent: { equals: id },
+      };
+
+  if (updatedAt !== undefined && updatedAt !== null) {
+    const exact = await req.payload.db.findVersions({
+      collection: collectionSlug,
+      where: {
+        ...baseWhere,
+        "version.updatedAt": { equals: updatedAt },
+      },
+      sort: "-updatedAt",
+      limit: 1,
+      req,
+    });
+
+    if (exact.docs[0]) {
+      return exact.docs[0];
+    }
+  }
+
+  const fallback = await req.payload.db.findVersions({
+    collection: collectionSlug,
+    where: baseWhere,
+    sort: "-updatedAt",
+    limit: 1,
+    req,
+  });
+
+  return fallback.docs[0];
 }
 
 function createPublicationAfterChange(
@@ -212,6 +279,7 @@ function createPublicationAfterChange(
 ): CollectionAfterChangeHook {
   const collectionSlug = collection.slug;
   const hasVersions = Boolean(collection.versions);
+  const hasDrafts = hasDraftsEnabled(collection);
   const freshness = collectionOptions.freshness ?? [];
 
   return async ({ context, doc, req }) => {
@@ -222,7 +290,7 @@ function createPublicationAfterChange(
     }
 
     const key = handoffKey(collectionSlug, id);
-    const handoff = popHandoff(context, key);
+    const handoff = popStack<PublicationHandoff>(context, key);
 
     if (handoff?.kind !== "public-update") {
       return doc;
@@ -267,14 +335,13 @@ function createPublicationAfterChange(
         });
 
         if (hasVersions) {
-          const versions = await req.payload.db.findVersions({
-            collection: collectionSlug,
-            where: { parent: { equals: id as string | number } },
-            sort: "-updatedAt",
-            limit: 1,
+          const versionDoc = await findVersionToStamp({
+            collectionSlug,
+            hasDrafts,
+            id: id as string | number,
+            updatedAt: persistedDoc.updatedAt,
             req,
           });
-          const versionDoc = versions.docs[0];
 
           if (versionDoc) {
             await req.payload.db.updateVersion({
@@ -335,6 +402,10 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
       ...collection,
       hooks: {
         ...collection.hooks,
+        beforeOperation: [
+          ...(collection.hooks?.beforeOperation ?? []),
+          createPublicationBeforeOperation(collection.slug),
+        ],
         beforeChange: [
           ...(collection.hooks?.beforeChange ?? []),
           createPublicationBeforeChange(collection, collectionOptions, redirectsEnabled),

@@ -681,3 +681,223 @@ test("prepends SEO afterChange hook and preserves LIFO handoff across nested cal
   }
   assert.deepEqual(order, ["consumer:after"]);
 });
+
+test("trash writes push their own draft-only handoff and preserve outer public-update handoff", async () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: {
+      posts: {
+        freshness: ["title"],
+        path: (doc) => `/posts/${doc.slug}`,
+      },
+    },
+  })({
+    collections: [
+      {
+        slug: "posts",
+        trash: true,
+        fields: [
+          { name: "title", type: "text" },
+          { name: "slug", type: "text" },
+          { name: "deletedAt", type: "date" },
+        ],
+      },
+    ],
+  });
+
+  const posts = transformed.collections.find((c) => c.slug === "posts");
+  const seoBefore = posts.hooks.beforeChange[0];
+  const seoAfter = posts.hooks.afterChange[0];
+
+  const dbDocs = {
+    "1": { id: "1", title: "Old Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" },
+  };
+  const updates = [];
+  const mockReq = {
+    transactionID: "tx-1",
+    payload: {
+      db: {
+        findOne: async ({ where }) => dbDocs[String(where.id.equals)] ?? null,
+        updateOne: async ({ id, data }) => {
+          updates.push({ id, data });
+          dbDocs[String(id)] = { ...dbDocs[String(id)], ...data };
+          return dbDocs[String(id)];
+        },
+      },
+    },
+  };
+
+  const sharedContext = {};
+
+  // Outer public-update push (title was "Old Title")
+  await seoBefore({
+    context: sharedContext,
+    data: { title: "New Title", slug: "s1" },
+    operation: "update",
+    originalDoc: { id: "1" },
+    req: mockReq,
+  });
+
+  // Nested trash write push + pop
+  await seoBefore({
+    context: sharedContext,
+    data: { title: "New Title", slug: "s1", deletedAt: "2026-01-02T00:00:00.000Z" },
+    operation: "update",
+    originalDoc: { id: "1" },
+    req: mockReq,
+  });
+  await seoAfter({
+    context: sharedContext,
+    doc: { id: "1", title: "New Title", slug: "s1", deletedAt: "2026-01-02T00:00:00.000Z" },
+    req: mockReq,
+  });
+  assert.equal(updates.length, 0);
+
+  // Outer pop still returns and processes the public-update entry
+  dbDocs["1"] = { id: "1", title: "New Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" };
+  await seoAfter({
+    context: sharedContext,
+    doc: { id: "1", title: "New Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" },
+    req: mockReq,
+  });
+  assert.equal(updates.length, 1);
+});
+
+test("afterChange stamps the matching published version and leaves newer draft versions untouched", async () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: {
+      posts: {
+        freshness: ["title"],
+        path: (doc) => `/posts/${doc.slug}`,
+      },
+    },
+  })({
+    collections: [
+      {
+        slug: "posts",
+        versions: { drafts: true },
+        fields: [
+          { name: "title", type: "text" },
+          { name: "slug", type: "text" },
+        ],
+      },
+    ],
+  });
+
+  const posts = transformed.collections.find((c) => c.slug === "posts");
+  const seoBefore = posts.hooks.beforeChange[0];
+  const seoAfter = posts.hooks.afterChange[0];
+
+  const publishedUpdatedAt = "2026-01-02T00:00:00.000Z";
+  const dbDocs = {
+    "1": {
+      id: "1",
+      title: "Old Title",
+      slug: "s1",
+      _status: "published",
+      contentUpdatedAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+  };
+  const versionRows = [
+    {
+      id: "v-draft-newer",
+      parent: "1",
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      version: {
+        title: "Newer Draft",
+        _status: "draft",
+        updatedAt: "2026-01-03T00:00:00.000Z",
+        contentUpdatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    },
+    {
+      id: "v-published-current",
+      parent: "1",
+      updatedAt: publishedUpdatedAt,
+      version: {
+        title: "New Title",
+        _status: "published",
+        updatedAt: publishedUpdatedAt,
+        contentUpdatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    },
+  ];
+  const versionUpdates = [];
+  const mockReq = {
+    transactionID: "tx-1",
+    payload: {
+      db: {
+        findOne: async ({ where }) => dbDocs[String(where.id.equals)] ?? null,
+        updateOne: async ({ id, data }) => {
+          dbDocs[String(id)] = { ...dbDocs[String(id)], ...data };
+          return dbDocs[String(id)];
+        },
+        findVersions: async ({ where }) => {
+          const filtered = versionRows.filter((row) => {
+            if (where?.parent?.equals !== undefined && row.parent !== where.parent.equals) {
+              return false;
+            }
+            if (
+              where?.["version._status"]?.equals !== undefined &&
+              row.version._status !== where["version._status"].equals
+            ) {
+              return false;
+            }
+            if (
+              where?.["version.updatedAt"]?.equals !== undefined &&
+              row.version.updatedAt !== where["version.updatedAt"].equals
+            ) {
+              return false;
+            }
+            return true;
+          });
+          return { docs: filtered };
+        },
+        updateVersion: async ({ id, versionData }) => {
+          versionUpdates.push({ id, versionData });
+          const target = versionRows.find((r) => r.id === id);
+          if (target) {
+            target.version = { ...target.version, ...versionData.version };
+          }
+          return target;
+        },
+      },
+    },
+  };
+
+  const sharedContext = {};
+  await seoBefore({
+    context: sharedContext,
+    data: { title: "New Title", slug: "s1", _status: "published" },
+    operation: "update",
+    originalDoc: { id: "1" },
+    req: mockReq,
+  });
+
+  dbDocs["1"] = {
+    ...dbDocs["1"],
+    title: "New Title",
+    updatedAt: publishedUpdatedAt,
+  };
+
+  await seoAfter({
+    context: sharedContext,
+    doc: { ...dbDocs["1"] },
+    req: mockReq,
+  });
+
+  assert.equal(versionUpdates.length, 1);
+  assert.equal(versionUpdates[0].id, "v-published-current");
+  assert.equal(
+    versionRows.find((r) => r.id === "v-draft-newer").version.contentUpdatedAt,
+    "2026-01-01T00:00:00.000Z",
+  );
+  assert.notEqual(
+    versionRows.find((r) => r.id === "v-published-current").version.contentUpdatedAt,
+    "2026-01-01T00:00:00.000Z",
+  );
+});

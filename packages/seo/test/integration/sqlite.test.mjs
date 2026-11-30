@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
-import { buildConfig, getPayload } from "payload";
+import { buildConfig, createLocalReq, getPayload, restoreVersionOperation } from "payload";
 
 import { nexloadSeo } from "../../dist/payload/index.js";
 import { createSeoFixtureConfig } from "./fixture.mjs";
@@ -461,6 +461,59 @@ test("SQLite integration", async (t) => {
       } else {
         assert.equal(fromR2.totalDocs, 0);
       }
+    });
+
+    await t.test("restoreVersionOperation with draft: true leaves main doc contentUpdatedAt unchanged", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: {
+          title: "Restore Draft 1",
+          slug: "rd-1",
+          _status: "published",
+        },
+      });
+
+      const publishedVersions = await payload.findVersions({
+        collection: "posts",
+        where: {
+          parent: { equals: post.id },
+          "version._status": { equals: "published" },
+        },
+        sort: "-updatedAt",
+        limit: 1,
+      });
+      assert.equal(publishedVersions.docs.length, 1);
+      const publishedVersionId = publishedVersions.docs[0].id;
+
+      await sleep(10);
+      const unpublished = await payload.update({
+        collection: "posts",
+        id: post.id,
+        draft: false,
+        data: {
+          _status: "draft",
+        },
+      });
+      assert.equal(unpublished._status, "draft");
+      assert.equal(unpublished.contentUpdatedAt, post.contentUpdatedAt);
+
+      await sleep(10);
+      const req = await createLocalReq({}, payload);
+      await restoreVersionOperation({
+        collection: payload.collections.posts,
+        id: publishedVersionId,
+        draft: true,
+        overrideAccess: true,
+        req,
+      });
+
+      const mainDoc = await payload.findByID({
+        collection: "posts",
+        id: post.id,
+        draft: false,
+      });
+      assert.equal(mainDoc._status, "draft");
+      assert.equal(mainDoc.contentUpdatedAt, post.contentUpdatedAt);
     });
 
     await t.test("freshness sees field-level beforeChange mutations", async () => {
