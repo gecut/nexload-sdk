@@ -1,3 +1,5 @@
+export { toSeoDocument } from "./document";
+export { toSeoSite } from "./site";
 export type {
   SeoAiCrawlerPolicy,
   SeoDocument,
