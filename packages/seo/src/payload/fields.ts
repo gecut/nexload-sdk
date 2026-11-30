@@ -80,34 +80,35 @@ function createExtraMetaFields(siteUrl: string): Field[] {
 
 function attachMetaGroupClassName(fields: Field[]): Field[] {
   return fields.map((field) => {
-    if (field.type === "tabs") {
-      return {
-        ...field,
-        tabs: field.tabs.map((tab) => ({
+    if (field.type !== "tabs") {
+      return field;
+    }
+
+    return {
+      ...field,
+      tabs: field.tabs.map((tab) => {
+        if (tab.label !== "SEO") {
+          return tab;
+        }
+
+        return {
           ...tab,
-          fields: attachMetaGroupClassName(tab.fields),
-        })),
-      };
-    }
+          fields: tab.fields.map((tabField) => {
+            if (tabField.type === "group" && "name" in tabField && tabField.name === "meta") {
+              return {
+                ...tabField,
+                admin: {
+                  ...tabField.admin,
+                  className: META_GROUP_CLASS,
+                },
+              };
+            }
 
-    if (field.type === "group" && "name" in field && field.name === "meta") {
-      return {
-        ...field,
-        admin: {
-          ...field.admin,
-          className: META_GROUP_CLASS,
-        },
-      };
-    }
-
-    if ("fields" in field && Array.isArray(field.fields)) {
-      return {
-        ...field,
-        fields: attachMetaGroupClassName(field.fields),
-      } as Field;
-    }
-
-    return field;
+            return tabField;
+          }),
+        };
+      }),
+    };
   });
 }
 

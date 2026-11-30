@@ -232,7 +232,11 @@ export function validateCanonicalInput(
 
 /** Compute the absolute canonical URL for a document. */
 export function canonicalUrlOf(doc: SeoDocument, siteUrl: string): string {
-  return toAbsoluteUrl(siteUrl, doc.meta.canonicalUrl || doc.path);
+  const override = doc.meta.canonicalUrl;
+  const target =
+    override && validateCanonicalInput(override, siteUrl) === true ? override : doc.path;
+
+  return toAbsoluteUrl(siteUrl, target);
 }
 
 /** Return true when a document's canonical URL resolves to its own path. */

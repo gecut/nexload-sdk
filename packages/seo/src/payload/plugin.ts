@@ -15,8 +15,8 @@ export function nexloadSeo(options: NexloadSeoOptions): Plugin {
 
     const consumerFaPluginSeo = readConsumerFaPluginSeo(incomingConfig);
 
-    let config = addPublicationFields(incomingConfig, options);
-    config = applySeoPlugin(config, options);
+    let config = applySeoPlugin(incomingConfig, options);
+    config = addPublicationFields(config, options);
     config = appendSeoSettingsGlobal(config, options);
     config = mergeSeoTranslations(config, consumerFaPluginSeo);
     config = applyPublication(config, options);

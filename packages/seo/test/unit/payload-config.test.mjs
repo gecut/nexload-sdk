@@ -470,3 +470,214 @@ test("validators return Persian messages when req.i18n.language is fa and Englis
   assert.equal(disallowPath.validate("admin", faOpts), "مسیر باید با / شروع شود");
   assert.equal(disallowPath.validate("admin", enOpts), "Path must start with /");
 });
+
+test("places publishedAt and contentUpdatedAt as top-level sidebar fields outside tabs", () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  })(makeBaseConfig());
+
+  const posts = transformed.collections.find((c) => c.slug === "posts");
+  const tabsField = posts.fields.find((f) => f.type === "tabs");
+  const topPublishedAt = posts.fields.find((f) => "name" in f && f.name === "publishedAt");
+  const topContentUpdatedAt = posts.fields.find(
+    (f) => "name" in f && f.name === "contentUpdatedAt",
+  );
+
+  assert.ok(topPublishedAt, "publishedAt should be a top-level field");
+  assert.equal(topPublishedAt.admin?.position, "sidebar");
+  assert.ok(topContentUpdatedAt, "contentUpdatedAt should be a top-level field");
+  assert.equal(topContentUpdatedAt.admin?.position, "sidebar");
+  assert.equal(findFieldByName(tabsField.tabs.flatMap((t) => t.fields), "publishedAt"), undefined);
+  assert.equal(
+    findFieldByName(tabsField.tabs.flatMap((t) => t.fields), "contentUpdatedAt"),
+    undefined,
+  );
+});
+
+test("rejects an existing top-level meta field on configured collections", () => {
+  const plugin = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  });
+
+  assert.throws(
+    () =>
+      plugin({
+        collections: [
+          {
+            slug: "posts",
+            fields: [
+              { name: "title", type: "text" },
+              { name: "meta", type: "group", fields: [{ name: "title", type: "text" }] },
+            ],
+          },
+        ],
+      }),
+    /\[nexload-seo\] collection "posts" already defines "meta"; migrate it into the plugin-seo meta group first/,
+  );
+
+  assert.throws(
+    () =>
+      plugin({
+        collections: [
+          {
+            slug: "posts",
+            fields: [
+              {
+                type: "row",
+                fields: [{ name: "meta", type: "group", fields: [] }],
+              },
+            ],
+          },
+        ],
+      }),
+    /\[nexload-seo\] collection "posts" already defines "meta"; migrate it into the plugin-seo meta group first/,
+  );
+});
+
+test("applies nexload-seo-meta className only to the SEO tab meta group", () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  })({
+    collections: [
+      {
+        slug: "posts",
+        fields: [
+          { name: "title", type: "text" },
+          {
+            name: "wrapper",
+            type: "group",
+            fields: [
+              {
+                name: "meta",
+                type: "group",
+                admin: { className: "custom-meta" },
+                fields: [{ name: "note", type: "text" }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  const posts = transformed.collections.find((c) => c.slug === "posts");
+  const tabsField = posts.fields.find((f) => f.type === "tabs");
+  const seoTab = tabsField.tabs.find((t) => t.label === "SEO");
+  const seoMeta = seoTab.fields.find((f) => f.type === "group" && f.name === "meta");
+  const wrapper = findFieldByName(posts.fields, "wrapper");
+  const nestedMeta = wrapper.fields.find((f) => f.name === "meta");
+
+  assert.equal(seoMeta.admin?.className, "nexload-seo-meta");
+  assert.equal(nestedMeta.admin?.className, "custom-meta");
+});
+
+test("prepends SEO afterChange hook and preserves LIFO handoff across nested calls", async () => {
+  const order = [];
+  const consumerBefore = ({ data }) => {
+    order.push("consumer:before");
+    return data;
+  };
+  const consumerAfter = ({ doc }) => {
+    order.push("consumer:after");
+    return doc;
+  };
+
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: {
+      posts: {
+        freshness: ["title"],
+        path: (doc) => `/posts/${doc.slug}`,
+      },
+    },
+  })({
+    collections: [
+      {
+        slug: "posts",
+        hooks: {
+          beforeChange: [consumerBefore],
+          afterChange: [consumerAfter],
+        },
+        fields: [
+          { name: "title", type: "text" },
+          { name: "slug", type: "text" },
+        ],
+      },
+    ],
+  });
+
+  const posts = transformed.collections.find((c) => c.slug === "posts");
+  assert.equal(posts.hooks.beforeChange[0], consumerBefore);
+  assert.equal(posts.hooks.afterChange[1], consumerAfter);
+
+  const seoBefore = posts.hooks.beforeChange[1];
+  const seoAfter = posts.hooks.afterChange[0];
+
+  const dbDocs = {
+    "1": { id: "1", title: "Old Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" },
+  };
+  const updates = [];
+  const mockReq = {
+    transactionID: "tx-1",
+    payload: {
+      db: {
+        findOne: async ({ where }) => dbDocs[String(where.id.equals)] ?? null,
+        updateOne: async ({ id, data }) => {
+          updates.push({ id, data });
+          dbDocs[String(id)] = { ...dbDocs[String(id)], ...data };
+          return dbDocs[String(id)];
+        },
+      },
+    },
+  };
+
+  const sharedContext = {};
+
+  // Outer beforeChange pushes handoff A (title was "Old Title")
+  await seoBefore({
+    context: sharedContext,
+    data: { title: "New Title", slug: "s1" },
+    operation: "update",
+    originalDoc: { id: "1" },
+    req: mockReq,
+  });
+
+  // Simulate nested beforeChange pushing handoff B before outer afterChange runs
+  dbDocs["1"] = { id: "1", title: "New Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" };
+  await seoBefore({
+    context: sharedContext,
+    data: { title: "New Title", slug: "s1" },
+    operation: "update",
+    originalDoc: { id: "1" },
+    req: mockReq,
+  });
+
+  // Inner afterChange pops B (no freshness change)
+  await seoAfter({
+    context: sharedContext,
+    doc: { id: "1", title: "New Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" },
+    req: mockReq,
+  });
+  assert.equal(updates.length, 0);
+
+  // Outer afterChange pops A (sees Old Title -> New Title freshness change)
+  await seoAfter({
+    context: sharedContext,
+    doc: { id: "1", title: "New Title", slug: "s1", contentUpdatedAt: "2026-01-01T00:00:00.000Z" },
+    req: mockReq,
+  });
+  assert.equal(updates.length, 1);
+
+  // Verify hook order when running afterChange hooks sequentially
+  for (const hook of posts.hooks.afterChange) {
+    await hook({ context: {}, doc: { id: "2" }, req: mockReq });
+  }
+  assert.deepEqual(order, ["consumer:after"]);
+});

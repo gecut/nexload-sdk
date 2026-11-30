@@ -123,6 +123,12 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
       }
     }
 
+    if (hasTopLevelField(collection.fields, "meta")) {
+      throw new Error(
+        `[nexload-seo] collection "${slug}" already defines "meta"; migrate it into the plugin-seo meta group first`,
+      );
+    }
+
     if (options.redirects === true && typeof collectionOptions.path !== "function") {
       throw new Error(
         `[nexload-seo] collection "${slug}" must define "path" when redirects is enabled`,

@@ -208,3 +208,16 @@ test("omits malformed optional images instead of throwing", () => {
   assert.equal(metadata.twitter?.card, "summary");
   assert.equal("images" in metadata.twitter, false);
 });
+
+test("falls back to page URL when canonicalUrl is invalid", () => {
+  const invalidCanonicalDoc = {
+    ...doc,
+    meta: {
+      ...doc.meta,
+      canonicalUrl: "https://",
+    },
+  };
+  const { metadata } = resolveSeo(invalidCanonicalDoc, site);
+
+  assert.equal(metadata.alternates?.canonical, "https://shop.example/shop/%DA%A9%D9%81%D8%B4");
+});

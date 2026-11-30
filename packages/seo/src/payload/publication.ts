@@ -32,6 +32,39 @@ function handoffKey(collectionSlug: string, id: unknown): string {
   return `nexload-seo:${collectionSlug}:${String(id)}`;
 }
 
+function pushHandoff(
+  context: Record<string, unknown>,
+  key: string,
+  handoff: PublicationHandoff,
+): void {
+  const existing = context[key];
+
+  if (Array.isArray(existing)) {
+    existing.push(handoff);
+  } else {
+    context[key] = [handoff];
+  }
+}
+
+function popHandoff(
+  context: Record<string, unknown>,
+  key: string,
+): PublicationHandoff | undefined {
+  const existing = context[key];
+
+  if (!Array.isArray(existing) || existing.length === 0) {
+    return undefined;
+  }
+
+  const handoff = existing.pop() as PublicationHandoff | undefined;
+
+  if (existing.length === 0) {
+    delete context[key];
+  }
+
+  return handoff;
+}
+
 function hasDraftsEnabled(collection: CollectionConfig): boolean {
   return typeof collection.versions === "object" && Boolean(collection.versions.drafts);
 }
@@ -118,6 +151,12 @@ function createPublicationBeforeChange(
       previousPublic,
     });
 
+    if (redirectsEnabled && kind === "public-update" && !(await req.transactionID)) {
+      throw new Error(
+        "[nexload-seo] automatic redirects require database transactions; enable them on the database adapter",
+      );
+    }
+
     const now = new Date().toISOString();
     const prevPublishedAt =
       typeof previousPublic?.publishedAt === "string" ? previousPublic.publishedAt : null;
@@ -159,7 +198,7 @@ function createPublicationBeforeChange(
         );
       }
 
-      context[handoffKey(collection.slug, id)] = handoff;
+      pushHandoff(context, handoffKey(collection.slug, id), handoff);
     }
 
     return incoming;
@@ -183,8 +222,7 @@ function createPublicationAfterChange(
     }
 
     const key = handoffKey(collectionSlug, id);
-    const handoff = context[key] as PublicationHandoff | undefined;
-    delete context[key];
+    const handoff = popHandoff(context, key);
 
     if (handoff?.kind !== "public-update") {
       return doc;
@@ -302,8 +340,8 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
           createPublicationBeforeChange(collection, collectionOptions, redirectsEnabled),
         ],
         afterChange: [
-          ...(collection.hooks?.afterChange ?? []),
           createPublicationAfterChange(collection, collectionOptions, redirectsEnabled),
+          ...(collection.hooks?.afterChange ?? []),
         ],
       },
     };

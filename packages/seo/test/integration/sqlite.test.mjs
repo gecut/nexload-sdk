@@ -775,3 +775,61 @@ test("path callback is not called when redirects are disabled or write is not pu
     await rm(directory, { force: true, recursive: true });
   }
 });
+
+test("automatic redirects reject public-update when database transactions are disabled", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "nexload-seo-sqlite-notx-"));
+  const { logger } = createTestLogger();
+
+  const config = await createSeoFixtureConfig({
+    db: sqliteAdapter({
+      client: { url: `file:${path.join(directory, "db.sqlite")}` },
+    }),
+    logger,
+  });
+
+  const payload = await getPayload({
+    key: `nexload-seo-sqlite-notx-${Date.now()}`,
+    config,
+  });
+
+  try {
+    const created = await payload.create({
+      collection: "posts",
+      data: {
+        title: "NoTx",
+        slug: "x1",
+        content: "Body",
+        _status: "published",
+      },
+    });
+
+    assert.equal(created.slug, "x1");
+
+    await assert.rejects(
+      () =>
+        payload.update({
+          collection: "posts",
+          id: created.id,
+          data: {
+            slug: "x2",
+            _status: "published",
+          },
+        }),
+      (err) =>
+        err instanceof Error &&
+        err.message ===
+          "[nexload-seo] automatic redirects require database transactions; enable them on the database adapter",
+    );
+
+    const stored = await payload.findByID({
+      collection: "posts",
+      id: created.id,
+      draft: false,
+    });
+
+    assert.equal(stored.slug, "x1");
+  } finally {
+    await payload.destroy();
+    await rm(directory, { force: true, recursive: true });
+  }
+});

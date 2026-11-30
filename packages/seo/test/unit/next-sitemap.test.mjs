@@ -434,3 +434,25 @@ test("ignores exclusion entries that do not start with /", async () => {
 
   assert.deepEqual(await rootExcluded(), []);
 });
+
+test("falls back to page path on invalid canonicalUrl and keeps other pages of the same source", async () => {
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      pages: async () => ({
+        docs: [
+          makeDoc(1, "/bad-canonical", { meta: { canonicalUrl: "https://" } }),
+          makeDoc(2, "/good-page"),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    ["https://shop.example/bad-canonical", "https://shop.example/good-page"],
+  );
+});

@@ -146,4 +146,12 @@ test("canonicalUrlOf and isSelfCanonical", () => {
     ),
     true,
   );
+  assert.equal(
+    canonicalUrlOf({ ...doc, meta: { canonicalUrl: "https://" } }, site),
+    "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85",
+  );
+  assert.equal(
+    canonicalUrlOf({ ...doc, meta: { canonicalUrl: "https://other.example/x" } }, site),
+    "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85",
+  );
 });
