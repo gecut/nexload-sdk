@@ -19,6 +19,13 @@ test("encodePath encodes each segment once", () => {
   assert.equal(encodePath("/a%2Fb/c"), "/a%2Fb/c");
   assert.equal(encodePath("/shop?q=کفش#top"), "/shop?q=%DA%A9%D9%81%D8%B4");
   assert.equal(encodePath(""), "/");
+  assert.equal(encodePath("/items?q=red+shoes"), "/items?q=red+shoes");
+  assert.equal(encodePath("/items?q=red%2Bshoes"), "/items?q=red%2Bshoes");
+  assert.equal(encodePath("/off/%D8%B3-100%"), "/off/%D8%B3-100%25");
+  assert.equal(encodePath("/off/%FF"), "/off/%FF");
+  assert.equal(encodePath("/catalog/a/../item"), "/catalog/item");
+  assert.equal(encodePath("/a/./b/../../c"), "/c");
+  assert.equal(encodePath("/../x"), "/x");
 });
 
 test("toRedirectKey decodes segments but keeps separators and percent literal", () => {
@@ -26,6 +33,7 @@ test("toRedirectKey decodes segments but keeps separators and percent literal", 
   assert.equal(toRedirectKey("/blog/سلام"), "/blog/سلام");
   assert.equal(toRedirectKey("/a%2Fb/c"), "/a%2Fb/c");
   assert.equal(toRedirectKey("/off/100%25"), "/off/100%25");
+  assert.equal(toRedirectKey("/off/%D8%B3-100%"), "/off/س-100%25");
   assert.equal(toRedirectKey("/old/?x=1#f"), "/old");
 });
 
@@ -53,6 +61,7 @@ test("validateCanonicalInput", () => {
     "/shop/a",
     "https://shop.example/shop/a",
     "https://shop.example/shop/a?p=2",
+    "HTTPS://shop.example/item",
   ]) {
     assert.equal(validateCanonicalInput(ok, site), true);
   }
@@ -63,6 +72,7 @@ test("validateCanonicalInput", () => {
     "https://u:p@shop.example/a",
     "shop/a",
     "//evil.example/a",
+    "blob:https://shop.example/x",
   ]) {
     assert.equal(typeof validateCanonicalInput(bad, site), "string");
   }
@@ -75,6 +85,7 @@ test("toAbsoluteUrl normalizes paths and full URLs", () => {
     toAbsoluteUrl(site, "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85"),
     "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85",
   );
+  assert.equal(toAbsoluteUrl(site, "HTTPS://shop.example/item"), "https://shop.example/item");
   assert.equal(toAbsoluteUrl(site, "/off/100%25"), "https://shop.example/off/100%25");
 });
 
@@ -88,4 +99,16 @@ test("canonicalUrlOf and isSelfCanonical", () => {
     true,
   );
   assert.equal(isSelfCanonical({ ...doc, meta: { canonicalUrl: "/other" } }, site), false);
+  assert.equal(
+    isSelfCanonical(
+      {
+        id: "1",
+        path: "/catalog/a/../item",
+        title: "t",
+        meta: { canonicalUrl: "https://shop.example/catalog/item" },
+      },
+      site,
+    ),
+    true,
+  );
 });

@@ -1,1 +1,1 @@
-export {};
+export { resolveSeo } from "./resolve";

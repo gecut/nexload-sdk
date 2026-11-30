@@ -1,15 +1,75 @@
 import type { SeoDocument } from "./types";
 
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+const LONE_PERCENT_RE = /%(?![0-9A-Fa-f]{2})/g;
+const UNSAFE_SEGMENT_CHARS_RE = /[^A-Za-z0-9\-._~!$&'()*+,;=%]+/g;
+
+function escapeLonePercents(segment: string): string {
+  return segment.replace(LONE_PERCENT_RE, "%25");
+}
+
 function safeDecode(segment: string): string {
+  const escaped = escapeLonePercents(segment);
+
   try {
-    return decodeURIComponent(segment);
+    return decodeURIComponent(escaped);
   } catch {
-    return segment;
+    return escaped;
   }
 }
 
 function encodeSegment(segment: string): string {
-  return encodeURIComponent(safeDecode(segment));
+  const escaped = escapeLonePercents(segment);
+
+  try {
+    return encodeURIComponent(decodeURIComponent(escaped));
+  } catch {
+    return escaped.replace(UNSAFE_SEGMENT_CHARS_RE, (ch) => encodeURIComponent(ch));
+  }
+}
+
+function encodeQueryPart(part: string): string {
+  return part.split("+").map(encodeSegment).join("+");
+}
+
+function removeDotSegments(pathname: string): string {
+  const parts = pathname.split("/");
+  const output: string[] = [];
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const seg = parts[i] ?? "";
+    const isLast = i === parts.length - 1;
+
+    if (seg === ".") {
+      if (isLast && output.length > 0) {
+        output.push("");
+      }
+      continue;
+    }
+    if (seg === "..") {
+      if (output.length > 1) {
+        output.pop();
+      }
+      if (isLast && output.length > 0) {
+        output.push("");
+      }
+      continue;
+    }
+    output.push(seg);
+  }
+
+  return output.length <= 1 ? "/" : output.join("/");
+}
+
+function parseAbsoluteUrl(value: string): URL | null {
+  if (!SCHEME_RE.test(value)) {
+    return null;
+  }
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
 }
 
 function isLocalhost(hostname: string): boolean {
@@ -44,7 +104,9 @@ export function encodePath(path: string): string {
   const rawPath = queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex);
   const rawQuery = queryIndex === -1 ? "" : withoutHash.slice(queryIndex + 1);
 
-  const normalizedPath = rawPath === "" ? "/" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  const normalizedPath = removeDotSegments(
+    rawPath === "" ? "/" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`,
+  );
   const encodedPath =
     normalizedPath === "/"
       ? "/"
@@ -56,7 +118,7 @@ export function encodePath(path: string): string {
 
   const encodedQuery = rawQuery
     .split("&")
-    .map((pair) => pair.split("=").map(encodeSegment).join("="))
+    .map((pair) => pair.split("=").map(encodeQueryPart).join("="))
     .join("&");
 
   return `${encodedPath}?${encodedQuery}`;
@@ -86,10 +148,9 @@ export function toRedirectKey(path: string): string {
 /** Resolve a relative path or absolute URL against the site origin using single-encoding normalization. */
 export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
   const origin = assertSiteUrl(siteUrl);
+  const parsed = parseAbsoluteUrl(pathOrUrl);
 
-  if (pathOrUrl.startsWith("https://") || pathOrUrl.startsWith("http://")) {
-    const parsed = new URL(pathOrUrl);
-
+  if (parsed !== null && (parsed.protocol === "https:" || parsed.protocol === "http:")) {
     return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
   }
 
@@ -105,31 +166,39 @@ export function validateCanonicalInput(
     return true;
   }
   const origin = assertSiteUrl(siteUrl);
+  const invalidMessage = `Use a path that starts with / or an https URL on ${origin}`;
 
   if (value.includes("#")) {
     return "Canonical URL must not contain a fragment (#)";
   }
   if (value.startsWith("/")) {
     if (value.startsWith("//")) {
-      return `Use a path that starts with / or an https URL on ${origin}`;
+      return invalidMessage;
     }
 
     return true;
   }
 
-  let parsed: URL;
+  const parsed = parseAbsoluteUrl(value);
 
-  try {
-    parsed = new URL(value);
-  } catch {
-    return `Use a path that starts with / or an https URL on ${origin}`;
+  if (parsed === null) {
+    return invalidMessage;
   }
 
-  if (parsed.username !== "" || parsed.password !== "") {
-    return "Canonical URL must not contain credentials";
-  }
-  if (parsed.origin !== origin) {
-    return `Use a path that starts with / or an https URL on ${origin}`;
+  const siteOriginUrl = new URL(origin);
+  const allowedProtocol =
+    parsed.protocol === "https:" ||
+    (parsed.protocol === "http:" &&
+      siteOriginUrl.protocol === "http:" &&
+      isLocalhost(siteOriginUrl.hostname));
+
+  if (
+    !allowedProtocol ||
+    parsed.origin !== origin ||
+    parsed.username !== "" ||
+    parsed.password !== ""
+  ) {
+    return invalidMessage;
   }
 
   return true;
