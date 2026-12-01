@@ -1,6 +1,76 @@
 // src/seo/endpoints.ts
 import { toRedirectKey, toSeoDocument } from "@nexload-sdk/seo";
-import type { Endpoint } from "payload";
+import { nexloadSeo } from "@nexload-sdk/seo/payload";
+import type { Access, CollectionConfig, Endpoint, FieldAccess, PayloadRequest } from "payload";
+
+const hasRole = (req: PayloadRequest, role: "admin" | "seo") =>
+  Array.isArray(req.user?.roles) && (req.user.roles as string[]).includes(role);
+const isAdmin: Access = ({ req }) => hasRole(req, "admin");
+const isAdminField: FieldAccess = ({ req }) => hasRole(req, "admin");
+const isAdminOrSelf: Access = ({ req }) =>
+  hasRole(req, "admin") || (req.user ? { id: { equals: req.user.id } } : false);
+
+export const usersCollection: CollectionConfig = {
+  slug: "users",
+  auth: true,
+  access: {
+    create: isAdmin,
+    update: isAdminOrSelf,
+    delete: isAdmin,
+    read: isAdminOrSelf,
+  },
+  fields: [
+    {
+      name: "roles",
+      type: "select",
+      hasMany: true,
+      options: ["admin", "seo"],
+      saveToJWT: true,
+      access: {
+        create: isAdminField,
+        update: isAdminField,
+      },
+    },
+  ],
+};
+
+export const postsCollection: CollectionConfig = {
+  slug: "posts",
+  versions: { drafts: true },
+  access: {
+    read: ({ req }) => (req.user ? true : { _status: { equals: "published" } }),
+  },
+  fields: [
+    { name: "title", type: "text" },
+    {
+      name: "slug",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      validate: (value: unknown) =>
+        (typeof value === "string" && /^[^\s%/?#]+$/u.test(value)) ||
+        "Slug must not contain spaces, %, /, ? or #",
+    },
+    { name: "content", type: "textarea" },
+  ],
+};
+
+export const seoCmsPlugin = nexloadSeo({
+  siteUrl: "https://example.com",
+  uploadsCollection: "media",
+  redirects: true,
+  sitemapSources: ["posts"],
+  settingsAccess: {
+    update: ({ req }) => hasRole(req, "admin") || hasRole(req, "seo"),
+  },
+  collections: {
+    posts: {
+      freshness: ["title", "content"],
+      path: (doc) => `/blog/${doc.slug ?? ""}`,
+    },
+  },
+});
 
 function safeDecodeSegment(segment: string): string {
   try {

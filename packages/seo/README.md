@@ -33,11 +33,15 @@ import { postgresAdapter } from "@payloadcms/db-postgres";
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import { buildConfig } from "payload";
+import type { Access, FieldAccess, PayloadRequest } from "payload";
 import { seoEndpoints } from "./seo/endpoints";
 
-const isAdmin = ({ req }) => Boolean(req.user?.roles?.includes("admin"));
-const isAdminOrSelf = ({ req }) =>
-  isAdmin({ req }) || (req.user ? { id: { equals: req.user.id } } : false);
+const hasRole = (req: PayloadRequest, role: "admin" | "seo") =>
+  Array.isArray(req.user?.roles) && (req.user.roles as string[]).includes(role);
+const isAdmin: Access = ({ req }) => hasRole(req, "admin");
+const isAdminField: FieldAccess = ({ req }) => hasRole(req, "admin");
+const isAdminOrSelf: Access = ({ req }) =>
+  hasRole(req, "admin") || (req.user ? { id: { equals: req.user.id } } : false);
 
 export default buildConfig({
   secret: process.env.PAYLOAD_SECRET!,
@@ -63,8 +67,8 @@ export default buildConfig({
           options: ["admin", "seo"],
           saveToJWT: true,
           access: {
-            create: isAdmin,
-            update: isAdmin,
+            create: isAdminField,
+            update: isAdminField,
           },
         },
       ],
@@ -83,7 +87,16 @@ export default buildConfig({
       },
       fields: [
         { name: "title", type: "text" },
-        { name: "slug", type: "text", required: true, unique: true, index: true },
+        {
+          name: "slug",
+          type: "text",
+          required: true,
+          unique: true,
+          index: true,
+          validate: (value: unknown) =>
+            (typeof value === "string" && /^[^\s%/?#]+$/u.test(value)) ||
+            "Slug must not contain spaces, %, /, ? or #",
+        },
         { name: "content", type: "textarea" },
       ],
     },
@@ -99,7 +112,7 @@ export default buildConfig({
       redirects: true,
       sitemapSources: ["posts"],
       settingsAccess: {
-        update: ({ req }) => Boolean(req.user?.roles?.some((r) => r === "admin" || r === "seo")),
+        update: ({ req }) => hasRole(req, "admin") || hasRole(req, "seo"),
       },
       collections: {
         posts: {
@@ -117,6 +130,8 @@ Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/p
 ```css
 @import "@nexload-sdk/seo/payload/admin.css";
 ```
+
+Slugs are stored decoded so the route lookup and sitemap agree.
 
 ## CMS endpoints (you own these)
 
@@ -422,7 +437,7 @@ Pair with `@nexload-sdk/payload-revalidate` for transaction-safe cache invalidat
   - Two concurrent renames of the same document can record only one redirect (no row locking).
   - Local API `payload.restoreVersion({ draft: true })` in Payload 3.86 drops the draft flag and publishes.
   - Unpublish then republish at a new path needs a manual redirect.
-  - Single sitemap file with a warning at `45,000` URLs (each source also stops after `1,000` pages and is treated as failed).
+  - Single sitemap file (sitemaps allow at most `50,000` URLs; `createSitemap` warns at `45,000`, does not split, and stops any source after `1,000` pages). Split larger sites into several sitemap routes/sources yourself.
   - Next.js 16 writes sitemap URLs into XML unescaped, so the package escapes them (`&`, `<`, `>`, `"`, `'`).
 - **Admin CSS:** Import `@nexload-sdk/seo/payload/admin.css` from the Payload admin stylesheet.
 

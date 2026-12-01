@@ -18,11 +18,15 @@ import { postgresAdapter } from "@payloadcms/db-postgres";
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import { buildConfig } from "payload";
+import type { Access, FieldAccess, PayloadRequest } from "payload";
 import { seoEndpoints } from "./seo/endpoints";
 
-const isAdmin = ({ req }) => Boolean(req.user?.roles?.includes("admin"));
-const isAdminOrSelf = ({ req }) =>
-  isAdmin({ req }) || (req.user ? { id: { equals: req.user.id } } : false);
+const hasRole = (req: PayloadRequest, role: "admin" | "seo") =>
+  Array.isArray(req.user?.roles) && (req.user.roles as string[]).includes(role);
+const isAdmin: Access = ({ req }) => hasRole(req, "admin");
+const isAdminField: FieldAccess = ({ req }) => hasRole(req, "admin");
+const isAdminOrSelf: Access = ({ req }) =>
+  hasRole(req, "admin") || (req.user ? { id: { equals: req.user.id } } : false);
 
 export default buildConfig({
   secret: process.env.PAYLOAD_SECRET!,
@@ -48,8 +52,8 @@ export default buildConfig({
           options: ["admin", "seo"],
           saveToJWT: true,
           access: {
-            create: isAdmin,
-            update: isAdmin,
+            create: isAdminField,
+            update: isAdminField,
           },
         },
       ],
@@ -68,7 +72,16 @@ export default buildConfig({
       },
       fields: [
         { name: "title", type: "text" },
-        { name: "slug", type: "text", required: true, unique: true, index: true },
+        {
+          name: "slug",
+          type: "text",
+          required: true,
+          unique: true,
+          index: true,
+          validate: (value: unknown) =>
+            (typeof value === "string" && /^[^\s%/?#]+$/u.test(value)) ||
+            "Slug must not contain spaces, %, /, ? or #",
+        },
         { name: "content", type: "textarea" },
       ],
     },
@@ -82,7 +95,7 @@ export default buildConfig({
       redirects: true,
       sitemapSources: ["posts"],
       settingsAccess: {
-        update: ({ req }) => Boolean(req.user?.roles?.some((r) => r === "admin" || r === "seo")),
+        update: ({ req }) => hasRole(req, "admin") || hasRole(req, "seo"),
       },
       collections: {
         posts: {
@@ -95,7 +108,7 @@ export default buildConfig({
 });
 ```
 
-Import `@nexload-sdk/seo/payload/admin.css` in your Payload admin stylesheet for bidirectional search preview styling.
+Import `@nexload-sdk/seo/payload/admin.css` in your Payload admin stylesheet for bidirectional search preview styling. Slugs are stored decoded so the route lookup and sitemap agree.
 
 ## CMS endpoints (you own these)
 

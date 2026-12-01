@@ -327,7 +327,8 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     const res = await fetch(`${siteUrl}/sitemap.xml`, { redirect: "manual" });
     assert.equal(res.status, 200);
     const xml = await res.text();
-    assert.ok(xml.includes("/blog/p26"), "expected sitemap.xml to include /blog/p26");
-    assert.ok(xml.includes("/blog/p51"), "expected sitemap.xml to include /blog/p51");
+    for (let i = 1; i <= 51; i += 1) {
+      assert.ok(xml.includes(`/blog/p${i}</loc>`), `expected sitemap.xml to include /blog/p${i}`);
+    }
   });
 });
