@@ -59,15 +59,19 @@ export async function startCmsServer({ directory, port = 0 }) {
               draft: false,
               depth: 1,
               limit: 1,
+              overrideAccess: false,
             });
 
             if (posts.docs.length > 0) {
               const doc = posts.docs[0];
-              sendJson(res, 200, {
-                kind: "page",
-                page: toSeoDocument(doc, { path: `/blog/${doc.slug}` }),
-              });
-              return;
+              const docPath = `/blog/${doc.slug}`;
+              if (toRedirectKey(docPath) === toRedirectKey(decodedPath)) {
+                sendJson(res, 200, {
+                  kind: "page",
+                  page: toSeoDocument(doc, { path: docPath }),
+                });
+                return;
+              }
             }
           }
         }
@@ -78,6 +82,7 @@ export async function startCmsServer({ directory, port = 0 }) {
           where: { from: { equals: redirectKey } },
           depth: 0,
           limit: 1,
+          overrideAccess: true,
         });
 
         if (redirects.docs.length > 0) {
@@ -96,6 +101,7 @@ export async function startCmsServer({ directory, port = 0 }) {
               draft: false,
               depth: 0,
               limit: 1,
+              overrideAccess: false,
             });
 
             if (targets.docs.length > 0 && targets.docs[0].slug) {
@@ -116,6 +122,7 @@ export async function startCmsServer({ directory, port = 0 }) {
         const settings = await payload.findGlobal({
           slug: "seo-settings",
           depth: 1,
+          overrideAccess: false,
         });
         sendJson(res, 200, settings);
         return;
@@ -132,6 +139,7 @@ export async function startCmsServer({ directory, port = 0 }) {
           depth: 1,
           limit: 25,
           page,
+          overrideAccess: false,
         });
 
         sendJson(res, 200, {

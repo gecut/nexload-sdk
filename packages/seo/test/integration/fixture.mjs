@@ -19,11 +19,13 @@ export async function createSeoFixtureConfig({
   const media = {
     slug: "media",
     upload: true,
+    access: { read: () => true },
     fields: [{ name: "alt", type: "text", required: true }],
   };
 
   const posts = {
     slug: "posts",
+    access: { read: () => true },
     versions: {
       drafts: {
         autosave: true,
@@ -38,6 +40,7 @@ export async function createSeoFixtureConfig({
 
   const pages = {
     slug: "pages",
+    access: { read: () => true },
     trash: true,
     fields: [
       { name: "title", type: "text" },
@@ -55,6 +58,7 @@ export async function createSeoFixtureConfig({
 
   const articles = {
     slug: "articles",
+    access: { read: () => true },
     versions: {
       drafts: true,
     },

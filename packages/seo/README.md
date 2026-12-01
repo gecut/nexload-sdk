@@ -25,7 +25,7 @@ Install the optional peer dependencies required by the entry points you use:
 
 ## CMS setup
 
-Add to your existing Payload config: configure `@payloadcms/plugin-redirects` **before** `nexloadSeo` when `redirects: true`, include every SEO collection in its `collections` array, and require `alt` on your uploads collection. Restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
+Add to your existing Payload config: set `serverURL: process.env.CMS_PUBLIC_URL` so upload `url` values are absolute (otherwise relative upload URLs resolve against the storefront origin). Configure `@payloadcms/plugin-redirects` **before** `nexloadSeo` when `redirects: true`, include every SEO collection in its `collections` array, require `alt` on your uploads collection, and restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
 
 ```ts
 import { postgresAdapter } from "@payloadcms/db-postgres";
@@ -35,25 +35,45 @@ import { buildConfig } from "payload";
 
 export default buildConfig({
   secret: process.env.PAYLOAD_SECRET!,
+  serverURL: process.env.CMS_PUBLIC_URL,
   db: postgresAdapter({
     pool: { connectionString: process.env.DATABASE_URI! },
   }),
   collections: [
     {
+      slug: "users",
+      auth: true,
+      fields: [
+        {
+          name: "roles",
+          type: "select",
+          hasMany: true,
+          options: ["admin", "seo"],
+          saveToJWT: true,
+          access: {
+            update: ({ req }) => Boolean(req.user?.roles?.includes("admin")),
+          },
+        },
+      ],
+    },
+    {
       slug: "media",
       upload: true,
+      access: { read: () => true },
       fields: [{ name: "alt", type: "text", required: true }],
     },
     {
       slug: "posts",
       versions: { drafts: true },
+      access: { read: () => true },
       fields: [
         { name: "title", type: "text" },
-        { name: "slug", type: "text" },
+        { name: "slug", type: "text", required: true, unique: true, index: true },
         { name: "content", type: "textarea" },
       ],
     },
   ],
+  endpoints: seoEndpoints,
   plugins: [
     redirectsPlugin({
       collections: ["posts"],
@@ -64,7 +84,7 @@ export default buildConfig({
       redirects: true,
       sitemapSources: ["posts"],
       settingsAccess: {
-        update: ({ req }) => Boolean(req.user?.roles?.includes("seo")),
+        update: ({ req }) => Boolean(req.user?.roles?.some((r) => r === "admin" || r === "seo")),
       },
       collections: {
         posts: {
@@ -83,6 +103,132 @@ Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/p
 @import "@nexload-sdk/seo/payload/admin.css";
 ```
 
+## CMS endpoints (you own these)
+
+This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON. Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`.
+
+```ts
+import { toRedirectKey, toSeoDocument } from "@nexload-sdk/seo";
+import type { Endpoint } from "payload";
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+const pathForPost = (doc: { slug?: string | null }) => `/blog/${doc.slug ?? ""}`;
+
+export const seoEndpoints: Endpoint[] = [
+  {
+    path: "/seo/route",
+    method: "get",
+    handler: async (req) => {
+      const rawPath = req.searchParams.get("path") ?? "/";
+      const requestPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+      const lastSegment = requestPath.split("/").filter(Boolean).at(-1);
+
+      if (lastSegment) {
+        const slug = safeDecodeSegment(lastSegment);
+        const posts = await req.payload.find({
+          collection: "posts",
+          where: {
+            and: [{ slug: { equals: slug } }, { _status: { equals: "published" } }],
+          },
+          draft: false,
+          depth: 1,
+          limit: 1,
+          overrideAccess: false,
+        });
+
+        const doc = posts.docs[0];
+        if (doc && toRedirectKey(pathForPost(doc)) === toRedirectKey(requestPath)) {
+          return Response.json({
+            kind: "page",
+            page: toSeoDocument(doc, { path: pathForPost(doc) }),
+          });
+        }
+      }
+
+      const redirects = await req.payload.find({
+        collection: "redirects",
+        where: { from: { equals: toRedirectKey(requestPath) } },
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+      });
+
+      const row = redirects.docs[0];
+      const ref = row?.to?.reference;
+      if (row?.to?.type === "reference" && ref?.relationTo === "posts" && ref.value) {
+        const targetId = typeof ref.value === "object" ? ref.value.id : ref.value;
+        const targets = await req.payload.find({
+          collection: "posts",
+          where: {
+            and: [{ id: { equals: targetId } }, { _status: { equals: "published" } }],
+          },
+          draft: false,
+          depth: 0,
+          limit: 1,
+          overrideAccess: false,
+        });
+
+        const target = targets.docs[0];
+        if (target?.slug) {
+          return Response.json({
+            kind: "redirect",
+            location: pathForPost(target),
+          });
+        }
+      }
+
+      return Response.json({ kind: "missing" });
+    },
+  },
+  {
+    path: "/seo/settings",
+    method: "get",
+    handler: async (req) => {
+      const settings = await req.payload.findGlobal({
+        slug: "seo-settings",
+        depth: 1,
+        overrideAccess: false,
+      });
+      return Response.json(settings);
+    },
+  },
+  {
+    path: "/seo/sitemap/:source",
+    method: "get",
+    handler: async (req) => {
+      if (req.routeParams?.source !== "posts") {
+        return Response.json({ error: "Unknown sitemap source" }, { status: 404 });
+      }
+
+      const pageParam = Number(req.searchParams.get("page") ?? "1");
+      const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
+
+      const posts = await req.payload.find({
+        collection: "posts",
+        where: { _status: { equals: "published" } },
+        draft: false,
+        depth: 1,
+        limit: 100,
+        page,
+        overrideAccess: false,
+      });
+
+      return Response.json({
+        docs: posts.docs.map((doc) => toSeoDocument(doc, { path: pathForPost(doc) })),
+        hasNextPage: posts.hasNextPage,
+      });
+    },
+  },
+];
+```
+
 ## Web setup
 
 ### Metadata and JSON-LD (`app/[...path]/page.tsx`)
@@ -96,7 +242,7 @@ import { toSeoSite, type SeoRoute, type SeoSettingsDoc } from "@nexload-sdk/seo"
 import { resolveSeo } from "@nexload-sdk/seo/next";
 
 async function getSeoRoute(path: string): Promise<SeoRoute> {
-  const res = await fetch(`${process.env.CMS_URL}/seo/route?path=${encodeURIComponent(path)}`, {
+  const res = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(path)}`, {
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Failed to fetch SEO route: ${res.status}`);
@@ -104,7 +250,7 @@ async function getSeoRoute(path: string): Promise<SeoRoute> {
 }
 
 async function getSeoSettings(): Promise<SeoSettingsDoc> {
-  const res = await fetch(`${process.env.CMS_URL}/seo/settings`, { cache: "no-store" });
+  const res = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to fetch SEO settings: ${res.status}`);
   return (await res.json()) as SeoSettingsDoc;
 }
@@ -153,7 +299,7 @@ import { createSitemap } from "@nexload-sdk/seo/next";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const settingsRes = await fetch(`${process.env.CMS_URL}/seo/settings`, { cache: "no-store" });
+  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
   if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
   const settings = (await settingsRes.json()) as SeoSettingsDoc;
   const site = toSeoSite(settings, { url: process.env.SITE_URL! });
@@ -162,7 +308,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     site,
     sources: {
       posts: async (page) => {
-        const res = await fetch(`${process.env.CMS_URL}/seo/sitemap/posts?page=${page}`, {
+        const res = await fetch(`${process.env.CMS_URL}/api/seo/sitemap/posts?page=${page}`, {
           cache: "no-store",
         });
         if (!res.ok) throw new Error(`Sitemap source failed: ${res.status}`);
@@ -185,7 +331,7 @@ import { createRobots } from "@nexload-sdk/seo/next";
 export const dynamic = "force-dynamic";
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const settingsRes = await fetch(`${process.env.CMS_URL}/seo/settings`, { cache: "no-store" });
+  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
   if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
   const settings = (await settingsRes.json()) as SeoSettingsDoc;
   const site = toSeoSite(settings, { url: process.env.SITE_URL! });
@@ -204,7 +350,7 @@ import type { SeoRoute } from "@nexload-sdk/seo";
 
 export async function proxy(request: NextRequest) {
   const res = await fetch(
-    `${process.env.CMS_URL}/seo/route?path=${encodeURIComponent(request.nextUrl.pathname)}`,
+    `${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(request.nextUrl.pathname)}`,
     { cache: "no-store" },
   );
   if (!res.ok) return NextResponse.next();

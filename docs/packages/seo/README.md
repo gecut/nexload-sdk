@@ -5,12 +5,12 @@ End-to-end walkthrough of connecting Payload CMS and Next.js App Router using `@
 ## Architecture
 
 1. **Payload CMS (`@nexload-sdk/seo/payload`)** stores `meta` fields, `publishedAt`/`contentUpdatedAt` timestamps, the `seo-settings` global, and automatic `redirects` rows.
-2. **CMS HTTP endpoints** (owned by your app) expose route lookup (`/seo/route`), global settings (`/seo/settings`), and paginated sitemap sources (`/seo/sitemap/:source`) using `toSeoDocument` and `toRedirectKey` from `@nexload-sdk/seo`.
+2. **CMS HTTP endpoints** (owned by your app) expose route lookup (`/api/seo/route`), global settings (`/api/seo/settings`), and paginated sitemap sources (`/api/seo/sitemap/:source`) using `toSeoDocument` and `toRedirectKey` from `@nexload-sdk/seo`.
 3. **Next.js App Router (`@nexload-sdk/seo/next`)** maps `seo-settings` with `toSeoSite` and renders `Metadata` + JSON-LD (`resolveSeo`), `sitemap.xml` (`createSitemap`), `robots.txt` (`createRobots`), and `308` redirects in `proxy.ts`.
 
 ## 1. Payload CMS configuration
 
-Add to your existing Payload config: configure `@payloadcms/plugin-redirects` before `nexloadSeo`, require `alt` on uploads, and enable database transactions on your adapter. Restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
+Add to your existing Payload config: set `serverURL: process.env.CMS_PUBLIC_URL` so upload `url` values are absolute (otherwise relative upload URLs resolve against the storefront origin). Configure `@payloadcms/plugin-redirects` before `nexloadSeo`, require `alt` on uploads, enable database transactions on your adapter, and restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
 
 ```ts
 import { postgresAdapter } from "@payloadcms/db-postgres";
@@ -20,25 +20,45 @@ import { buildConfig } from "payload";
 
 export default buildConfig({
   secret: process.env.PAYLOAD_SECRET!,
+  serverURL: process.env.CMS_PUBLIC_URL,
   db: postgresAdapter({
     pool: { connectionString: process.env.DATABASE_URI! },
   }),
   collections: [
     {
+      slug: "users",
+      auth: true,
+      fields: [
+        {
+          name: "roles",
+          type: "select",
+          hasMany: true,
+          options: ["admin", "seo"],
+          saveToJWT: true,
+          access: {
+            update: ({ req }) => Boolean(req.user?.roles?.includes("admin")),
+          },
+        },
+      ],
+    },
+    {
       slug: "media",
       upload: true,
+      access: { read: () => true },
       fields: [{ name: "alt", type: "text", required: true }],
     },
     {
       slug: "posts",
       versions: { drafts: { autosave: true } },
+      access: { read: () => true },
       fields: [
         { name: "title", type: "text" },
-        { name: "slug", type: "text" },
+        { name: "slug", type: "text", required: true, unique: true, index: true },
         { name: "content", type: "textarea" },
       ],
     },
   ],
+  endpoints: seoEndpoints,
   plugins: [
     redirectsPlugin({ collections: ["posts"] }),
     nexloadSeo({
@@ -47,7 +67,7 @@ export default buildConfig({
       redirects: true,
       sitemapSources: ["posts"],
       settingsAccess: {
-        update: ({ req }) => Boolean(req.user?.roles?.includes("seo")),
+        update: ({ req }) => Boolean(req.user?.roles?.some((r) => r === "admin" || r === "seo")),
       },
       collections: {
         posts: {
@@ -62,24 +82,139 @@ export default buildConfig({
 
 Import `@nexload-sdk/seo/payload/admin.css` in your Payload admin stylesheet for bidirectional search preview styling.
 
-## 2. CMS HTTP endpoints
+## CMS endpoints (you own these)
 
-Expose three read endpoints from your CMS/API layer:
+This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON. Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`.
 
-- **`GET /seo/route?path=...`**:
-  1. Look up live published documents matching the requested path. If found, return `{ kind: "page", page: toSeoDocument(doc, { path }) }`.
-  2. Otherwise, compute `toRedirectKey(path)` and query `redirects` where `from` equals that key. If a target document is published, return `{ kind: "redirect", location: targetPath }`.
-  3. Otherwise, return `{ kind: "missing" }`.
-- **`GET /seo/settings`**: return `payload.findGlobal({ slug: "seo-settings", depth: 1 })`.
-- **`GET /seo/sitemap/posts?page=1`**: query published documents with `draft: false`, `depth: 1`, and return `{ docs: docs.map((doc) => toSeoDocument(doc, { path: ... })), hasNextPage }`.
+```ts
+import { toRedirectKey, toSeoDocument } from "@nexload-sdk/seo";
+import type { Endpoint } from "payload";
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+const pathForPost = (doc: { slug?: string | null }) => `/blog/${doc.slug ?? ""}`;
+
+export const seoEndpoints: Endpoint[] = [
+  {
+    path: "/seo/route",
+    method: "get",
+    handler: async (req) => {
+      const rawPath = req.searchParams.get("path") ?? "/";
+      const requestPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+      const lastSegment = requestPath.split("/").filter(Boolean).at(-1);
+
+      if (lastSegment) {
+        const slug = safeDecodeSegment(lastSegment);
+        const posts = await req.payload.find({
+          collection: "posts",
+          where: {
+            and: [{ slug: { equals: slug } }, { _status: { equals: "published" } }],
+          },
+          draft: false,
+          depth: 1,
+          limit: 1,
+          overrideAccess: false,
+        });
+
+        const doc = posts.docs[0];
+        if (doc && toRedirectKey(pathForPost(doc)) === toRedirectKey(requestPath)) {
+          return Response.json({
+            kind: "page",
+            page: toSeoDocument(doc, { path: pathForPost(doc) }),
+          });
+        }
+      }
+
+      const redirects = await req.payload.find({
+        collection: "redirects",
+        where: { from: { equals: toRedirectKey(requestPath) } },
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+      });
+
+      const row = redirects.docs[0];
+      const ref = row?.to?.reference;
+      if (row?.to?.type === "reference" && ref?.relationTo === "posts" && ref.value) {
+        const targetId = typeof ref.value === "object" ? ref.value.id : ref.value;
+        const targets = await req.payload.find({
+          collection: "posts",
+          where: {
+            and: [{ id: { equals: targetId } }, { _status: { equals: "published" } }],
+          },
+          draft: false,
+          depth: 0,
+          limit: 1,
+          overrideAccess: false,
+        });
+
+        const target = targets.docs[0];
+        if (target?.slug) {
+          return Response.json({
+            kind: "redirect",
+            location: pathForPost(target),
+          });
+        }
+      }
+
+      return Response.json({ kind: "missing" });
+    },
+  },
+  {
+    path: "/seo/settings",
+    method: "get",
+    handler: async (req) => {
+      const settings = await req.payload.findGlobal({
+        slug: "seo-settings",
+        depth: 1,
+        overrideAccess: false,
+      });
+      return Response.json(settings);
+    },
+  },
+  {
+    path: "/seo/sitemap/:source",
+    method: "get",
+    handler: async (req) => {
+      if (req.routeParams?.source !== "posts") {
+        return Response.json({ error: "Unknown sitemap source" }, { status: 404 });
+      }
+
+      const pageParam = Number(req.searchParams.get("page") ?? "1");
+      const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
+
+      const posts = await req.payload.find({
+        collection: "posts",
+        where: { _status: { equals: "published" } },
+        draft: false,
+        depth: 1,
+        limit: 100,
+        page,
+        overrideAccess: false,
+      });
+
+      return Response.json({
+        docs: posts.docs.map((doc) => toSeoDocument(doc, { path: pathForPost(doc) })),
+        hasNextPage: posts.hasNextPage,
+      });
+    },
+  },
+];
+```
 
 ## 3. Next.js App Router wiring
 
 Always check `res.ok` and throw before parsing instead of passing an error body to `toSeoSite`, because failing open would re-enable indexing.
 
-- **`proxy.ts`**: query `/seo/route?path=...` with `{ cache: "no-store" }`, and scope `export const config = { matcher: ["/blog/:path*"] };` to CMS-backed routes only. When `route.kind === "redirect"`, return `NextResponse.redirect(new URL(route.location, request.url), 308)` with `Cache-Control: no-store`.
-- **`app/[...path]/page.tsx`**: call `getSeoRoute(path)` in `generateMetadata` and the page component. If `route.kind !== "page"`, return `{}` in `generateMetadata` and call `notFound()` in the page. Otherwise call `resolveSeo(route.page, toSeoSite(settings, { url }))` to produce `metadata` and `jsonLd`.
-- **`app/sitemap.ts`**: export `export const dynamic = "force-dynamic";`, fetch with `cache: "no-store"`, and call `createSitemap({ site, sources: { posts: ... } })`. Consumers that cache must revalidate sitemap/robots on publish, unpublish and settings changes.
-- **`app/robots.ts`**: export `export const dynamic = "force-dynamic";`, fetch with `cache: "no-store"`, and call `createRobots({ site })`.
+- **`proxy.ts`**: query `/api/seo/route?path=...` with `{ cache: "no-store" }`, and scope `export const config = { matcher: ["/blog/:path*"] };` to CMS-backed routes only. When `route.kind === "redirect"`, return `NextResponse.redirect(new URL(route.location, request.url), 308)` with `Cache-Control: no-store`.
+- **`app/[...path]/page.tsx`**: call `getSeoRoute(path)` (fetching `/api/seo/route?path=...`) and `getSeoSettings()` (fetching `/api/seo/settings`) in `generateMetadata` and the page component. If `route.kind !== "page"`, return `{}` in `generateMetadata` and call `notFound()` in the page. Otherwise call `resolveSeo(route.page, toSeoSite(settings, { url }))` to produce `metadata` and `jsonLd`.
+- **`app/sitemap.ts`**: export `export const dynamic = "force-dynamic";`, fetch `/api/seo/settings` and `/api/seo/sitemap/posts?page=...` with `cache: "no-store"`, and call `createSitemap({ site, sources: { posts: ... } })`. Consumers that cache must revalidate sitemap/robots on publish, unpublish and settings changes.
+- **`app/robots.ts`**: export `export const dynamic = "force-dynamic";`, fetch `/api/seo/settings` with `cache: "no-store"`, and call `createRobots({ site })`.
 
 See [`packages/seo/test/fixtures`](../../../packages/seo/test/fixtures) for the runnable CMS server and Next.js fixture used in HTTP integration tests.

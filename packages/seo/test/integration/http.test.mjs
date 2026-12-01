@@ -310,4 +310,24 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     const html = await res.text();
     assert.ok(html.includes("سلام جدید"), "expected new live post title in HTML");
   });
+
+  await t.test("8. sitemap.xml paginates across 51 published posts", async () => {
+    for (let i = 1; i <= 51; i += 1) {
+      await cms.payload.create({
+        collection: "posts",
+        data: {
+          title: `Post ${i}`,
+          slug: `p${i}`,
+          content: `Body ${i}`,
+          _status: "published",
+        },
+      });
+    }
+
+    const res = await fetch(`${siteUrl}/sitemap.xml`, { redirect: "manual" });
+    assert.equal(res.status, 200);
+    const xml = await res.text();
+    assert.ok(xml.includes("/blog/p26"), "expected sitemap.xml to include /blog/p26");
+    assert.ok(xml.includes("/blog/p51"), "expected sitemap.xml to include /blog/p51");
+  });
 });
