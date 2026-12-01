@@ -272,4 +272,42 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     const text = await res.text();
     assert.match(text, /User-agent:\s*GPTBot\r?\nDisallow:\s*\//i);
   });
+
+  await t.test("7. live Persian slug wins over stored redirect", async () => {
+    const persianPost = await cms.payload.create({
+      collection: "posts",
+      data: {
+        title: "سلام",
+        slug: "سلام",
+        content: "Original Persian post",
+        _status: "published",
+      },
+    });
+
+    await cms.payload.update({
+      collection: "posts",
+      id: persianPost.id,
+      data: {
+        slug: "salam2",
+        _status: "published",
+      },
+    });
+
+    await cms.payload.create({
+      collection: "posts",
+      data: {
+        title: "سلام جدید",
+        slug: "سلام",
+        content: "New Persian post",
+        _status: "published",
+      },
+    });
+
+    const res = await fetch(`${siteUrl}/blog/%D8%B3%D9%84%D8%A7%D9%85`, {
+      redirect: "manual",
+    });
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes("سلام جدید"), "expected new live post title in HTML");
+  });
 });

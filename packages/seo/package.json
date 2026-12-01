@@ -83,6 +83,8 @@
     "@payloadcms/plugin-redirects": "3.86.0",
     "@payloadcms/plugin-seo": "3.86.0",
     "@types/node": "catalog:",
+    "@types/react": "~19.2.0",
+    "@types/react-dom": "~19.2.0",
     "eslint": "catalog:",
     "next": "16.2.12",
     "payload": "3.86.0",

@@ -10,14 +10,19 @@ End-to-end walkthrough of connecting Payload CMS and Next.js App Router using `@
 
 ## 1. Payload CMS configuration
 
-Configure `@payloadcms/plugin-redirects` before `nexloadSeo`, require `alt` on uploads, and enable database transactions on your adapter:
+Add to your existing Payload config: configure `@payloadcms/plugin-redirects` before `nexloadSeo`, require `alt` on uploads, and enable database transactions on your adapter. Restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
 
 ```ts
+import { postgresAdapter } from "@payloadcms/db-postgres";
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import { buildConfig } from "payload";
 
 export default buildConfig({
+  secret: process.env.PAYLOAD_SECRET!,
+  db: postgresAdapter({
+    pool: { connectionString: process.env.DATABASE_URI! },
+  }),
   collections: [
     {
       slug: "media",
@@ -42,7 +47,7 @@ export default buildConfig({
       redirects: true,
       sitemapSources: ["posts"],
       settingsAccess: {
-        update: ({ req }) => Boolean(req.user),
+        update: ({ req }) => Boolean(req.user?.roles?.includes("seo")),
       },
       collections: {
         posts: {
@@ -70,9 +75,11 @@ Expose three read endpoints from your CMS/API layer:
 
 ## 3. Next.js App Router wiring
 
-- **`proxy.ts`**: query `/seo/route?path=...` with `{ cache: "no-store" }`. When `route.kind === "redirect"`, return `NextResponse.redirect(new URL(route.location, request.url), 308)` with `Cache-Control: no-store`.
+Always check `res.ok` and throw before parsing instead of passing an error body to `toSeoSite`, because failing open would re-enable indexing.
+
+- **`proxy.ts`**: query `/seo/route?path=...` with `{ cache: "no-store" }`, and scope `export const config = { matcher: ["/blog/:path*"] };` to CMS-backed routes only. When `route.kind === "redirect"`, return `NextResponse.redirect(new URL(route.location, request.url), 308)` with `Cache-Control: no-store`.
 - **`app/[...path]/page.tsx`**: call `getSeoRoute(path)` in `generateMetadata` and the page component. If `route.kind !== "page"`, return `{}` in `generateMetadata` and call `notFound()` in the page. Otherwise call `resolveSeo(route.page, toSeoSite(settings, { url }))` to produce `metadata` and `jsonLd`.
-- **`app/sitemap.ts`**: call `createSitemap({ site, sources: { posts: ... } })`.
-- **`app/robots.ts`**: call `createRobots({ site })`.
+- **`app/sitemap.ts`**: export `export const dynamic = "force-dynamic";`, fetch with `cache: "no-store"`, and call `createSitemap({ site, sources: { posts: ... } })`. Consumers that cache must revalidate sitemap/robots on publish, unpublish and settings changes.
+- **`app/robots.ts`**: export `export const dynamic = "force-dynamic";`, fetch with `cache: "no-store"`, and call `createRobots({ site })`.
 
 See [`packages/seo/test/fixtures`](../../../packages/seo/test/fixtures) for the runnable CMS server and Next.js fixture used in HTTP integration tests.

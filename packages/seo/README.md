@@ -25,14 +25,19 @@ Install the optional peer dependencies required by the entry points you use:
 
 ## CMS setup
 
-Configure `@payloadcms/plugin-redirects` **before** `nexloadSeo` when `redirects: true`, include every SEO collection in its `collections` array, and require `alt` on your uploads collection:
+Add to your existing Payload config: configure `@payloadcms/plugin-redirects` **before** `nexloadSeo` when `redirects: true`, include every SEO collection in its `collections` array, and require `alt` on your uploads collection. Restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
 
 ```ts
+import { postgresAdapter } from "@payloadcms/db-postgres";
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import { buildConfig } from "payload";
 
 export default buildConfig({
+  secret: process.env.PAYLOAD_SECRET!,
+  db: postgresAdapter({
+    pool: { connectionString: process.env.DATABASE_URI! },
+  }),
   collections: [
     {
       slug: "media",
@@ -59,7 +64,7 @@ export default buildConfig({
       redirects: true,
       sitemapSources: ["posts"],
       settingsAccess: {
-        update: ({ req }) => Boolean(req.user),
+        update: ({ req }) => Boolean(req.user?.roles?.includes("seo")),
       },
       collections: {
         posts: {
@@ -82,6 +87,8 @@ Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/p
 
 ### Metadata and JSON-LD (`app/[...path]/page.tsx`)
 
+Always check `res.ok` and throw before parsing instead of passing an error body to `toSeoSite`, because failing open would re-enable indexing.
+
 ```tsx
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -89,13 +96,17 @@ import { toSeoSite, type SeoRoute, type SeoSettingsDoc } from "@nexload-sdk/seo"
 import { resolveSeo } from "@nexload-sdk/seo/next";
 
 async function getSeoRoute(path: string): Promise<SeoRoute> {
-  const res = await fetch(`${process.env.CMS_URL}/seo/route?path=${encodeURIComponent(path)}`);
-  return res.json();
+  const res = await fetch(`${process.env.CMS_URL}/seo/route?path=${encodeURIComponent(path)}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Failed to fetch SEO route: ${res.status}`);
+  return (await res.json()) as SeoRoute;
 }
 
 async function getSeoSettings(): Promise<SeoSettingsDoc> {
-  const res = await fetch(`${process.env.CMS_URL}/seo/settings`);
-  return res.json();
+  const res = await fetch(`${process.env.CMS_URL}/seo/settings`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch SEO settings: ${res.status}`);
+  return (await res.json()) as SeoSettingsDoc;
 }
 
 export async function generateMetadata({
@@ -132,20 +143,28 @@ export default async function Page({ params }: { params: Promise<{ path: string[
 
 ### Sitemap (`app/sitemap.ts`)
 
+Use `dynamic = "force-dynamic"` and `cache: "no-store"` so Next.js does not prerender stale output; consumers that cache must revalidate sitemap/robots on publish, unpublish and settings changes.
+
 ```ts
 import type { MetadataRoute } from "next";
-import { toSeoSite, type SeoDocument } from "@nexload-sdk/seo";
+import { toSeoSite, type SeoDocument, type SeoSettingsDoc } from "@nexload-sdk/seo";
 import { createSitemap } from "@nexload-sdk/seo/next";
 
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const settings = await fetch(`${process.env.CMS_URL}/seo/settings`).then((r) => r.json());
+  const settingsRes = await fetch(`${process.env.CMS_URL}/seo/settings`, { cache: "no-store" });
+  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
+  const settings = (await settingsRes.json()) as SeoSettingsDoc;
   const site = toSeoSite(settings, { url: process.env.SITE_URL! });
 
   const generate = createSitemap({
     site,
     sources: {
       posts: async (page) => {
-        const res = await fetch(`${process.env.CMS_URL}/seo/sitemap/posts?page=${page}`);
+        const res = await fetch(`${process.env.CMS_URL}/seo/sitemap/posts?page=${page}`, {
+          cache: "no-store",
+        });
         if (!res.ok) throw new Error(`Sitemap source failed: ${res.status}`);
         return (await res.json()) as { docs: SeoDocument[]; hasNextPage: boolean };
       },
@@ -160,11 +179,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
 ```ts
 import type { MetadataRoute } from "next";
-import { toSeoSite } from "@nexload-sdk/seo";
+import { toSeoSite, type SeoSettingsDoc } from "@nexload-sdk/seo";
 import { createRobots } from "@nexload-sdk/seo/next";
 
+export const dynamic = "force-dynamic";
+
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const settings = await fetch(`${process.env.CMS_URL}/seo/settings`).then((r) => r.json());
+  const settingsRes = await fetch(`${process.env.CMS_URL}/seo/settings`, { cache: "no-store" });
+  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
+  const settings = (await settingsRes.json()) as SeoSettingsDoc;
   const site = toSeoSite(settings, { url: process.env.SITE_URL! });
 
   return createRobots({ site });
@@ -173,7 +196,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 
 ### Route lookup and 308 redirects (`proxy.ts`)
 
-On the CMS/API side, check live published routes first, then normalize unknown paths with `toRedirectKey(path)` to query the `redirects` collection. On the Next.js side, issue a `308` permanent redirect with `Cache-Control: no-store` from `proxy.ts`:
+On the CMS/API side, check live published routes first, then normalize unknown paths with `toRedirectKey(path)` to query the `redirects` collection. On the Next.js side, issue a `308` permanent redirect with `Cache-Control: no-store` from `proxy.ts`, and scope `config.matcher` to CMS-backed routes only:
 
 ```ts
 import { NextResponse, type NextRequest } from "next/server";
@@ -195,6 +218,10 @@ export async function proxy(request: NextRequest) {
 
   return NextResponse.next();
 }
+
+export const config = {
+  matcher: ["/blog/:path*"],
+};
 ```
 
 ## Indexing vs crawling

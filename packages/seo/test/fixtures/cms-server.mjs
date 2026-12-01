@@ -8,6 +8,14 @@ import { getPayload } from "payload";
 import { toRedirectKey, toSeoDocument } from "../../dist/index.js";
 import { createSeoFixtureConfig } from "../integration/fixture.mjs";
 
+function safeDecodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 function sendJson(res, status, body) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(body));
@@ -37,7 +45,8 @@ export async function startCmsServer({ directory, port = 0 }) {
         const decodedPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
 
         if (decodedPath.startsWith("/blog/")) {
-          const slug = decodedPath.slice("/blog/".length);
+          const rawSlug = decodedPath.slice("/blog/".length);
+          const slug = safeDecodeSegment(rawSlug);
           if (slug && !slug.includes("/")) {
             const posts = await payload.find({
               collection: "posts",
