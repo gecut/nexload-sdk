@@ -5,7 +5,7 @@ import { convertMoney } from "@nexload-sdk/persian/money";
 
 import type { SeoDocument, SeoSite } from "../types";
 
-import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, toAbsoluteUrl, tryAbsoluteUrl } from "../url";
+import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, tryAbsoluteUrl } from "../url";
 
 type JsonLdNode = Record<string, unknown>;
 
@@ -93,15 +93,21 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
 
   const graph: JsonLdNode[] = [organization, website];
 
-  if (doc.breadcrumbs && doc.breadcrumbs.length > 0) {
+  const breadcrumbItems = (doc.breadcrumbs ?? []).flatMap((item) => {
+    const url = tryAbsoluteUrl(siteOrigin, item.path);
+
+    return url === undefined ? [] : [{ name: item.name, url }];
+  });
+
+  if (breadcrumbItems.length > 0) {
     graph.push({
       "@type": "BreadcrumbList",
       "@id": `${canonical}#breadcrumb`,
-      itemListElement: doc.breadcrumbs.map((item, index) => ({
+      itemListElement: breadcrumbItems.map((item, index) => ({
         "@type": "ListItem",
         position: index + 1,
         name: item.name,
-        item: toAbsoluteUrl(siteOrigin, item.path),
+        item: item.url,
       })),
     });
   }

@@ -881,6 +881,19 @@ test("automatic redirects reject public-update when database transactions are di
     });
 
     assert.equal(stored.slug, "x1");
+
+    // A public edit that keeps the path writes no redirect, so it needs no transaction.
+    const retitled = await payload.update({
+      collection: "posts",
+      id: created.id,
+      data: {
+        title: "NoTx retitled",
+        _status: "published",
+      },
+    });
+
+    assert.equal(retitled.title, "NoTx retitled");
+    assert.equal(retitled.slug, "x1");
   } finally {
     await payload.destroy();
     await rm(directory, { force: true, recursive: true });

@@ -155,9 +155,11 @@ export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
     if (parsed === null) {
       throw new TypeError("Invalid absolute URL");
     }
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new TypeError("Invalid absolute URL");
     }
+
+    return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
   }
 
   return `${origin}${encodePath(pathOrUrl)}`;

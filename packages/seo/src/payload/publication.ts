@@ -13,6 +13,7 @@ import { logger } from "@nexload-sdk/logger";
 
 import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options";
 
+import { toRedirectKey } from "../url";
 import { writeRedirect } from "./redirects";
 
 let defaultLogger: Logger | undefined;
@@ -173,7 +174,17 @@ function createPublicationBeforeChange(
       previousPublic,
     });
 
-    if (redirectsEnabled && kind === "public-update" && !(await req.transactionID)) {
+    const mayMovePublicPath =
+      redirectsEnabled &&
+      kind === "public-update" &&
+      previousPublic !== null &&
+      !previousPublic.deletedAt &&
+      typeof collectionOptions.path === "function" &&
+      toRedirectKey(collectionOptions.path(previousPublic)) !==
+        toRedirectKey(collectionOptions.path({ ...previousPublic, ...incoming }));
+
+    // Only a path change writes a redirect row, so only then must the write be transactional.
+    if (mayMovePublicPath && !(await req.transactionID)) {
       throw new Error(
         "[nexload-seo] automatic redirects require database transactions; enable them on the database adapter",
       );

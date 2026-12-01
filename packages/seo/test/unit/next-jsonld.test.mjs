@@ -246,3 +246,25 @@ test("emits breadcrumbs with absolute encoded items", () => {
     },
   ]);
 });
+
+test("drops malformed breadcrumb items instead of throwing", () => {
+  const doc = toSeoDocument(
+    { id: 5, title: "Bag" },
+    {
+      path: "/shop/bag",
+      breadcrumbs: [
+        { name: "Home", path: "/" },
+        { name: "Broken", path: "https://" },
+        { name: "Bag", path: "/shop/bag" },
+      ],
+    },
+  );
+
+  const { jsonLd } = resolveSeo(doc, site);
+  const breadcrumb = JSON.parse(jsonLd)["@graph"].find((node) => node["@type"] === "BreadcrumbList");
+
+  assert.deepEqual(breadcrumb.itemListElement, [
+    { "@type": "ListItem", position: 1, name: "Home", item: "https://shop.example/" },
+    { "@type": "ListItem", position: 2, name: "Bag", item: "https://shop.example/shop/bag" },
+  ]);
+});

@@ -110,6 +110,12 @@ test("toAbsoluteUrl normalizes paths and full URLs", () => {
     () => toAbsoluteUrl(site, "https://"),
     (err) => err instanceof TypeError && err.message === "Invalid absolute URL",
   );
+  for (const nonWeb of ["data:image/png;base64,AAAA", "ftp://files.example/a.jpg", "mailto:a@b.example"]) {
+    assert.throws(
+      () => toAbsoluteUrl(site, nonWeb),
+      (err) => err instanceof TypeError && err.message === "Invalid absolute URL",
+    );
+  }
 });
 
 test("canonicalUrlOf and isSelfCanonical", () => {

@@ -840,7 +840,7 @@ The plugin does not normalize slugs itself; configure a unique, required slug fi
 
 ## Limits
 
-* **Transactions & redirects:** Automatic redirects require database transactions (writes are rejected otherwise); `@payloadcms/plugin-redirects` must be configured before `nexloadSeo` and its `collections` must include every SEO collection.
+* **Transactions & redirects:** Automatic redirects require database transactions: without them, a public write that changes the document path is rejected (other edits still save); `@payloadcms/plugin-redirects` must be configured before `nexloadSeo` and its `collections` must include every SEO collection.
 * **Not supported in v1 (startup error):** Payload content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, an existing top-level `meta`, `publishedAt` or `contentUpdatedAt` field.
 * **Known limitations:**
   * Two concurrent renames of the same document can record only one redirect (no row locking).

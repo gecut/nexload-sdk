@@ -289,7 +289,7 @@ Global slug: `"seo-settings"`. `access`: `{ read: options.settingsAccess.read ??
 - `[nexload-seo] redirects: true requires @payloadcms/plugin-redirects to be configured before nexloadSeo`
 - `[nexload-seo] @payloadcms/plugin-redirects "collections" must include "${slug}"`
 - `[nexload-seo] a global named "seo-settings" already exists`
-- `[nexload-seo] automatic redirects require database transactions; enable them on the database adapter`
+- `[nexload-seo] automatic redirects require database transactions; enable them on the database adapter` (thrown only when a public write changes the document path)
 
 ---
 
