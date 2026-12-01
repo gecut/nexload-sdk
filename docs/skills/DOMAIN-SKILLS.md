@@ -52,6 +52,9 @@ All skills comply with the **Agent Skills Specification v1.0**, featuring progre
 ### J. Payload Revalidate Skill (`skills/payload-revalidate`)
 - [`payload-revalidate`](../../skills/payload-revalidate/SKILL.md) covers per-transaction Payload CMS cache revalidation hooks, bulk `skipRevalidate` + `send()` invalidation, Next.js App Router receiver setup (`createRevalidateHandler`), and in-memory testing (`createTestRevalidator`).
 
+### K. SEO Skill (`skills/seo`)
+- [`seo`](../../skills/seo/SKILL.md) covers Payload CMS + Next.js App Router SEO publishing with `@nexload-sdk/seo`: `nexloadSeo` plugin (`meta` fields, `seo-settings` global, `publishedAt`/`contentUpdatedAt` freshness, automatic redirects), `resolveSeo` metadata and JSON-LD, `createSitemap`, `createRobots` AI crawler presets, and `toRedirectKey` 308 redirect lookup.
+
 ---
 
 ## 2. Distributing & Installing Skills

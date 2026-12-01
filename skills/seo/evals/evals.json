@@ -1,0 +1,73 @@
+{
+  "skill_name": "seo",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Set up @nexload-sdk/seo end-to-end on a Payload CMS + Next.js App Router storefront (collections: 'products' and 'posts' with drafts, 'media' uploads with alt text).",
+      "expected_output": "Configures redirectsPlugin({ collections: ['products', 'posts'] }) before nexloadSeo({ siteUrl, uploadsCollection: 'media', redirects: true, sitemapSources: ['products', 'posts'], settingsAccess: { update: ... }, collections: { ... } }) on a transaction-capable DB adapter, imports @nexload-sdk/seo/payload/admin.css, fetches SEO route and settings over HTTP in Next.js with res.ok checks and cache: 'no-store' (never calling getPayload() from Next.js), returns resolveSeo(route.page, site).metadata in generateMetadata, renders jsonLd only when non-null, exports force-dynamic createSitemap and createRobots, and handles 308 redirects with Cache-Control: no-store in proxy.ts.",
+      "expectations": [
+        "Configures @payloadcms/plugin-redirects before nexloadSeo in payload.config.ts with every SEO collection ('products' and 'posts') included in redirectsPlugin({ collections }).",
+        "Passes a real permission check in settingsAccess.update (not () => true or any signed-in user) and uses a transaction-capable database adapter.",
+        "Imports '@nexload-sdk/seo/payload/admin.css' in the Payload admin stylesheet.",
+        "In Next.js, reads CMS data over HTTP with res.ok checks and cache: 'no-store' (never calling getPayload() from Next.js), maps with toSeoSite/toSeoDocument, returns resolveSeo(...).metadata in generateMetadata, and renders the JSON-LD script only when jsonLd !== null.",
+        "Wires app/sitemap.ts and app/robots.ts with export const dynamic = 'force-dynamic', createSitemap, and createRobots, plus proxy.ts issuing 308 redirects with Cache-Control: no-store and a CMS-route matcher."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "Why does our /sitemap.xml return empty or fail completely when just one of our three CMS sitemap sources times out or returns 500, and how should we fix it with @nexload-sdk/seo/next?",
+      "expected_output": "Replaces manual Promise.all / single-request limit fetching with createSitemap({ site, sources }) from @nexload-sdk/seo/next, explaining that createSitemap paginates each source (up to 1,000 pages), catches per-source failures, logs seo.sitemap.source_failed (warn), emits entries from the healthy sources, and only throws 'All sitemap sources failed' if every attempted source fails.",
+      "expectations": [
+        "Identifies that manual fetching (e.g. Promise.all without isolation or throwing on the first source) drops the entire sitemap when one source fails.",
+        "Uses createSitemap({ site, sources }) from '@nexload-sdk/seo/next' with one async (page) => { docs, hasNextPage } callback per source that throws when !res.ok.",
+        "Explains that createSitemap isolates each source: a failing source (or one exceeding 1,000 pages) logs seo.sitemap.source_failed (warn) while remaining sources still emit, and createSitemap only throws if all attempted sources fail."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "robots_indexing",
+      "prompt": "We want to block AI training crawlers like GPTBot and ClaudeBot while staying visible in ChatGPT Search, and we also want to deindex our /lab section without blocking it in robots.txt. How do we configure this?",
+      "expected_output": "Sets seo-settings.robots.aiCrawlers to 'search-only' (the default, which allows OAI-SearchBot, Claude-SearchBot, and PerplexityBot while disallowing GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, and CCBot, and prevents custom rules from re-opening blocked training bots), and deindexes /lab documents via meta.noIndex: true (keeping /lab crawlable in robots.txt so search engines can read the noindex directive and omit /lab from sitemap and JSON-LD).",
+      "expectations": [
+        "Uses seo-settings.robots.aiCrawlers = 'search-only' (default) in createRobots rather than hand-listing AI bots, noting it allows OAI-SearchBot, Claude-SearchBot, and PerplexityBot while disallowing GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, and CCBot.",
+        "Notes that custom robots.rules cannot re-open an agent blocked by the active preset.",
+        "Sets meta.noIndex: true on /lab documents (rather than Disallow: /lab in robots.txt) so crawlers can still fetch the page, observe noindex, and exclude it from sitemap and JSON-LD."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "redirects",
+      "prompt": "When editors rename a published post's slug (or edit a draft before publishing), old URLs return 404 or draft edits create bogus redirects. How does @nexload-sdk/seo handle slug rename redirects?",
+      "expected_output": "Enables redirects: true in nexloadSeo with collection path(doc) functions, @payloadcms/plugin-redirects configured before nexloadSeo with all SEO collections, and a transaction-capable DB adapter. Explains that the plugin reads the stored public document (ignoring drafts, autosaves, trashing, and draft restores), compares toRedirectKey(previousPublicPath) vs toRedirectKey(nextPath), preserves any existing redirect row (seo.redirect.preserved), writes a reference redirect (seo.redirect.written) in the same transaction, and pairs with proxy.ts returning 308 + Cache-Control: no-store using toRedirectKey(pathname) on unknown routes.",
+      "expectations": [
+        "Configures @payloadcms/plugin-redirects before nexloadSeo with every SEO collection in collections, sets redirects: true and per-collection path(doc) in nexloadSeo, and requires database transactions.",
+        "Explains that nexloadSeo reads the stored public document in beforeChange/afterChange so draft saves and autosaves do not create redirects, and normalizes paths with toRedirectKey (handling Persian/percent-encoded slugs).",
+        "Notes that existing manual redirect rows are preserved (seo.redirect.preserved) rather than overwritten, while new renames write one reference redirect (seo.redirect.written) and Next.js proxy.ts serves 308 with Cache-Control: no-store."
+      ]
+    },
+    {
+      "id": 5,
+      "category": "schema_pricing",
+      "prompt": "Our Payload products store prices in Tomans (IRT), and we want Product JSON-LD Offer schema in Iranian Rials (IRR) without manually multiplying by 10.",
+      "expected_output": "Passes entity: { kind: 'product', sku, images, inStock, price: { amount, unit: 'IRT' } } to toSeoDocument, then passes the SeoDocument to resolveSeo(doc, site). Explains that resolveSeo uses convertMoney(price, 'IRR') from @nexload-sdk/persian/money to emit priceCurrency: 'IRR' with price as a decimal string, and omits the Offer with a seo.schema.offer_skipped warning if the price is invalid or negative (and omits JSON-LD entirely if noindex or non-self-canonical).",
+      "expectations": [
+        "Passes price: { amount, unit: 'IRT' } (Money from @nexload-sdk/persian/money) inside entity: { kind: 'product', ... } to toSeoDocument instead of multiplying by 10 manually.",
+        "Explains that resolveSeo converts the price to IRR via convertMoney and emits priceCurrency: 'IRR' with price as a decimal string.",
+        "Notes that invalid or negative prices omit the Offer and log seo.schema.offer_skipped (warn), and that jsonLd is null when site.indexing is false, doc.meta.noIndex is true, or the document is not self-canonical."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "unsupported_v1",
+      "prompt": "We have a bilingual Payload CMS app with config.localization enabled (en and fa locales). How do we configure @nexload-sdk/seo for localized SEO fields and localized sitemaps?",
+      "expected_output": "Explains clearly that @nexload-sdk/seo v1 does not support Payload content localization (config.localization) or experimental.localizeStatus, and throws a startup error ('[nexload-seo] Payload content localization (config.localization) is not supported in v1'). Does not propose a workaround.",
+      "expectations": [
+        "States directly that Payload content localization (config.localization) and experimental.localizeStatus are not supported in @nexload-sdk/seo v1.",
+        "Mentions that nexloadSeo throws the startup error '[nexload-seo] Payload content localization (config.localization) is not supported in v1' when config.localization is set.",
+        "Does not invent or suggest a workaround for localized SEO in v1."
+      ]
+    }
+  ]
+}

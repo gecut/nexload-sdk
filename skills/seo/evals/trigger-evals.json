@@ -1,0 +1,16 @@
+[
+  { "query": "Add @nexload-sdk/seo to a Payload CMS + Next.js App Router storefront for metadata and JSON-LD", "should_trigger": true },
+  { "query": "Fix our Next.js sitemap.ts returning empty when one CMS source fails", "should_trigger": true },
+  { "query": "Configure robots.txt with createRobots to block GPTBot and ClaudeBot while keeping OAI-SearchBot", "should_trigger": true },
+  { "query": "Set up automatic 308 redirects when a published Payload post slug changes", "should_trigger": true },
+  { "query": "Render Product JSON-LD Offer schema with IRT to IRR price conversion in resolveSeo", "should_trigger": true },
+  { "query": "Fix double title template and JSON-LD appearing on noindex pages in Next.js", "should_trigger": true },
+  { "query": "Handle Persian and percent-encoded slugs in canonical URLs and toRedirectKey", "should_trigger": true },
+  { "query": "Track publishedAt and contentUpdatedAt freshness fields in Payload CMS with nexloadSeo", "should_trigger": true },
+  { "query": "Invalidate Next.js cache tags with createRevalidator and payload-revalidate on publish", "should_trigger": false },
+  { "query": "Configure @nexload-sdk/logger with request trace context and redaction in a Node.js API", "should_trigger": false },
+  { "query": "Normalize Persian product titles and compute toSearchKey with @nexload-sdk/persian", "should_trigger": false },
+  { "query": "Build a responsive React product card component with Tailwind CSS", "should_trigger": false },
+  { "query": "Add a minor-unit Toman money field to a Payload collection using @nexload-sdk/payload-fields", "should_trigger": false },
+  { "query": "Create a /api/health readiness route handler in Next.js using @nexload-sdk/healthcheck-next", "should_trigger": false }
+]

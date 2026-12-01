@@ -101,6 +101,7 @@ npx skills add gecut/nexload-sdk --skill persian
 # Install the Payload Preset skill
 npx skills add gecut/nexload-sdk --skill payload-preset
 npx skills add gecut/nexload-sdk --skill payload-revalidate
+npx skills add gecut/nexload-sdk --skill seo
 
 # View all available skills
 npx skills add gecut/nexload-sdk --list
