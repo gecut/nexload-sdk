@@ -1,6 +1,6 @@
 # SEO, GEO and AEO for Payload + Next.js (design, revision 3)
 
-Status: backlog. [SEO v1 implementation plan](../plans/backlog/2026-11-28-seo-v1.md).
+Status: implemented (v1). Plan: [2026-11-30-seo-v1](../plans/2026-11-30-seo-v1.md).
 Revision 3 adopts a single package, separates indexing from crawler access, and defines the
 public publication lifecycle. The linked plan defines the implementation scope.
 

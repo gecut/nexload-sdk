@@ -1,7 +1,7 @@
 {
   "name": "@nexload-sdk/seo",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.",
   "keywords": [

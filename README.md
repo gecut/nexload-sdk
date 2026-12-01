@@ -73,6 +73,7 @@ These packages solve separate problems and can be used independently.
 | [`@nexload-sdk/payload-editor`](https://gecut.github.io/nexload-sdk/packages/payload-editor/)         | Building deterministic Payload Lexical editor configurations from explicit presets and feature options.        |
 | [`@nexload-sdk/payload-operations`](https://gecut.github.io/nexload-sdk/packages/payload-operations/) | Exposing typed custom Payload operations through shared Zod contracts, secure endpoints, and the native SDK.   |
 | [`@nexload-sdk/payload-schema`](https://gecut.github.io/nexload-sdk/packages/payload-schema/)         | Defining canonical field validation and normalization once, then reusing it as Payload fields and Zod schemas. |
+| [`@nexload-sdk/seo`](https://gecut.github.io/nexload-sdk/packages/seo/)                               | Portable SEO contracts, Next.js metadata/JSON-LD/sitemap/robots helpers, and Payload SEO plugin with settings and automatic redirects. |
 
 `payload-fields` owns specific field behavior and Admin UI integrations.
 `payload-editor` owns Lexical configuration. `payload-schema` owns canonical
