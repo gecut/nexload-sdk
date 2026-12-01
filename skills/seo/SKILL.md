@@ -62,6 +62,11 @@ Web (Next.js)
 - **Route params:** decoding a param for a database `where` is fine. Never encode `path` yourself, and never compare redirect keys without `toRedirectKey`.
 - **Static `disallow`:** `createRobots({ site, disallow })` merges with the admin list (union). Neither replaces the other.
 - **A section that is not CMS content** (plain Next routes): set `robots: { index: false }` in that layout's `metadata`; do not `Disallow` it.
+- **Several collections:** route `/api/seo/route` by URL prefix (one `path` rule per collection, the same functions passed to `nexloadSeo`). Put the endpoints in their own module and import it into `payload.config.ts`.
+- **Title field:** `toSeoDocument` reads `title`. For a collection that uses `name`, pass `{ ...doc, title: doc.name }`.
+- **`_status` filter:** only on collections with drafts. Collections without drafts have no `_status`.
+- **`settingsAccess.read`:** keep it public (the default). The settings endpoint reads anonymously; a restricted read breaks pages, sitemap and robots.
+- **One lookup per request:** wrap the web's route fetch in React `cache()` so `generateMetadata` and the page share one call.
 - **Renames before installing the plugin:** create redirect rows yourself, with `from: toRedirectKey(oldPath)` and a reference `to`.
 
 ## Not supported in v1 (startup error)
