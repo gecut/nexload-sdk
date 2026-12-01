@@ -6842,3 +6842,969 @@ Title trims whitespace and requires three characters. SKU trims, uppercases and 
 Choose SKU and enter `ab`. The canonical output is `"AB"`.
 
 [API reference](/nexload-sdk/packages/payload-schema/api/).
+
+---
+
+# seo — Agent usage
+
+Configure a coding agent for @nexload-sdk/seo.
+
+**Topic:** agents
+**Package:** `@nexload-sdk/seo` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/agents/
+## Install matching skills
+
+Install the skills whose triggers match the task.
+
+### seo
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/seo/SKILL.md)
+
+```text
+Use when adding or reviewing SEO in a Payload CMS + Next.js App Router project with @nexload-sdk/seo: page metadata, canonical URLs, Open Graph, JSON-LD (Product, Article, Organization, BreadcrumbList), sitemap.ts, robots.ts, AI crawler rules (GPTBot, ClaudeBot, OAI-SearchBot, PerplexityBot), noindex vs robots.txt, Persian or percent-encoded slugs, IRT/IRR prices in schema, a seo-settings admin screen, publishedAt/contentUpdatedAt freshness, or automatic redirects when a slug changes. Also use when a sitemap is empty because one source failed, a title template applies twice, or old URLs 404 after a rename. Do not use for cache revalidation (use payload-revalidate), Persian text normalization (use persian), or logging (use logger).
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill seo
+```
+
+The `seo` skill covers the three-entry split (`.`, `./next`, `./payload`), CMS endpoints ownership (`overrideAccess: false` and published filters), `resolveSeo` metadata and JSON-LD rules, `createSitemap` fault isolation and pagination, `createRobots` AI crawler presets, `proxy.ts` 308 redirects with `toRedirectKey`, indexing vs crawling, Persian URL handling, v1 startup errors, and HTTP verification checks.
+
+## Project AGENTS.md
+
+```markdown
+For @nexload-sdk/seo, load seo when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+```
+
+## Package context
+
+[Scoped Markdown bundle](/nexload-sdk/packages/seo/llms.txt).
+
+## Prompts
+
+```text
+Wire @nexload-sdk/seo for my posts collection, Payload /api/seo/* endpoints, and Next.js metadata, sitemap, robots, and proxy.ts using the seo skill.
+```
+
+```text
+Review my @nexload-sdk/seo setup for Persian URLs, noindex vs robots.txt, and sitemap fault isolation. Check against the v1 startup errors and limits.
+```
+
+---
+
+# API Reference & Compatibility
+
+Public exports, runtime constraints, and logging events.
+
+**Topic:** api
+**Package:** `@nexload-sdk/seo` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/api/
+The inventory is generated from the package source exports across `.`, `./next`, and `./payload`.
+
+## Functions
+
+### `createRobots`
+
+```ts
+createRobots(options: { site: SeoSite; disallow?: string[]; }) => MetadataRoute.Robots
+```
+
+**Exported from:** `@nexload-sdk/seo/next`
+
+Generate Next.js `robots.txt` rules with AI crawler presets and baseline disallows.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/robots.ts#L56)
+
+### `createSitemap`
+
+```ts
+createSitemap(options: { site: SeoSite; sources: Record<string, SeoSitemapSource>; logger?: Logger; }) => () => Promise<MetadataRoute.Sitemap>
+```
+
+**Exported from:** `@nexload-sdk/seo/next`
+
+Create a Next.js sitemap collector with fault isolation, pagination, and deduplication.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L132)
+
+### `nexloadSeo`
+
+```ts
+nexloadSeo(options: NexloadSeoOptions) => Plugin
+```
+
+**Exported from:** `@nexload-sdk/seo/payload`
+
+Payload CMS plugin that installs SEO meta fields, `seo-settings` global, and Persian labels.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/plugin.ts#L10)
+
+### `resolveSeo`
+
+```ts
+resolveSeo(doc: SeoDocument, site: SeoSite, options?: { logger?: Logger; }) => { metadata: Metadata; jsonLd: string | null; }
+```
+
+**Exported from:** `@nexload-sdk/seo/next`
+
+Resolve Next.js `Metadata` and JSON-LD script payload for a document and site.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/resolve.ts#L165)
+
+### `toRedirectKey`
+
+```ts
+toRedirectKey(path: string) => string
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Normalize a path into a canonical redirect lookup key with decoded segments and preserved separators.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/url.ts#L128)
+
+### `toSeoDocument`
+
+```ts
+toSeoDocument(doc: SeoSourceDoc, options: { path: string; entity?: SeoEntity; breadcrumbs?: SeoDocument["breadcrumbs"]; }) => SeoDocument
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Project a Payload collection document into a normalized `SeoDocument` contract.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/document.ts#L41)
+
+### `toSeoSite`
+
+```ts
+toSeoSite(settings: SeoSettingsDoc | null | undefined, options: { url: string; }) => SeoSite
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Project a Payload `seo-settings` global document into a normalized `SeoSite` contract.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/site.ts#L103)
+
+## Types
+
+### `NexloadSeoCollectionOptions`
+
+```ts
+type NexloadSeoCollectionOptions = {
+  freshness?: string[];
+  path?: (doc: { slug?: string | null } & Record<string, unknown>) => string;
+};
+```
+
+**Exported from:** `@nexload-sdk/seo/payload`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/options.ts#L7)
+
+### `NexloadSeoOptions`
+
+```ts
+type NexloadSeoOptions = {
+  siteUrl: string;
+  settingsAccess: {
+    update: NonNullable<GlobalAccess["update"]>;
+    read?: GlobalAccess["read"];
+  };
+  collections: Record<string, NexloadSeoCollectionOptions>;
+  uploadsCollection?: string;
+  redirects?: boolean;
+  sitemapSources?: string[];
+};
+```
+
+**Exported from:** `@nexload-sdk/seo/payload`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/options.ts#L12)
+
+### `SeoAiCrawlerPolicy`
+
+```ts
+type SeoAiCrawlerPolicy = "allow-all" | "search-only" | "block-all-ai";
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L33)
+
+### `SeoDocument`
+
+```ts
+type SeoDocument = {
+  id: string;
+  path: string;
+  title: string;
+  meta: {
+    title?: string;
+    description?: string;
+    image?: SeoImage;
+    canonicalUrl?: string;
+    noIndex?: boolean;
+    noFollow?: boolean;
+    noSnippet?: boolean;
+  };
+  publishedAt?: string;
+  contentUpdatedAt?: string;
+  breadcrumbs?: ReadonlyArray<{ name: string; path: string }>;
+  entity?: SeoEntity;
+};
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L9)
+
+### `SeoEntity`
+
+```ts
+type SeoEntity =
+  | { kind: "article"; author: { id: string; name: string } }
+  | { kind: "product"; sku: string; images: string[]; price?: Money; inStock: boolean };
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L5)
+
+### `SeoImage`
+
+```ts
+type SeoImage = { url: string; alt: string; width?: number; height?: number };
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L3)
+
+### `SeoRoute`
+
+```ts
+type SeoRoute =
+  | { kind: "page"; page: SeoDocument }
+  | { kind: "redirect"; location: string }
+  | { kind: "missing" };
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L28)
+
+### `SeoSettingsDoc`
+
+```ts
+type SeoSettingsDoc = {
+  general?: {
+    siteName?: string | null;
+    titleTemplate?: string | null;
+    defaultImage?: SeoUploadValue;
+    indexing?: boolean | null;
+    verification?: {
+      google?: string | null;
+      bing?: string | null;
+      yandex?: string | null;
+    } | null;
+  } | null;
+  organization?: {
+    name?: string | null;
+    logo?: SeoUploadValue;
+    sameAs?: ReadonlyArray<{ url?: string | null }> | null;
+  } | null;
+  robots?: {
+    aiCrawlers?: SeoAiCrawlerPolicy | null;
+    disallow?: ReadonlyArray<{ path?: string | null }> | null;
+    rules?: ReadonlyArray<{
+      userAgent?: string | null;
+      allow?: ReadonlyArray<{ path?: string | null }> | null;
+      disallow?: ReadonlyArray<{ path?: string | null }> | null;
+    }> | null;
+  } | null;
+  sitemap?: {
+    disabledSources?: ReadonlyArray<string> | null;
+    excludePaths?: ReadonlyArray<{ path?: string | null }> | null;
+    images?: boolean | null;
+  } | null;
+};
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+JSON of the `seo-settings` global (Payload REST, depth=1). Every field optional.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L60)
+
+### `SeoSite`
+
+```ts
+type SeoSite = {
+  url: string;
+  name: string;
+  titleTemplate: string;
+  defaultImage?: SeoImage;
+  organization: { name: string; logoUrl?: string; sameAs: string[] };
+  indexing: boolean;
+  verification: { google?: string; bing?: string; yandex?: string };
+  robots: {
+    aiCrawlers: SeoAiCrawlerPolicy;
+    disallow: string[];
+    rules: ReadonlyArray<{ userAgent: string; allow: string[]; disallow: string[] }>;
+  };
+  sitemap: { disabledSources: string[]; excludePaths: string[]; images: boolean };
+};
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L35)
+
+### `SeoSitemapSource`
+
+```ts
+type SeoSitemapSource = (
+  page: number,
+) => Promise<{ docs: SeoDocument[]; hasNextPage: boolean }>;
+```
+
+**Exported from:** `@nexload-sdk/seo/next`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L14)
+
+### `SeoSourceDoc`
+
+```ts
+type SeoSourceDoc = {
+  id: string | number;
+  title?: string | null;
+  publishedAt?: string | null;
+  contentUpdatedAt?: string | null;
+  meta?: {
+    title?: string | null;
+    description?: string | null;
+    image?: SeoUploadValue;
+    canonicalUrl?: string | null;
+    noIndex?: boolean | null;
+    noFollow?: boolean | null;
+    noSnippet?: boolean | null;
+  } | null;
+};
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+A collection document as Payload REST returns it (depth=1).
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L94)
+
+### `SeoUploadValue`
+
+```ts
+type SeoUploadValue =
+  | { url?: string | null; alt?: string | null; width?: number | null; height?: number | null }
+  | string
+  | number
+  | null
+  | undefined;
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Upload value as Payload REST returns it at depth=1, or an unpopulated id.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L52)
+
+## Entrypoints and Runtime Constraints
+
+* **Module format:** ESM only (`"type": "module"`).
+* **`@nexload-sdk/seo`:** Universal (Node.js and browser). Never imports `next`, `payload`, or any `@payloadcms/*` package.
+* **`@nexload-sdk/seo/next`:** Runs in Next.js 16 App Router (`next >=16.0.0 <17.0.0`). Never imports `payload` or any `@payloadcms/*` package.
+* **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.85.0 <4.0.0`, `@payloadcms/plugin-seo >=3.85.0 <4.0.0`). Never imports `next`.
+* **`@nexload-sdk/seo/payload/admin.css`:** Payload Admin UI stylesheet for bidirectional/RTL search preview rules (`.nexload-seo-meta`).
+
+## Logging Events
+
+Structured logs use `@nexload-sdk/logger` child loggers (`{ module: "seo-next" }` in `@nexload-sdk/seo/next`, `{ module: "payload-seo" }` in `@nexload-sdk/seo/payload`):
+
+| Event | Level | Where | Meaning |
+| --- | --- | --- | --- |
+| `seo.sitemap.source_failed` | `warn` | `createSitemap` | One sitemap source threw or exceeded `1,000` pages; remaining sources still emit |
+| `seo.sitemap.size_warning` | `warn` | `createSitemap` | Total sitemap entries reached `45,000` |
+| `seo.schema.offer_skipped` | `warn` | `resolveSeo` | Product `Offer` omitted from JSON-LD due to invalid or negative price |
+| `seo.redirect.written` | `info` | `nexloadSeo` | Automatic reference redirect row created on published path change |
+| `seo.redirect.preserved` | `info` | `nexloadSeo` | Existing redirect row kept untouched on published path change |
+
+---
+
+# Production Guides & Recipes
+
+CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, redirects, Persian URLs, and limits.
+
+**Topic:** guides
+**Package:** `@nexload-sdk/seo` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/guides/
+## CMS setup
+
+Add `nexloadSeo` to your existing Payload config: set `serverURL: process.env.CMS_PUBLIC_URL` so upload `url` values are absolute (otherwise relative upload URLs resolve against the storefront origin). Configure `@payloadcms/plugin-redirects` **before** `nexloadSeo` when `redirects: true`, include every SEO collection in its `collections` array, require `alt` on your uploads collection, enable database transactions on your adapter, and restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
+
+```ts
+import { postgresAdapter } from "@payloadcms/db-postgres";
+import { redirectsPlugin } from "@payloadcms/plugin-redirects";
+import { nexloadSeo } from "@nexload-sdk/seo/payload";
+import { buildConfig } from "payload";
+
+export default buildConfig({
+  secret: process.env.PAYLOAD_SECRET!,
+  serverURL: process.env.CMS_PUBLIC_URL,
+  db: postgresAdapter({
+    pool: { connectionString: process.env.DATABASE_URI! },
+  }),
+  collections: [
+    {
+      slug: "users",
+      auth: true,
+      fields: [
+        {
+          name: "roles",
+          type: "select",
+          hasMany: true,
+          options: ["admin", "seo"],
+          saveToJWT: true,
+          access: {
+            update: ({ req }) => Boolean(req.user?.roles?.includes("admin")),
+          },
+        },
+      ],
+    },
+    {
+      slug: "media",
+      upload: true,
+      access: { read: () => true },
+      fields: [{ name: "alt", type: "text", required: true }],
+    },
+    {
+      slug: "posts",
+      versions: { drafts: true },
+      access: { read: () => true },
+      fields: [
+        { name: "title", type: "text" },
+        { name: "slug", type: "text", required: true, unique: true, index: true },
+        { name: "content", type: "textarea" },
+      ],
+    },
+  ],
+  endpoints: seoEndpoints,
+  plugins: [
+    redirectsPlugin({
+      collections: ["posts"],
+    }),
+    nexloadSeo({
+      siteUrl: "https://example.com",
+      uploadsCollection: "media",
+      redirects: true,
+      sitemapSources: ["posts"],
+      settingsAccess: {
+        update: ({ req }) => Boolean(req.user?.roles?.some((r) => r === "admin" || r === "seo")),
+      },
+      collections: {
+        posts: {
+          freshness: ["title", "content"],
+          path: (doc) => `/blog/${doc.slug ?? ""}`,
+        },
+      },
+    }),
+  ],
+});
+```
+
+Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/plugin-seo` search preview renders RTL/LTR text correctly:
+
+```css
+@import "@nexload-sdk/seo/payload/admin.css";
+```
+
+Keep `settingsAccess.read` public (the default). The settings endpoint reads anonymously; restricting read access breaks pages, sitemap, and robots.
+
+## CMS endpoints (you own these)
+
+This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON. Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`.
+
+```ts
+import { toRedirectKey, toSeoDocument } from "@nexload-sdk/seo";
+import type { Endpoint } from "payload";
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+const pathForPost = (doc: { slug?: string | null }) => `/blog/${doc.slug ?? ""}`;
+
+export const seoEndpoints: Endpoint[] = [
+  {
+    path: "/seo/route",
+    method: "get",
+    handler: async (req) => {
+      const rawPath = req.searchParams.get("path") ?? "/";
+      const requestPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+      const lastSegment = requestPath.split("/").filter(Boolean).at(-1);
+
+      if (lastSegment) {
+        const slug = safeDecodeSegment(lastSegment);
+        const posts = await req.payload.find({
+          collection: "posts",
+          where: {
+            and: [{ slug: { equals: slug } }, { _status: { equals: "published" } }],
+          },
+          draft: false,
+          depth: 1,
+          limit: 1,
+          overrideAccess: false,
+        });
+
+        const doc = posts.docs[0];
+        if (doc && toRedirectKey(pathForPost(doc)) === toRedirectKey(requestPath)) {
+          return Response.json({
+            kind: "page",
+            page: toSeoDocument(doc, { path: pathForPost(doc) }),
+          });
+        }
+      }
+
+      const redirects = await req.payload.find({
+        collection: "redirects",
+        where: { from: { equals: toRedirectKey(requestPath) } },
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+      });
+
+      const row = redirects.docs[0];
+      const ref = row?.to?.reference;
+      if (row?.to?.type === "reference" && ref?.relationTo === "posts" && ref.value) {
+        const targetId = typeof ref.value === "object" ? ref.value.id : ref.value;
+        const targets = await req.payload.find({
+          collection: "posts",
+          where: {
+            and: [{ id: { equals: targetId } }, { _status: { equals: "published" } }],
+          },
+          draft: false,
+          depth: 0,
+          limit: 1,
+          overrideAccess: false,
+        });
+
+        const target = targets.docs[0];
+        if (target?.slug) {
+          return Response.json({
+            kind: "redirect",
+            location: pathForPost(target),
+          });
+        }
+      }
+
+      return Response.json({ kind: "missing" });
+    },
+  },
+  {
+    path: "/seo/settings",
+    method: "get",
+    handler: async (req) => {
+      const settings = await req.payload.findGlobal({
+        slug: "seo-settings",
+        depth: 1,
+        overrideAccess: false,
+      });
+      return Response.json(settings);
+    },
+  },
+  {
+    path: "/seo/sitemap/:source",
+    method: "get",
+    handler: async (req) => {
+      if (req.routeParams?.source !== "posts") {
+        return Response.json({ error: "Unknown sitemap source" }, { status: 404 });
+      }
+
+      const pageParam = Number(req.searchParams.get("page") ?? "1");
+      const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
+
+      const posts = await req.payload.find({
+        collection: "posts",
+        where: { _status: { equals: "published" } },
+        draft: false,
+        depth: 1,
+        limit: 100,
+        page,
+        overrideAccess: false,
+      });
+
+      return Response.json({
+        docs: posts.docs.map((doc) => toSeoDocument(doc, { path: pathForPost(doc) })),
+        hasNextPage: posts.hasNextPage,
+      });
+    },
+  },
+];
+```
+
+Collections without drafts have no `_status` field, so omit the `_status` filter for those collections. If a collection uses `name` instead of `title`, pass `{ ...doc, title: doc.name }` to `toSeoDocument`.
+
+## Next.js page metadata and JSON-LD
+
+Always check `res.ok` and throw before parsing instead of passing an error body to `toSeoSite`, because failing open would re-enable indexing.
+
+```tsx
+// app/[...path]/page.tsx
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { toSeoSite, type SeoRoute, type SeoSettingsDoc } from "@nexload-sdk/seo";
+import { resolveSeo } from "@nexload-sdk/seo/next";
+
+async function getSeoRoute(path: string): Promise<SeoRoute> {
+  const res = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(path)}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Failed to fetch SEO route: ${res.status}`);
+  return (await res.json()) as SeoRoute;
+}
+
+async function getSeoSettings(): Promise<SeoSettingsDoc> {
+  const res = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch SEO settings: ${res.status}`);
+  return (await res.json()) as SeoSettingsDoc;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ path: string[] }>;
+}): Promise<Metadata> {
+  const { path: segments } = await params;
+  const route = await getSeoRoute(`/${segments.join("/")}`);
+  if (route.kind !== "page") return {};
+
+  const site = toSeoSite(await getSeoSettings(), { url: process.env.SITE_URL! });
+  return resolveSeo(route.page, site).metadata;
+}
+
+export default async function Page({ params }: { params: Promise<{ path: string[] }> }) {
+  const { path: segments } = await params;
+  const route = await getSeoRoute(`/${segments.join("/")}`);
+  if (route.kind !== "page") notFound();
+
+  const site = toSeoSite(await getSeoSettings(), { url: process.env.SITE_URL! });
+  const { jsonLd } = resolveSeo(route.page, site);
+
+  return (
+    <main>
+      <h1>{route.page.title}</h1>
+      {jsonLd ? (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      ) : null}
+    </main>
+  );
+}
+```
+
+`resolveSeo` sets `title: { absolute }` once from `seo-settings` (do not add another `title: { template }` in a parent layout). For product entities, pass `price: { amount, unit: "IRT" | "IRR" }` using a safe integer; `resolveSeo` converts to `IRR` via `convertMoney` and emits `Offer` (or logs `seo.schema.offer_skipped` and omits the `Offer` on invalid/negative prices). `jsonLd` is escaped for safe inline `<script>` rendering and is `null` when the page is `noIndex` or non-self-canonical.
+
+## Sitemap
+
+Use `dynamic = "force-dynamic"` and `cache: "no-store"` so Next.js does not prerender stale output; consumers that cache must revalidate sitemap and robots on publish, unpublish, and settings changes.
+
+```ts
+// app/sitemap.ts
+import type { MetadataRoute } from "next";
+import { toSeoSite, type SeoDocument, type SeoSettingsDoc } from "@nexload-sdk/seo";
+import { createSitemap } from "@nexload-sdk/seo/next";
+
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
+  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
+  const settings = (await settingsRes.json()) as SeoSettingsDoc;
+  const site = toSeoSite(settings, { url: process.env.SITE_URL! });
+
+  const generate = createSitemap({
+    site,
+    sources: {
+      posts: async (page) => {
+        const res = await fetch(`${process.env.CMS_URL}/api/seo/sitemap/posts?page=${page}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error(`Sitemap source failed: ${res.status}`);
+        return (await res.json()) as { docs: SeoDocument[]; hasNextPage: boolean };
+      },
+    },
+  });
+
+  return generate();
+}
+```
+
+`createSitemap` paginates every source starting at `page = 1`, isolates failing sources (logging `seo.sitemap.source_failed` and throwing only if all configured sources fail), stops any source after `1,000` pages, logs `seo.sitemap.size_warning` at `45,000` entries, and escapes XML-sensitive characters in URLs.
+
+## Robots and AI crawler presets
+
+```ts
+// app/robots.ts
+import type { MetadataRoute } from "next";
+import { toSeoSite, type SeoSettingsDoc } from "@nexload-sdk/seo";
+import { createRobots } from "@nexload-sdk/seo/next";
+
+export const dynamic = "force-dynamic";
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
+  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
+  const settings = (await settingsRes.json()) as SeoSettingsDoc;
+  const site = toSeoSite(settings, { url: process.env.SITE_URL! });
+
+  return createRobots({ site });
+}
+```
+
+Static `disallow` passed to `createRobots({ site, disallow })` merges as a union with the `seo-settings` disallow list.
+
+| Preset | Search agents (`OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`) | Training agents (`GPTBot`, `ClaudeBot`, `Google-Extended`, `Applebot-Extended`, `CCBot`) |
+| --- | --- | --- |
+| `allow-all` | Allowed (follows `*` baseline disallows) | Allowed (follows `*` baseline disallows) |
+| `search-only` (default) | Allowed (follows `*` baseline disallows) | Disallowed (`Disallow: /`) |
+| `block-all-ai` | Disallowed (`Disallow: /`) | Disallowed (`Disallow: /`) |
+
+Custom `robots.rules` entries cannot re-open an agent blocked by the active preset.
+
+## Redirects and route lookup (`proxy.ts`)
+
+On the CMS/API side, check live published routes first, then normalize unknown paths with `toRedirectKey(path)` to query the `redirects` collection. On the Next.js side, issue a `308` permanent redirect with `Cache-Control: no-store` from `proxy.ts`, and scope `config.matcher` to CMS-backed routes only:
+
+```ts
+// proxy.ts
+import { NextResponse, type NextRequest } from "next/server";
+import type { SeoRoute } from "@nexload-sdk/seo";
+
+export async function proxy(request: NextRequest) {
+  const res = await fetch(
+    `${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(request.nextUrl.pathname)}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) return NextResponse.next();
+
+  const route = (await res.json()) as SeoRoute;
+  if (route.kind === "redirect") {
+    const response = NextResponse.redirect(new URL(route.location, request.url), 308);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/blog/:path*"],
+};
+```
+
+When `redirects: true`, `nexloadSeo` ignores drafts and autosaves and records a reference redirect row in the same database transaction when a published document's path changes.
+
+## Indexing vs crawling
+
+* **`seo-settings.general.indexing`** (default `true`): controls search engine indexing. When `false`, `resolveSeo` emits `robots: { index: false, ... }` and returns `jsonLd: null`, `createSitemap` returns `[]`, and `createRobots` omits the `sitemap` URL.
+* **Document `meta.noIndex` / `meta.noFollow` / `meta.noSnippet`**: per-page overrides. `resolveSeo` sets `max-image-preview: "large"` by default and `nosnippet: true` when `meta.noSnippet` is enabled. Non-indexable or non-self-canonical documents are excluded from the sitemap and JSON-LD.
+* **`seo-settings.robots`**: controls `robots.txt` crawler rules independently of `indexing`. Do not use `Disallow` to deindex a section; set `noIndex` on the documents (or `robots: { index: false }` in Next.js layout `metadata` for non-CMS sections) so crawlers can still read the `noindex` directive.
+
+## Cache ownership
+
+The consumer owns HTTP reads, route lookup, and cache invalidation. When a document is published, unpublished, or renamed—or when `seo-settings` or a `redirects` row changes—invalidate:
+
+* The current document path and any historical/redirected paths
+* `/sitemap.xml` and `/robots.txt`
+* Cached `seo-settings` reads
+
+Pair with `@nexload-sdk/payload-revalidate` for transaction-safe cache invalidation.
+
+## Persian URLs
+
+Pass raw paths (`/blog/سلام`), already percent-encoded paths (`/blog/%D8%B3%D9%84%D8%A7%D9%85`), or paths containing literal percents (`/off/100%25`) without pre-encoding them yourself. The package encodes each segment once into a single-encoded canonical URL and drops fragments. Always normalize redirect lookups with `toRedirectKey(pathname)`.
+
+The plugin does not normalize slugs itself; configure a unique, required slug field on SEO collections (for Persian slugs, pair with `@nexload-sdk/persian` or `@nexload-sdk/payload-fields`).
+
+## Limits
+
+* **Transactions & redirects:** Automatic redirects require database transactions (writes are rejected otherwise); `@payloadcms/plugin-redirects` must be configured before `nexloadSeo` and its `collections` must include every SEO collection.
+* **Not supported in v1 (startup error):** Payload content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, an existing top-level `meta`, `publishedAt` or `contentUpdatedAt` field.
+* **Known limitations:**
+  * Two concurrent renames of the same document can record only one redirect (no row locking).
+  * Local API `payload.restoreVersion({ draft: true })` in Payload 3.86 drops the draft flag and publishes.
+  * Unpublish then republish at a new path needs a manual redirect.
+  * Single sitemap file with a warning at `45,000` URLs (each source also stops after `1,000` pages and is treated as failed).
+  * Next.js 16 writes sitemap URLs into XML unescaped, so the package escapes them (`&`, `<`, `>`, `"`, `'`).
+* **Admin CSS:** Import `@nexload-sdk/seo/payload/admin.css` from the Payload admin stylesheet.
+
+---
+
+# Overview & Quick Start
+
+SEO contracts, Next.js metadata/sitemap/robots helpers, and a Payload CMS SEO plugin.
+
+**Topic:** overview
+**Package:** `@nexload-sdk/seo` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/
+**Package:** `@nexload-sdk/seo`
+
+**Workspace version:** `0.0.0` (unreleased)
+
+SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.
+
+[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seo)
+
+`@nexload-sdk/seo` ships the SEO publishing path from Payload CMS to Next.js App Router across three independent ESM entries: portable JSON contracts and pure mappers (`.`), Next.js `Metadata`, JSON-LD, sitemap, and robots helpers (`./next`), and a Payload CMS plugin (`./payload`).
+
+## Entries
+
+| Entry | Runtime | Peers | Purpose |
+| --- | --- | --- | --- |
+| `@nexload-sdk/seo` | Universal (Node / Browser) | None | Portable JSON contracts (`SeoSite`, `SeoDocument`, `SeoRoute`) and pure mappers (`toSeoSite`, `toSeoDocument`, `toRedirectKey`) |
+| `@nexload-sdk/seo/next` | Next.js App Router | `next` | `resolveSeo`, `createSitemap`, `createRobots` |
+| `@nexload-sdk/seo/payload` | Node.js / Payload CMS | `payload`, `@payloadcms/plugin-seo` | `nexloadSeo` plugin (`meta` fields, `seo-settings` global, Persian labels, `publishedAt`/`contentUpdatedAt`, automatic redirects) |
+| `@nexload-sdk/seo/payload/admin.css` | Payload Admin UI | `payload` | Bidirectional/RTL search preview rules (`.nexload-seo-meta`) |
+
+## Installation
+
+```bash
+pnpm add @nexload-sdk/seo
+```
+
+For automatic redirects (`redirects: true`), also install and configure `@payloadcms/plugin-redirects` **before** `nexloadSeo`.
+
+## Quick Start
+
+### Payload CMS (`payload.config.ts`)
+
+Configure `@payloadcms/plugin-redirects` before `nexloadSeo`, set `serverURL` to your public CMS origin, and restrict `settingsAccess.update` to authorized roles:
+
+```ts
+import { redirectsPlugin } from "@payloadcms/plugin-redirects";
+import { nexloadSeo } from "@nexload-sdk/seo/payload";
+import { buildConfig } from "payload";
+
+export default buildConfig({
+  serverURL: process.env.CMS_PUBLIC_URL,
+  // collections: users, media (with required `alt`), posts (with unique `slug`)
+  // endpoints: seoEndpoints (you own /api/seo/route, /api/seo/settings, /api/seo/sitemap/:source)
+  plugins: [
+    redirectsPlugin({ collections: ["posts"] }),
+    nexloadSeo({
+      siteUrl: "https://example.com",
+      uploadsCollection: "media",
+      redirects: true,
+      sitemapSources: ["posts"],
+      settingsAccess: {
+        update: ({ req }) => Boolean(req.user?.roles?.some((r) => r === "admin" || r === "seo")),
+      },
+      collections: {
+        posts: {
+          freshness: ["title", "content"],
+          path: (doc) => `/blog/${doc.slug ?? ""}`,
+        },
+      },
+    }),
+  ],
+});
+```
+
+### Next.js App Router (`app/[...path]/page.tsx`)
+
+Fetch public JSON from your CMS endpoints (check `res.ok` before parsing), map settings with `toSeoSite`, and render `metadata` and `jsonLd` from `resolveSeo`:
+
+```tsx
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { toSeoSite, type SeoRoute, type SeoSettingsDoc } from "@nexload-sdk/seo";
+import { resolveSeo } from "@nexload-sdk/seo/next";
+
+export async function generateMetadata({ params }: { params: Promise<{ path: string[] }> }): Promise<Metadata> {
+  const { path: segments } = await params;
+  const routeRes = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(`/${segments.join("/")}`)}`, { cache: "no-store" });
+  if (!routeRes.ok) throw new Error(`Failed to fetch SEO route: ${routeRes.status}`);
+  const route = (await routeRes.json()) as SeoRoute;
+  if (route.kind !== "page") return {};
+
+  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
+  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
+  const site = toSeoSite((await settingsRes.json()) as SeoSettingsDoc, { url: process.env.SITE_URL! });
+  return resolveSeo(route.page, site).metadata;
+}
+```
+
+## What it does not do
+
+* **No built-in HTTP endpoints:** `@nexload-sdk/seo` ships no Payload routes. Your CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` with `overrideAccess: false` for content reads.
+* **No cache invalidation:** The consumer owns HTTP reads, route lookup, and cache policy. Pair with `@nexload-sdk/payload-revalidate` when caching pages, sitemap, or robots.
+* **No slug normalization:** The plugin requires a unique slug field on SEO collections; it does not generate or normalize slugs itself.
+* **No direct Payload calls from Next.js:** The root and `./next` entries never import `payload`. Next.js reads public JSON from the CMS over HTTP.
+* **Not supported in v1:** Content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, or existing top-level `meta`, `publishedAt`, or `contentUpdatedAt` fields (these throw a startup error).
+
+See [guides](./guides/) for the full CMS endpoints implementation, `sitemap.ts`, `robots.ts`, `proxy.ts`, AI crawler presets, Persian URLs, and limits, and the [API reference](./api/) for exports and logging events.
+
+## Next steps
+
+[Production Guides & Recipes](./guides/)
+
+[Optimization](./optimization/)
+
+[Agent usage](./agents/)
+
+---
+
+# seo — Optimization
+
+Production choices for @nexload-sdk/seo.
+
+**Topic:** optimization
+**Package:** `@nexload-sdk/seo` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/optimization/
+## Single sitemap file and 45,000-URL warning
+
+`@nexload-sdk/seo` generates a single `sitemap.xml` file. `createSitemap` logs `seo.sitemap.size_warning` once total emitted entries reach `45,000` URLs, and stops any individual source after `1,000` pages (treating that source as failed with `seo.sitemap.source_failed`). Fault isolation ensures a failing source does not empty the rest of the sitemap; `createSitemap` throws only when every configured source fails.
+
+## Page-size guidance for sitemap sources
+
+In your `/api/seo/sitemap/:source` endpoint, choose a balanced `limit` (such as `limit: 100`). Because `createSitemap` caps each source at `1,000` pages, `limit: 100` covers up to `100,000` documents per source without hitting the page cap or triggering oversized single-page Payload queries. Avoid small limits like `limit: 10` on large collections, and avoid `limit: 5000` single-shot queries that risk timeouts.
+
+## Uncached reads vs. consumer revalidation
+
+The default examples export `export const dynamic = "force-dynamic"` and fetch with `{ cache: "no-store" }` so Next.js never prerenders stale SEO metadata, `sitemap.xml`, or `robots.txt`. If you cache CMS responses or pages for lower latency, revalidate the current document path, any historical redirect paths, `/sitemap.xml`, `/robots.txt`, and cached `seo-settings` reads on publish, unpublish, rename, and settings changes—pair with `@nexload-sdk/payload-revalidate`.
+
+## Deduplicate per-request route fetches
+
+In `app/[...path]/page.tsx`, both `generateMetadata` and the page component call `/api/seo/route?path=...` and `/api/seo/settings`. Wrap `getSeoRoute` and `getSeoSettings` in React `cache()` when using uncached fetches so a single page render performs one route lookup and one settings read per request.
+
+## Sources
+
+[Package guidance](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/README.md) · [Integration guide](https://github.com/gecut/nexload-sdk/blob/main/docs/packages/seo/README.md) · [Matching skill](https://github.com/gecut/nexload-sdk/blob/main/skills/seo/SKILL.md).

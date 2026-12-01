@@ -299,7 +299,7 @@ const scopedBundles = Object.values(packageMetadata).map((entry) => {
   const pages = documents.filter((document) => document.packageId === entry.id);
   return [resolve(publicRoot, "packages", packageRouteDir(entry.id), "llms.txt"), pages.map((page) => page.content).join("\n---\n\n")];
 });
-const familyOf = (id) => id.startsWith("healthcheck") ? "healthcheck" : id.startsWith("payload-") ? "payload" : ["logger", "persian"].includes(id) ? "core" : "tooling";
+const familyOf = (id) => id.startsWith("healthcheck") ? "healthcheck" : id.startsWith("payload-") || id === "seo" ? "payload" : ["logger", "persian"].includes(id) ? "core" : "tooling";
 const familyBundles = ["core", "healthcheck", "payload", "tooling"].map((family) => [
   resolve(publicRoot, `llms-${family}.txt`),
   documents.filter((document) => document.packageId && familyOf(document.packageId) === family).map((page) => page.content).join("\n---\n\n"),

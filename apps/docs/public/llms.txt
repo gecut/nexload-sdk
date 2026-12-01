@@ -1,6 +1,6 @@
 # Nexload SDK documentation
 
-Current-version documentation for 18 Nexload SDK packages.
+Current-version documentation for 19 Nexload SDK packages.
 
 - [packages/logger/llms.txt](/nexload-sdk/packages/logger/llms.txt)
 - [packages/persian/llms.txt](/nexload-sdk/packages/persian/llms.txt)
@@ -15,6 +15,7 @@ Current-version documentation for 18 Nexload SDK packages.
 - [packages/payload-hooks/llms.txt](/nexload-sdk/packages/payload-hooks/llms.txt)
 - [packages/payload-preset/llms.txt](/nexload-sdk/packages/payload-preset/llms.txt)
 - [packages/payload-revalidate/llms.txt](/nexload-sdk/packages/payload-revalidate/llms.txt)
+- [packages/seo/llms.txt](/nexload-sdk/packages/seo/llms.txt)
 - [packages/payload-editor/llms.txt](/nexload-sdk/packages/payload-editor/llms.txt)
 - [packages/payload-schema/llms.txt](/nexload-sdk/packages/payload-schema/llms.txt)
 - [packages/payload-operations/llms.txt](/nexload-sdk/packages/payload-operations/llms.txt)
@@ -127,6 +128,11 @@ Current-version documentation for 18 Nexload SDK packages.
 - [Overview & Quick Start](/nexload-sdk/packages/persian/index.md) — Persian and Iranian utilities. [@nexload-sdk/persian v1.0.0] [topic: overview]
 - [persian — Optimization](/nexload-sdk/packages/persian/optimization.md) — Production choices for @nexload-sdk/persian. [@nexload-sdk/persian v1.0.0] [topic: optimization]
 - [persian — Playground](/nexload-sdk/packages/persian/playground.md) — Try Persian prices, mobile numbers, national codes, cards, Sheba and Jalali dates. [@nexload-sdk/persian v1.0.0] [topic: playground]
+- [seo — Agent usage](/nexload-sdk/packages/seo/agents.md) — Configure a coding agent for @nexload-sdk/seo. [@nexload-sdk/seo v0.0.0] [topic: agents]
+- [API Reference & Compatibility](/nexload-sdk/packages/seo/api.md) — Public exports, runtime constraints, and logging events. [@nexload-sdk/seo v0.0.0] [topic: api]
+- [Production Guides & Recipes](/nexload-sdk/packages/seo/guides.md) — CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, redirects, Persian URLs, and limits. [@nexload-sdk/seo v0.0.0] [topic: guides]
+- [Overview & Quick Start](/nexload-sdk/packages/seo/index.md) — SEO contracts, Next.js metadata/sitemap/robots helpers, and a Payload CMS SEO plugin. [@nexload-sdk/seo v0.0.0] [topic: overview]
+- [seo — Optimization](/nexload-sdk/packages/seo/optimization.md) — Production choices for @nexload-sdk/seo. [@nexload-sdk/seo v0.0.0] [topic: optimization]
 - [typescript-config — Agent usage](/nexload-sdk/packages/typescript-config/agents.md) — Configure a coding agent for @nexload-sdk/typescript-config. [@nexload-sdk/typescript-config v5.9.3] [topic: agents]
 - [typescript-config — Configuration reference](/nexload-sdk/packages/typescript-config/api.md) — Exported configuration entries for @nexload-sdk/typescript-config. [@nexload-sdk/typescript-config v5.9.3] [topic: api]
 - [Configuration Guides & Recipes](/nexload-sdk/packages/typescript-config/guides.md) — Monorepo project references, overriding compiler options safely, and library declaration builds. [@nexload-sdk/typescript-config v5.9.3] [topic: guides]

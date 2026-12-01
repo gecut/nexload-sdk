@@ -13,6 +13,7 @@ Compose the Payload packages by responsibility.
 | [Payload Hooks](/nexload-sdk/packages/payload-hooks/) | Collection audit hooks and structured events. |
 | [Payload Preset](/nexload-sdk/packages/payload-preset/) | Top-level configuration composition for Persian defaults, logging, field hooks, and audit hooks. |
 | [Payload Revalidate](/nexload-sdk/packages/payload-revalidate/) | Per-transaction cache revalidation hooks and Next.js route handler. |
+| [SEO](/nexload-sdk/packages/seo/) | SEO fields, settings global, public dates and redirects for Payload; metadata, sitemap and robots for Next.js. |
 
 The preset does not define or change collection fields. Use Payload Schema and Payload Fields for fields, and keep collection definitions, access control, and business rules in the application.
 

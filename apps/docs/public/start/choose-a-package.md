@@ -20,6 +20,7 @@ Match a storefront, CMS, service or tooling problem to its smallest SDK dependen
 | Configure a Lexical article editor | [`@nexload-sdk/payload-editor`](/nexload-sdk/packages/payload-editor/) |
 | Audit writes to an explicit collection | [`@nexload-sdk/payload-hooks`](/nexload-sdk/packages/payload-hooks/) |
 | Revalidate Next.js cache on Payload changes | [`@nexload-sdk/payload-revalidate`](/nexload-sdk/packages/payload-revalidate/) |
+| Ship SEO metadata, sitemap, robots and redirects | [`@nexload-sdk/seo`](/nexload-sdk/packages/seo/) |
 | Call a typed CMS operation | [`@nexload-sdk/payload-operations`](/nexload-sdk/packages/payload-operations/) |
 
 ## Observe a service

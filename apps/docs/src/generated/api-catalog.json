@@ -3927,6 +3927,241 @@
       }
     ]
   },
+  "seo": {
+    "id": "seo",
+    "name": "@nexload-sdk/seo",
+    "sourcePath": "packages/seo",
+    "symbols": [
+      {
+        "name": "createRobots",
+        "category": "functions",
+        "signature": "createRobots(options: { site: SeoSite; disallow?: string[]; }) => MetadataRoute.Robots",
+        "description": "Generate Next.js `robots.txt` rules with AI crawler presets and baseline disallows.",
+        "source": "packages/seo/src/next/robots.ts",
+        "line": 56,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/robots.ts#L56",
+        "exportPaths": [
+          "@nexload-sdk/seo/next"
+        ]
+      },
+      {
+        "name": "createSitemap",
+        "category": "functions",
+        "signature": "createSitemap(options: { site: SeoSite; sources: Record<string, SeoSitemapSource>; logger?: Logger; }) => () => Promise<MetadataRoute.Sitemap>",
+        "description": "Create a Next.js sitemap collector with fault isolation, pagination, and deduplication.",
+        "source": "packages/seo/src/next/sitemap.ts",
+        "line": 132,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L132",
+        "exportPaths": [
+          "@nexload-sdk/seo/next"
+        ]
+      },
+      {
+        "name": "nexloadSeo",
+        "category": "functions",
+        "signature": "nexloadSeo(options: NexloadSeoOptions) => Plugin",
+        "description": "Payload CMS plugin that installs SEO meta fields, `seo-settings` global, and Persian labels.",
+        "source": "packages/seo/src/payload/plugin.ts",
+        "line": 10,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/plugin.ts#L10",
+        "exportPaths": [
+          "@nexload-sdk/seo/payload"
+        ]
+      },
+      {
+        "name": "resolveSeo",
+        "category": "functions",
+        "signature": "resolveSeo(doc: SeoDocument, site: SeoSite, options?: { logger?: Logger; }) => { metadata: Metadata; jsonLd: string | null; }",
+        "description": "Resolve Next.js `Metadata` and JSON-LD script payload for a document and site.",
+        "source": "packages/seo/src/next/resolve.ts",
+        "line": 165,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/resolve.ts#L165",
+        "exportPaths": [
+          "@nexload-sdk/seo/next"
+        ]
+      },
+      {
+        "name": "toRedirectKey",
+        "category": "functions",
+        "signature": "toRedirectKey(path: string) => string",
+        "description": "Normalize a path into a canonical redirect lookup key with decoded segments and preserved separators.",
+        "source": "packages/seo/src/url.ts",
+        "line": 128,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/url.ts#L128",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "toSeoDocument",
+        "category": "functions",
+        "signature": "toSeoDocument(doc: SeoSourceDoc, options: { path: string; entity?: SeoEntity; breadcrumbs?: SeoDocument[\"breadcrumbs\"]; }) => SeoDocument",
+        "description": "Project a Payload collection document into a normalized `SeoDocument` contract.",
+        "source": "packages/seo/src/document.ts",
+        "line": 41,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/document.ts#L41",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "toSeoSite",
+        "category": "functions",
+        "signature": "toSeoSite(settings: SeoSettingsDoc | null | undefined, options: { url: string; }) => SeoSite",
+        "description": "Project a Payload `seo-settings` global document into a normalized `SeoSite` contract.",
+        "source": "packages/seo/src/site.ts",
+        "line": 103,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/site.ts#L103",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "NexloadSeoCollectionOptions",
+        "category": "types",
+        "signature": "type NexloadSeoCollectionOptions = {\n  freshness?: string[];\n  path?: (doc: { slug?: string | null } & Record<string, unknown>) => string;\n};",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/payload/options.ts",
+        "line": 7,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/options.ts#L7",
+        "exportPaths": [
+          "@nexload-sdk/seo/payload"
+        ]
+      },
+      {
+        "name": "NexloadSeoOptions",
+        "category": "types",
+        "signature": "type NexloadSeoOptions = {\n  siteUrl: string;\n  settingsAccess: {\n    update: NonNullable<GlobalAccess[\"update\"]>;\n    read?: GlobalAccess[\"read\"];\n  };\n  collections: Record<string, NexloadSeoCollectionOptions>;\n  uploadsCollection?: string;\n  redirects?: boolean;\n  sitemapSources?: string[];\n};",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/payload/options.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/options.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/seo/payload"
+        ]
+      },
+      {
+        "name": "SeoAiCrawlerPolicy",
+        "category": "types",
+        "signature": "type SeoAiCrawlerPolicy = \"allow-all\" | \"search-only\" | \"block-all-ai\";",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/types.ts",
+        "line": 33,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L33",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoDocument",
+        "category": "types",
+        "signature": "type SeoDocument = {\n  id: string;\n  path: string;\n  title: string;\n  meta: {\n    title?: string;\n    description?: string;\n    image?: SeoImage;\n    canonicalUrl?: string;\n    noIndex?: boolean;\n    noFollow?: boolean;\n    noSnippet?: boolean;\n  };\n  publishedAt?: string;\n  contentUpdatedAt?: string;\n  breadcrumbs?: ReadonlyArray<{ name: string; path: string }>;\n  entity?: SeoEntity;\n};",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/types.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoEntity",
+        "category": "types",
+        "signature": "type SeoEntity =\n  | { kind: \"article\"; author: { id: string; name: string } }\n  | { kind: \"product\"; sku: string; images: string[]; price?: Money; inStock: boolean };",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/types.ts",
+        "line": 5,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L5",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoImage",
+        "category": "types",
+        "signature": "type SeoImage = { url: string; alt: string; width?: number; height?: number };",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/types.ts",
+        "line": 3,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L3",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoRoute",
+        "category": "types",
+        "signature": "type SeoRoute =\n  | { kind: \"page\"; page: SeoDocument }\n  | { kind: \"redirect\"; location: string }\n  | { kind: \"missing\" };",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/types.ts",
+        "line": 28,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L28",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoSettingsDoc",
+        "category": "types",
+        "signature": "type SeoSettingsDoc = {\n  general?: {\n    siteName?: string | null;\n    titleTemplate?: string | null;\n    defaultImage?: SeoUploadValue;\n    indexing?: boolean | null;\n    verification?: {\n      google?: string | null;\n      bing?: string | null;\n      yandex?: string | null;\n    } | null;\n  } | null;\n  organization?: {\n    name?: string | null;\n    logo?: SeoUploadValue;\n    sameAs?: ReadonlyArray<{ url?: string | null }> | null;\n  } | null;\n  robots?: {\n    aiCrawlers?: SeoAiCrawlerPolicy | null;\n    disallow?: ReadonlyArray<{ path?: string | null }> | null;\n    rules?: ReadonlyArray<{\n      userAgent?: string | null;\n      allow?: ReadonlyArray<{ path?: string | null }> | null;\n      disallow?: ReadonlyArray<{ path?: string | null }> | null;\n    }> | null;\n  } | null;\n  sitemap?: {\n    disabledSources?: ReadonlyArray<string> | null;\n    excludePaths?: ReadonlyArray<{ path?: string | null }> | null;\n    images?: boolean | null;\n  } | null;\n};",
+        "description": "JSON of the `seo-settings` global (Payload REST, depth=1). Every field optional.",
+        "source": "packages/seo/src/types.ts",
+        "line": 60,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L60",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoSite",
+        "category": "types",
+        "signature": "type SeoSite = {\n  url: string;\n  name: string;\n  titleTemplate: string;\n  defaultImage?: SeoImage;\n  organization: { name: string; logoUrl?: string; sameAs: string[] };\n  indexing: boolean;\n  verification: { google?: string; bing?: string; yandex?: string };\n  robots: {\n    aiCrawlers: SeoAiCrawlerPolicy;\n    disallow: string[];\n    rules: ReadonlyArray<{ userAgent: string; allow: string[]; disallow: string[] }>;\n  };\n  sitemap: { disabledSources: string[]; excludePaths: string[]; images: boolean };\n};",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/types.ts",
+        "line": 35,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L35",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoSitemapSource",
+        "category": "types",
+        "signature": "type SeoSitemapSource = (\n  page: number,\n) => Promise<{ docs: SeoDocument[]; hasNextPage: boolean }>;",
+        "description": "Public type exported by @nexload-sdk/seo.",
+        "source": "packages/seo/src/next/sitemap.ts",
+        "line": 14,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L14",
+        "exportPaths": [
+          "@nexload-sdk/seo/next"
+        ]
+      },
+      {
+        "name": "SeoSourceDoc",
+        "category": "types",
+        "signature": "type SeoSourceDoc = {\n  id: string | number;\n  title?: string | null;\n  publishedAt?: string | null;\n  contentUpdatedAt?: string | null;\n  meta?: {\n    title?: string | null;\n    description?: string | null;\n    image?: SeoUploadValue;\n    canonicalUrl?: string | null;\n    noIndex?: boolean | null;\n    noFollow?: boolean | null;\n    noSnippet?: boolean | null;\n  } | null;\n};",
+        "description": "A collection document as Payload REST returns it (depth=1).",
+        "source": "packages/seo/src/types.ts",
+        "line": 94,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L94",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      },
+      {
+        "name": "SeoUploadValue",
+        "category": "types",
+        "signature": "type SeoUploadValue =\n  | { url?: string | null; alt?: string | null; width?: number | null; height?: number | null }\n  | string\n  | number\n  | null\n  | undefined;",
+        "description": "Upload value as Payload REST returns it at depth=1, or an unpopulated id.",
+        "source": "packages/seo/src/types.ts",
+        "line": 52,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L52",
+        "exportPaths": [
+          "@nexload-sdk/seo"
+        ]
+      }
+    ]
+  },
   "payload-editor": {
     "id": "payload-editor",
     "name": "@nexload-sdk/payload-editor",

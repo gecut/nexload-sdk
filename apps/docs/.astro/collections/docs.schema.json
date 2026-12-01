@@ -657,6 +657,7 @@
             "payload-hooks",
             "payload-preset",
             "payload-revalidate",
+            "seo",
             "payload-editor",
             "payload-operations",
             "payload-schema",
