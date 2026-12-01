@@ -25,6 +25,7 @@ export const collections: { docs: DocsCollection } = {
             "payload-hooks",
             "payload-preset",
             "payload-revalidate",
+            "seo",
             "payload-editor",
             "payload-operations",
             "payload-schema",

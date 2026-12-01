@@ -18,6 +18,7 @@ const packageRoutes = {
   "payload-hooks": "payload-hooks",
   "payload-preset": "payload-preset",
   "payload-revalidate": "payload-revalidate",
+  seo: "seo",
   "payload-editor": "payload-editor",
   "payload-operations": "payload-operations",
   "payload-schema": "payload-schema",

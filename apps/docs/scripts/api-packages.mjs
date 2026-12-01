@@ -143,6 +143,25 @@ export const apiPackages = [
     sourcePath: "packages/payload-revalidate",
   },
   {
+    id: "seo",
+    name: "@nexload-sdk/seo",
+    entries: [
+      {
+        exportPath: "@nexload-sdk/seo",
+        entry: "../../packages/seo/src/index.ts",
+      },
+      {
+        exportPath: "@nexload-sdk/seo/next",
+        entry: "../../packages/seo/src/next/index.ts",
+      },
+      {
+        exportPath: "@nexload-sdk/seo/payload",
+        entry: "../../packages/seo/src/payload/index.ts",
+      },
+    ],
+    sourcePath: "packages/seo",
+  },
+  {
     id: "payload-editor",
     name: "@nexload-sdk/payload-editor",
     entry: "../../packages/payload-editor/src/index.ts",
