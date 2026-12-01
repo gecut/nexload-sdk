@@ -1,0 +1,35 @@
+---
+title: "API Reference & Compatibility"
+description: "Public exports, runtime constraints, and logging events."
+sidebar:
+  label: "API Reference & Compatibility"
+  order: 3
+package: seo
+topic: api
+---
+
+import ApiInventory from "../../../../components/docs/ApiInventory.astro";
+
+The inventory is generated from the package source exports across `.`, `./next`, and `./payload`.
+
+<ApiInventory packageId="seo" />
+
+## Entrypoints and Runtime Constraints
+
+- **Module format:** ESM only (`"type": "module"`).
+- **`@nexload-sdk/seo`:** Universal (Node.js and browser). Never imports `next`, `payload`, or any `@payloadcms/*` package.
+- **`@nexload-sdk/seo/next`:** Runs in Next.js 16 App Router (`next >=16.0.0 <17.0.0`). Never imports `payload` or any `@payloadcms/*` package.
+- **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.85.0 <4.0.0`, `@payloadcms/plugin-seo >=3.85.0 <4.0.0`). Never imports `next`.
+- **`@nexload-sdk/seo/payload/admin.css`:** Payload Admin UI stylesheet for bidirectional/RTL search preview rules (`.nexload-seo-meta`).
+
+## Logging Events
+
+Structured logs use `@nexload-sdk/logger` child loggers (`{ module: "seo-next" }` in `@nexload-sdk/seo/next`, `{ module: "payload-seo" }` in `@nexload-sdk/seo/payload`):
+
+| Event | Level | Where | Meaning |
+| --- | --- | --- | --- |
+| `seo.sitemap.source_failed` | `warn` | `createSitemap` | One sitemap source threw or exceeded `1,000` pages; remaining sources still emit |
+| `seo.sitemap.size_warning` | `warn` | `createSitemap` | Total sitemap entries reached `45,000` |
+| `seo.schema.offer_skipped` | `warn` | `resolveSeo` | Product `Offer` omitted from JSON-LD due to invalid or negative price |
+| `seo.redirect.written` | `info` | `nexloadSeo` | Automatic reference redirect row created on published path change |
+| `seo.redirect.preserved` | `info` | `nexloadSeo` | Existing redirect row kept untouched on published path change |
