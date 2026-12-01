@@ -10,13 +10,19 @@ End-to-end walkthrough of connecting Payload CMS and Next.js App Router using `@
 
 ## 1. Payload CMS configuration
 
-Add to your existing Payload config: set `serverURL: process.env.CMS_PUBLIC_URL` so upload `url` values are absolute (otherwise relative upload URLs resolve against the storefront origin). Configure `@payloadcms/plugin-redirects` before `nexloadSeo`, require `alt` on uploads, enable database transactions on your adapter, and restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing:
+Add to your existing Payload config: set `serverURL: process.env.CMS_PUBLIC_URL` so upload `url` values are absolute (otherwise relative upload URLs resolve against the storefront origin). Configure `@payloadcms/plugin-redirects` before `nexloadSeo`, require `alt` on uploads, enable database transactions on your adapter, and restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing. Anonymous readers only see published documents, including through Payload's built-in REST API. Only admins can create accounts or assign roles:
 
 ```ts
+// payload.config.ts
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import { buildConfig } from "payload";
+import { seoEndpoints } from "./seo/endpoints";
+
+const isAdmin = ({ req }) => Boolean(req.user?.roles?.includes("admin"));
+const isAdminOrSelf = ({ req }) =>
+  isAdmin({ req }) || (req.user ? { id: { equals: req.user.id } } : false);
 
 export default buildConfig({
   secret: process.env.PAYLOAD_SECRET!,
@@ -28,6 +34,12 @@ export default buildConfig({
     {
       slug: "users",
       auth: true,
+      access: {
+        create: isAdmin,
+        update: isAdminOrSelf,
+        delete: isAdmin,
+        read: isAdminOrSelf,
+      },
       fields: [
         {
           name: "roles",
@@ -36,7 +48,8 @@ export default buildConfig({
           options: ["admin", "seo"],
           saveToJWT: true,
           access: {
-            update: ({ req }) => Boolean(req.user?.roles?.includes("admin")),
+            create: isAdmin,
+            update: isAdmin,
           },
         },
       ],
@@ -50,7 +63,9 @@ export default buildConfig({
     {
       slug: "posts",
       versions: { drafts: { autosave: true } },
-      access: { read: () => true },
+      access: {
+        read: ({ req }) => (req.user ? true : { _status: { equals: "published" } }),
+      },
       fields: [
         { name: "title", type: "text" },
         { name: "slug", type: "text", required: true, unique: true, index: true },
@@ -84,9 +99,10 @@ Import `@nexload-sdk/seo/payload/admin.css` in your Payload admin stylesheet for
 
 ## CMS endpoints (you own these)
 
-This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON. Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`.
+This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON (for example from `src/seo/endpoints.ts`). Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Denied reads in the route endpoint pass `disableErrors: true` so a null or empty result returns `{ kind: "missing" }`. In the sitemap endpoint, keep errors enabled because a failing source is isolated by `createSitemap`. Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`. Run `payload generate:types` for typed documents.
 
 ```ts
+// src/seo/endpoints.ts
 import { toRedirectKey, toSeoDocument } from "@nexload-sdk/seo";
 import type { Endpoint } from "payload";
 
@@ -98,7 +114,7 @@ function safeDecodeSegment(segment: string): string {
   }
 }
 
-const pathForPost = (doc: { slug?: string | null }) => `/blog/${doc.slug ?? ""}`;
+const pathForPost = (doc: Record<string, unknown>) => `/blog/${String(doc.slug ?? "")}`;
 
 export const seoEndpoints: Endpoint[] = [
   {
@@ -120,9 +136,10 @@ export const seoEndpoints: Endpoint[] = [
           depth: 1,
           limit: 1,
           overrideAccess: false,
+          disableErrors: true,
         });
 
-        const doc = posts.docs[0];
+        const doc = posts?.docs?.[0];
         if (doc && toRedirectKey(pathForPost(doc)) === toRedirectKey(requestPath)) {
           return Response.json({
             kind: "page",
@@ -152,9 +169,10 @@ export const seoEndpoints: Endpoint[] = [
           depth: 0,
           limit: 1,
           overrideAccess: false,
+          disableErrors: true,
         });
 
-        const target = targets.docs[0];
+        const target = targets?.docs?.[0];
         if (target?.slug) {
           return Response.json({
             kind: "redirect",
