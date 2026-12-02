@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { setImmediate } from 'node:timers';
+
+import { createTestLogger } from '@nexload-sdk/logger/testing';
+
+import { afterCommitPlugin, runAfterCommit } from '../dist/index.mjs';
+
+function fakePayload() {
+  const calls = [];
+  const db = {
+    commitTransaction: async (id) => {
+      calls.push(['commit', await id]);
+    },
+    rollbackTransaction: async (id) => {
+      calls.push(['rollback', await id]);
+    },
+    destroy: async () => {
+      calls.push(['destroy']);
+    },
+  };
+
+  return { payload: { db }, calls };
+}
+
+async function init(payload, options) {
+  const config = afterCommitPlugin(options)({});
+  await config.onInit(payload);
+}
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test('runs callbacks after commit in registration order', async () => {
+  const { payload, calls } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+
+  assert.deepEqual(ran, []);
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a', 'b']);
+  assert.ok(calls.some(([op, id]) => op === 'commit' && id === 'tx1'));
+});
+
+test('drops callbacks on rollback', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+
+  await payload.db.rollbackTransaction('tx1');
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, []);
+});
+
+test('same key in one transaction: last wins, first position kept', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a1');
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+  runAfterCommit(req, 'a', () => {
+    ran.push('a2');
+  });
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a2', 'b']);
+});
+
+test('same key in different transactions runs for each', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('tx1');
+  });
+  runAfterCommit({ payload, transactionID: 'tx2' }, 'a', () => {
+    ran.push('tx2');
+  });
+
+  await payload.db.commitTransaction('tx1');
+  await payload.db.commitTransaction('tx2');
+
+  assert.equal(ran.length, 2);
+});
+
+test('no transaction runs on the next microtask', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: undefined }, 'a', () => {
+    ran.push('a');
+  });
+
+  assert.deepEqual(ran, []);
+
+  await tick();
+
+  assert.deepEqual(ran, ['a']);
+});
+
+test('promise transaction id waits for commit', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: Promise.resolve('tx1') }, 'a', () => {
+    ran.push('a');
+  });
+
+  await tick();
+  assert.deepEqual(ran, []);
+
+  await payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, ['a']);
+});
+
+test('promise resolving to null runs immediately', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: Promise.resolve(null) }, 'a', () => {
+    ran.push('a');
+  });
+
+  await tick();
+  assert.deepEqual(ran, ['a']);
+});
+
+test('rejected transaction promise drops the callback', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const rejected = Promise.reject(new Error('x'));
+  rejected.catch(() => {});
+
+  runAfterCommit({ payload, transactionID: rejected }, 'a', () => {
+    ran.push('a');
+  });
+
+  await tick();
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, []);
+});
+
+test('commit failure drops callbacks and rethrows', async () => {
+  const { payload } = fakePayload();
+  payload.db.commitTransaction = async () => {
+    throw new Error('commit failed');
+  };
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+
+  await assert.rejects(payload.db.commitTransaction('tx1'), /commit failed/);
+
+  assert.deepEqual(ran, []);
+  await tick();
+  assert.deepEqual(ran, []);
+});
+
+test('failing callback is logged and others still run', async () => {
+  const { payload } = fakePayload();
+  const { logger, entries } = createTestLogger();
+  await init(payload, { logger });
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    throw new Error('boom');
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['b']);
+  const failures = entries.filter(
+    (entry) => entry.event === 'payload-hooks.after_commit.callback_failed',
+  );
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].key, 'a');
+});
+
+test('throws when the plugin is not installed', () => {
+  assert.throws(
+    () => runAfterCommit({ payload: { db: {} }, transactionID: 'tx1' }, 'a', () => {}),
+    { message: '[payload-hooks] runAfterCommit requires afterCommitPlugin()' },
+  );
+});
+
+test('installs once per payload instance', async () => {
+  const { payload, calls } = fakePayload();
+  await init(payload);
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+  assert.equal(calls.filter(([c]) => c === 'commit').length, 1);
+});
+
+test('preserves the consumer onInit', async () => {
+  const { payload } = fakePayload();
+  const ran = [];
+
+  const config = afterCommitPlugin()({
+    onInit: async (p) => {
+      runAfterCommit({ payload: p, transactionID: 'tx1' }, 'seed', () => {
+        ran.push('seed');
+      });
+    },
+  });
+
+  await config.onInit(payload);
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['seed']);
+});
+
+test('nested registration during flush runs', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+    runAfterCommit({ payload, transactionID: undefined }, 'b', () => {
+      ran.push('b');
+    });
+  });
+
+  await payload.db.commitTransaction('tx1');
+  await tick();
+
+  assert.deepEqual(ran, ['a', 'b']);
+});
+
+test('isolates payload instances', async () => {
+  const first = fakePayload();
+  const second = fakePayload();
+  await init(first.payload);
+  await init(second.payload);
+
+  const ran = [];
+  runAfterCommit({ payload: first.payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('first');
+  });
+
+  await second.payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, []);
+
+  await first.payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, ['first']);
+});
+
+test('destroy clears pending callbacks', async () => {
+  const { payload, calls } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+
+  await payload.db.destroy();
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, []);
+  assert.ok(calls.some(([op]) => op === 'destroy'));
+});

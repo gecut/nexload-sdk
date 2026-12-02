@@ -1,0 +1,164 @@
+import type { Payload, PayloadRequest, Plugin } from "payload";
+
+import type { Logger } from "@nexload-sdk/logger";
+
+import logger from "@nexload-sdk/logger";
+
+export type AfterCommitCallback = () => void | Promise<void>;
+export type AfterCommitPluginOptions = { logger?: Pick<Logger, "error"> };
+
+type AfterCommitLogger = Pick<Logger, "error">;
+type TransactionId = string | number;
+
+type RegistryEntry = {
+  pending: Map<TransactionId, Map<string, AfterCommitCallback>>;
+  logger: AfterCommitLogger;
+};
+
+const MISSING_PLUGIN_ERROR =
+  "[payload-hooks] runAfterCommit requires afterCommitPlugin()";
+
+const registries = new WeakMap<Payload, RegistryEntry>();
+
+let defaultLogger: AfterCommitLogger | undefined;
+
+function getDefaultLogger(): AfterCommitLogger {
+  defaultLogger ??= logger.child({ module: "payload-hooks" });
+
+  return defaultLogger;
+}
+
+async function runSafe(
+  log: AfterCommitLogger,
+  key: string,
+  fn: AfterCommitCallback,
+): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    log.error(
+      { event: "payload-hooks.after_commit.callback_failed", key, err },
+      "After-commit callback failed",
+    );
+  }
+}
+
+function scheduleImmediate(
+  log: AfterCommitLogger,
+  key: string,
+  fn: AfterCommitCallback,
+): void {
+  queueMicrotask(() => {
+    void runSafe(log, key, fn);
+  });
+}
+
+function isThenable(
+  value: unknown,
+): value is PromiseLike<TransactionId | null | undefined> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as PromiseLike<unknown>).then === "function"
+  );
+}
+
+function install(payload: Payload, log: AfterCommitLogger): void {
+  if (registries.has(payload)) {
+    return;
+  }
+
+  const entry: RegistryEntry = {
+    pending: new Map(),
+    logger: log,
+  };
+  registries.set(payload, entry);
+
+  const db = payload.db;
+  const originalCommit = db.commitTransaction.bind(db);
+  const originalRollback = db.rollbackTransaction.bind(db);
+
+  db.commitTransaction = async (id) => {
+    const txId = await id;
+    const callbacks = entry.pending.get(txId);
+    entry.pending.delete(txId);
+
+    await originalCommit(txId);
+
+    if (callbacks) {
+      for (const [key, fn] of callbacks) {
+        await runSafe(entry.logger, key, fn);
+      }
+    }
+  };
+
+  db.rollbackTransaction = async (id) => {
+    const txId = await id;
+    entry.pending.delete(txId);
+
+    return originalRollback(txId);
+  };
+
+  if (typeof db.destroy === "function") {
+    const originalDestroy = db.destroy.bind(db);
+    db.destroy = async () => {
+      entry.pending.clear();
+
+      return originalDestroy();
+    };
+  }
+}
+
+export function afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin {
+  return (config) => ({
+    ...config,
+    onInit: async (payload) => {
+      install(payload, options?.logger ?? getDefaultLogger());
+      await config.onInit?.(payload);
+    },
+  });
+}
+
+export function runAfterCommit(
+  req: PayloadRequest,
+  key: string,
+  fn: AfterCommitCallback,
+): void {
+  const entry = registries.get(req.payload);
+
+  if (!entry) {
+    throw new Error(MISSING_PLUGIN_ERROR);
+  }
+
+  const store = (resolvedId: TransactionId | null | undefined): void => {
+    if (!resolvedId) {
+      scheduleImmediate(entry.logger, key, fn);
+
+      return;
+    }
+
+    let txCallbacks = entry.pending.get(resolvedId);
+
+    if (!txCallbacks) {
+      txCallbacks = new Map();
+      entry.pending.set(resolvedId, txCallbacks);
+    }
+    txCallbacks.set(key, fn);
+  };
+
+  const txId = req.transactionID;
+
+  if (!txId) {
+    scheduleImmediate(entry.logger, key, fn);
+
+    return;
+  }
+
+  if (isThenable(txId)) {
+    txId.then(store, () => {});
+
+    return;
+  }
+
+  store(txId);
+}
