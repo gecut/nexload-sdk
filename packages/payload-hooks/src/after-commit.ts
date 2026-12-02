@@ -104,10 +104,18 @@ function install(payload: Payload, log: AfterCommitLogger): void {
 
   db.commitTransaction = async (id) => {
     const txId = await id;
+
+    // Keep the pending queue reachable while the adapter commits, so
+    // registrations made during an in-flight COMMIT join it.
+    try {
+      await originalCommit(txId);
+    } catch (error) {
+      entry.pending.delete(txId);
+      throw error;
+    }
+
     const callbacks = entry.pending.get(txId);
     entry.pending.delete(txId);
-
-    await originalCommit(txId);
 
     if (callbacks) {
       const flushState: FlushingState = {
@@ -137,6 +145,10 @@ function install(payload: Payload, log: AfterCommitLogger): void {
     const originalDestroy = db.destroy.bind(db);
     db.destroy = async () => {
       entry.pending.clear();
+      for (const flushState of entry.flushing.values()) {
+        flushState.callbacks.clear();
+      }
+      entry.flushing.clear();
 
       return originalDestroy();
     };

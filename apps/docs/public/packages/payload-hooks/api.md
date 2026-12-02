@@ -19,7 +19,7 @@ afterCommitPlugin(options?: AfterCommitPluginOptions) => Plugin
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L146)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L158)
 
 ### `auditPlugin`
 
@@ -43,7 +43,7 @@ runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => voi
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L156)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L168)
 
 ## Constants
 

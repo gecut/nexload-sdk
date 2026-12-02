@@ -423,3 +423,81 @@ test('re-registering a pending key during flush replaces it', async () => {
 
   assert.deepEqual(ran, ['a', 'b2']);
 });
+
+test('registration during an in-flight commit runs after it', async () => {
+  const { payload } = fakePayload();
+  let releaseCommit;
+  const originalCommit = payload.db.commitTransaction;
+  payload.db.commitTransaction = async (id) => {
+    await new Promise((resolve) => {
+      releaseCommit = resolve;
+    });
+    await originalCommit(id);
+  };
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+  });
+
+  const committing = payload.db.commitTransaction('tx1');
+  await tick();
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+  releaseCommit();
+  await committing;
+
+  assert.deepEqual(ran, ['a', 'b']);
+});
+
+test('registration during a failing commit is dropped', async () => {
+  const { payload } = fakePayload();
+  let failCommit;
+  let attempts = 0;
+  payload.db.commitTransaction = () => {
+    attempts += 1;
+    if (attempts > 1) return Promise.resolve();
+
+    return new Promise((_resolve, reject) => {
+      failCommit = () => reject(new Error('commit failed'));
+    });
+  };
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  const committing = payload.db.commitTransaction('tx1');
+  await tick();
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+  });
+  failCommit();
+  await assert.rejects(committing, /commit failed/);
+
+  await payload.db.commitTransaction('tx1');
+  await tick();
+  assert.deepEqual(ran, []);
+});
+
+test('destroy during a flush stops the remaining callbacks', async () => {
+  const { payload, calls } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', async () => {
+    ran.push('a');
+    await payload.db.destroy();
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+  assert.ok(calls.some(([op]) => op === 'destroy'));
+});
