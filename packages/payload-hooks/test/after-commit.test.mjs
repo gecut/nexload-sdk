@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers';
 
@@ -302,4 +303,64 @@ test('destroy clears pending callbacks', async () => {
 
   assert.deepEqual(ran, []);
   assert.ok(calls.some(([op]) => op === 'destroy'));
+});
+
+test('nested registration with the same req during flush runs', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+    runAfterCommit(req, 'b', () => {
+      ran.push('b');
+    });
+  });
+
+  await payload.db.commitTransaction('tx1');
+  await tick();
+
+  assert.deepEqual(ran, ['a', 'b']);
+
+  await payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, ['a', 'b']);
+});
+
+test('throwing logger does not reject commit', async () => {
+  const { payload } = fakePayload();
+  const logger = {
+    error() {
+      throw new Error('log down');
+    },
+  };
+  await init(payload, { logger });
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    throw new Error('boom');
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+
+  await assert.doesNotReject(payload.db.commitTransaction('tx1'));
+  assert.deepEqual(ran, ['b']);
+});
+
+test('esm and cjs builds share installation', async () => {
+  const require = createRequire(import.meta.url);
+  const { runAfterCommit: cjsRunAfterCommit } = require('../dist/index.cjs');
+
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  cjsRunAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+
+  await payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, ['a']);
 });

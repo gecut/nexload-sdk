@@ -417,6 +417,12 @@ importers:
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config
+      '@payloadcms/db-postgres':
+        specifier: 3.86.0
+        version: 3.86.0(@libsql/client@0.14.0)(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))
+      '@payloadcms/db-sqlite':
+        specifier: 3.86.0
+        version: 3.86.0(@types/pg@8.20.0)(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(pg@8.20.0)
       '@types/node':
         specifier: 'catalog:'
         version: 25.0.3
@@ -424,7 +430,7 @@ importers:
         specifier: 'catalog:'
         version: 9.39.2
       payload:
-        specifier: 'catalog:'
+        specifier: 3.86.0
         version: 3.86.0(graphql@16.12.0)(typescript@5.9.3)
       typescript:
         specifier: 'catalog:'

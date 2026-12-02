@@ -12,13 +12,27 @@ type TransactionId = string | number;
 
 type RegistryEntry = {
   pending: Map<TransactionId, Map<string, AfterCommitCallback>>;
+  flushing: Set<TransactionId>;
   logger: AfterCommitLogger;
 };
 
 const MISSING_PLUGIN_ERROR =
   "[payload-hooks] runAfterCommit requires afterCommitPlugin()";
 
-const registries = new WeakMap<Payload, RegistryEntry>();
+const REGISTRY_SYMBOL = Symbol.for("@nexload-sdk/payload-hooks/after-commit");
+
+type GlobalWithRegistries = typeof globalThis & {
+  [REGISTRY_SYMBOL]?: WeakMap<Payload, RegistryEntry>;
+};
+
+function getRegistries(): WeakMap<Payload, RegistryEntry> {
+  const g = globalThis as GlobalWithRegistries;
+  g[REGISTRY_SYMBOL] ??= new WeakMap<Payload, RegistryEntry>();
+
+  return g[REGISTRY_SYMBOL];
+}
+
+const registries = getRegistries();
 
 let defaultLogger: AfterCommitLogger | undefined;
 
@@ -36,10 +50,14 @@ async function runSafe(
   try {
     await fn();
   } catch (err) {
-    log.error(
-      { event: "payload-hooks.after_commit.callback_failed", key, err },
-      "After-commit callback failed",
-    );
+    try {
+      log.error(
+        { event: "payload-hooks.after_commit.callback_failed", key, err },
+        "After-commit callback failed",
+      );
+    } catch {
+      // Never let a failing logger reject the commit.
+    }
   }
 }
 
@@ -70,6 +88,7 @@ function install(payload: Payload, log: AfterCommitLogger): void {
 
   const entry: RegistryEntry = {
     pending: new Map(),
+    flushing: new Set(),
     logger: log,
   };
   registries.set(payload, entry);
@@ -86,8 +105,13 @@ function install(payload: Payload, log: AfterCommitLogger): void {
     await originalCommit(txId);
 
     if (callbacks) {
-      for (const [key, fn] of callbacks) {
-        await runSafe(entry.logger, key, fn);
+      entry.flushing.add(txId);
+      try {
+        for (const [key, fn] of callbacks) {
+          await runSafe(entry.logger, key, fn);
+        }
+      } finally {
+        entry.flushing.delete(txId);
       }
     }
   };
@@ -131,7 +155,7 @@ export function runAfterCommit(
   }
 
   const store = (resolvedId: TransactionId | null | undefined): void => {
-    if (!resolvedId) {
+    if (!resolvedId || entry.flushing.has(resolvedId)) {
       scheduleImmediate(entry.logger, key, fn);
 
       return;
