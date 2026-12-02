@@ -10,9 +10,14 @@ export type AfterCommitPluginOptions = { logger?: Pick<Logger, "error"> };
 type AfterCommitLogger = Pick<Logger, "error">;
 type TransactionId = string | number;
 
+type FlushingState = {
+  callbacks: Map<string, AfterCommitCallback>;
+  started: Set<string>;
+};
+
 type RegistryEntry = {
   pending: Map<TransactionId, Map<string, AfterCommitCallback>>;
-  flushing: Map<TransactionId, Map<string, AfterCommitCallback>>;
+  flushing: Map<TransactionId, FlushingState>;
   logger: AfterCommitLogger;
 };
 
@@ -105,9 +110,14 @@ function install(payload: Payload, log: AfterCommitLogger): void {
     await originalCommit(txId);
 
     if (callbacks) {
-      entry.flushing.set(txId, callbacks);
+      const flushState: FlushingState = {
+        callbacks,
+        started: new Set(),
+      };
+      entry.flushing.set(txId, flushState);
       try {
         for (const [key, fn] of callbacks) {
+          flushState.started.add(key);
           await runSafe(entry.logger, key, fn);
         }
       } finally {
@@ -164,8 +174,9 @@ export function runAfterCommit(
     const activeFlush = entry.flushing.get(resolvedId);
 
     if (activeFlush) {
-      activeFlush.delete(key);
-      activeFlush.set(key, fn);
+      if (!activeFlush.started.has(key)) {
+        activeFlush.callbacks.set(key, fn);
+      }
 
       return;
     }

@@ -3569,8 +3569,8 @@
         "signature": "afterCommitPlugin(options?: AfterCommitPluginOptions) => Plugin",
         "description": "Public function exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/after-commit.ts",
-        "line": 136,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L136",
+        "line": 146,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L146",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]
@@ -3593,8 +3593,8 @@
         "signature": "runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => void",
         "description": "Public function exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/after-commit.ts",
-        "line": 146,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L146",
+        "line": 156,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L156",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]

@@ -385,3 +385,41 @@ test('esm and cjs builds share installation', async () => {
   await payload.db.commitTransaction('tx1');
   assert.deepEqual(ran, ['a']);
 });
+
+test('re-registering a running key during flush does not loop', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  const fn = () => {
+    ran.push('a');
+    runAfterCommit(req, 'a', fn);
+  };
+  runAfterCommit(req, 'a', fn);
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+});
+
+test('re-registering a pending key during flush replaces it', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+    runAfterCommit(req, 'b', () => {
+      ran.push('b2');
+    });
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b1');
+  });
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a', 'b2']);
+});
