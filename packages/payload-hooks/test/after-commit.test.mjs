@@ -319,12 +319,33 @@ test('nested registration with the same req during flush runs', async () => {
   });
 
   await payload.db.commitTransaction('tx1');
-  await tick();
 
   assert.deepEqual(ran, ['a', 'b']);
 
   await payload.db.commitTransaction('tx1');
   assert.deepEqual(ran, ['a', 'b']);
+});
+
+test('nested async registration joins the active flush in order', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+    runAfterCommit(req, 'c', async () => {
+      await tick();
+      ran.push('c');
+    });
+  });
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a', 'b', 'c']);
 });
 
 test('throwing logger does not reject commit', async () => {

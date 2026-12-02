@@ -3564,6 +3564,18 @@
         ]
       },
       {
+        "name": "afterCommitPlugin",
+        "category": "functions",
+        "signature": "afterCommitPlugin(options?: AfterCommitPluginOptions) => Plugin",
+        "description": "Public function exported by @nexload-sdk/payload-hooks.",
+        "source": "packages/payload-hooks/src/after-commit.ts",
+        "line": 136,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L136",
+        "exportPaths": [
+          "@nexload-sdk/payload-hooks"
+        ]
+      },
+      {
         "name": "auditPlugin",
         "category": "functions",
         "signature": "auditPlugin(options?: AuditPluginOptions) => Plugin",
@@ -3571,6 +3583,42 @@
         "source": "packages/payload-hooks/src/audit-plugin.ts",
         "line": 298,
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298",
+        "exportPaths": [
+          "@nexload-sdk/payload-hooks"
+        ]
+      },
+      {
+        "name": "runAfterCommit",
+        "category": "functions",
+        "signature": "runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => void",
+        "description": "Public function exported by @nexload-sdk/payload-hooks.",
+        "source": "packages/payload-hooks/src/after-commit.ts",
+        "line": 146,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L146",
+        "exportPaths": [
+          "@nexload-sdk/payload-hooks"
+        ]
+      },
+      {
+        "name": "AfterCommitCallback",
+        "category": "types",
+        "signature": "type AfterCommitCallback = () => void | Promise<void>;",
+        "description": "Public type exported by @nexload-sdk/payload-hooks.",
+        "source": "packages/payload-hooks/src/after-commit.ts",
+        "line": 7,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L7",
+        "exportPaths": [
+          "@nexload-sdk/payload-hooks"
+        ]
+      },
+      {
+        "name": "AfterCommitPluginOptions",
+        "category": "types",
+        "signature": "type AfterCommitPluginOptions = { logger?: Pick<Logger, \"error\"> };",
+        "description": "Public type exported by @nexload-sdk/payload-hooks.",
+        "source": "packages/payload-hooks/src/after-commit.ts",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L8",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]

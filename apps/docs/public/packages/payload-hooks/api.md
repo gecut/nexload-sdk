@@ -9,6 +9,18 @@ The inventory is generated from the package source exports.
 
 ## Functions
 
+### `afterCommitPlugin`
+
+```ts
+afterCommitPlugin(options?: AfterCommitPluginOptions) => Plugin
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public function exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L136)
+
 ### `auditPlugin`
 
 ```ts
@@ -20,6 +32,18 @@ auditPlugin(options?: AuditPluginOptions) => Plugin
 Public function exported by @nexload-sdk/payload-hooks.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298)
+
+### `runAfterCommit`
+
+```ts
+runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => void
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public function exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L146)
 
 ## Constants
 
@@ -48,6 +72,30 @@ Public constant exported by @nexload-sdk/payload-hooks.
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/log-operation.ts#L23)
 
 ## Types
+
+### `AfterCommitCallback`
+
+```ts
+type AfterCommitCallback = () => void | Promise<void>;
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public type exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L7)
+
+### `AfterCommitPluginOptions`
+
+```ts
+type AfterCommitPluginOptions = { logger?: Pick<Logger, "error"> };
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public type exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L8)
 
 ### `AuditOperation`
 
@@ -80,4 +128,4 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 ## Exported Factories Summary
 
-`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `logOperation` is deprecated; see the [migration guide](../guides/).
+`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `logOperation` is deprecated; see the [migration guide](../guides/).

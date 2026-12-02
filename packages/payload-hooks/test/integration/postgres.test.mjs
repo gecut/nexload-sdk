@@ -66,6 +66,7 @@ test("Postgres integration", { skip: !databaseURL }, async (t) => {
       assert.equal(stored.status, "ok");
     });
   } finally {
+    await payload.db.pool.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
     await payload.destroy();
   }
 });

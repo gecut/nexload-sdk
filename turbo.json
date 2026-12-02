@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalPassThroughEnv": ["PAYLOAD_HOOKS_POSTGRES_URL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

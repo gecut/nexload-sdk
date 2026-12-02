@@ -12,7 +12,7 @@ type TransactionId = string | number;
 
 type RegistryEntry = {
   pending: Map<TransactionId, Map<string, AfterCommitCallback>>;
-  flushing: Set<TransactionId>;
+  flushing: Map<TransactionId, Map<string, AfterCommitCallback>>;
   logger: AfterCommitLogger;
 };
 
@@ -88,7 +88,7 @@ function install(payload: Payload, log: AfterCommitLogger): void {
 
   const entry: RegistryEntry = {
     pending: new Map(),
-    flushing: new Set(),
+    flushing: new Map(),
     logger: log,
   };
   registries.set(payload, entry);
@@ -105,7 +105,7 @@ function install(payload: Payload, log: AfterCommitLogger): void {
     await originalCommit(txId);
 
     if (callbacks) {
-      entry.flushing.add(txId);
+      entry.flushing.set(txId, callbacks);
       try {
         for (const [key, fn] of callbacks) {
           await runSafe(entry.logger, key, fn);
@@ -155,8 +155,17 @@ export function runAfterCommit(
   }
 
   const store = (resolvedId: TransactionId | null | undefined): void => {
-    if (!resolvedId || entry.flushing.has(resolvedId)) {
+    if (!resolvedId) {
       scheduleImmediate(entry.logger, key, fn);
+
+      return;
+    }
+
+    const activeFlush = entry.flushing.get(resolvedId);
+
+    if (activeFlush) {
+      activeFlush.delete(key);
+      activeFlush.set(key, fn);
 
       return;
     }

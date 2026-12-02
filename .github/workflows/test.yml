@@ -64,6 +64,9 @@ jobs:
       - name: Test payload-hooks
         run: pnpm -C packages/payload-hooks test
 
+      - name: Test payload-hooks integration
+        run: pnpm -C packages/payload-hooks test:integration
+
       - name: Test payload-fields
         run: pnpm -C packages/payload-fields test
 
@@ -99,6 +102,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      PAYLOAD_HOOKS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_SCHEMA_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_FIELDS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_REVALIDATE_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
@@ -122,7 +126,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build packages for Postgres integration tests
-        run: pnpm exec turbo run build --filter=@nexload-sdk/payload-revalidate... --filter=@nexload-sdk/payload-fields... --filter=@nexload-sdk/payload-schema...
+        run: pnpm exec turbo run build --filter=@nexload-sdk/payload-hooks... --filter=@nexload-sdk/payload-revalidate... --filter=@nexload-sdk/payload-fields... --filter=@nexload-sdk/payload-schema...
+
+      - name: Test payload-hooks Postgres integration
+        run: pnpm -C packages/payload-hooks test:integration
 
       - name: Test payload-schema Postgres integration
         run: pnpm -C packages/payload-schema test:postgres

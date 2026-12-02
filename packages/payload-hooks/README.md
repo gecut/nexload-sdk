@@ -77,6 +77,48 @@ export default buildConfig({
 
 ## Usage
 
+### Run side effects after commit
+
+Register `afterCommitPlugin()` once in your Payload config, then call `runAfterCommit(req, key, fn)` from any hook or endpoint that holds `req`:
+
+```ts
+import { afterCommitPlugin, runAfterCommit } from "@nexload-sdk/payload-hooks";
+import { buildConfig } from "payload";
+
+export default buildConfig({
+  plugins: [afterCommitPlugin()],
+  collections: [
+    {
+      slug: "orders",
+      hooks: {
+        afterChange: [
+          ({ doc, req }) => {
+            runAfterCommit(req, `sms:order:${doc.id}`, () =>
+              sms.enqueue(orderShipped(doc)),
+            );
+          },
+        ],
+      },
+      fields: [],
+    },
+  ],
+  // ...db, secret
+});
+```
+
+Keep callbacks short—enqueue background work rather than sending network requests directly.
+
+**How `runAfterCommit` behaves:**
+
+- **Plugin required:** Calling `runAfterCommit` without `afterCommitPlugin()` installed on `req.payload` throws `Error("[payload-hooks] runAfterCommit requires afterCommitPlugin()")` synchronously.
+- **Inside a transaction (`req.transactionID` value or `Promise`):** `fn` is stored per Payload instance under the resolved transaction ID and `key`. Re-registering the same `key` in the same transaction replaces the callback (last wins) while keeping the first registration's position. Registration order across mixed `Promise` and value transaction IDs follows resolution order.
+- **No transaction or falsy resolved ID:** When `req.transactionID` is falsy (or a `Promise` that resolves to a falsy value), `fn` runs on the next microtask through the safe runner.
+- **Rejected `transactionID` promise:** If `req.transactionID` is a `Promise` that rejects, `fn` is dropped.
+- **Commit:** When `commitTransaction(id)` resolves, stored callbacks for `id` are awaited sequentially in registration order through the safe runner, and `commitTransaction` resolves after the last callback finishes.
+- **Nested calls during flush:** A `runAfterCommit` call made from inside a running callback with the same `req` (same transaction ID) joins the active flush in order and is awaited before `commitTransaction` resolves (re-using a key appends it to the end of the active flush). A nested call without a transaction runs on the next microtask.
+- **Rollback, commit error, or destroy:** `rollbackTransaction(id)` and a throwing `commitTransaction(id)` drop all callbacks for `id` (commit rethrows its error). `db.destroy()` clears all pending callbacks for that Payload instance.
+- **Safe runner:** Each callback runs inside `try { await fn(); }`. Failures are logged at `error` level with event `payload-hooks.after_commit.callback_failed` and `{ event, key, err }` (never document data or callback arguments) and never reject the commit.
+
 ### Filtering collections
 
 Target specific collections or exclude noisy ones:
@@ -114,6 +156,10 @@ An unknown slug in `collections` or `exclude` throws `auditPlugin: unknown colle
 | Export | Kind | Summary |
 | --- | --- | --- |
 | `auditPlugin` | `function` | Payload plugin that attaches identifier-only audit hooks at order `1000` |
+| `afterCommitPlugin` | `function` | Payload plugin that wraps transaction lifecycle to run `runAfterCommit` callbacks after commit |
+| `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
+| `AfterCommitCallback` | `type` | `() => void \| Promise<void>` |
+| `AfterCommitPluginOptions` | `type` | Configuration options for `afterCommitPlugin` (`{ logger?: Pick<Logger, "error"> }`) |
 | `AUDIT_PLUGIN_ORDER` | `const` | Plugin execution order (`1000`) |
 | `AuditPluginOptions` | `type` | Configuration options for `auditPlugin` |
 | `AuditOperation` | `type` | `"create" \| "update" \| "delete" \| "read" \| "auth"` |
@@ -144,6 +190,15 @@ An unknown slug in `collections` or `exclude` throws `auditPlugin: unknown colle
 
 > [!NOTE]
 > Authentication auditing logs successful logins and password reset events; failed logins are not logged.
+
+> [!WARNING]
+> **In-memory only:** `runAfterCommit` callbacks live in process memory. A crash between database commit and callback execution loses the callback; use an outbox for guaranteed delivery.
+
+> [!WARNING]
+> **Swallowed `COMMIT` in Drizzle:** Payload's Drizzle adapters (3.86) swallow a failed `COMMIT`, so in that rare case `commitTransaction` still resolves and callbacks still run.
+
+> [!NOTE]
+> **Transaction-scoped deduplication and commit latency:** `key` deduplicates only within a single transaction, and `commitTransaction` waits for all callbacks to finish, so slow callbacks slow down the save.
 
 ## Migration
 

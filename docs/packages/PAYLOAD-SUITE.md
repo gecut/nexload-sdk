@@ -90,8 +90,10 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
 
 ### E. `@nexload-sdk/payload-hooks`
 - **Location:** `packages/payload-hooks`
-- **Problem Solved:** Lack of structured, traceable visibility into collection lifecycle events (afterChange, afterDelete, afterOperation) across collections.
-- **Core Mechanism:** Plug-and-play `auditPlugin` (plugin order 1000) that logs operation lifecycle, user identity, and affected document IDs using `@nexload-sdk/logger`.
+- **Problem Solved:** Lack of structured, traceable visibility into collection lifecycle events (`afterChange`, `afterDelete`, `afterOperation`) and running side effects before database transactions commit.
+- **Core Mechanism:**
+  - Plug-and-play `auditPlugin` (plugin order 1000) that logs operation lifecycle, user identity, and affected document IDs using `@nexload-sdk/logger`.
+  - `afterCommitPlugin()` and `runAfterCommit(req, key, fn)` wrap `payload.db.commitTransaction`, `rollbackTransaction`, and `destroy` once per Payload instance so side effects (such as enqueueing SMS or events) run sequentially after commit, deduplicated by `key` per transaction (last wins, first position kept), and are dropped on rollback or commit failure. Nested `runAfterCommit` calls with the same `req` during a flush join the active flush; registration order across mixed promise/value transaction IDs follows resolution order. Callbacks live in memory (not durable) and Payload's Drizzle adapters (3.86) swallow a failed `COMMIT`.
 
 ### F. `@nexload-sdk/payload-preset`
 

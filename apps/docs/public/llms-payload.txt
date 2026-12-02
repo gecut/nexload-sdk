@@ -2134,6 +2134,18 @@ The inventory is generated from the package source exports.
 
 ## Functions
 
+### `afterCommitPlugin`
+
+```ts
+afterCommitPlugin(options?: AfterCommitPluginOptions) => Plugin
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public function exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L136)
+
 ### `auditPlugin`
 
 ```ts
@@ -2145,6 +2157,18 @@ auditPlugin(options?: AuditPluginOptions) => Plugin
 Public function exported by @nexload-sdk/payload-hooks.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298)
+
+### `runAfterCommit`
+
+```ts
+runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => void
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public function exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L146)
 
 ## Constants
 
@@ -2173,6 +2197,30 @@ Public constant exported by @nexload-sdk/payload-hooks.
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/log-operation.ts#L23)
 
 ## Types
+
+### `AfterCommitCallback`
+
+```ts
+type AfterCommitCallback = () => void | Promise<void>;
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public type exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L7)
+
+### `AfterCommitPluginOptions`
+
+```ts
+type AfterCommitPluginOptions = { logger?: Pick<Logger, "error"> };
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Public type exported by @nexload-sdk/payload-hooks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L8)
 
 ### `AuditOperation`
 
@@ -2205,7 +2253,7 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 ## Exported Factories Summary
 
-`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `logOperation` is deprecated; see the [migration guide](../guides/).
+`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `logOperation` is deprecated; see the [migration guide](../guides/).
 
 ---
 
@@ -2256,6 +2304,34 @@ const plugins = [auditPlugin()];
 ```
 
 The preset also includes `auditPlugin` by default; do not register it twice. See [Payload Preset](/nexload-sdk/packages/payload-preset/).
+
+## Run side effects after commit
+
+Register `afterCommitPlugin()` once in your Payload config, then call `runAfterCommit(req, key, fn)` from any hook or endpoint that holds `req`:
+
+```ts
+import { afterCommitPlugin, runAfterCommit } from "@nexload-sdk/payload-hooks";
+
+const plugins = [afterCommitPlugin()];
+
+// Inside a collection hook:
+afterChange: [
+  ({ doc, req }) => {
+    runAfterCommit(req, `sms:order:${doc.id}`, () =>
+      sms.enqueue(orderShipped(doc)),
+    );
+  },
+];
+```
+
+Keep callbacks short (enqueue work rather than sending it directly), because `commitTransaction` awaits each callback sequentially before resolving.
+
+* **Plugin required:** Calling `runAfterCommit` without `afterCommitPlugin()` installed throws `Error("[payload-hooks] runAfterCommit requires afterCommitPlugin()")`.
+* **Transaction lifecycle:** Callbacks wait for `commitTransaction`, are deduplicated by `key` within a single transaction (last wins, first position kept), and are dropped on `rollbackTransaction`, commit failure, rejected `transactionID` promise, or `db.destroy()`. Registration order across mixed `Promise` and value transaction IDs follows resolution order.
+* **No transaction:** Falsy `req.transactionID` (or a promise resolving to a falsy value) runs `fn` on the next microtask via the safe runner.
+* **Nested calls during flush:** A `runAfterCommit` call made from inside a callback with the same `req` joins the active flush in order and is awaited before `commitTransaction` resolves.
+* **Error isolation:** Callback errors are caught and logged at `error` level (`payload-hooks.after_commit.callback_failed` with `key` and `err`) without failing the commit or stopping later callbacks.
+* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability), and Payload's Drizzle adapters (3.86) swallow a failed `COMMIT` so callbacks still run in that rare case.
 
 ---
 
