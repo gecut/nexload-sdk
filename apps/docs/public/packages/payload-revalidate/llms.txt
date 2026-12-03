@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/payload-revalidate.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/agents/
 ## Install matching skills
 
@@ -48,7 +48,7 @@ Review my @nexload-sdk/payload-revalidate integration against the optimization p
 Public exports, wire format, logging events, and runtime constraints.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/api/
 The inventory is generated from the package source exports across `.`, `./next`, and `./testing`.
 
@@ -358,7 +358,7 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 Sender setup, hook composition, visibility rules, batching, receiver security, testing, and limitations.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/guides/
 ## Sender setup
 
@@ -615,15 +615,15 @@ await revalidator.flush();
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/
 **Package:** `@nexload-sdk/payload-revalidate`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `1.0.0`
 
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate)
+[npm](https://www.npmjs.com/package/@nexload-sdk/payload-revalidate) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate)
 
 `@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It ships dual ESM and CJS builds; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
 
@@ -696,7 +696,7 @@ See [guides](./guides/) for hook composition, visibility rules, batching, proxy 
 Production choices for @nexload-sdk/payload-revalidate.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/optimization/
 ## Keep hooks non-blocking
 

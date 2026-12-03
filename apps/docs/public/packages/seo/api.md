@@ -3,7 +3,7 @@
 Public exports, runtime constraints, and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/seo` v0.0.0
+**Package:** `@nexload-sdk/seo` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/api/
 The inventory is generated from the package source exports across `.`, `./next`, and `./payload`.
 

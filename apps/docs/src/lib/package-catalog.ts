@@ -53,12 +53,6 @@ const stableRelease = {
   releaseStatus: "released",
 } as const;
 
-/** Packages whose documented API ships with pending Changesets and is not on npm yet. */
-const upcomingRelease = {
-  maturity: "stable",
-  releaseStatus: "upcoming",
-} as const;
-
 export const packageCatalog: readonly PackageCatalogEntry[] = [
   {
     id: "logger",
@@ -173,7 +167,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/payload-hooks/",
     runtimes: ["Payload CMS", "Node.js"],
     skills: ["payload-hooks", "payload-preset"],
-    ...upcomingRelease,
+    ...stableRelease,
   },
   {
     id: "payload-preset",
@@ -184,7 +178,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/payload-preset/",
     runtimes: ["Payload CMS", "Node.js"],
     skills: ["payload-preset"],
-    ...upcomingRelease,
+    ...stableRelease,
   },
   {
     id: "payload-revalidate",
@@ -195,7 +189,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/payload-revalidate/",
     runtimes: ["Payload CMS", "Node.js", "Next.js App Router"],
     skills: ["payload-revalidate"],
-    ...upcomingRelease,
+    ...stableRelease,
   },
   {
     id: "seo",
@@ -206,7 +200,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/seo/",
     runtimes: ["Universal", "Next.js App Router", "Payload CMS"],
     skills: ["seo"],
-    ...upcomingRelease,
+    ...stableRelease,
   },
   {
     id: "payload-editor",

@@ -3,15 +3,15 @@
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/
 **Package:** `@nexload-sdk/payload-revalidate`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `1.0.0`
 
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate)
+[npm](https://www.npmjs.com/package/@nexload-sdk/payload-revalidate) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate)
 
 `@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It ships dual ESM and CJS builds; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
 

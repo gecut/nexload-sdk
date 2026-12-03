@@ -3,15 +3,15 @@
 SEO contracts, Next.js metadata/sitemap/robots helpers, and a Payload CMS SEO plugin.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seo` v0.0.0
+**Package:** `@nexload-sdk/seo` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/
 **Package:** `@nexload-sdk/seo`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `1.0.0`
 
 SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seo)
+[npm](https://www.npmjs.com/package/@nexload-sdk/seo) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seo)
 
 `@nexload-sdk/seo` ships the SEO publishing path from Payload CMS to Next.js App Router across three independent ESM entries: portable JSON contracts and pure mappers (`.`), Next.js `Metadata`, JSON-LD, sitemap, and robots helpers (`./next`), and a Payload CMS plugin (`./payload`).
 

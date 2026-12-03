@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/seo.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seo` v0.0.0
+**Package:** `@nexload-sdk/seo` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/optimization/
 ## Single sitemap file and 45,000-URL warning
 

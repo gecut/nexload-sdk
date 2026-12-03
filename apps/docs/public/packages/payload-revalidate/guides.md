@@ -3,7 +3,7 @@
 Sender setup, hook composition, visibility rules, batching, receiver security, testing, and limitations.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/guides/
 ## Sender setup
 

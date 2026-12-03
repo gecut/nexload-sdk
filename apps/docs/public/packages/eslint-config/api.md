@@ -3,7 +3,7 @@
 Exported configuration entries for @nexload-sdk/eslint-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/api/
 ## Public entries
 

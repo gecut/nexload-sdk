@@ -3,11 +3,11 @@
 Compose Payload configuration with Nexload defaults.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-preset` v1.0.0
+**Package:** `@nexload-sdk/payload-preset` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/
 **Package:** `@nexload-sdk/payload-preset`
 
-**Workspace version:** `1.0.0`
+**Workspace version:** `1.1.0`
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-preset) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-preset)
 

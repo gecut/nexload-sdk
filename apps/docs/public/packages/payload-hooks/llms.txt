@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/payload-hooks.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-hooks` v3.0.0
+**Package:** `@nexload-sdk/payload-hooks` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/agents/
 ## Install matching skills
 
@@ -72,7 +72,7 @@ Review my @nexload-sdk/payload-hooks integration against the optimization page. 
 Public audit plugin and legacy hook exports.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-hooks` v3.0.0
+**Package:** `@nexload-sdk/payload-hooks` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/api/
 The inventory is generated from the package source exports.
 
@@ -218,7 +218,7 @@ Public type exported by @nexload-sdk/payload-hooks.
 Audit options, events, privacy, and migration.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-hooks` v3.0.0
+**Package:** `@nexload-sdk/payload-hooks` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/guides/
 ## Audit options
 
@@ -302,19 +302,17 @@ Keep callbacks short (enqueue work rather than sending it directly), because `co
 Audit Payload collection operations with structured log events.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-hooks` v3.0.0
+**Package:** `@nexload-sdk/payload-hooks` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/
 **Package:** `@nexload-sdk/payload-hooks`
 
-**Workspace version:** `3.0.0`
+**Workspace version:** `3.1.0`
 
 Effortless, type-safe logging for Payload CMS collection operations.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-hooks) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-hooks)
 
 `auditPlugin` attaches log-only collection hooks. It stores no audit records and does not change collection fields.
-
-**Upcoming release:** this page documents `@nexload-sdk/payload-hooks` 3.0.0, which ships with the next Changesets release and is not on npm yet.
 
 ## Installation
 
@@ -345,7 +343,7 @@ Reads are off by default; auth is on for auth collections. See [guides](./guides
 Production choices for @nexload-sdk/payload-hooks.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-hooks` v3.0.0
+**Package:** `@nexload-sdk/payload-hooks` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/optimization/
 ## Declare the auth collection
 

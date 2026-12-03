@@ -3,7 +3,7 @@
 Public exports, wire format, logging events, and runtime constraints.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-revalidate` v0.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/api/
 The inventory is generated from the package source exports across `.`, `./next`, and `./testing`.
 

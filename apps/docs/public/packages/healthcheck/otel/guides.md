@@ -3,7 +3,7 @@
 Attaching health metrics to OpenTelemetry spans, semantic conventions, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-otel` v3.0.0
+**Package:** `@nexload-sdk/healthcheck-otel` v3.0.1
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/guides/
 ## Record Health Metrics with Your OpenTelemetry SDK
 

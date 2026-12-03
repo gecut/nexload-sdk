@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/persian.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/persian` v1.0.0
+**Package:** `@nexload-sdk/persian` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/agents/
 ## Install matching skills
 
@@ -48,7 +48,7 @@ Review my @nexload-sdk/persian integration against the optimization page. Identi
 Persian and Iranian utilities.
 
 **Topic:** api
-**Package:** `@nexload-sdk/persian` v1.0.0
+**Package:** `@nexload-sdk/persian` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/api/
 The inventory is generated from the root and each subpath. See the [guides](../guides/) for canonical values, validation errors and runtime caveats.
 
@@ -1451,7 +1451,7 @@ Public type exported by @nexload-sdk/persian.
 Persian and Iranian utilities.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/persian` v1.0.0
+**Package:** `@nexload-sdk/persian` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/guides/
 ## Digits
 
@@ -1621,11 +1621,11 @@ Validation returns `{ ok: true, value }` or `{ ok: false, reason }`. Message con
 Persian and Iranian utilities.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/persian` v1.0.0
+**Package:** `@nexload-sdk/persian` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/
 **Package:** `@nexload-sdk/persian`
 
-**Workspace version:** `1.0.0`
+**Workspace version:** `1.1.0`
 
 Zero-dependency Persian and Iranian utilities: digits, text, mobile, national code, bank, money, Jalali dates.
 
@@ -1684,7 +1684,7 @@ See [guides](./guides/) and the [API inventory](./api/).
 Production choices for @nexload-sdk/persian.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/persian` v1.0.0
+**Package:** `@nexload-sdk/persian` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/optimization/
 ## Keep currency units explicit
 
@@ -1713,7 +1713,7 @@ Timezone conversion in `./date` and `./relative` requires host `Intl` timezone d
 Try Persian prices, mobile numbers, national codes, cards, Sheba and Jalali dates.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/persian` v1.0.0
+**Package:** `@nexload-sdk/persian` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/playground/
 ## Try it
 

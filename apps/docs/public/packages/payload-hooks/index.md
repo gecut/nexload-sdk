@@ -3,19 +3,17 @@
 Audit Payload collection operations with structured log events.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-hooks` v3.0.0
+**Package:** `@nexload-sdk/payload-hooks` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/
 **Package:** `@nexload-sdk/payload-hooks`
 
-**Workspace version:** `3.0.0`
+**Workspace version:** `3.1.0`
 
 Effortless, type-safe logging for Payload CMS collection operations.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-hooks) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-hooks)
 
 `auditPlugin` attaches log-only collection hooks. It stores no audit records and does not change collection fields.
-
-**Upcoming release:** this page documents `@nexload-sdk/payload-hooks` 3.0.0, which ships with the next Changesets release and is not on npm yet.
 
 ## Installation
 

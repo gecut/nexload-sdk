@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/eslint-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/agents/
 ## Install matching skills
 
@@ -60,7 +60,7 @@ Review my @nexload-sdk/eslint-config integration against the optimization page. 
 Exported configuration entries for @nexload-sdk/eslint-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/api/
 ## Public entries
 
@@ -91,7 +91,7 @@ Use the default nexloadConfig factory or compose named presets for base, node, r
 Type-aware linting with projectService, customizing factory rules, and migrating from legacy .eslintrc.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/
 ## Type-Aware Linting with `projectService`
 
@@ -209,11 +209,11 @@ This automatically sorts imports according to perfectionist groupings, normalize
 Strict, zero-compromise ESLint 9 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/
 **Package:** `@nexload-sdk/eslint-config`
 
-**Workspace version:** `9.39.2`
+**Workspace version:** `9.39.3`
 
 Shared authoritative ESLint configurations for the Nexload SDK monorepo
 
@@ -311,7 +311,7 @@ Peer requirements: `eslint >= 9.0.0`, `typescript >= 5.0.0`.
 Production choices for @nexload-sdk/eslint-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/optimization/
 ## Choose the runtime preset
 

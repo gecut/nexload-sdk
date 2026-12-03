@@ -3,7 +3,7 @@
 Inspect a local readiness report.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.0.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v3.0.1
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/playground/
 ## Try it
 

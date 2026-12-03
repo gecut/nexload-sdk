@@ -3,11 +3,11 @@
 Strict, zero-compromise ESLint 9 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/
 **Package:** `@nexload-sdk/eslint-config`
 
-**Workspace version:** `9.39.2`
+**Workspace version:** `9.39.3`
 
 Shared authoritative ESLint configurations for the Nexload SDK monorepo
 

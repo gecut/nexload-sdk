@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/eslint-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/eslint-config` v9.39.2
+**Package:** `@nexload-sdk/eslint-config` v9.39.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/agents/
 ## Install matching skills
 
