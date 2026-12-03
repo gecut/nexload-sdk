@@ -47,6 +47,7 @@ The core package (`packages/healthcheck/core`) defines the foundation:
   - Provides `createHealthRouteHandler()` to generate `GET` handlers for `app/api/health/route.ts`.
   - Automatically sets `Cache-Control: no-store, no-cache, must-revalidate` and appropriate HTTP status codes (200 for healthy/degraded, 503 for unhealthy).
   - Supports content negotiation (JSON by default, Prometheus text if requested via query or header).
+  - IP/CIDR protection reads the client address from the right end of the proxy header; `trustedProxyHops` (default `1`) sets how many proxies you trust, so `CDN -> nginx -> app` needs `2`.
 
 ### 5. `@nexload-sdk/healthcheck-prometheus`
 - **Path:** `packages/healthcheck/prometheus`

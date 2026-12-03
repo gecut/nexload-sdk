@@ -27,6 +27,7 @@ export interface NextHealthRouteProtection {
   allowIps?: readonly string[]
   trustProxy?: boolean
   proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
+  trustedProxyHops?: number
 }
 
 export interface NextHealthRouteOptions {
@@ -163,6 +164,11 @@ function validateProtection (protection?: NextHealthRouteProtection): void {
     throw invalidConfig("IP and CIDR protection require trustProxy: true.");
   }
 
+  if (protection.trustedProxyHops !== undefined
+    && (!Number.isInteger(protection.trustedProxyHops) || protection.trustedProxyHops < 1)) {
+    throw invalidConfig("trustedProxyHops must be an integer >= 1.");
+  }
+
   if (protection.allowIps?.some((ip) => ipToNumber(ip) === null)) {
     throw invalidConfig("IP protection currently accepts valid IPv4 addresses only.");
   }
@@ -182,7 +188,14 @@ function getRequestIp (
 
   if (!value) return null;
 
-  return value.split(",")[0]?.trim() ?? null;
+  // Proxies append to the header, so entries on the left are client-supplied.
+  // Count from the right to reach the address the trusted proxy observed.
+  const entries = value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+
+  return entries[entries.length - (protection.trustedProxyHops ?? 1)] ?? null;
 }
 
 function isAuthorized (

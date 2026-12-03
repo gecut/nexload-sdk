@@ -152,6 +152,17 @@ Metrics route options also include `prefix` (string, default `"nexload"`) and `d
 > [!CAUTION]
 > IP (`allowIps`) and CIDR (`allowCidrs`) protection require `trustProxy: true` and currently accept IPv4 addresses only. Only enable `trustProxy: true` when `proxyHeader` (default `"x-forwarded-for"`) is set and stripped by your reverse proxy.
 
+> [!IMPORTANT]
+> The client address is the entry counted from the right end of the proxy header, not the first one. Proxies append to `X-Forwarded-For`, so entries to the left of the right-most one are supplied by the client and can be forged. `trustedProxyHops` (integer >= 1, default `1`) sets how many proxies you trust; the address is the entry at index `entries.length - trustedProxyHops`. If the header has fewer entries than `trustedProxyHops`, the request is denied. For `CDN -> nginx -> app` set `trustedProxyHops: 2`:
+>
+> ```ts
+> protect: {
+>   trustProxy: true,
+>   trustedProxyHops: 2,
+>   allowCidrs: ["10.0.0.0/8"],
+> }
+> ```
+
 > [!WARNING]
 > `bearerToken` and `basicAuth` cannot be configured together on the same route because they share the `Authorization` header. Supplying an empty `protect: {}` object throws `HEALTHCHECK_INVALID_CONFIG`.
 

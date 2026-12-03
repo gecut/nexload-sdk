@@ -75,6 +75,60 @@ test("IP protection denies requests without a trusted proxy address", async () =
   assert.equal(response.status, 401);
 });
 
+const forwardedRequest = (xff) => new Request("https://example.com/api/diagnostics", {
+  headers: { "x-forwarded-for": xff }
+});
+
+test("a spoofed first entry does not pass the allow-list", async () => {
+  const manager = createHealthManager({ service: { name: "web" } });
+  const route = createNextHealthRoute(manager, {
+    scope: "diagnostics",
+    protect: { allowCidrs: ["10.0.0.0/8"], trustProxy: true }
+  });
+
+  const response = await route.GET(forwardedRequest("10.0.0.1, 203.0.113.9"));
+  assert.equal(response.status, 401);
+});
+
+test("the address appended by the proxy is used", async () => {
+  const manager = createHealthManager({ service: { name: "web" } });
+  const route = createNextHealthRoute(manager, {
+    scope: "diagnostics",
+    protect: { allowCidrs: ["10.0.0.0/8"], trustProxy: true }
+  });
+
+  const response = await route.GET(forwardedRequest("203.0.113.9, 10.0.0.7"));
+  assert.notEqual(response.status, 401);
+});
+
+test("trustedProxyHops: 2 selects the second entry from the right", async () => {
+  const manager = createHealthManager({ service: { name: "web" } });
+  const route = createNextHealthRoute(manager, {
+    scope: "diagnostics",
+    protect: { allowCidrs: ["10.0.0.0/8"], trustProxy: true, trustedProxyHops: 2 }
+  });
+
+  const allowed = await route.GET(forwardedRequest("10.0.0.7, 198.51.100.1"));
+  const denied = await route.GET(forwardedRequest("198.51.100.1"));
+
+  assert.notEqual(allowed.status, 401);
+  assert.equal(denied.status, 401);
+});
+
+test("invalid trustedProxyHops is rejected at creation", () => {
+  const manager = createHealthManager({ service: { name: "web" } });
+
+  for (const trustedProxyHops of [0, 1.5, -1]) {
+    assert.throws(
+      () => createNextHealthRoute(manager, {
+        scope: "diagnostics",
+        protect: { allowCidrs: ["10.0.0.0/8"], trustProxy: true, trustedProxyHops }
+      }),
+      /trustedProxyHops/
+    );
+  }
+});
+
 test("strict readiness maps degraded reports to 503", async () => {
   const manager = createHealthManager({
     service: { name: "web" },
