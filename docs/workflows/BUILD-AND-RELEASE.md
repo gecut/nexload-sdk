@@ -75,3 +75,26 @@ pnpm changeset
 ### Versioning & Publishing Rules
 - Do not manually edit version numbers in `package.json` files unless executing a release.
 - **Autonomous Agent Safety Rule:** An AI agent must **never** execute `pnpm changeset publish` or publish packages to npm without explicit, unambiguous human user instruction.
+
+---
+
+## 4. Continuous Integration (`.github/workflows/test.yml`)
+
+The `Test` workflow runs on pushes to `main` and on pull requests.
+
+### `unit` job
+1. `pnpm install --frozen-lockfile`
+2. `pnpm build`
+3. `pnpm lint`
+4. `pnpm test`: runs the `test` script of every package through turbo.
+5. Type tests: `test:types` for `payload-schema` and `payload-operations`.
+6. SQLite suites: `test:sqlite` for `payload-schema`, `payload-operations`, `payload-fields`, `payload-preset` and `payload-revalidate`.
+7. `payload-hooks` `test:integration`.
+8. Time-zone suites (`TZ=America/New_York`): `test:tz` for `persian` and `payload-fields`.
+9. `seo` `test:integration` (builds a Next.js fixture; the Postgres part is skipped here).
+
+### `postgres` job
+Starts a `postgres:17` service and sets `PAYLOAD_HOOKS_POSTGRES_URL`, `PAYLOAD_SCHEMA_POSTGRES_URL`, `PAYLOAD_FIELDS_POSTGRES_URL`, `PAYLOAD_REVALIDATE_POSTGRES_URL` and `SEO_POSTGRES_URL`. It builds the five packages with their dependencies, then runs:
+- `payload-hooks` `test:integration`
+- `payload-schema`, `payload-fields` and `payload-revalidate` `test:postgres`
+- `seo` `test:integration`, which now includes the Postgres suite
