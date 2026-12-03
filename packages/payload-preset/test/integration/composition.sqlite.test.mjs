@@ -49,17 +49,36 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
 
             return doc;
           },
-          ({ doc }) => {
-            if (doc.title === 'boom') {
-              throw new Error('boom');
-            }
-
-            return doc;
-          },
         ],
         afterDelete: revalidateHooks.afterDelete,
       },
     };
+    // Runs after the audit plugin (order 1000), so the audit afterChange hook has
+    // already queued its entry when the write fails.
+    const failAfterAudit = (incoming) => ({
+      ...incoming,
+      collections: incoming.collections.map((collection) =>
+        collection.slug === 'posts'
+          ? {
+              ...collection,
+              hooks: {
+                ...collection.hooks,
+                afterChange: [
+                  ...(collection.hooks?.afterChange ?? []),
+                  ({ doc }) => {
+                    if (doc.title === 'boom') {
+                      throw new Error('boom');
+                    }
+
+                    return doc;
+                  },
+                ],
+              },
+            }
+          : collection,
+      ),
+    });
+    failAfterAudit.order = 1001;
     const config = await buildConfig({
       secret: 'composition-secret-0000000000000000000000',
       db: sqliteAdapter({
@@ -76,6 +95,7 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
           collections: { posts: { path: (doc) => `/posts/${doc.slug}`, freshness: ['title'] } },
           redirects: true,
         }),
+        failAfterAudit,
       ],
     });
 
@@ -156,7 +176,7 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
     assert.equal(calls.length, 3);
     assert.equal(auditCapture.entries.filter((e) => e.collection === 'posts').length, postEntriesBefore);
 
-    // 9. A write that fails after the hooks queued work rolls everything back.
+    // 9. A write that fails after every hook, the audit hook included, queued work rolls everything back.
     const callsBeforeBoom = calls.length;
     const committedBeforeBoom = committed.length;
     const postEntriesBeforeBoom = auditCapture.entries.filter((e) => e.collection === 'posts').length;

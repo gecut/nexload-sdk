@@ -12,4 +12,4 @@
 "@nexload-sdk/healthcheck-prometheus": patch
 ---
 
-Add licence metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
