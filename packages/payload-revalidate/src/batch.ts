@@ -320,13 +320,41 @@ export function createBatcher(options: {
         // after the adapter committed and never after a rollback. The send is
         // started without awaiting it so the commit does not wait on HTTP;
         // flush() waits for it through inFlightSends.
+        let sendStarted = false;
+        const sendOnce = (): void => {
+          if (sendStarted) {
+            return;
+          }
+
+          sendStarted = true;
+          // doFlush catches transport failures itself; this handler only
+          // covers an unexpected throw so it cannot become an unhandled
+          // rejection.
+          doFlush(entry).catch((err: unknown) => {
+            logger.error(
+              {
+                event: "revalidate.batch.flushed",
+                ...entry.meta,
+                outcome: "failed",
+                err,
+              },
+              "revalidate.batch.flushed",
+            );
+          });
+        };
+
+        // runAfterCommit discards the callback without a trace when a
+        // thenable transactionID rejects. Match the polling path, which
+        // treats a rejected ID as cleared and sends immediately.
+        if (isPromiseLike(req.transactionID)) {
+          Promise.resolve(req.transactionID).then(undefined, sendOnce);
+        }
+
         entrySequence += 1;
         runAfterCommit(
           req,
           `payload-revalidate:${batcherId}:${entrySequence}`,
-          () => {
-            doFlush(entry).catch(() => {});
-          },
+          sendOnce,
         );
 
         return;

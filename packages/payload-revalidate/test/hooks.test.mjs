@@ -780,3 +780,26 @@ test("with afterCommitPlugin two hooks in one transaction send one merged batch"
   await revalidator.flush();
   assert.deepEqual(calls, [{ tags: ["p:a", "p:b"], paths: [] }]);
 });
+
+test("with afterCommitPlugin a rejected transaction id promise still sends once", async () => {
+  const payload = await makeCommitAwarePayload();
+  const { logger } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => ["p:" + doc.slug],
+  });
+  const transactionID = Promise.reject(new Error("begin failed"));
+  transactionID.catch(() => {});
+  const req = makeReq({ transactionID, payload });
+
+  await afterChange[0]({
+    doc: { id: 1, slug: "a" },
+    previousDoc: {},
+    operation: "create",
+    req,
+    collection: { slug: "products" },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await revalidator.flush();
+  assert.deepEqual(calls, [{ tags: ["p:a"], paths: [] }]);
+});
