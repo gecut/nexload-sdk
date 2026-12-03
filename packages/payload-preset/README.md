@@ -26,7 +26,7 @@
 
 ## Overview
 
-`@nexload-sdk/payload-preset` bundles four Nexload Payload plugins behind a single `nexloadPreset()` call: `persianPlugin()`, `payloadLoggerPlugin()`, `payloadFieldsPlugin()`, and `auditPlugin()`. It solves repetitive top-level `buildConfig()` wiring across Payload CMS projects targeting Persian/Iranian setups. It is for Payload 3 server configurations running on Node.js.
+`@nexload-sdk/payload-preset` bundles five Nexload Payload plugins behind a single `nexloadPreset()` call: `persianPlugin()`, `payloadLoggerPlugin()`, `afterCommitPlugin()`, `payloadFieldsPlugin()`, and `auditPlugin()`. It solves repetitive top-level `buildConfig()` wiring across Payload CMS projects targeting Persian/Iranian setups. It is for Payload 3 server configurations running on Node.js.
 
 What it is not:
 
@@ -45,26 +45,30 @@ Audit logs identifiers and counts, not bodies, emails, or tokens; read auditing 
 ```mermaid
 flowchart LR
   P["persianPlugin (i18n + Tehran TZ)"] --> L["payloadLoggerPlugin (config.logger)"]
-  L --> F["payloadFieldsPlugin (order: 900)"]
+  L --> C["afterCommitPlugin (onInit)"]
+  C --> F["payloadFieldsPlugin (order: 900)"]
   F --> A["auditPlugin (order: 1000)"]
 ```
 
 ## Install
 
 ```bash
-pnpm add @nexload-sdk/payload-preset payload @payloadcms/translations
+pnpm add @nexload-sdk/payload-preset payload @payloadcms/translations @payloadcms/ui react react-dom
 # or
-npm install @nexload-sdk/payload-preset payload @payloadcms/translations
+npm install @nexload-sdk/payload-preset payload @payloadcms/translations @payloadcms/ui react react-dom
 # or
-yarn add @nexload-sdk/payload-preset payload @payloadcms/translations
+yarn add @nexload-sdk/payload-preset payload @payloadcms/translations @payloadcms/ui react react-dom
 # or
-bun add @nexload-sdk/payload-preset payload @payloadcms/translations
+bun add @nexload-sdk/payload-preset payload @payloadcms/translations @payloadcms/ui react react-dom
 ```
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
 | `payload` | `>=3.85.0 <4.0.0` | Required |
 | `@payloadcms/translations` | `>=3.85.0 <4.0.0` | Required |
+| `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Required (admin components of `payloadFieldsPlugin`) |
+| `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required (admin components of `payloadFieldsPlugin`) |
+| `react-dom` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required (admin components of `payloadFieldsPlugin`) |
 
 ## Quick start
 
@@ -85,7 +89,7 @@ export default buildConfig({
 
 ### Customizing or disabling preset plugins
 
-Pass `false` to disable any individual plugin, or pass options directly to `fields` or `audit`:
+Pass `false` (or `afterCommit: false`) to disable any individual plugin, or pass options directly to `fields` or `audit`:
 
 ```ts
 import { nexloadPreset } from "@nexload-sdk/payload-preset";
@@ -123,7 +127,7 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 
 | Export | Kind | Summary |
 | --- | --- | --- |
-| `nexloadPreset` | `function` | Returns `Plugin[]` combining Persian, logger, fields, and audit plugins |
+| `nexloadPreset` | `function` | Returns `Plugin[]` combining Persian, logger, after-commit, fields, and audit plugins |
 | `persianPlugin` | `function` | Adds `fa` translation support, `Asia/Tehran` timezone, and `fa` RTL defaults |
 | `payloadLoggerPlugin` | `function` | Applies `getPayloadLoggerConfig()` when `config.logger` is `undefined` |
 | `NexloadPresetOptions` | `type` | Options object accepted by `nexloadPreset` |
@@ -138,12 +142,15 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 | `logger` | `boolean` | `true` | Enables `payloadLoggerPlugin()` when `config.logger` is unset |
 | `fields` | `false \| PayloadFieldsPluginOptions` | `{}` | Options for `payloadFieldsPlugin`, or `false` to disable |
 | `audit` | `false \| AuditPluginOptions` | `{}` | Options for `auditPlugin`, or `false` to disable |
+| `afterCommit` | `boolean` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`; `false` leaves it out |
+
+`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The plugin runs in `onInit` and has no `order`.
 
 ## Runtime and compatibility
 
 - **Module format:** ESM-only (`type: "module"`).
 - **Runtime:** Node.js Payload configuration only.
-- **Payload version:** `payload` and `@payloadcms/translations` `>=3.85.0 <4.0.0`.
+- **Payload version:** `payload`, `@payloadcms/translations` and `@payloadcms/ui` `>=3.85.0 <4.0.0`; React 19 (`react`, `react-dom`).
 
 ## Caveats
 
@@ -151,7 +158,7 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 > Call `configureLogger()` **before** `buildConfig()`. `payloadLoggerPlugin()` only forwards an explicit `destination` stream, so in development Payload writes JSON unless `configureLogger({ destination })` is provided. Payload's logger uses standard Pino levels and has no `success()` method; the SDK's `success` threshold maps to `warn`. Forced SDK reconfigurations require rebuilding the Payload config.
 
 > [!WARNING]
-> Payload creates its implicit default `users` auth collection after plugins run, so `auditPlugin` cannot target it. Declare your auth collection explicitly to audit auth and write events, and note that write hooks fire before transaction commit, so an audit entry may describe a change that was rolled back and did not persist (see [payload-hooks](../payload-hooks/README.md)).
+> Payload creates its implicit default `users` auth collection after plugins run, so `auditPlugin` cannot target it. Declare your auth collection explicitly to audit auth and write events, and note that without `afterCommitPlugin()` (the preset installs it unless `afterCommit: false`) write hooks fire before transaction commit, so an audit entry may describe a change that was rolled back and did not persist (see [payload-hooks](../payload-hooks/README.md)).
 
 > [!NOTE]
 > `persianPlugin()` only sets `rtl: true` on existing `fa` locale objects that leave `rtl` undefined; string-array locales and existing `rtl` values are left untouched.

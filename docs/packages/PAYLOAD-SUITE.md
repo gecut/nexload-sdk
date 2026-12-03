@@ -13,7 +13,7 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
 | **`@nexload-sdk/payload-editor`** | Semantic Lexical editor configuration, presets (minimal, standard, rich), and feature policies. | Rich-text presentation, React rendering, custom blocks schemas, theme styling. |
 | **`@nexload-sdk/payload-fields`** | Semantic field factories and Admin UI components (Unicode slugs, Jalali datepicker, integer money). | General schema compilation or editor feature policies. |
 | **`@nexload-sdk/payload-hooks`** | Type-safe collection operation logging hooks for auditability and debugging. | Domain mutations, access validation, data manipulation. |
-| **`@nexload-sdk/payload-preset`** | Composing Persian admin defaults, SDK logging settings, field hooks, and audit logging (preset changes top-level config only; fields belong to payload-schema / payload-fields). | Admin branding, font setup, database adapter configuration. |
+| **`@nexload-sdk/payload-preset`** | Composing Persian admin defaults, SDK logging settings, after-commit hooks, field hooks, and audit logging (preset changes top-level config only; fields belong to payload-schema / payload-fields). | Admin branding, font setup, database adapter configuration. |
 | **`@nexload-sdk/payload-revalidate`** | Per-transaction Payload CMS cache revalidation hooks (`createRevalidator`) and Next.js App Router receiver (`createRevalidateHandler`). | Durable delivery queues, multi-target fan-out, or automatic `localizeStatus` handling. |
 | **`@nexload-sdk/seo`** | Portable SEO contracts (`toSeoSite`, `toSeoDocument`, `toRedirectKey`), Next.js `Metadata`/JSON-LD/sitemap/robots (`resolveSeo`, `createSitemap`, `createRobots`), and Payload `nexloadSeo` plugin (`seo-settings`, `meta` fields, public dates, auto redirects). | HTTP route ownership, cache invalidation, content localization, or multi-file sitemap sharding. |
 
@@ -100,6 +100,8 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
 
 - **Location:** `packages/payload-preset`
 - **Usage:** Add `nexloadPreset()` to Payload's plugins for Persian admin defaults, SDK logging settings, field hooks, and audit logging. Preset changes top-level config only; fields belong to payload-schema / payload-fields.
+- **Plugin order:** `persianPlugin`, `payloadLoggerPlugin`, `afterCommitPlugin`, `payloadFieldsPlugin` (order 900), `auditPlugin` (order 1000). `afterCommit: false` leaves `afterCommitPlugin()` out; by default it enables `runAfterCommit`, commit-exact `payload-revalidate` batches and audit entries written after commit.
+- **Peers:** besides `payload` and `@payloadcms/translations`, the preset declares `@payloadcms/ui`, `react` and `react-dom` for the admin components of `payloadFieldsPlugin`.
 - **Logger bridge:** Call `configureLogger()` before `buildConfig()`. With no host logger configured, the plugin gives Payload the SDK's logger options and explicit destination so Payload creates its own logger. The `success` threshold maps to `warn`. Set `logger: false` in the preset options to disable the bridge.
 
 ### G. `@nexload-sdk/payload-revalidate`

@@ -32,7 +32,10 @@
   },
   "peerDependencies": {
     "payload": ">=3.85.0 <4.0.0",
-    "@payloadcms/translations": ">=3.85.0 <4.0.0"
+    "@payloadcms/translations": ">=3.85.0 <4.0.0",
+    "@payloadcms/ui": ">=3.85.0 <4.0.0",
+    "react": "^19.0.1 || ^19.1.2 || ^19.2.1",
+    "react-dom": "^19.0.1 || ^19.1.2 || ^19.2.1"
   },
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
@@ -40,9 +43,12 @@
     "@nexload-sdk/typescript-config": "workspace:*",
     "@payloadcms/db-sqlite": "3.86.0",
     "@payloadcms/translations": "3.86.0",
+    "@payloadcms/ui": "3.86.0",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "payload": "catalog:",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
     "typescript": "catalog:"
   }
 }

@@ -2,23 +2,39 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { moneyField } from '@nexload-sdk/payload-fields';
+import { isAfterCommitInstalled } from '@nexload-sdk/payload-hooks';
 
 import { nexloadPreset } from '../dist/index.js';
 
-test('enables persian, logger, fields and audit by default', () => {
+test('nexloadPreset() returns five plugins by default', () => {
   const plugins = nexloadPreset();
-  assert.equal(plugins.length, 4);
+  assert.equal(plugins.length, 5);
+});
+
+test('afterCommit: false leaves the after-commit plugin out', () => {
+  assert.equal(nexloadPreset({ afterCommit: false }).length, 4);
+});
+
+test('the default preset installs after-commit on init', async () => {
+  let config = { collections: [] };
+
+  for (const plugin of nexloadPreset()) config = await plugin(config);
+  const payload = { db: { commitTransaction: async () => {}, rollbackTransaction: async () => {} } };
+
+  await config.onInit(payload);
+  assert.equal(isAfterCommitInstalled(payload), true);
 });
 
 test('omits disabled capabilities', () => {
-  assert.equal(nexloadPreset({ persian: false }).length, 3);
-  assert.equal(nexloadPreset({ logger: false }).length, 3);
-  assert.equal(nexloadPreset({ fields: false }).length, 3);
-  assert.equal(nexloadPreset({ audit: false }).length, 3);
+  assert.equal(nexloadPreset({ persian: false }).length, 4);
+  assert.equal(nexloadPreset({ logger: false }).length, 4);
+  assert.equal(nexloadPreset({ fields: false }).length, 4);
+  assert.equal(nexloadPreset({ audit: false }).length, 4);
   assert.deepEqual(
     nexloadPreset({
       persian: false,
       logger: false,
+      afterCommit: false,
       fields: false,
       audit: false,
     }),
@@ -86,6 +102,6 @@ test('collection added by a host plugin listed after the preset gets audit and f
   );
   assert.deepEqual(
     sorted.map((p) => p.order ?? 0),
-    [0, 0, 0, 900, 1000],
+    [0, 0, 0, 0, 900, 1000],
   );
 });
