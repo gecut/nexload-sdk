@@ -11,6 +11,7 @@ export type { AuditOperation, AuditPluginOptions } from "@nexload-sdk/payload-ho
 
 export type NexloadPresetOptions = {
   persian?: boolean;
+  afterCommit?: boolean; // default true: installs afterCommitPlugin()
   fields?: false | PayloadFieldsPluginOptions;
   audit?: false | AuditPluginOptions;
   logger?: boolean;
@@ -27,6 +28,7 @@ export function payloadLoggerPlugin(): Plugin;
 | --- | --- | --- | --- | --- |
 | `persianPlugin()` | `@nexload-sdk/payload-preset` | Default (0) | unset | Injects Persian i18n, fallback language `fa`, RTL on `fa` locale objects, Tehran timezone defaults. |
 | `payloadLoggerPlugin()` | `@nexload-sdk/payload-preset` | Default (0) | unset | Bridges `@nexload-sdk/logger` config to Payload if `config.logger` is unset. |
+| `afterCommitPlugin()` | `@nexload-sdk/payload-hooks` | Default (0) | unset | Wraps `db.commitTransaction` / `rollbackTransaction` on `onInit` so `runAfterCommit` callbacks, audit write entries and payload-revalidate batches run after commit. Left out with `afterCommit: false`. |
 | `payloadFieldsPlugin(options)` | `@nexload-sdk/payload-fields` | 900 (`PAYLOAD_FIELDS_PLUGIN_ORDER`) | `nexload-fields` | Registers string-money conversion in `beforeOperation` and slug generator endpoints. |
 | `auditPlugin(options)` | `@nexload-sdk/payload-hooks` | 1000 (`AUDIT_PLUGIN_ORDER`) | `nexload-audit` | Attaches `afterChange`, `afterDelete`, and `afterOperation` audit logging hooks. |
 

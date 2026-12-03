@@ -1,0 +1,13 @@
+[
+  { "query": "Add a validated Iranian mobile number field to my Payload customers collection and store it in E.164", "should_trigger": true },
+  { "query": "Store national code and Sheba in Payload with checksum validation", "should_trigger": true },
+  { "query": "Add a shipping address group with Iranian provinces to a Payload orders collection", "should_trigger": true },
+  { "query": "Make Persian product search work with searchKeyField and toSearchQuery", "should_trigger": true },
+  { "query": "searchKeyField is not updated when I change a non-localized source field", "should_trigger": true },
+  { "query": "Show an SKU field left-to-right in the Persian RTL Payload admin", "should_trigger": true },
+  { "query": "Add a Jalali date picker to a Payload collection", "should_trigger": false },
+  { "query": "Store prices as integer Toman with moneyField", "should_trigger": false },
+  { "query": "Generate a unique Unicode slug from a Persian title", "should_trigger": false },
+  { "query": "Validate an Iranian national code in a plain Node.js script", "should_trigger": false },
+  { "query": "Rebuild the Payload Import Map after changing admin component paths", "should_trigger": false }
+]

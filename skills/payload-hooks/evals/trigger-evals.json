@@ -1,0 +1,14 @@
+[
+  { "query": "Send an SMS from a Payload afterChange hook only after the order transaction commits", "should_trigger": true },
+  { "query": "runAfterCommit throws '[payload-hooks] runAfterCommit requires afterCommitPlugin()' in my endpoint", "should_trigger": true },
+  { "query": "Why did my webhook fire for a Payload document that was rolled back?", "should_trigger": true },
+  { "query": "Pick keys for runAfterCommit so two side effects for the same document both run", "should_trigger": true },
+  { "query": "Use isAfterCommitInstalled to make my library work with and without afterCommitPlugin", "should_trigger": true },
+  { "query": "Configure standalone auditPlugin to audit only orders and users and exclude media", "should_trigger": true },
+  { "query": "Are auditPlugin entries written before or after the database transaction commits?", "should_trigger": true },
+  { "query": "Disable the Persian admin defaults in nexloadPreset but keep audit logging", "should_trigger": false },
+  { "query": "Design cache tags and paths for createRevalidator collection hooks", "should_trigger": false },
+  { "query": "Choose the log level and event name for a failed payment provider call", "should_trigger": false },
+  { "query": "Define a typed custom operation endpoint with payload-operations", "should_trigger": false },
+  { "query": "Add a Jalali date picker field to a Payload collection", "should_trigger": false }
+]

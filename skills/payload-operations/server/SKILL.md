@@ -57,6 +57,10 @@ Inspect the operation tree, complete handler tree, required `access.default` and
 - Undefined successful output becomes 204; other success is JSON 200.
 - Every success/error/preflight response uses Payload CORS headers.
 
+## Observability
+
+Unexpected failures (a throwing handler, a throwing access function, an output that fails its schema) answer `500 INTERNAL_SERVER_ERROR` with a generic body and are logged once through `req.payload.logger.error` with `event: "payload_operations.operation.failed"`, `operation`, `outcome: "failure"` and `err` (the original thrown value), message `Operation failed`. Expected outcomes (input validation, denied access, defined errors, other 4xx) are not logged. A missing or throwing logger does not change the response. Do not add a second log for the same failure inside the handler; alert on the event name.
+
 ## Security and edge cases
 
 Do not parse JWTs, API keys, or cookies in this package. Local API calls default to `overrideAccess: true`; pass `{ overrideAccess: false, req }` to preserve collection-level permissions. Output encoding automatically strips unmodeled keys, but avoid `z.looseObject` or `.passthrough()` unless exposure is intended. Only declared errors matching the current operation cross the boundary; undeclared exceptions become generic 500 responses without leaking stacks or causes.

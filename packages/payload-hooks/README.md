@@ -193,7 +193,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 > Payload creates its implicit default `users` auth collection during config sanitization, **after** plugins run. It cannot be audited automatically or named in `collections` or `exclude`. Declare your auth collection explicitly to audit auth and write events.
 
 > [!WARNING]
-> Write events are emitted by `afterChange` and `afterDelete` inside the operation before the database transaction commits. If the transaction later fails and rolls back, a log entry may describe a change that did not persist.
+> Without `afterCommitPlugin()`, write events are emitted by `afterChange` and `afterDelete` inside the operation before the database transaction commits. If the transaction later fails and rolls back, a log entry may describe a change that did not persist. Install `afterCommitPlugin()` (or use `nexloadPreset()`) to write them after commit.
 
 > [!NOTE]
 > Authentication auditing logs successful logins and password reset events; failed logins are not logged.

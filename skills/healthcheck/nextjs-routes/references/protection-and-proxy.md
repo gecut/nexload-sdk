@@ -6,7 +6,7 @@ The route factories support bearer, Basic, IPv4 exact addresses, and IPv4 CIDRs.
 
 Bearer token and Basic username/password must be configured with nonblank application secrets. Bearer and Basic cannot coexist because both use the Authorization header.
 
-IP/CIDR rules require `trustProxy: true`. The default header is `x-forwarded-for`; the first comma-separated address is evaluated. Configure a different trusted header only when the reverse proxy contract guarantees it.
+IP/CIDR rules require `trustProxy: true`. The default header is `x-forwarded-for`. The address evaluated is the entry at index `entries.length - trustedProxyHops`, counted from the right end, because proxies append to the header and every entry to the left of the trusted ones is client-supplied. `trustedProxyHops` is an integer >= 1 and defaults to `1` (one proxy in front of the app). For `CDN -> nginx -> app` set `trustedProxyHops: 2`. A header with fewer entries than `trustedProxyHops` is denied with 401. A non-integer or `< 1` value throws while the route is built. Configure a different trusted header (`proxyHeader`) only when the reverse proxy contract guarantees it; a single-value header such as `x-real-ip` works only with `trustedProxyHops: 1`.
 
 ## Fail-closed behavior
 
@@ -20,7 +20,7 @@ Policy classes compose with AND semantics. Bearer plus allowIps requires both; a
 
 ## Proxy trust
 
-The adapter does not inspect direct socket IP or validate proxy chains. `trustProxy: true` is a caller assertion. Verify that the trusted proxy overwrites client-supplied forwarding headers and that the application cannot be reached through a bypass path.
+The adapter does not inspect direct socket IP or validate proxy chains. `trustProxy: true` and `trustedProxyHops` are caller assertions. Verify the real number of proxies in each environment (a wrong count either denies everyone or trusts a forgeable entry), and verify that the application cannot be reached through a bypass path.
 
 Current CIDR support is IPv4-only. Reject IPv6 requirements explicitly rather than silently widening access.
 

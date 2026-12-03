@@ -28,7 +28,7 @@ Read the Next package README, package exports, full `src/index.ts`, `test/route.
 1. Map each URL to exactly one scope or metrics purpose.
 2. Reuse one manager singleton from a server-only module.
 3. Choose summary versus JSON, default versus strict HTTP policy, and details exposure.
-4. Add protection for diagnostics/metrics and validate proxy assumptions.
+4. Add protection for diagnostics/metrics and validate proxy assumptions: count the proxies between the client and the app and set `trustedProxyHops` to that number.
 5. Apply Node/dynamic/no-store route constants where runtime checks need them.
 
 ## Implementation workflow
@@ -50,7 +50,7 @@ Read the Next package README, package exports, full `src/index.ts`, `test/route.
 
 ## Security and edge cases
 
-Diagnostics and metrics are not automatically protected. `includeDetails` still uses serializer redaction and does not expose raw cause/stack. Custom headers must not override cache-control. IP/CIDR is IPv4-only, requires trusted proxy configuration, and denies missing/invalid forwarded IP.
+Diagnostics and metrics are not automatically protected. `includeDetails` still uses serializer redaction and does not expose raw cause/stack. Custom headers must not override cache-control. IP/CIDR is IPv4-only, requires `trustProxy: true`, and denies missing/invalid forwarded IP. The client address is the entry at `entries.length - trustedProxyHops` of the proxy header (counted from the right; default `trustedProxyHops: 1`), never the left-most entry, which the client can forge. Set `trustedProxyHops` to the number of proxies in front of the app (for example `2` for CDN -> nginx -> app); a header with fewer entries is denied, and a non-integer or `< 1` value fails at route construction.
 
 ## Verification
 

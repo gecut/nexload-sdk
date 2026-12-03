@@ -22,6 +22,7 @@ All skills comply with the **Agent Skills Specification v1.0**, featuring progre
 - **`payload-fields/slug`:** Generating and synchronizing secure, URL-safe Unicode slugs from non-Latin titles (Persian, Arabic).
 - **`payload-fields/jalali-date`:** Integrating Jalali (Solar Hijri) date pickers with timezone normalization and persistence integrity.
 - **`payload-fields/money`:** Minor-unit integer money fields (preventing floating point corruption in Tomans/Rials) with Admin UI formatting.
+- **`payload-fields/iranian-fields`:** Iranian mobile, landline, national code, legal ID, postal code, bank card, Sheba and address factories, plus `searchKeyField`, `ltrTextField` and `sortOrderField`: canonical stored values, storage format, uniqueness, Persian search and backfill.
 
 ### C. Payload Schema Skills (`skills/payload-schema/*`)
 - **`payload-schema/develop`:** Extending canonical schema factories and maintaining type-level invariants.
@@ -47,12 +48,15 @@ All skills comply with the **Agent Skills Specification v1.0**, featuring progre
 - [`persian`](../../skills/persian/SKILL.md) covers Iranian identifiers, money, and Jalali dates in projects using `@nexload-sdk/persian`.
 
 ### I. Payload Preset Skill (`skills/payload-preset`)
-- [`payload-preset`](../../skills/payload-preset/SKILL.md) covers top-level Payload CMS preset configuration, Persian defaults, logger bridge, field hooks, and collection audit logging (`auditPlugin`).
+- [`payload-preset`](../../skills/payload-preset/SKILL.md) covers top-level Payload CMS preset configuration, Persian defaults, logger bridge, after-commit callbacks (`afterCommit`), field hooks, and collection audit logging (`auditPlugin`).
 
 ### J. Payload Revalidate Skill (`skills/payload-revalidate`)
 - [`payload-revalidate`](../../skills/payload-revalidate/SKILL.md) covers per-transaction Payload CMS cache revalidation hooks, bulk `skipRevalidate` + `send()` invalidation, Next.js App Router receiver setup (`createRevalidateHandler`), and in-memory testing (`createTestRevalidator`).
 
-### K. SEO Skill (`skills/seo`)
+### K. Payload Hooks Skill (`skills/payload-hooks`)
+- [`payload-hooks`](../../skills/payload-hooks/SKILL.md) covers transaction-safe side effects with `afterCommitPlugin`, `runAfterCommit` and `isAfterCommitInstalled`, callback keys, rollback behaviour, and standalone `auditPlugin` including when audit entries are written.
+
+### L. SEO Skill (`skills/seo`)
 - [`seo`](../../skills/seo/SKILL.md) covers Payload CMS + Next.js App Router SEO publishing with `@nexload-sdk/seo`: `nexloadSeo` plugin (`meta` fields, `seo-settings` global, `publishedAt`/`contentUpdatedAt` freshness, automatic redirects), `resolveSeo` metadata and JSON-LD, `createSitemap`, `createRobots` AI crawler presets, and `toRedirectKey` 308 redirect lookup.
 
 ---

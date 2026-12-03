@@ -1,6 +1,6 @@
 ---
 name: payload-preset
-description: "Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields)."
+description: "Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields)."
 ---
 
 # Payload Preset
@@ -13,7 +13,7 @@ Compose top-level Payload CMS configuration—Persian admin defaults, `@nexload-
 
 - Use when configuring or reviewing `payload.config.ts` using `nexloadPreset()`.
 - Use when deciding between `nexloadPreset()` and individual standalone plugins (`persianPlugin`, `payloadLoggerPlugin`, `payloadFieldsPlugin`, `auditPlugin`).
-- Use when tuning preset options (`persian`, `logger`, `fields`, `audit`) or configuring audit targeting (`collections`, `exclude`, `operations`).
+- Use when tuning preset options (`persian`, `logger`, `afterCommit`, `fields`, `audit`) or configuring audit targeting (`collections`, `exclude`, `operations`).
 - Use when auditing collection lifecycle events (create, update, delete, auth, read) with `auditPlugin`.
 - Use when migrating from deprecated per-collection `logOperation` hooks to `auditPlugin`.
 - Do not use for defining canonical field schemas and Zod contracts (use `payload-schema`).
@@ -28,6 +28,7 @@ Treat package implementations as authoritative:
 - `packages/payload-preset/src/persian.ts`: Persian language, RTL, Tehran timezone resolution.
 - `packages/payload-preset/src/logger.ts`: Payload logger bridge attachment.
 - `packages/payload-hooks/src/audit-plugin.ts`: Collection lifecycle auditing, event schemas, plugin order 1000.
+- `packages/payload-hooks/src/after-commit.ts`: `afterCommitPlugin`, `runAfterCommit`, `isAfterCommitInstalled`.
 - `packages/logger/src/config.ts`: `getPayloadLoggerConfig()`, pino bridge options.
 
 ## Required inspection
@@ -43,12 +44,16 @@ Treat package implementations as authoritative:
    ├── Standard Nexload Payload app   ──► Use nexloadPreset(options)
    └── Targeted / custom composition  ──► Use individual standalone plugins:
                                           - persianPlugin() and payloadLoggerPlugin() from @nexload-sdk/payload-preset
+                                          - afterCommitPlugin() from @nexload-sdk/payload-hooks
                                           - payloadFieldsPlugin(options) from @nexload-sdk/payload-fields
                                           - auditPlugin(options) from @nexload-sdk/payload-hooks
 
 2. Preset Options & Defaults:
    ├── persian: true (default)         ──► fa translations, fallbackLanguage: "fa", rtl on fa locale, Asia/Tehran
    ├── logger: true (default)          ──► Bridges @nexload-sdk/logger options if config.logger unset
+   ├── afterCommit: true (default)     ──► Installs afterCommitPlugin(): audit write entries and payload-revalidate
+   │                                       batches run exactly on commit; runAfterCommit() works in app hooks.
+   │                                       Set false only to restore immediate audit entries and revalidate polling.
    ├── fields: {} (default)            ──► Runs payloadFieldsPlugin (order: 900)
    └── audit: {} (default)             ──► Runs auditPlugin (order: 1000)
 
@@ -59,7 +64,8 @@ Treat package implementations as authoritative:
 
 4. Plugin Placement:
    └── Host plugins may be listed ANYWHERE in plugins array (before or after preset).
-       Preset plugins run at order 900 and 1000; host plugins run earlier (default order 0).
+       Preset returns: persian, logger, afterCommit, fields, audit. fields runs at order 900 and audit at 1000;
+       host plugins run earlier (default order 0).
 ```
 
 The preset package exports only `nexloadPreset`, `persianPlugin`, `payloadLoggerPlugin`, and the types `NexloadPresetOptions`, `AuditOperation`, and `AuditPluginOptions`.
@@ -77,7 +83,8 @@ The preset package exports only `nexloadPreset`, `persianPlugin`, `payloadLogger
 ## Caveats
 
 - **Implicit default `users` collection is not audited:** Payload automatically generates a fallback `users` collection if no users collection is declared in `config.collections`. `auditPlugin` iterates over declared `config.collections`. If a collection is not explicitly in `config.collections`, it will not receive audit hooks. Always declare the `users` collection explicitly.
-- **Write events emitted before transaction commit:** `afterChange` and `afterDelete` hooks run inside Payload's database transaction before final commit. If the surrounding database transaction later rolls back, the audit log event will already have been emitted.
+- **Write events and transactions:** With `afterCommit` enabled (default), `payload.document.created`, `payload.document.updated` and `payload.document.deleted` are written after the transaction commits, and a rolled-back write produces no entry. They appear after the operation's other log lines. An entry is lost if the process stops between the commit and the callback. With `afterCommit: false`, write events are emitted inside the transaction before commit and can describe a change that rolled back. Read and auth entries are always immediate.
+- **Peer dependencies:** The preset needs `@payloadcms/ui`, `react` and `react-dom` (the fields plugin registers admin components), plus `payload` and `@payloadcms/translations`.
 - **`configureLogger()` timing:** `configureLogger()` must be called at application startup before `buildConfig()` runs, so the logger options are set when Payload initializes.
 - **Logger bridge behavior:** Uses the options form `getPayloadLoggerConfig()`. Payload constructs its own Pino 9 logger instance; it has no `success()` method (the SDK `success` threshold maps to `warn`). In development, Payload writes JSON unless an explicit `destination` stream is provided in `configureLogger()`.
 - **Runtime constraints:** ESM only, Node.js / Payload configuration runtime only.
@@ -89,7 +96,8 @@ The preset package exports only `nexloadPreset`, `persianPlugin`, `payloadLogger
 3. Are all collections that need auditing (including the auth `users` collection) explicitly listed in `collections`?
 4. Are collection `fields` untouched by presets and plugins, and managed by semantic factories or schema compilations?
 5. Is read auditing kept off unless specifically required by compliance mandates?
-6. Are deprecated `logOperation` hooks removed and replaced by `auditPlugin`?
+6. Is `afterCommit` left enabled? If it is `false`, is the reason recorded, and does the project accept audit entries for rolled-back writes and the 5000 ms revalidate cap?
+7. Are deprecated `logOperation` hooks removed and replaced by `auditPlugin`?
 
 ## Migration Note: logOperation to auditPlugin
 
