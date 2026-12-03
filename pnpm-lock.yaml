@@ -121,7 +121,7 @@ importers:
   packages/healthcheck/bun:
     dependencies:
       '@nexload-sdk/healthcheck':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@nexload-sdk/bundler':
@@ -167,10 +167,10 @@ importers:
   packages/healthcheck/next:
     dependencies:
       '@nexload-sdk/healthcheck':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
       '@nexload-sdk/healthcheck-prometheus':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../prometheus
     devDependencies:
       '@nexload-sdk/bundler':
@@ -195,7 +195,7 @@ importers:
   packages/healthcheck/node:
     dependencies:
       '@nexload-sdk/healthcheck':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@nexload-sdk/bundler':
@@ -220,7 +220,7 @@ importers:
   packages/healthcheck/otel:
     dependencies:
       '@nexload-sdk/healthcheck':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@nexload-sdk/bundler':
@@ -245,7 +245,7 @@ importers:
   packages/healthcheck/payload:
     dependencies:
       '@nexload-sdk/healthcheck':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@nexload-sdk/bundler':
@@ -273,7 +273,7 @@ importers:
   packages/healthcheck/prometheus:
     dependencies:
       '@nexload-sdk/healthcheck':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@nexload-sdk/bundler':

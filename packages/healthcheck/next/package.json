@@ -37,8 +37,8 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@nexload-sdk/healthcheck": "workspace:*",
-    "@nexload-sdk/healthcheck-prometheus": "workspace:*"
+    "@nexload-sdk/healthcheck": "workspace:^",
+    "@nexload-sdk/healthcheck-prometheus": "workspace:^"
   },
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",

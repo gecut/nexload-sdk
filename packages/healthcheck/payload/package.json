@@ -37,7 +37,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@nexload-sdk/healthcheck": "workspace:*"
+    "@nexload-sdk/healthcheck": "workspace:^"
   },
   "peerDependencies": {
     "payload": ">=3"

@@ -35,7 +35,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
-    "@nexload-sdk/healthcheck": "workspace:*"
+    "@nexload-sdk/healthcheck": "workspace:^"
   },
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
