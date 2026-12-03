@@ -136,6 +136,10 @@ export const audit = auditPlugin({
 
 An unknown slug in `collections` or `exclude` throws `auditPlugin: unknown collection "<slug>"` at config time.
 
+### Audit entries and transactions
+
+With `afterCommitPlugin()` installed, `payload.document.created`, `payload.document.updated` and `payload.document.deleted` entries are written after the transaction commits. A write that rolls back produces no entry. Without `afterCommitPlugin()`, or when the request has no transaction, entries are written immediately as before. Read and auth entries (`afterOperation`) are always written immediately.
+
 ### Emitted events
 
 - `payload.document.created`

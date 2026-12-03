@@ -2,12 +2,16 @@ import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
   CollectionAfterOperationHook,
+  Payload,
+  PayloadRequest,
   Plugin,
 } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
 import logger from "@nexload-sdk/logger";
+
+import { isAfterCommitInstalled, runAfterCommit } from "./after-commit";
 
 export type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
@@ -197,6 +201,26 @@ function extractUserId(req?: { user?: { id?: unknown } | null }): unknown {
   return req?.user?.id;
 }
 
+let auditSequence = 0;
+
+/**
+ * Runs `write` after the transaction commits when `afterCommitPlugin()` is
+ * installed for the request's Payload instance, otherwise immediately.
+ * Every entry gets its own key so entries in one transaction never replace each other.
+ */
+function emit(req: unknown, write: () => void): void {
+  const payload = (req as { payload?: Payload } | null | undefined)?.payload;
+
+  if (payload && isAfterCommitInstalled(payload)) {
+    auditSequence += 1;
+    runAfterCommit(req as PayloadRequest, `nexload-audit:${auditSequence}`, write);
+
+    return;
+  }
+
+  write();
+}
+
 function createAfterChangeHook(
   operations: AuditOperation[],
   log: AuditLogger,
@@ -212,7 +236,9 @@ function createAfterChangeHook(
           extractUserId(args.req),
         );
 
-        log.info(entry, message);
+        emit(args.req, () => {
+          log.info(entry, message);
+        });
       }
     } catch {
       // Logging must never break a Payload operation.
@@ -235,7 +261,9 @@ function createAfterDeleteHook(
         extractUserId(args.req),
       );
 
-      log.info(entry, message);
+      emit(args.req, () => {
+        log.info(entry, message);
+      });
     } catch {
       // Logging must never break a Payload operation.
     }

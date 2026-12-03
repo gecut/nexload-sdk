@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers';
 
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 
@@ -407,4 +408,107 @@ test('sets order and slug on the plugin', () => {
 test('logOperation is still exported', () => {
   // Assert
   assert.equal(typeof api.logOperation, 'function');
+});
+
+const commitAwarePayload = async () => {
+  const payload = {
+    db: {
+      commitTransaction: async () => {},
+      rollbackTransaction: async () => {},
+    },
+  };
+  await api.afterCommitPlugin()({}).onInit(payload);
+
+  return payload;
+};
+
+test('with afterCommitPlugin a change entry is written only after commit', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setup();
+  const req = { payload, transactionID: 'audit-tx-change-commit', user: { id: 7 } };
+
+  // Act
+  s.collections[0].hooks.afterChange[0](args({ operation: 'create', doc: { id: 1 }, req }));
+
+  // Assert
+  assert.equal(s.entries.length, 0);
+  await payload.db.commitTransaction('audit-tx-change-commit');
+  assert.equal(s.entries.length, 1);
+  assert.equal(s.entries[0].event, 'payload.document.created');
+  assert.equal(s.entries[0].userId, 7);
+});
+
+test('with afterCommitPlugin a rolled back change writes no entry', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setup();
+  const req = { payload, transactionID: 'audit-tx-change-rollback', user: { id: 7 } };
+
+  // Act
+  s.collections[0].hooks.afterChange[0](args({ operation: 'create', doc: { id: 1 }, req }));
+  await payload.db.rollbackTransaction('audit-tx-change-rollback');
+
+  // Assert
+  assert.equal(s.entries.length, 0);
+});
+
+test('with afterCommitPlugin two changes of one document in one transaction write two entries', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setup();
+  const req = { payload, transactionID: 'audit-tx-two-changes', user: { id: 7 } };
+
+  // Act
+  s.collections[0].hooks.afterChange[0](args({ operation: 'create', doc: { id: 1 }, req }));
+  s.collections[0].hooks.afterChange[0](args({ operation: 'update', doc: { id: 1 }, req }));
+  await payload.db.commitTransaction('audit-tx-two-changes');
+
+  // Assert
+  assert.equal(s.entries.length, 2);
+});
+
+test('with afterCommitPlugin and no transaction the entry is still written', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setup();
+  const req = { payload, user: { id: 7 } };
+
+  // Act
+  s.collections[0].hooks.afterChange[0](args({ doc: { id: 1 }, req }));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // Assert
+  assert.equal(s.entries.length, 1);
+});
+
+test('with afterCommitPlugin a delete entry is written only after commit', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setup();
+  const req = { payload, transactionID: 'audit-tx-delete-commit', user: { id: 7 } };
+
+  // Act
+  s.collections[0].hooks.afterDelete[0](args({ doc: { id: 1 }, req }));
+
+  // Assert
+  assert.equal(s.entries.length, 0);
+  await payload.db.commitTransaction('audit-tx-delete-commit');
+  assert.equal(s.entries.length, 1);
+  assert.equal(s.entries[0].event, 'payload.document.deleted');
+  assert.equal(s.entries[0].userId, 7);
+});
+
+test('with afterCommitPlugin a rolled back delete writes no entry', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setup();
+  const req = { payload, transactionID: 'audit-tx-delete-rollback', user: { id: 7 } };
+
+  // Act
+  s.collections[0].hooks.afterDelete[0](args({ doc: { id: 1 }, req }));
+  await payload.db.rollbackTransaction('audit-tx-delete-rollback');
+
+  // Assert
+  assert.equal(s.entries.length, 0);
 });
