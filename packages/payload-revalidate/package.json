@@ -54,7 +54,8 @@
     "test:postgres": "pnpm build && node --test test/integration/postgres.test.mjs"
   },
   "dependencies": {
-    "@nexload-sdk/logger": "workspace:^"
+    "@nexload-sdk/logger": "workspace:^",
+    "@nexload-sdk/payload-hooks": "workspace:^"
   },
   "peerDependencies": {
     "payload": ">=3.85.0 <4.0.0",

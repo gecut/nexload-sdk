@@ -198,10 +198,31 @@ await revalidator.send({
 
 ### `flush()`
 
-`await revalidator.flush()` waits for all pending transaction waiters and in-flight HTTP sends (bounded by the 5000 ms wait cap). Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`.
+`await revalidator.flush()` waits for all pending transaction waiters and in-flight HTTP sends (bounded by the 5000 ms wait cap). With `afterCommitPlugin()` installed, it waits only for sends already started by a commit. Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`.
 
 > [!CAUTION]
 > **Never call `flush()` from a hook.** Inside an open transaction, the database commit waits on the hook while `flush()` waits on the transaction to clear, causing `flush()` to hit the 5000 ms wait cap and drop the batch.
+
+### Exact commit timing with `afterCommitPlugin`
+
+Without extra setup, the sender polls `req.transactionID` to learn that a transaction ended, and it cannot tell a commit from a rollback. Install `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (or use `nexloadPreset()`, which installs it) to make batches commit-exact:
+
+```ts
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
+
+export default buildConfig({
+  plugins: [afterCommitPlugin()],
+  // ...
+});
+```
+
+With the plugin installed on the Payload instance, a batch created inside a transaction is:
+
+- sent exactly when the transaction commits (the HTTP send starts after the commit and the commit does not wait for it);
+- never sent after a rollback (the batch is discarded silently, with no `revalidate.batch.dropped` warning);
+- not subject to the 5-second transaction wait cap, so long transactions still revalidate.
+
+Requests without a transaction behave the same with or without the plugin. `flush()` waits for in-flight sends; it does not wait for transactions that have not committed yet.
 
 ## Receiver
 
@@ -339,7 +360,7 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | --- | --- | --- | --- |
 | `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
 | `revalidate.batch.flushed` | Sender | `info` | Transaction batch flushed to sender |
-| `revalidate.batch.dropped` | Sender | `warn` | Transaction wait cap exceeded; the pending batch is discarded (`outcome: "dropped"`) |
+| `revalidate.batch.dropped` | Sender | `warn` | Only without `afterCommitPlugin`: transaction wait cap exceeded; the pending batch is discarded (`outcome: "dropped"`) |
 | `revalidate.flush.timeout` | Sender | `warn` | `flush()` hit its wait cap before pending work finished (`outcome: "timeout"`); nothing is dropped |
 | `revalidate.target.dropped` | Sender | `warn` | Invalid tag or path dropped in hook (`outcome: "dropped"`) |
 | `revalidate.hook.failed` | Sender | `error` | Hook rule or snapshot resolution threw |
@@ -366,7 +387,7 @@ const { revalidator, calls, clear } = createTestRevalidator();
 - **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or all retries fail, the batch is dropped and logged.
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).
 - **Never call `flush()` from a hook, or `send()` inside an open transaction:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires. Calling `revalidator.send(...)` inside someone else's transaction (such as a hook or a job step sharing `req`) posts immediately before commit and throws on failure; call `send()` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`).
-- **5-second transaction wait cap:** A batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and call `await revalidator.send(...)` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`). If your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all.
+- **5-second transaction wait cap (only without `afterCommitPlugin`):** Without [`afterCommitPlugin()`](#exact-commit-timing-with-aftercommitplugin) installed, a batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and call `await revalidator.send(...)` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`). If your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all.
 
 ## License
 

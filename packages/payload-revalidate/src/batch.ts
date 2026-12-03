@@ -2,6 +2,11 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
+import {
+  isAfterCommitInstalled,
+  runAfterCommit,
+} from "@nexload-sdk/payload-hooks";
+
 import type { BatchMeta, Transport, WireBatch, WirePath } from "./types";
 
 import { chunkBatch } from "./wire";
@@ -34,6 +39,8 @@ function isSameTransaction(entry: BatchEntry, currentTxId: unknown): boolean {
 }
 
 const POLL_INTERVAL_MS = 10;
+
+let batcherSequence = 0;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -105,6 +112,8 @@ export function createBatcher(options: {
   const entriesByReq = new WeakMap<PayloadRequest, BatchEntry>();
   const pendingEntries = new Set<BatchEntry>();
   const inFlightSends = new Set<Promise<void>>();
+  const batcherId = ++batcherSequence;
+  let entrySequence = 0;
 
   async function doFlush(entry: BatchEntry): Promise<void> {
     if (entriesByReq.get(entry.req) === entry) {
@@ -305,6 +314,24 @@ export function createBatcher(options: {
 
       mergeIntoEntry(entry, batch);
       entriesByReq.set(req, entry);
+
+      if (req.transactionID && isAfterCommitInstalled(req.payload)) {
+        // Commit-aware mode: afterCommitPlugin fires the callback exactly once
+        // after the adapter committed and never after a rollback. The send is
+        // started without awaiting it so the commit does not wait on HTTP;
+        // flush() waits for it through inFlightSends.
+        entrySequence += 1;
+        runAfterCommit(
+          req,
+          `payload-revalidate:${batcherId}:${entrySequence}`,
+          () => {
+            doFlush(entry).catch(() => {});
+          },
+        );
+
+        return;
+      }
+
       pendingEntries.add(entry);
       entry.waiter = waitForTransactionAndFlush(entry);
     },

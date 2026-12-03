@@ -517,6 +517,9 @@ importers:
       '@nexload-sdk/logger':
         specifier: workspace:^
         version: link:../logger
+      '@nexload-sdk/payload-hooks':
+        specifier: workspace:^
+        version: link:../payload-hooks
     devDependencies:
       '@nexload-sdk/bundler':
         specifier: workspace:*

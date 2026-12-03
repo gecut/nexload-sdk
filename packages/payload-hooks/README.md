@@ -159,6 +159,7 @@ An unknown slug in `collections` or `exclude` throws `auditPlugin: unknown colle
 | --- | --- | --- |
 | `auditPlugin` | `function` | Payload plugin that attaches identifier-only audit hooks at order `1000` |
 | `afterCommitPlugin` | `function` | Payload plugin that wraps transaction lifecycle to run `runAfterCommit` callbacks after commit |
+| `isAfterCommitInstalled` | `function` | `isAfterCommitInstalled(payload)` returns `true` once `afterCommitPlugin()` ran `onInit` for that Payload instance; lets other packages choose commit-exact behaviour without throwing |
 | `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
 | `AfterCommitCallback` | `type` | `() => void \| Promise<void>` |
 | `AfterCommitPluginOptions` | `type` | Configuration options for `afterCommitPlugin` (`{ logger?: Pick<Logger, "error"> }`) |

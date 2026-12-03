@@ -165,6 +165,13 @@ export function afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin {
   });
 }
 
+/**
+ * Returns true once `afterCommitPlugin()` has run `onInit` for this Payload instance.
+ */
+export function isAfterCommitInstalled(payload: Payload): boolean {
+  return registries.has(payload);
+}
+
 export function runAfterCommit(
   req: PayloadRequest,
   key: string,

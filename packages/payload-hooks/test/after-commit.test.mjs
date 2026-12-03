@@ -5,7 +5,11 @@ import { setImmediate } from 'node:timers';
 
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 
-import { afterCommitPlugin, runAfterCommit } from '../dist/index.mjs';
+import {
+  afterCommitPlugin,
+  isAfterCommitInstalled,
+  runAfterCommit,
+} from '../dist/index.mjs';
 
 function fakePayload() {
   const calls = [];
@@ -500,4 +504,14 @@ test('destroy during a flush stops the remaining callbacks', async () => {
 
   assert.deepEqual(ran, ['a']);
   assert.ok(calls.some(([op]) => op === 'destroy'));
+});
+
+test('isAfterCommitInstalled reports whether the plugin ran onInit for a payload', async () => {
+  const { payload } = fakePayload();
+
+  assert.equal(isAfterCommitInstalled(payload), false);
+
+  await afterCommitPlugin()({}).onInit(payload);
+
+  assert.equal(isAfterCommitInstalled(payload), true);
 });

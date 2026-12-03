@@ -3,6 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
 import { createRevalidator } from "../dist/index.mjs";
 import { createTestRevalidator } from "../dist/testing.mjs";
@@ -694,4 +695,88 @@ test("M1: merging collection hook and global hook drops collection, global, and 
   assert.equal("collection" in flushed, false);
   assert.equal("global" in flushed, false);
   assert.equal("id" in flushed, false);
+});
+
+async function makeCommitAwarePayload() {
+  const payload = {
+    config: { localization: false },
+    db: {
+      findOne: async () => null,
+      findGlobal: async () => null,
+      commitTransaction: async () => {},
+      rollbackTransaction: async () => {},
+    },
+  };
+
+  await afterCommitPlugin()({}).onInit(payload);
+
+  return payload;
+}
+
+async function setupCommitAware() {
+  const payload = await makeCommitAwarePayload();
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => ["p:" + doc.slug],
+  });
+  const req = makeReq({ transactionID: "tx-1", payload });
+  const change = (slug) =>
+    afterChange[0]({
+      doc: { id: 1, slug },
+      previousDoc: {},
+      operation: "create",
+      req,
+      collection: { slug: "products" },
+    });
+
+  return { payload, entries, revalidator, calls, change };
+}
+
+test("with afterCommitPlugin the batch is sent on commit", async () => {
+  const { payload, revalidator, calls, change } = await setupCommitAware();
+
+  await change("a");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(calls.length, 0);
+
+  await payload.db.commitTransaction("tx-1");
+  await revalidator.flush();
+  assert.deepEqual(calls, [{ tags: ["p:a"], paths: [] }]);
+});
+
+test("with afterCommitPlugin a rollback sends nothing and does not block flush", async () => {
+  const { payload, entries, revalidator, calls, change } =
+    await setupCommitAware();
+
+  await change("a");
+  await payload.db.rollbackTransaction("tx-1");
+
+  const started = Date.now();
+  await revalidator.flush();
+  assert.ok(Date.now() - started < 500);
+  assert.equal(calls.length, 0);
+  assert.ok(!entries.some((e) => e.event === "revalidate.batch.dropped"));
+});
+
+test("with afterCommitPlugin a transaction longer than the wait cap still sends", async () => {
+  const { payload, entries, revalidator, calls, change } =
+    await setupCommitAware();
+
+  await change("a");
+  await new Promise((resolve) => setTimeout(resolve, 5200));
+  await payload.db.commitTransaction("tx-1");
+  await revalidator.flush();
+  assert.equal(calls.length, 1);
+  assert.ok(!entries.some((e) => e.event === "revalidate.batch.dropped"));
+});
+
+test("with afterCommitPlugin two hooks in one transaction send one merged batch", async () => {
+  const { payload, revalidator, calls, change } = await setupCommitAware();
+
+  await change("a");
+  await change("b");
+  await payload.db.commitTransaction("tx-1");
+  await revalidator.flush();
+  assert.deepEqual(calls, [{ tags: ["p:a", "p:b"], paths: [] }]);
 });
