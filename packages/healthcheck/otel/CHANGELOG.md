@@ -1,5 +1,12 @@
 # @nexload-sdk/healthcheck-otel
 
+## 3.0.1
+
+### Patch Changes
+
+- 92e8c29: Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+  - @nexload-sdk/healthcheck@5.0.0
+
 ## 3.0.0
 
 ### Major Changes

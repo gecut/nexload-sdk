@@ -1,5 +1,11 @@
 # @nexload-sdk/eslint-config
 
+## 9.39.3
+
+### Patch Changes
+
+- Ignore `.enola/` output instead of `graphify-out/` in the base config.
+
 ## 4.0.1
 
 ### Patch Changes

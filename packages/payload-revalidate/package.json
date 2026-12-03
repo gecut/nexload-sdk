@@ -1,6 +1,6 @@
 {
   "name": "@nexload-sdk/payload-revalidate",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": false,
   "description": "Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.",
   "keywords": [

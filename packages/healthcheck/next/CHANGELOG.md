@@ -1,5 +1,18 @@
 # @nexload-sdk/healthcheck-next
 
+## 3.1.0
+
+### Minor Changes
+
+- bf4e442: IP and CIDR protection now takes the client address from the right end of the proxy header instead of the first entry, which a client could forge. Deployments behind two proxies (for example CDN then nginx) must set `trustedProxyHops: 2`; the default is `1`.
+
+### Patch Changes
+
+- 92e8c29: Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+- Updated dependencies [92e8c29]
+  - @nexload-sdk/healthcheck-prometheus@3.0.1
+  - @nexload-sdk/healthcheck@5.0.0
+
 ## 3.0.0
 
 ### Major Changes

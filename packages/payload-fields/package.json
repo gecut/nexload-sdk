@@ -1,6 +1,6 @@
 {
   "name": "@nexload-sdk/payload-fields",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Production-grade semantic field factories and Admin integrations for Payload CMS.",
   "keywords": [
     "payload",

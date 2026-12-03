@@ -1,5 +1,18 @@
 # @nexload-sdk/payload-fields
 
+## 4.1.0
+
+### Minor Changes
+
+- 19bc082: Add `searchKeyField` (root and `@nexload-sdk/payload-fields/search` subpath) to maintain a hidden, read-only, indexed Persian search key field from source fields via `toSearchIndexText`.
+
+### Patch Changes
+
+- 92e8c29: Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+- Updated dependencies [19bc082]
+  - @nexload-sdk/persian@1.1.0
+  - @nexload-sdk/payload-schema@3.0.0
+
 ## 4.0.0
 
 ### Major Changes

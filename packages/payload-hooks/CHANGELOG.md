@@ -1,5 +1,19 @@
 # @nexload-sdk/payload-hooks
 
+## 3.1.0
+
+### Minor Changes
+
+- 58274e5: Add `afterCommitPlugin()` and `runAfterCommit(req, key, fn)` to run side effects only after the Payload transaction commits.
+- e3aa140: Add `isAfterCommitInstalled(payload)`, which returns `true` once `afterCommitPlugin()` ran `onInit` for that Payload instance, so other packages can opt into commit-exact behaviour without calling `runAfterCommit` and catching its error.
+
+### Patch Changes
+
+- 92e8c29: Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+- 4eae452: `auditPlugin` now writes change and delete audit entries after the transaction commits when `afterCommitPlugin()` is installed, so a rolled back write no longer leaves an audit entry.
+- Updated dependencies [9349709]
+  - @nexload-sdk/logger@5.0.1
+
 ## 3.0.0
 
 ### Major Changes

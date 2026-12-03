@@ -1,5 +1,28 @@
 # @nexload-sdk/payload-preset
 
+## 1.1.0
+
+### Minor Changes
+
+- cf6a925: `nexloadPreset()` now installs `afterCommitPlugin()` by default, so revalidation batches are sent exactly on commit and audit entries are written after commit. Pass `afterCommit: false` to opt out. The package now declares `@payloadcms/ui`, `react` and `react-dom` as peer dependencies, which `payloadFieldsPlugin` already needed.
+
+  With the default preset, audit entries for document changes and deletes are now written after the transaction commits, so they appear after the operation's other log lines. An entry is not written if the process stops between the commit and the callback. Pass `afterCommit: false` to restore immediate writes.
+
+### Patch Changes
+
+- 92e8c29: Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+- Updated dependencies [9349709]
+- Updated dependencies [92e8c29]
+- Updated dependencies [19bc082]
+- Updated dependencies [58274e5]
+- Updated dependencies [4eae452]
+- Updated dependencies [e3aa140]
+- Updated dependencies [19bc082]
+  - @nexload-sdk/logger@5.0.1
+  - @nexload-sdk/payload-fields@4.1.0
+  - @nexload-sdk/payload-hooks@3.1.0
+  - @nexload-sdk/persian@1.1.0
+
 ## 1.0.0
 
 ### Major Changes

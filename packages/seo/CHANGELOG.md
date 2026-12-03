@@ -1,0 +1,19 @@
+# @nexload-sdk/seo
+
+## 1.0.0
+
+### Major Changes
+
+- First stable release (1.0.0).
+
+### Minor Changes
+
+- 71db74b: Add `@nexload-sdk/seo`: portable SEO contracts, Next.js metadata, JSON-LD, sitemap and robots, and a Payload plugin with settings, public dates and automatic redirects.
+
+### Patch Changes
+
+- 92e8c29: Add license metadata (MIT) and repository info to the packages that lacked it. Healthcheck adapters now accept compatible core versions through a caret range instead of an exact pin.
+- Updated dependencies [9349709]
+- Updated dependencies [19bc082]
+  - @nexload-sdk/logger@5.0.1
+  - @nexload-sdk/persian@1.1.0
