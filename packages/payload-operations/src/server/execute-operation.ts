@@ -3,6 +3,7 @@ import type { PayloadRequest } from "payload";
 import { z } from "zod";
 
 import type { CMSOperationContract } from "../contract/types.js";
+import type { CMSOperationError } from "../errors/cms-operation-error.js";
 import type {
   CMSOperationAccess,
   CMSOperationHandler,
@@ -76,8 +77,12 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
         options.definition.output, handlerResult
       );
     } catch (error) {
+      const internalError = createInternalError(error);
+
+      reportInternalError(options, internalError);
+
       return createErrorResponse(
-        options.req, createInternalError(error)
+        options.req, internalError
       );
     }
 
@@ -85,11 +90,50 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
       options.req, encodedOutput
     );
   } catch (error) {
-    return createErrorResponse(
-      options.req, await normalizeHandlerError(
-        error, options.definition
-      )
+    const normalizedError = await normalizeHandlerError(
+      error, options.definition
     );
+
+    reportInternalError(options, normalizedError);
+
+    return createErrorResponse(
+      options.req, normalizedError
+    );
+  }
+}
+
+/**
+ * Logs the original failure behind a 500 response. Other statuses are expected
+ * outcomes and are not logged. Logging never changes the response.
+ */
+function reportInternalError (
+  options: ExecuteOperationOptions,
+  error: CMSOperationError
+): void {
+  if (error.code !== "INTERNAL_SERVER_ERROR") {
+    return;
+  }
+
+  try {
+    const payload = options.req.payload as { logger?: { error?: unknown } } | undefined;
+    const logger = payload?.logger;
+
+    if (typeof logger?.error !== "function") {
+      return;
+    }
+
+    (logger.error as (fields: object, message: string) => void).call(
+      logger,
+      {
+        err: error.cause ?? error,
+        event: "payload_operations.operation.failed",
+        operation: options.metadata.name,
+        outcome: "failure",
+      },
+      "Operation failed"
+    );
+  } catch {
+    // Logging must never change the response.
   }
 }
 

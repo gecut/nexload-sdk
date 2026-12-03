@@ -22,6 +22,7 @@
 - [API](#api)
 - [Configuration](#configuration)
 - [Runtime and compatibility](#runtime-and-compatibility)
+- [Observability](#observability)
 - [Caveats](#caveats)
 - [Migration](#migration)
 - [Related packages](#related-packages)
@@ -228,6 +229,10 @@ export const orderOperation = operation({
 - **Node.js:** `>=20.9.0` for `./server`.
 - **Universal subpaths:** Root, `./contract`, `./errors`, `./client`, `./cms`, and `./plugins/timeout` run in Node.js, Bun, Edge, and browsers.
 - **Peers:** `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0`, optional `@payloadcms/sdk >=3.85.0 <4.0.0`.
+
+## Observability
+
+Unexpected failures answer `500 INTERNAL_SERVER_ERROR` with a generic body. This covers a throwing handler, a throwing access function, and an output that fails its schema. Each one is logged once through `req.payload.logger.error` with the event `payload_operations.operation.failed`, the fields `err` (the original thrown value), `operation` (the operation name) and `outcome: "failure"`, and the message `Operation failed`. With `payloadLoggerPlugin()` or `nexloadPreset()` this is the `@nexload-sdk/logger` output. Expected outcomes (input validation, denied access, defined errors, and other 4xx responses) are not logged. If `req.payload.logger` is missing or throws, the response is unchanged.
 
 ## Caveats
 
