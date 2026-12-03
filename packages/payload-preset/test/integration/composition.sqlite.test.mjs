@@ -49,6 +49,13 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
 
             return doc;
           },
+          ({ doc }) => {
+            if (doc.title === 'boom') {
+              throw new Error('boom');
+            }
+
+            return doc;
+          },
         ],
         afterDelete: revalidateHooks.afterDelete,
       },
@@ -95,6 +102,7 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
       data: { title: 'کتاب بهتر', _status: 'published' },
     });
     assert.equal(updated.slug, 'کتاب-بهتر');
+    assert.equal(typeof updated.contentUpdatedAt, 'string');
     assert.notEqual(updated.contentUpdatedAt, created.contentUpdatedAt);
 
     // 4. SEO wrote a redirect from the old path.
@@ -147,8 +155,29 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
     await revalidator.flush();
     assert.equal(calls.length, 3);
     assert.equal(auditCapture.entries.filter((e) => e.collection === 'posts').length, postEntriesBefore);
+
+    // 9. A write that fails after the hooks queued work rolls everything back.
+    const callsBeforeBoom = calls.length;
+    const committedBeforeBoom = committed.length;
+    const postEntriesBeforeBoom = auditCapture.entries.filter((e) => e.collection === 'posts').length;
+    await assert.rejects(
+      payload.create({
+        collection: 'posts',
+        data: { title: 'boom', price: '۱٬۰۰۰', _status: 'published' },
+      }),
+      /boom/,
+    );
+    await revalidator.flush();
+    assert.equal(calls.length, callsBeforeBoom);
+    assert.equal(committed.length, committedBeforeBoom);
+    assert.equal(auditCapture.entries.filter((e) => e.collection === 'posts').length, postEntriesBeforeBoom);
+    const boomRows = await payload.find({ collection: 'posts', where: { title: { equals: 'boom' } } });
+    assert.equal(boomRows.totalDocs, 0);
   } finally {
-    await payload?.destroy?.();
-    fs.rmSync(directory, { force: true, recursive: true });
+    try {
+      await payload?.destroy?.();
+    } finally {
+      fs.rmSync(directory, { force: true, recursive: true });
+    }
   }
 });
