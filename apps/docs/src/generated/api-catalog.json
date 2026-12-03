@@ -46,8 +46,8 @@
         "signature": "configureLogger(options: LoggerOptions) => Logger",
         "description": "Public function exported by @nexload-sdk/logger.",
         "source": "packages/logger/src/config.ts",
-        "line": 90,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L90",
+        "line": 101,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L101",
         "exportPaths": [
           "@nexload-sdk/logger"
         ]
@@ -82,8 +82,8 @@
         "signature": "getPayloadLoggerConfig() => PayloadLoggerConfig",
         "description": "Public function exported by @nexload-sdk/logger.",
         "source": "packages/logger/src/config.ts",
-        "line": 116,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L116",
+        "line": 131,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L131",
         "exportPaths": [
           "@nexload-sdk/logger"
         ]
@@ -2546,8 +2546,8 @@
         "signature": "createNextHealthRoute(manager: HealthManager, options: NextHealthRouteOptions) => { GET: (request: Request) => Promise<Response>; HEAD: (request: Request) => Promise<Response>; }",
         "description": "Public function exported by @nexload-sdk/healthcheck-next.",
         "source": "packages/healthcheck/next/src/index.ts",
-        "line": 288,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L288",
+        "line": 301,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L301",
         "exportPaths": [
           "@nexload-sdk/healthcheck-next"
         ]
@@ -2558,8 +2558,8 @@
         "signature": "createNextMetricsRoute(manager: HealthManager, options: NextMetricsRouteOptions) => { GET: (request: Request) => Promise<Response>; }",
         "description": "Public function exported by @nexload-sdk/healthcheck-next.",
         "source": "packages/healthcheck/next/src/index.ts",
-        "line": 342,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L342",
+        "line": 355,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L355",
         "exportPaths": [
           "@nexload-sdk/healthcheck-next"
         ]
@@ -2570,8 +2570,8 @@
         "signature": "interface NextHealthRouteOptions {\n  scope: HealthScope\n  format?: \"json\" | \"summary\"\n  httpStatus?: HealthHttpStatusPolicy\n  includeDetails?: boolean | ((request: Request) => boolean)\n  protect?: NextHealthRouteProtection\n  headers?: HeadersInit | ((report: HealthReport) => HeadersInit)\n  cache?: \"no-store\"\n}",
         "description": "Public interface exported by @nexload-sdk/healthcheck-next.",
         "source": "packages/healthcheck/next/src/index.ts",
-        "line": 32,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L32",
+        "line": 33,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L33",
         "exportPaths": [
           "@nexload-sdk/healthcheck-next"
         ]
@@ -2579,7 +2579,7 @@
       {
         "name": "NextHealthRouteProtection",
         "category": "interfaces",
-        "signature": "interface NextHealthRouteProtection {\n  bearerToken?: string\n  basicAuth?: {\n    username: string\n    password: string\n  }\n  allowCidrs?: readonly string[]\n  allowIps?: readonly string[]\n  trustProxy?: boolean\n  proxyHeader?: \"x-forwarded-for\" | \"x-real-ip\" | string\n}",
+        "signature": "interface NextHealthRouteProtection {\n  bearerToken?: string\n  basicAuth?: {\n    username: string\n    password: string\n  }\n  allowCidrs?: readonly string[]\n  allowIps?: readonly string[]\n  trustProxy?: boolean\n  proxyHeader?: \"x-forwarded-for\" | \"x-real-ip\" | string\n  trustedProxyHops?: number\n}",
         "description": "Public interface exported by @nexload-sdk/healthcheck-next.",
         "source": "packages/healthcheck/next/src/index.ts",
         "line": 20,
@@ -2594,8 +2594,8 @@
         "signature": "interface NextMetricsRouteOptions {\n  format: \"prometheus\" | \"openmetrics\" | \"json\"\n  scope?: HealthRunScope\n  protect?: NextHealthRouteProtection\n  prefix?: string\n  defaultLabels?: Record<string, string>\n}",
         "description": "Public interface exported by @nexload-sdk/healthcheck-next.",
         "source": "packages/healthcheck/next/src/index.ts",
-        "line": 42,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L42",
+        "line": 43,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L43",
         "exportPaths": [
           "@nexload-sdk/healthcheck-next"
         ]
@@ -3545,8 +3545,8 @@
         "signature": "AUDIT_PLUGIN_ORDER: 1000",
         "description": "Public constant exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/audit-plugin.ts",
-        "line": 21,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L21",
+        "line": 25,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L25",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]
@@ -3581,8 +3581,20 @@
         "signature": "auditPlugin(options?: AuditPluginOptions) => Plugin",
         "description": "Public function exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/audit-plugin.ts",
-        "line": 298,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298",
+        "line": 326,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L326",
+        "exportPaths": [
+          "@nexload-sdk/payload-hooks"
+        ]
+      },
+      {
+        "name": "isAfterCommitInstalled",
+        "category": "functions",
+        "signature": "isAfterCommitInstalled(payload: Payload) => boolean",
+        "description": "Returns true once `afterCommitPlugin()` has run `onInit` for this Payload instance.",
+        "source": "packages/payload-hooks/src/after-commit.ts",
+        "line": 171,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L171",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]
@@ -3593,8 +3605,8 @@
         "signature": "runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => void",
         "description": "Public function exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/after-commit.ts",
-        "line": 168,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L168",
+        "line": 175,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L175",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]
@@ -3629,8 +3641,8 @@
         "signature": "type AuditOperation = \"create\" | \"update\" | \"delete\" | \"read\" | \"auth\";",
         "description": "Public type exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/audit-plugin.ts",
-        "line": 12,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12",
+        "line": 16,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]
@@ -3641,8 +3653,8 @@
         "signature": "type AuditPluginOptions = {\n  collections?: \"all\" | string[];\n  exclude?: string[];\n  operations?: AuditOperation[];\n  logger?: Pick<Logger, \"info\">;\n};",
         "description": "Public type exported by @nexload-sdk/payload-hooks.",
         "source": "packages/payload-hooks/src/audit-plugin.ts",
-        "line": 14,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14",
+        "line": 18,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18",
         "exportPaths": [
           "@nexload-sdk/payload-hooks"
         ]
@@ -3660,8 +3672,8 @@
         "signature": "nexloadPreset(options?: NexloadPresetOptions) => Plugin[]",
         "description": "Public function exported by @nexload-sdk/payload-preset.",
         "source": "packages/payload-preset/src/index.ts",
-        "line": 23,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L23",
+        "line": 29,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L29",
         "exportPaths": [
           "@nexload-sdk/payload-preset"
         ]
@@ -3696,8 +3708,8 @@
         "signature": "type AuditOperation = \"create\" | \"update\" | \"delete\" | \"read\" | \"auth\";",
         "description": "Public type exported by @nexload-sdk/payload-preset.",
         "source": "packages/payload-hooks/src/audit-plugin.ts",
-        "line": 12,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12",
+        "line": 16,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16",
         "exportPaths": [
           "@nexload-sdk/payload-preset"
         ]
@@ -3708,8 +3720,8 @@
         "signature": "type AuditPluginOptions = {\n  collections?: \"all\" | string[];\n  exclude?: string[];\n  operations?: AuditOperation[];\n  logger?: Pick<Logger, \"info\">;\n};",
         "description": "Public type exported by @nexload-sdk/payload-preset.",
         "source": "packages/payload-hooks/src/audit-plugin.ts",
-        "line": 14,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14",
+        "line": 18,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18",
         "exportPaths": [
           "@nexload-sdk/payload-preset"
         ]
@@ -3717,7 +3729,7 @@
       {
         "name": "NexloadPresetOptions",
         "category": "types",
-        "signature": "type NexloadPresetOptions = {\n  persian?: boolean\n  fields?: false | PayloadFieldsPluginOptions\n  audit?: false | AuditPluginOptions\n  logger?: boolean\n};",
+        "signature": "type NexloadPresetOptions = {\n  persian?: boolean\n  fields?: false | PayloadFieldsPluginOptions\n  audit?: false | AuditPluginOptions\n  logger?: boolean\n  /**\n   * Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (default `true`).\n   * It enables `runAfterCommit`, commit-exact revalidation batches and audit entries\n   * written after commit. Set to `false` to leave it out.\n   */\n  afterCommit?: boolean\n};",
         "description": "Public type exported by @nexload-sdk/payload-preset.",
         "source": "packages/payload-preset/src/index.ts",
         "line": 16,

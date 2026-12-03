@@ -2156,7 +2156,19 @@ auditPlugin(options?: AuditPluginOptions) => Plugin
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L326)
+
+### `isAfterCommitInstalled`
+
+```ts
+isAfterCommitInstalled(payload: Payload) => boolean
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Returns true once `afterCommitPlugin()` has run `onInit` for this Payload instance.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L171)
 
 ### `runAfterCommit`
 
@@ -2168,7 +2180,7 @@ runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => voi
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L168)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L175)
 
 ## Constants
 
@@ -2182,7 +2194,7 @@ AUDIT_PLUGIN_ORDER: 1000
 
 Public constant exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L21)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L25)
 
 ### `logOperation`
 
@@ -2232,7 +2244,7 @@ type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 Public type exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16)
 
 ### `AuditPluginOptions`
 
@@ -2249,7 +2261,7 @@ type AuditPluginOptions = {
 
 Public type exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18)
 
 ## Exported Factories Summary
 
@@ -4321,7 +4333,7 @@ nexloadPreset(options?: NexloadPresetOptions) => Plugin[]
 
 Public function exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L23)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L29)
 
 ### `payloadLoggerPlugin`
 
@@ -4359,7 +4371,7 @@ type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16)
 
 ### `AuditPluginOptions`
 
@@ -4376,7 +4388,7 @@ type AuditPluginOptions = {
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18)
 
 ### `NexloadPresetOptions`
 
@@ -4386,6 +4398,12 @@ type NexloadPresetOptions = {
   fields?: false | PayloadFieldsPluginOptions
   audit?: false | AuditPluginOptions
   logger?: boolean
+  /**
+   * Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (default `true`).
+   * It enables `runAfterCommit`, commit-exact revalidation batches and audit entries
+   * written after commit. Set to `false` to leave it out.
+   */
+  afterCommit?: boolean
 };
 ```
 

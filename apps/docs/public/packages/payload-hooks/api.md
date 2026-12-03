@@ -31,7 +31,19 @@ auditPlugin(options?: AuditPluginOptions) => Plugin
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L326)
+
+### `isAfterCommitInstalled`
+
+```ts
+isAfterCommitInstalled(payload: Payload) => boolean
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Returns true once `afterCommitPlugin()` has run `onInit` for this Payload instance.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L171)
 
 ### `runAfterCommit`
 
@@ -43,7 +55,7 @@ runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => voi
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L168)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L175)
 
 ## Constants
 
@@ -57,7 +69,7 @@ AUDIT_PLUGIN_ORDER: 1000
 
 Public constant exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L21)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L25)
 
 ### `logOperation`
 
@@ -107,7 +119,7 @@ type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 Public type exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16)
 
 ### `AuditPluginOptions`
 
@@ -124,7 +136,7 @@ type AuditPluginOptions = {
 
 Public type exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18)
 
 ## Exported Factories Summary
 

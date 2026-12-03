@@ -19,7 +19,7 @@ configureLogger(options: LoggerOptions) => Logger
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L90)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L101)
 
 ### `createTestLogger`
 
@@ -55,7 +55,7 @@ getPayloadLoggerConfig() => PayloadLoggerConfig
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L116)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L131)
 
 ### `resolveTraceId`
 

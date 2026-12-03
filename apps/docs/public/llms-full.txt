@@ -2641,7 +2641,7 @@ createNextHealthRoute(manager: HealthManager, options: NextHealthRouteOptions) =
 
 Public function exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L288)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L301)
 
 ### `createNextMetricsRoute`
 
@@ -2653,7 +2653,7 @@ createNextMetricsRoute(manager: HealthManager, options: NextMetricsRouteOptions)
 
 Public function exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L342)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L355)
 
 ## Interfaces
 
@@ -2675,7 +2675,7 @@ interface NextHealthRouteOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L32)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L33)
 
 ### `NextHealthRouteProtection`
 
@@ -2690,6 +2690,7 @@ interface NextHealthRouteProtection {
   allowIps?: readonly string[]
   trustProxy?: boolean
   proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
+  trustedProxyHops?: number
 }
 ```
 
@@ -2715,7 +2716,7 @@ interface NextMetricsRouteOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L43)
 
 ***
 
@@ -4320,7 +4321,7 @@ configureLogger(options: LoggerOptions) => Logger
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L90)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L101)
 
 ### `createTestLogger`
 
@@ -4356,7 +4357,7 @@ getPayloadLoggerConfig() => PayloadLoggerConfig
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L116)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L131)
 
 ### `resolveTraceId`
 
@@ -7064,7 +7065,19 @@ auditPlugin(options?: AuditPluginOptions) => Plugin
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L298)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L326)
+
+### `isAfterCommitInstalled`
+
+```ts
+isAfterCommitInstalled(payload: Payload) => boolean
+```
+
+**Exported from:** `@nexload-sdk/payload-hooks`
+
+Returns true once `afterCommitPlugin()` has run `onInit` for this Payload instance.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L171)
 
 ### `runAfterCommit`
 
@@ -7076,7 +7089,7 @@ runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback) => voi
 
 Public function exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L168)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L175)
 
 ## Constants
 
@@ -7090,7 +7103,7 @@ AUDIT_PLUGIN_ORDER: 1000
 
 Public constant exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L21)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L25)
 
 ### `logOperation`
 
@@ -7140,7 +7153,7 @@ type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 Public type exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16)
 
 ### `AuditPluginOptions`
 
@@ -7157,7 +7170,7 @@ type AuditPluginOptions = {
 
 Public type exported by @nexload-sdk/payload-hooks.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18)
 
 ## Exported Factories Summary
 
@@ -9229,7 +9242,7 @@ nexloadPreset(options?: NexloadPresetOptions) => Plugin[]
 
 Public function exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L23)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L29)
 
 ### `payloadLoggerPlugin`
 
@@ -9267,7 +9280,7 @@ type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16)
 
 ### `AuditPluginOptions`
 
@@ -9284,7 +9297,7 @@ type AuditPluginOptions = {
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18)
 
 ### `NexloadPresetOptions`
 
@@ -9294,6 +9307,12 @@ type NexloadPresetOptions = {
   fields?: false | PayloadFieldsPluginOptions
   audit?: false | AuditPluginOptions
   logger?: boolean
+  /**
+   * Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (default `true`).
+   * It enables `runAfterCommit`, commit-exact revalidation batches and audit entries
+   * written after commit. Set to `false` to leave it out.
+   */
+  afterCommit?: boolean
 };
 ```
 
@@ -15184,7 +15203,7 @@ This matrix reads package manifests. ESM-only packages require an ESM-compatible
 | @nexload-sdk/healthcheck-payload | ESM and CJS | `payload >=3` (optional) |
 | @nexload-sdk/payload-fields | ESM only | `@nexload-sdk/payload-schema >=3.0.0` (optional), `@payloadcms/ui >=3.85.0 <4.0.0`, `payload >=3.85.0 <4.0.0`, `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1`, `react-dom ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1`, `zod >=4.1.0 <5.0.0` (optional) |
 | @nexload-sdk/payload-hooks | ESM and CJS | `payload >=3.85.0 <4.0.0` |
-| @nexload-sdk/payload-preset | ESM only | `payload >=3.85.0 <4.0.0`, `@payloadcms/translations >=3.85.0 <4.0.0` |
+| @nexload-sdk/payload-preset | ESM only | `payload >=3.85.0 <4.0.0`, `@payloadcms/translations >=3.85.0 <4.0.0`, `@payloadcms/ui >=3.85.0 <4.0.0`, `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1`, `react-dom ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` |
 | @nexload-sdk/payload-revalidate | ESM and CJS | `payload >=3.85.0 <4.0.0`, `next >=16.0.0 <17` (optional) |
 | @nexload-sdk/seo | ESM only | `next >=16.0.0 <17.0.0` (optional), `payload >=3.85.0 <4.0.0` (optional), `@payloadcms/plugin-seo >=3.85.0 <4.0.0` (optional) |
 | @nexload-sdk/payload-editor | ESM only | `@payloadcms/richtext-lexical >=3.68.5 <4`, `payload >=3.68.5 <4` |

@@ -19,7 +19,7 @@ createNextHealthRoute(manager: HealthManager, options: NextHealthRouteOptions) =
 
 Public function exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L288)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L301)
 
 ### `createNextMetricsRoute`
 
@@ -31,7 +31,7 @@ createNextMetricsRoute(manager: HealthManager, options: NextMetricsRouteOptions)
 
 Public function exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L342)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L355)
 
 ## Interfaces
 
@@ -53,7 +53,7 @@ interface NextHealthRouteOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L32)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L33)
 
 ### `NextHealthRouteProtection`
 
@@ -68,6 +68,7 @@ interface NextHealthRouteProtection {
   allowIps?: readonly string[]
   trustProxy?: boolean
   proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
+  trustedProxyHops?: number
 }
 ```
 
@@ -93,7 +94,7 @@ interface NextMetricsRouteOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L43)
 
 ***
 
