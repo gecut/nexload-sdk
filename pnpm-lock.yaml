@@ -490,12 +490,24 @@ importers:
       '@nexload-sdk/eslint-config':
         specifier: workspace:*
         version: link:../../tools/eslint-config
+      '@nexload-sdk/payload-revalidate':
+        specifier: workspace:^
+        version: link:../payload-revalidate
+      '@nexload-sdk/seo':
+        specifier: workspace:^
+        version: link:../seo
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config
       '@payloadcms/db-sqlite':
         specifier: 3.86.0
         version: 3.86.0(@types/pg@8.20.0)(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(pg@8.20.0)
+      '@payloadcms/plugin-redirects':
+        specifier: 3.86.0
+        version: 3.86.0(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))
+      '@payloadcms/plugin-seo':
+        specifier: 3.86.0
+        version: 3.86.0(monaco-editor@0.55.1)(next@16.2.12(@playwright/test@1.56.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.97.0))(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
       '@payloadcms/translations':
         specifier: 3.86.0
         version: 3.86.0
@@ -9156,6 +9168,20 @@ snapshots:
     dependencies:
       '@payloadcms/translations': 3.86.0
       '@payloadcms/ui': 3.86.0(@types/react@19.2.7)(next@16.2.12(@playwright/test@1.56.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.97.0))(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
+      payload: 3.86.0(graphql@16.12.0)(typescript@5.9.3)
+      react: 19.2.3
+      react-dom: 19.2.3(react@19.2.3)
+    transitivePeerDependencies:
+      - '@types/react'
+      - monaco-editor
+      - next
+      - supports-color
+      - typescript
+
+  '@payloadcms/plugin-seo@3.86.0(monaco-editor@0.55.1)(next@16.2.12(@playwright/test@1.56.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.97.0))(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3)':
+    dependencies:
+      '@payloadcms/translations': 3.86.0
+      '@payloadcms/ui': 3.86.0(monaco-editor@0.55.1)(next@16.2.12(@playwright/test@1.56.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.97.0))(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
       payload: 3.86.0(graphql@16.12.0)(typescript@5.9.3)
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)

@@ -46,8 +46,12 @@
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/payload-revalidate": "workspace:^",
+    "@nexload-sdk/seo": "workspace:^",
     "@nexload-sdk/typescript-config": "workspace:*",
     "@payloadcms/db-sqlite": "3.86.0",
+    "@payloadcms/plugin-redirects": "3.86.0",
+    "@payloadcms/plugin-seo": "3.86.0",
     "@payloadcms/translations": "3.86.0",
     "@payloadcms/ui": "3.86.0",
     "@types/node": "catalog:",
