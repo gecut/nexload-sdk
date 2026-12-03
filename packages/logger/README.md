@@ -88,6 +88,8 @@ export async function register() {
 }
 ```
 
+Configuration is stored process-wide, so one `configureLogger()` call in `instrumentation.ts` also applies to route handlers, Server Components and every other copy of the package in the same process.
+
 ### Payload CMS logger bridge
 
 Call `configureLogger()` before `buildConfig()`, then pass `getPayloadLoggerConfig()` to `config.logger`:

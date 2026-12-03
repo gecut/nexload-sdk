@@ -18,8 +18,19 @@ export type PayloadLoggerConfig = {
   destination?: LoggerOptions["destination"];
 };
 
-let configured: { logger: PinoLogger; config: PayloadLoggerConfig } | undefined;
-let fallbackLogger: PinoLogger | undefined;
+type LoggerState = {
+  configured?: { logger: PinoLogger; config: PayloadLoggerConfig };
+  fallbackLogger?: PinoLogger;
+};
+
+// Share state across every copy of this module in the process (ESM and CJS builds, separate bundles).
+const stateKey = Symbol.for("@nexload-sdk/logger/state");
+const runtime = globalThis as typeof globalThis & { [stateKey]?: LoggerState };
+
+function getState(): LoggerState {
+  return (runtime[stateKey] ??= {});
+}
+
 let configuredProxy: Logger | undefined;
 
 function isLogLevel(value: string): value is LogLevel {
@@ -88,8 +99,10 @@ export function createPinoLogger(
 }
 
 export function configureLogger(options: LoggerOptions): Logger {
-  if (configured && !options.force) {
-    configured.logger
+  const state = getState();
+
+  if (state.configured && !options.force) {
+    state.configured.logger
       .child({}, { level: "warn" })
       .warn(
         { event: "logger.reconfigure.ignored" },
@@ -100,21 +113,23 @@ export function configureLogger(options: LoggerOptions): Logger {
   }
 
   const sharedOptions = buildPinoOptions(options);
-  configured = {
+  state.configured = {
     logger: createPinoLogger(options, sharedOptions),
     config: { options: sharedOptions, destination: options.destination },
   };
-  fallbackLogger = undefined;
+  state.fallbackLogger = undefined;
 
   return (configuredProxy ??= createProxy());
 }
 
 export function getActiveLogger(): PinoLogger {
-  return configured?.logger ?? (fallbackLogger ??= createPinoLogger({}));
+  const state = getState();
+
+  return state.configured?.logger ?? (state.fallbackLogger ??= createPinoLogger({}));
 }
 
 export function getPayloadLoggerConfig(): PayloadLoggerConfig {
-  const { options, destination } = configured?.config ?? {
+  const { options, destination } = getState().configured?.config ?? {
     options: buildPinoOptions({}),
   };
 

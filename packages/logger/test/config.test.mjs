@@ -102,6 +102,7 @@ test("child adds bindings", async () => {
 });
 
 test("configureLogger returns a proxy that serializes Error-first calls", async () => {
+  delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
   const { configureLogger } = await import("../dist/index.mjs?configured-error");
   const output = capture();
   const configured = configureLogger({ service: "test", destination: output.destination });
@@ -112,6 +113,7 @@ test("configureLogger returns a proxy that serializes Error-first calls", async 
 });
 
 test("configureLogger result child follows later forced reconfigure", async () => {
+  delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
   const { configureLogger } = await import("../dist/index.mjs?configured-child");
   const first = capture();
   const second = capture();
@@ -129,6 +131,7 @@ test("configureLogger result child follows later forced reconfigure", async () =
 });
 
 test("configureLogger twice keeps the first config and warns once", async () => {
+  delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
   const { configureLogger, logger } = await import("../dist/index.mjs?once");
   const first = capture();
   const second = capture();
@@ -153,6 +156,7 @@ test("configureLogger twice keeps the first config and warns once", async () => 
 });
 
 test("module-level children follow configuration and forced replacements", async () => {
+  delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
   const { configureLogger, logger } = await import("../dist/index.mjs?early");
   const early = logger.child({ m: 1 }).child({ nested: true });
   const first = capture();
