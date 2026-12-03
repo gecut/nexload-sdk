@@ -96,7 +96,7 @@ export const health = createHealthManager({
     shutdownCheck(),
     runtimeInfoCheck(),
     memoryCheck({
-      heapUsedPercent: 90, // Degraded above 90%
+      usedRatio: { degraded: 0.85, unhealthy: 0.95 },
     }),
   ],
 });

@@ -140,4 +140,4 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 ## Exported Factories Summary
 
-`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `logOperation` is deprecated; see the [migration guide](../guides/).
+`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `isAfterCommitInstalled(payload): boolean` returns `true` after `afterCommitPlugin()` ran `onInit` for that Payload instance; use it to choose commit-exact behaviour without a throw. `logOperation` is deprecated; see the [migration guide](../guides/).

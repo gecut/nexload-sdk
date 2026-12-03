@@ -20,16 +20,17 @@ Prometheus and OpenMetrics text serializers for @nexload-sdk/healthcheck reports
 ## 10-Second Code Snippet
 
 ```ts
-import { createHealthManager } from "@nexload-sdk/healthcheck";
-import { prometheusExporter } from "@nexload-sdk/healthcheck-prometheus";
+import { createHealthManager, runtimeInfoCheck } from "@nexload-sdk/healthcheck";
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
 
-const health = createHealthManager({ service: { name: "api" } });
-const exporter = prometheusExporter({ prefix: "app" });
+const health = createHealthManager({
+  service: { name: "api" },
+  checks: [runtimeInfoCheck()],
+});
 
-const report = await health.run("readiness");
-const metricsText = exporter.export(report);
+const report = await health.run("all", { profile: "monitoring" });
+const body = toPrometheusText(report, { prefix: "shop_api" });
 
-// Return Prometheus text in your HTTP endpoint
 // Content-Type: text/plain; version=0.0.4; charset=utf-8
 ```
 
@@ -37,9 +38,10 @@ const metricsText = exporter.export(report);
 
 ## What You Get
 
-* **Lightweight Metric Formatting**: Fast string serialization with zero dependencies on `prom-client`.
-* **Status Gauges & Check Durations**: Exports `health_status`, `health_check_status`, and `health_check_duration_seconds`.
-* **Standard OpenMetrics Support**: Fully compliant with Prometheus scrapers, VictoriaMetrics, and Grafana Agent.
+* **`toPrometheusText(report, options?)`**: Prometheus text format `0.0.4`, with no dependency on `prom-client`.
+* **`toOpenMetricsText(report, options?)`**: OpenMetrics `1.0.0` text, ending with `# EOF`.
+* **Status and duration series**: aggregate status, per-check status, per-check duration, run duration, and every collector metric in `report.metrics`.
+* **Label allowlist**: only bounded labels are emitted (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`). Other labels are dropped.
 
 ***
 
@@ -56,7 +58,7 @@ Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
 ## Next Steps
 
 * Explore [Production Guides & Scraping Setup](./guides/) for metric names, label conventions, and scraping routes.
-* Check the [API Reference & Signatures](./api/) for exporter configuration options.
+* Check the [API Reference & Signatures](./api/) for `prefix`, `defaultLabels` and `includeDescriptions`.
 
 ## Next steps
 

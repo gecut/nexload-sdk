@@ -476,7 +476,23 @@ const postHooks = revalidator.hooks("posts", {
 
 ## Batching, bulk jobs, and `flush()`
 
-Targets collected by hooks are batched per `req` and `transactionID`, deduplicated, and sent after the transaction commits (guarded by a 5000 ms wait cap).
+Targets collected by hooks are batched per `req` and `transactionID`, deduplicated, and sent after the transaction commits. How the package learns about the commit depends on your config:
+
+| Setup | When the batch is sent | Long transactions | Rollback |
+| --- | --- | --- | --- |
+| `afterCommitPlugin()` installed (default in `nexloadPreset()`) | Exactly on commit, from a `runAfterCommit` callback | No cap | Batch is discarded |
+| Plugin not installed | When polling sees the transaction end | Batch is dropped after 5000 ms with `revalidate.batch.dropped` | Batch is sent anyway |
+
+Install the plugin from `@nexload-sdk/payload-hooks` for production:
+
+```ts
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
+
+export default buildConfig({
+  plugins: [afterCommitPlugin()],
+  // ...
+});
+```
 
 For bulk operations, pass `context: { skipRevalidate: true }` to skip per-document hooks, then call `await revalidator.send(...)` only after the owning transaction has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you opened the transaction with `initTransaction`):
 
@@ -495,7 +511,7 @@ await revalidator.send({
 
 Never call `revalidator.send(...)` from inside a hook or someone else's transaction (such as a job step sharing `req`): unlike hooks, `send()` posts immediately before commit and throws on failure (`TypeError` on invalid targets or request errors on HTTP/network failure).
 
-`await revalidator.flush()` waits for all pending transaction waiters and in-flight HTTP sends (bounded by the 5000 ms wait cap). Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`. Never call `flush()` from inside a hook: the database commit waits on the hook while `flush()` waits on the transaction, hitting the 5000 ms cap and dropping the batch.
+`await revalidator.flush()` waits for in-flight HTTP sends. Without `afterCommitPlugin()` it also waits for pending transaction waiters (bounded by the 5000 ms wait cap). With the plugin, a batch whose transaction has not committed yet is not waited for, so call `flush()` after the write returns. Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`. Never call `flush()` from inside a hook: without the plugin the database commit waits on the hook while `flush()` waits on the transaction, which hits the 5000 ms cap and drops the batch; with the plugin it returns before anything was sent.
 
 ## Receiver (signed and unsigned)
 
@@ -590,7 +606,7 @@ await revalidator.flush();
 * **`localizeStatus: true`:** `_status` reaches hooks as a string on single-locale requests and as a per-locale map when locale is `"all"`. Custom `isPublic` must handle both shapes; snapshot resolution and published-version recovery are not guaranteed in v1. After unpublishing or publishing a renamed draft, call `await revalidator.send({ tags, paths })` with old targets after the owning transaction commits.
 * **No durable delivery:** Batches live in memory per transaction with bounded retries; process crashes or exhausted retries drop and log the batch.
 * **No multi-target fan-out:** Each `createRevalidator` targets a single `url`.
-* **5-second transaction wait cap:** Transactions open longer than 5000 ms after a hook runs drop the batch with a `revalidate.batch.dropped` warning; use `context: { skipRevalidate: true }` and `send()` after commit for long jobs.
+* **5-second transaction wait cap (only without `afterCommitPlugin()`):** Transactions open longer than 5000 ms after a hook runs drop the batch with a `revalidate.batch.dropped` warning; use `context: { skipRevalidate: true }` and `send()` after commit for long jobs.
 
 ---
 

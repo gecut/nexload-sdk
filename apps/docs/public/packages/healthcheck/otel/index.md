@@ -13,31 +13,34 @@ OpenTelemetry-friendly transforms for @nexload-sdk/healthcheck reports.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-otel) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/otel)
 
-`@nexload-sdk/healthcheck-otel` transforms `@nexload-sdk/healthcheck` reports into OpenTelemetry attributes, structured semantic conventions, and metrics payloads without mandatory dependencies on heavy `@opentelemetry/api` packages.
+`@nexload-sdk/healthcheck-otel` converts a `@nexload-sdk/healthcheck` report into OpenTelemetry resource attributes and plain metric records. It has no dependency on any `@opentelemetry/*` package, so you feed the output to the SDK or exporter you already run.
 
 ***
 
 ## 10-Second Code Snippet
 
 ```ts
-import { createHealthManager } from "@nexload-sdk/healthcheck";
-import { otelExporter } from "@nexload-sdk/healthcheck-otel";
+import { createHealthManager, runtimeInfoCheck } from "@nexload-sdk/healthcheck";
+import { toOtelMetricRecords, toOtelResourceAttributes } from "@nexload-sdk/healthcheck-otel";
 
-const health = createHealthManager({ service: { name: "api" } });
-const exporter = otelExporter({ namespace: "app" });
+const health = createHealthManager({
+  service: { name: "api", version: "1.0.0" },
+  checks: [runtimeInfoCheck()],
+});
 
-const report = await health.run("readiness");
-const attributes = exporter.exportAttributes(report);
-// Ready to attach to an active OpenTelemetry trace span or log record
+const report = await health.run("diagnostics");
+const resourceAttributes = toOtelResourceAttributes(report);
+const records = toOtelMetricRecords(report);
 ```
 
 ***
 
 ## What You Get
 
-* **OTel Semantic Conventions**: Standard attributes: `health.status`, `health.service.name`, and individual check attributes.
-* **Span Metadata Formatter**: Automatically attaches health reports to active distributed trace spans.
-* **Zero Heavy SDK Dependencies**: Pure data transformers that work with any existing OpenTelemetry collector or custom logger.
+* **`toOtelResourceAttributes(report)`**: `service.name`, `service.version`, `deployment.environment.name`, `service.instance.id`, `process.runtime.name`, `process.runtime.version`, `host.arch` and `os.type`. A missing value becomes `"unknown"`.
+* **`toOtelMetricRecords(report)`**: `health.status`, `health.run.duration_ms`, `health.check.status`, `health.check.duration_ms`, plus every collector metric in `report.metrics`.
+* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`.
+* **No SDK dependency**: the functions return plain objects. The package does not create spans, meters or OTLP requests.
 
 ***
 
@@ -53,8 +56,8 @@ Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
 
 ## Next Steps
 
-* Explore [Production Guides & OTel Recipes](./guides/) for span attachment and telemetry conventions.
-* Check the [API Reference & Signatures](./api/) for exporter options.
+* Explore [Production Guides & OTel Recipes](./guides/) to record the output with your own OpenTelemetry SDK.
+* Check the [API Reference & Signatures](./api/) for the two functions and the `OtelMetricRecord` shape.
 
 ## Next steps
 

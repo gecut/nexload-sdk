@@ -161,7 +161,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     sourcePath: "packages/payload-fields",
     docsPath: "/packages/payload-fields/",
     runtimes: ["Payload CMS", "React 19", "Payload Admin"],
-    skills: ["payload-fields-core", "payload-fields-slug", "payload-fields-jalali-date", "payload-fields-money"],
+    skills: ["payload-fields-core", "payload-fields-slug", "payload-fields-jalali-date", "payload-fields-money", "payload-fields-iranian-fields"],
     ...stableRelease,
   },
   {
@@ -172,7 +172,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     sourcePath: "packages/payload-hooks",
     docsPath: "/packages/payload-hooks/",
     runtimes: ["Payload CMS", "Node.js"],
-    skills: ["payload-preset"],
+    skills: ["payload-hooks", "payload-preset"],
     ...upcomingRelease,
   },
   {

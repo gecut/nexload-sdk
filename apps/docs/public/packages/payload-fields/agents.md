@@ -57,6 +57,18 @@ Use when adding, migrating, debugging, or reviewing @nexload-sdk/payload-fields 
 npx skills add gecut/nexload-sdk --skill payload-fields-money
 ```
 
+### payload-fields-iranian-fields
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-fields/iranian-fields/SKILL.md)
+
+```text
+Use when adding or reviewing the Iranian contact, identity, bank, address, search-key, LTR text, or sort-order factories of @nexload-sdk/payload-fields in a Payload collection - iranMobileField, iranLandlineField, nationalCodeField, legalIdField, postalCodeField, bankCardField, shebaField, iranAddressField, searchKeyField, ltrTextField, sortOrderField - including stored canonical values, default field names, storage format choice, uniqueness, Persian search queries, and backfill. Use a sibling skill for slug, Jalali date, or money fields, and the persian skill for the validators themselves outside Payload.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-fields-iranian-fields
+```
+
 ## Project AGENTS.md
 
 ```markdown

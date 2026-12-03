@@ -10,9 +10,9 @@ Authoring custom checks, configuring timeouts and retries, status aggregation ru
 A check implements a simple async contract returning an object with `status` and optional `data`:
 
 ```ts
-import type { CheckDefinition } from "@nexload-sdk/healthcheck";
+import type { HealthCheckDefinition } from "@nexload-sdk/healthcheck";
 
-export function postgresCheck(dbPool: any): CheckDefinition {
+export function postgresCheck(dbPool: any): HealthCheckDefinition {
   return {
     name: "database.postgres",
     scopes: ["readiness", "diagnostics"], // Excluded from liveness!

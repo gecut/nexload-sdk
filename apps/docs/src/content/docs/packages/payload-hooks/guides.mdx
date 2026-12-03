@@ -34,7 +34,11 @@ Write event IDs may be absent. List events include a count rather than document 
 
 ## Boundaries
 
-Payload creates its implicit default `users` collection after plugins run. Declare the auth collection explicitly to audit its auth and write events. Write hooks emit events before transaction commit, so a later rollback can leave an event for a change that did not persist.
+Payload creates its implicit default `users` collection after plugins run. Declare the auth collection explicitly to audit its auth and write events. 
+
+### Audit entries and transactions
+
+With `afterCommitPlugin()` installed (`nexloadPreset()` installs it by default), `payload.document.created`, `payload.document.updated` and `payload.document.deleted` are written after the transaction commits. A write that rolls back produces no entry. Without the plugin, write hooks emit events before the commit, so a later rollback can leave an event for a change that did not persist. A request with no transaction writes its entry at once. Read and auth entries are always written at once.
 
 ## Migrate from `logOperation`
 

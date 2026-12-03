@@ -28,8 +28,7 @@ const health = createHealthManager({
   service: { name: "web-storefront" },
 });
 
-export const { GET } = createNextHealthRoute({
-  health,
+export const { GET } = createNextHealthRoute(health, {
   scope: "readiness",
 });
 ```

@@ -12,11 +12,13 @@ topic: guides
 
 Call `configureLogger` in the Node.js or Bun service entry point. Configure a browser bundle separately at its startup if it needs custom settings. The lazy logger uses environment fallbacks before configuration. `SERVICE_NAME` defaults to `unknown`, `RELEASE` supplies the release, and `LOG_LEVEL` defaults to `info` in production and `debug` elsewhere.
 
+The configuration is stored once per JavaScript realm, under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Every copy of the package in the same process shares it: the ESM build, the CJS build, and copies inlined into separate Next.js server bundles. One `configureLogger` call therefore applies to route handlers, server components and libraries alike. A different runtime (Edge, browser, a worker thread) has its own realm and needs its own call.
+
 A second configuration call returns the existing logger and emits a warning with event `logger.reconfigure.ignored`. Use `force: true` when you intentionally need to replace it.
 
 ### Next.js Instrumentation
 
-Configure the logger in `instrumentation.ts`. Each server runtime initializes its own logger when Next.js invokes `register`.
+Configure the logger in `instrumentation.ts`. Each server runtime (Node.js, Edge) initializes its own logger when Next.js invokes `register`; inside one runtime every bundle sees the same configuration.
 
 ```ts
 export async function register() {

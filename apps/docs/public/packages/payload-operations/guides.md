@@ -385,6 +385,21 @@ export async function placeOrderAction(formData: FormData) {
 
 ***
 
+## Observability of Failed Operations
+
+An unexpected failure answers `500 INTERNAL_SERVER_ERROR` with a generic body. This covers a handler that throws, an access function that throws, and an output that fails its schema. Each failure is logged once through `req.payload.logger.error`:
+
+| Field | Value |
+| --- | --- |
+| `event` | `payload_operations.operation.failed` |
+| `operation` | The operation name |
+| `outcome` | `"failure"` |
+| `err` | The original thrown value |
+
+The message is `Operation failed`. With `payloadLoggerPlugin()` or `nexloadPreset()` the entry goes through `@nexload-sdk/logger`. Expected outcomes are not logged: input validation errors, denied access, defined errors, and other 4xx responses. If the logger is missing or throws, the response does not change.
+
+***
+
 ## Troubleshooting & Common Pitfalls
 
 ### 1. `INPUT_VALIDATION_FAILED` (No Network Request Sent)

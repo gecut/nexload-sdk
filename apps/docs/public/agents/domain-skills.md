@@ -61,12 +61,18 @@ Domain-specific skills for building robust enterprise CMS solutions with Payload
 
 * **`payload-fields-core`** (`--skill payload-fields-core`)
   * Builds reusable semantic field factories with validation hooks, database indexing, and custom Admin UI controls.
+
 * **`payload-fields-slug`** (`--skill payload-fields-slug`)
   * Creates managed, collision-resistant Unicode slugs for internationalized content with lock/unlock modes.
+
 * **`payload-fields-jalali-date`** (`--skill payload-fields-jalali-date`)
   * Manages Persian/Jalali solar calendar dates, formatting, and dual-calendar storage in Payload CMS.
+
 * **`payload-fields-money`** (`--skill payload-fields-money`)
   * Implements integer minor-unit money fields (Rials, Cents) to prevent floating-point rounding errors in transactions.
+
+* **`payload-fields-iranian-fields`** (`--skill payload-fields-iranian-fields`)
+  * Covers Iranian mobile, landline, national code, legal ID, postal code, bank card, Sheba and address fields, plus `searchKeyField`, `ltrTextField` and `sortOrderField`.
 
 ```bash
 npx skills add gecut/nexload-sdk --skill payload-fields-core
@@ -95,6 +101,15 @@ npx skills add gecut/nexload-sdk --skill payload-fields-core
   * Implements secure custom server endpoints in Payload with RBAC access control and error masking.
 
 ***
+
+### Transactions & Audit (`@nexload-sdk/payload-hooks`)
+
+* **`payload-hooks`** (`--skill payload-hooks`)
+  * Runs side effects only after the database transaction commits (`afterCommitPlugin`, `runAfterCommit`) and keeps audit logging truthful on rollback.
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-hooks
+```
 
 ## 3. Persian Data
 

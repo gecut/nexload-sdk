@@ -17,8 +17,7 @@ In Kubernetes and container platforms, configure two separate route handlers:
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const { GET } = createNextHealthRoute({
-  health,
+export const { GET } = createNextHealthRoute(health, {
   scope: "liveness",
 });
 ```
@@ -28,8 +27,7 @@ export const { GET } = createNextHealthRoute({
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const { GET } = createNextHealthRoute({
-  health,
+export const { GET } = createNextHealthRoute(health, {
   scope: "readiness",
 });
 ```
@@ -38,26 +36,41 @@ export const { GET } = createNextHealthRoute({
 
 ## Protecting Diagnostics Endpoints
 
-Detailed diagnostic reports should not be public. Protect them with secret tokens:
+Detailed diagnostic reports must not be public. Pass `protect` with a bearer token, basic auth, or an IP allowlist:
 
 ```ts
 // app/api/health/diagnostics/route.ts
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const { GET } = createNextHealthRoute({
-  health,
+const token = process.env.HEALTH_DIAGNOSTICS_TOKEN;
+if (!token) throw new Error("HEALTH_DIAGNOSTICS_TOKEN is required");
+
+export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "diagnostics",
-  security: {
-    token: process.env.DIAGNOSTICS_SECRET_TOKEN,
+  includeDetails: true,
+  protect: { bearerToken: token },
+});
+```
+
+The caller sends `Authorization: Bearer <token>`. A failed check answers `401`. The route throws `HEALTHCHECK_INVALID_CONFIG` at construction when `protect` is empty, when the token is blank, or when `bearerToken` and `basicAuth` are both set.
+
+### IP Allowlists Behind Proxies
+
+`allowIps` and `allowCidrs` are IPv4 only and require `trustProxy: true`. The client address is read from the right end of the proxy header, because the entries to the left can be forged by the client. `trustedProxyHops` (integer >= 1, default `1`) is the number of proxies you run in front of the app:
+
+```ts
+export const { GET, HEAD } = createNextHealthRoute(health, {
+  scope: "diagnostics",
+  protect: {
+    trustProxy: true,
+    trustedProxyHops: 2, // CDN -> nginx -> app
+    allowCidrs: ["10.0.0.0/8"],
   },
 });
 ```
 
-Requests must include either:
-- `Authorization: Bearer <token>`
-- Header `X-Health-Token: <token>`
-- Query parameter `?token=<token>`
+If the header has fewer entries than `trustedProxyHops`, the request is denied. Use `proxyHeader` to read a header other than `x-forwarded-for`.
 
 ---
 

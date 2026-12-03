@@ -61,12 +61,18 @@ Domain-specific skills for building robust enterprise CMS solutions with Payload
 
 * **`payload-fields-core`** (`--skill payload-fields-core`)
   * Builds reusable semantic field factories with validation hooks, database indexing, and custom Admin UI controls.
+
 * **`payload-fields-slug`** (`--skill payload-fields-slug`)
   * Creates managed, collision-resistant Unicode slugs for internationalized content with lock/unlock modes.
+
 * **`payload-fields-jalali-date`** (`--skill payload-fields-jalali-date`)
   * Manages Persian/Jalali solar calendar dates, formatting, and dual-calendar storage in Payload CMS.
+
 * **`payload-fields-money`** (`--skill payload-fields-money`)
   * Implements integer minor-unit money fields (Rials, Cents) to prevent floating-point rounding errors in transactions.
+
+* **`payload-fields-iranian-fields`** (`--skill payload-fields-iranian-fields`)
+  * Covers Iranian mobile, landline, national code, legal ID, postal code, bank card, Sheba and address fields, plus `searchKeyField`, `ltrTextField` and `sortOrderField`.
 
 ```bash
 npx skills add gecut/nexload-sdk --skill payload-fields-core
@@ -95,6 +101,15 @@ npx skills add gecut/nexload-sdk --skill payload-fields-core
   * Implements secure custom server endpoints in Payload with RBAC access control and error masking.
 
 ***
+
+### Transactions & Audit (`@nexload-sdk/payload-hooks`)
+
+* **`payload-hooks`** (`--skill payload-hooks`)
+  * Runs side effects only after the database transaction commits (`afterCommitPlugin`, `runAfterCommit`) and keeps audit logging truthful on rollback.
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-hooks
+```
 
 ## 3. Persian Data
 
@@ -1214,11 +1229,11 @@ const server = Bun.serve({
 });
 
 const serverCheck = bunServerMetricsCheck(server, {
-  maxPendingRequests: 500, // Degraded if pending requests exceed 500
+  scopes: ["diagnostics"],
 });
 ```
 
-The check inspects `server.pendingRequests` and active WebSocket connection counts, providing early warning when your server is overloaded.
+The check always reports `ok`. It records `pendingRequests` and `pendingWebSockets` from the server as metrics, so you can alert on them in your monitoring system. It has no thresholds of its own.
 
 ***
 
@@ -2313,9 +2328,9 @@ Authoring custom checks, configuring timeouts and retries, status aggregation ru
 A check implements a simple async contract returning an object with `status` and optional `data`:
 
 ```ts
-import type { CheckDefinition } from "@nexload-sdk/healthcheck";
+import type { HealthCheckDefinition } from "@nexload-sdk/healthcheck";
 
-export function postgresCheck(dbPool: any): CheckDefinition {
+export function postgresCheck(dbPool: any): HealthCheckDefinition {
   return {
     name: "database.postgres",
     scopes: ["readiness", "diagnostics"], // Excluded from liveness!
@@ -2484,7 +2499,7 @@ export const health = createHealthManager({
     shutdownCheck(),
     runtimeInfoCheck(),
     memoryCheck({
-      heapUsedPercent: 90, // Degraded above 90%
+      usedRatio: { degraded: 0.85, unhealthy: 0.95 },
     }),
   ],
 });
@@ -2747,8 +2762,7 @@ In Kubernetes and container platforms, configure two separate route handlers:
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const { GET } = createNextHealthRoute({
-  health,
+export const { GET } = createNextHealthRoute(health, {
   scope: "liveness",
 });
 ```
@@ -2758,8 +2772,7 @@ export const { GET } = createNextHealthRoute({
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const { GET } = createNextHealthRoute({
-  health,
+export const { GET } = createNextHealthRoute(health, {
   scope: "readiness",
 });
 ```
@@ -2768,27 +2781,41 @@ export const { GET } = createNextHealthRoute({
 
 ## Protecting Diagnostics Endpoints
 
-Detailed diagnostic reports should not be public. Protect them with secret tokens:
+Detailed diagnostic reports must not be public. Pass `protect` with a bearer token, basic auth, or an IP allowlist:
 
 ```ts
 // app/api/health/diagnostics/route.ts
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const { GET } = createNextHealthRoute({
-  health,
+const token = process.env.HEALTH_DIAGNOSTICS_TOKEN;
+if (!token) throw new Error("HEALTH_DIAGNOSTICS_TOKEN is required");
+
+export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "diagnostics",
-  security: {
-    token: process.env.DIAGNOSTICS_SECRET_TOKEN,
+  includeDetails: true,
+  protect: { bearerToken: token },
+});
+```
+
+The caller sends `Authorization: Bearer <token>`. A failed check answers `401`. The route throws `HEALTHCHECK_INVALID_CONFIG` at construction when `protect` is empty, when the token is blank, or when `bearerToken` and `basicAuth` are both set.
+
+### IP Allowlists Behind Proxies
+
+`allowIps` and `allowCidrs` are IPv4 only and require `trustProxy: true`. The client address is read from the right end of the proxy header, because the entries to the left can be forged by the client. `trustedProxyHops` (integer >= 1, default `1`) is the number of proxies you run in front of the app:
+
+```ts
+export const { GET, HEAD } = createNextHealthRoute(health, {
+  scope: "diagnostics",
+  protect: {
+    trustProxy: true,
+    trustedProxyHops: 2, // CDN -> nginx -> app
+    allowCidrs: ["10.0.0.0/8"],
   },
 });
 ```
 
-Requests must include either:
-
-* `Authorization: Bearer <token>`
-* Header `X-Health-Token: <token>`
-* Query parameter `?token=<token>`
+If the header has fewer entries than `trustedProxyHops`, the request is denied. Use `proxyHeader` to read a header other than `x-forwarded-for`.
 
 ***
 
@@ -2838,8 +2865,7 @@ const health = createHealthManager({
   service: { name: "web-storefront" },
 });
 
-export const { GET } = createNextHealthRoute({
-  health,
+export const { GET } = createNextHealthRoute(health, {
   scope: "readiness",
 });
 ```
@@ -3179,9 +3205,9 @@ When running inside containers, Node's `os.totalmem()` reports the host machine'
 import { containerResourceCheck } from "@nexload-sdk/healthcheck-node";
 
 const check = containerResourceCheck({
-  memoryUsageWarningPercent: 80,  // "degraded" when above 80%
-  memoryUsageCriticalPercent: 95, // "unhealthy" when above 95%
-  cpuThrottleWarningPercent: 20,  // "degraded" when throttled >20%
+  memory: {
+    usageRatio: { degraded: 0.8, unhealthy: 0.95 }, // share of the cgroup memory limit
+  },
 });
 ```
 
@@ -3195,8 +3221,7 @@ Verify external database and downstream microservice reachability during readine
 import { dnsCheck, tcpCheck } from "@nexload-sdk/healthcheck-node";
 
 // 1. Verify TCP port connectivity (e.g. Postgres or Redis)
-const redisTcp = tcpCheck({
-  name: "redis.connection",
+const redisTcp = tcpCheck("redis.connection", {
   host: process.env.REDIS_HOST ?? "localhost",
   port: 6379,
   timeoutMs: 2000,
@@ -3204,8 +3229,7 @@ const redisTcp = tcpCheck({
 });
 
 // 2. Verify external DNS resolution
-const stripeDns = dnsCheck({
-  name: "dns.stripe",
+const stripeDns = dnsCheck("dns.stripe", {
   hostname: "api.stripe.com",
   timeoutMs: 1500,
   scopes: ["readiness"],
@@ -3472,51 +3496,71 @@ Attaching health metrics to OpenTelemetry spans, semantic conventions, and troub
 **Topic:** guides
 **Package:** `@nexload-sdk/healthcheck-otel` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/guides/
-## Attaching Health Reports to OpenTelemetry Spans
+## Record Health Metrics with Your OpenTelemetry SDK
 
-When running a health check endpoint under an active distributed trace:
+The package returns data. Your application owns the OpenTelemetry SDK, the meter and the exporter. This example assumes `@opentelemetry/api` is already set up in your service:
 
 ```ts
-import { otelExporter } from "@nexload-sdk/healthcheck-otel";
-import { trace } from "@opentelemetry/api";
+import { toOtelMetricRecords } from "@nexload-sdk/healthcheck-otel";
+import { metrics } from "@opentelemetry/api";
+
 import { health } from "@/lib/health";
 
-const exporter = otelExporter({ namespace: "service" });
+const meter = metrics.getMeter("health");
+const gauges = new Map<string, ReturnType<typeof meter.createGauge>>();
 
-export async function handleHealthCheck() {
-  const tracer = trace.getTracer("health-tracer");
+export async function recordHealth() {
+  const report = await health.run("diagnostics");
 
-  return tracer.startActiveSpan("health.check", async (span) => {
-    try {
-      const report = await health.run("readiness");
-      const attributes = exporter.exportAttributes(report);
-
-      // Attach structured attributes directly to span
-      span.setAttributes(attributes);
-
-      if (report.status === "unhealthy") {
-        span.setStatus({ code: 2, message: "Health check failed" });
-      }
-
-      return Response.json(report);
-    } finally {
-      span.end();
+  for (const record of toOtelMetricRecords(report)) {
+    let gauge = gauges.get(record.name);
+    if (!gauge) {
+      gauge = meter.createGauge(record.name, { unit: record.unit });
+      gauges.set(record.name, gauge);
     }
-  });
+    gauge.record(record.value, record.attributes);
+  }
 }
 ```
+
+Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`.
+
+***
+
+## Resource Attributes
+
+Use `toOtelResourceAttributes(report)` when you build the SDK resource or when you want to tag a log record:
+
+```ts
+import { toOtelResourceAttributes } from "@nexload-sdk/healthcheck-otel";
+
+const attributes = toOtelResourceAttributes(report);
+// { "service.name": "api", "service.version": "1.0.0", "process.runtime.name": "node", ... }
+```
+
+***
+
+## Emitted Metric Records
+
+| Metric name | Unit | Source |
+|---|---|---|
+| `health.status` | `state` | Aggregate report status (`1`, `0.5`, `0`) |
+| `health.run.duration_ms` | `milliseconds` | `report.durationMs` |
+| `health.check.status` | `state` | Status of each check (`1`, `0.5`, `0`) |
+| `health.check.duration_ms` | `milliseconds` | Duration of each check |
+| collector metrics | `metric.unit` | Every entry in `report.metrics` |
 
 ***
 
 ## Troubleshooting & Common Pitfalls
 
-### 1. Attribute Type Mapping
+### 1. Nothing Reaches the Collector
 
-OpenTelemetry spans accept string, number, and boolean attribute values. Nested objects in `report.checks[].data` are serialized as JSON strings or flattened automatically according to OTel semantic guidelines.
+The package does not send data. If no metric arrives, check the OpenTelemetry SDK and exporter in your application.
 
-### 2. Standalone Operation
+### 2. Collector Metrics Are Missing
 
-`@nexload-sdk/healthcheck-otel` does not initialize or configure the OpenTelemetry Node SDK itself. It acts as a converter; your application must initialize the OpenTelemetry SDK provider.
+Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them.
 
 ---
 
@@ -3535,31 +3579,34 @@ OpenTelemetry-friendly transforms for @nexload-sdk/healthcheck reports.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-otel) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/otel)
 
-`@nexload-sdk/healthcheck-otel` transforms `@nexload-sdk/healthcheck` reports into OpenTelemetry attributes, structured semantic conventions, and metrics payloads without mandatory dependencies on heavy `@opentelemetry/api` packages.
+`@nexload-sdk/healthcheck-otel` converts a `@nexload-sdk/healthcheck` report into OpenTelemetry resource attributes and plain metric records. It has no dependency on any `@opentelemetry/*` package, so you feed the output to the SDK or exporter you already run.
 
 ***
 
 ## 10-Second Code Snippet
 
 ```ts
-import { createHealthManager } from "@nexload-sdk/healthcheck";
-import { otelExporter } from "@nexload-sdk/healthcheck-otel";
+import { createHealthManager, runtimeInfoCheck } from "@nexload-sdk/healthcheck";
+import { toOtelMetricRecords, toOtelResourceAttributes } from "@nexload-sdk/healthcheck-otel";
 
-const health = createHealthManager({ service: { name: "api" } });
-const exporter = otelExporter({ namespace: "app" });
+const health = createHealthManager({
+  service: { name: "api", version: "1.0.0" },
+  checks: [runtimeInfoCheck()],
+});
 
-const report = await health.run("readiness");
-const attributes = exporter.exportAttributes(report);
-// Ready to attach to an active OpenTelemetry trace span or log record
+const report = await health.run("diagnostics");
+const resourceAttributes = toOtelResourceAttributes(report);
+const records = toOtelMetricRecords(report);
 ```
 
 ***
 
 ## What You Get
 
-* **OTel Semantic Conventions**: Standard attributes: `health.status`, `health.service.name`, and individual check attributes.
-* **Span Metadata Formatter**: Automatically attaches health reports to active distributed trace spans.
-* **Zero Heavy SDK Dependencies**: Pure data transformers that work with any existing OpenTelemetry collector or custom logger.
+* **`toOtelResourceAttributes(report)`**: `service.name`, `service.version`, `deployment.environment.name`, `service.instance.id`, `process.runtime.name`, `process.runtime.version`, `host.arch` and `os.type`. A missing value becomes `"unknown"`.
+* **`toOtelMetricRecords(report)`**: `health.status`, `health.run.duration_ms`, `health.check.status`, `health.check.duration_ms`, plus every collector metric in `report.metrics`.
+* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`.
+* **No SDK dependency**: the functions return plain objects. The package does not create spans, meters or OTLP requests.
 
 ***
 
@@ -3575,8 +3622,8 @@ Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
 
 ## Next Steps
 
-* Explore [Production Guides & OTel Recipes](./guides/) for span attachment and telemetry conventions.
-* Check the [API Reference & Signatures](./api/) for exporter options.
+* Explore [Production Guides & OTel Recipes](./guides/) to record the output with your own OpenTelemetry SDK.
+* Check the [API Reference & Signatures](./api/) for the two functions and the `OtelMetricRecord` shape.
 
 ## Next steps
 
@@ -4031,44 +4078,51 @@ Configuring Prometheus endpoints, metric labels, Grafana alerts, and troubleshoo
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/guides/
 ## Exposing the `/metrics` Endpoint
 
-Mount the exporter in your preferred HTTP framework:
+In Next.js, use `createNextMetricsRoute` from `@nexload-sdk/healthcheck-next`. In any other framework, serialize the report yourself:
 
 ```ts
-import { prometheusExporter } from "@nexload-sdk/healthcheck-prometheus";
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
+
 import { health } from "@/lib/health";
 
-const exporter = prometheusExporter({
-  prefix: "app_service",
-  defaultLabels: {
-    environment: process.env.NODE_ENV ?? "production",
-  },
-});
-
-// Example inside a standard Web Fetch / Next.js / Bun handler:
 export async function handleMetrics() {
-  const report = await health.run("readiness");
-  const body = exporter.export(report);
+  const report = await health.run("all", { profile: "monitoring" });
+  const body = toPrometheusText(report, {
+    prefix: "shop_api",
+    defaultLabels: { version: "1.2.0" },
+    includeDescriptions: true,
+  });
 
   return new Response(body, {
     status: 200,
-    headers: {
-      "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
-    },
+    headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" },
   });
 }
 ```
 
+For OpenMetrics, call `toOpenMetricsText` with the same options and answer with `Content-Type: application/openmetrics-text; version=1.0.0; charset=utf-8`.
+
 ***
 
-## Generated Metrics Reference
+## Options
 
-The exporter produces standardized Prometheus gauges and histograms:
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `prefix` | `string` | `"nexload"` | Metric name prefix. |
+| `defaultLabels` | `Record<string, string>` | `{}` | Labels added to every series. Labels outside the allowlist are dropped. |
+| `includeDescriptions` | `boolean` | `false` | Emits `# HELP` lines. |
 
-| Metric Name | Type | Description |
+***
+
+## Emitted Series
+
+| Series | Labels | Value |
 |---|---|---|
-| `{prefix}_status` | Gauge | `1` when overall status is `ok`, `0.5` for `degraded`, `0` for `unhealthy`. |
-| `{prefix}_check_status` | Gauge | Per-check status labeled with `check="<check_name>"` and `scope="<scope>"`. |
-| `{prefix}_check_duration_seconds` | Gauge | Wall-clock execution time of each individual check in seconds. |
+| `<prefix>_health_status` | `scope`, `service`, `status` | `1` for the active status, `0` for the other two. |
+| `<prefix>_health_check_status` | `check`, `component`, `scope`, `service`, `status` | Same encoding, per check. |
+| `<prefix>_health_check_duration_milliseconds` | `check`, `component`, `scope`, `service` | Duration of each check. |
+| `<prefix>_health_run_duration_milliseconds` | `scope`, `service` | Duration of the whole run. |
+| `<prefix>_<collector_metric_name>` | from the collector | Every metric in `report.metrics`. |
 
 ***
 
@@ -4076,11 +4130,11 @@ The exporter produces standardized Prometheus gauges and histograms:
 
 ### 1. Prometheus Scraper Reports `text format parse error`
 
-Ensure your HTTP response includes the header `Content-Type: text/plain; version=0.0.4; charset=utf-8` and ends with a trailing newline character.
+Send the content type that matches the function you called: `text/plain; version=0.0.4` for `toPrometheusText`, `application/openmetrics-text; version=1.0.0` for `toOpenMetricsText`.
 
-### 2. High Cardinality Labels
+### 2. A Label Does Not Appear
 
-Do not add dynamic user IDs or transient transaction IDs as metric labels. Use static service metadata (e.g. `cluster`, `region`, `service`).
+Only the allowlisted labels are emitted. Do not use user IDs or request IDs as labels; put static service data in `defaultLabels`.
 
 ---
 
@@ -4106,16 +4160,17 @@ Prometheus and OpenMetrics text serializers for @nexload-sdk/healthcheck reports
 ## 10-Second Code Snippet
 
 ```ts
-import { createHealthManager } from "@nexload-sdk/healthcheck";
-import { prometheusExporter } from "@nexload-sdk/healthcheck-prometheus";
+import { createHealthManager, runtimeInfoCheck } from "@nexload-sdk/healthcheck";
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
 
-const health = createHealthManager({ service: { name: "api" } });
-const exporter = prometheusExporter({ prefix: "app" });
+const health = createHealthManager({
+  service: { name: "api" },
+  checks: [runtimeInfoCheck()],
+});
 
-const report = await health.run("readiness");
-const metricsText = exporter.export(report);
+const report = await health.run("all", { profile: "monitoring" });
+const body = toPrometheusText(report, { prefix: "shop_api" });
 
-// Return Prometheus text in your HTTP endpoint
 // Content-Type: text/plain; version=0.0.4; charset=utf-8
 ```
 
@@ -4123,9 +4178,10 @@ const metricsText = exporter.export(report);
 
 ## What You Get
 
-* **Lightweight Metric Formatting**: Fast string serialization with zero dependencies on `prom-client`.
-* **Status Gauges & Check Durations**: Exports `health_status`, `health_check_status`, and `health_check_duration_seconds`.
-* **Standard OpenMetrics Support**: Fully compliant with Prometheus scrapers, VictoriaMetrics, and Grafana Agent.
+* **`toPrometheusText(report, options?)`**: Prometheus text format `0.0.4`, with no dependency on `prom-client`.
+* **`toOpenMetricsText(report, options?)`**: OpenMetrics `1.0.0` text, ending with `# EOF`.
+* **Status and duration series**: aggregate status, per-check status, per-check duration, run duration, and every collector metric in `report.metrics`.
+* **Label allowlist**: only bounded labels are emitted (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`). Other labels are dropped.
 
 ***
 
@@ -4142,7 +4198,7 @@ Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
 ## Next Steps
 
 * Explore [Production Guides & Scraping Setup](./guides/) for metric names, label conventions, and scraping routes.
-* Check the [API Reference & Signatures](./api/) for exporter configuration options.
+* Check the [API Reference & Signatures](./api/) for `prefix`, `defaultLabels` and `includeDescriptions`.
 
 ## Next steps
 
@@ -4658,11 +4714,13 @@ Configure the logger per runtime and use request context, trace headers, redacti
 
 Call `configureLogger` in the Node.js or Bun service entry point. Configure a browser bundle separately at its startup if it needs custom settings. The lazy logger uses environment fallbacks before configuration. `SERVICE_NAME` defaults to `unknown`, `RELEASE` supplies the release, and `LOG_LEVEL` defaults to `info` in production and `debug` elsewhere.
 
+The configuration is stored once per JavaScript realm, under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Every copy of the package in the same process shares it: the ESM build, the CJS build, and copies inlined into separate Next.js server bundles. One `configureLogger` call therefore applies to route handlers, server components and libraries alike. A different runtime (Edge, browser, a worker thread) has its own realm and needs its own call.
+
 A second configuration call returns the existing logger and emits a warning with event `logger.reconfigure.ignored`. Use `force: true` when you intentionally need to replace it.
 
 ### Next.js Instrumentation
 
-Configure the logger in `instrumentation.ts`. Each server runtime initializes its own logger when Next.js invokes `register`.
+Configure the logger in `instrumentation.ts`. Each server runtime (Node.js, Edge) initializes its own logger when Next.js invokes `register`; inside one runtime every bundle sees the same configuration.
 
 ```ts
 export async function register() {
@@ -5566,6 +5624,18 @@ Use when adding, migrating, debugging, or reviewing @nexload-sdk/payload-fields 
 
 ```bash
 npx skills add gecut/nexload-sdk --skill payload-fields-money
+```
+
+### payload-fields-iranian-fields
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-fields/iranian-fields/SKILL.md)
+
+```text
+Use when adding or reviewing the Iranian contact, identity, bank, address, search-key, LTR text, or sort-order factories of @nexload-sdk/payload-fields in a Payload collection - iranMobileField, iranLandlineField, nationalCodeField, legalIdField, postalCodeField, bankCardField, shebaField, iranAddressField, searchKeyField, ltrTextField, sortOrderField - including stored canonical values, default field names, storage format choice, uniqueness, Persian search queries, and backfill. Use a sibling skill for slug, Jalali date, or money fields, and the persian skill for the validators themselves outside Payload.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-fields-iranian-fields
 ```
 
 ## Project AGENTS.md
@@ -6984,14 +7054,26 @@ Configure a coding agent for @nexload-sdk/payload-hooks.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/agents/
 ## Install matching skills
 
-Use the preset skill for its audit-plugin integration and collection design for Payload boundaries. There is no dedicated hooks skill.
+Use the hooks skill for after-commit side effects and standalone audit logging, the preset skill for the composed setup, and collection design for Payload boundaries.
+
+### payload-hooks
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-hooks/SKILL.md)
+
+```text
+Use when adding, reviewing, or debugging transaction-safe side effects or audit logging in Payload CMS with @nexload-sdk/payload-hooks: afterCommitPlugin, runAfterCommit(req, key, fn), isAfterCommitInstalled, or standalone auditPlugin. Decides where a side effect (SMS, email, queue job, webhook, cache call) may run relative to the database commit, how to pick callback keys, what happens on rollback, and how audit entries relate to transactions. Do not use for the composed preset options (use payload-preset), cache revalidation rules (use payload-revalidate), log event naming and levels (use logger), or custom operation endpoints (use payload-operations).
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-hooks
+```
 
 ### payload-preset
 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
 ```
 
 ```bash
@@ -7013,7 +7095,7 @@ npx skills add gecut/nexload-sdk --skill payload-collection-design
 ## Project AGENTS.md
 
 ```markdown
-For @nexload-sdk/payload-hooks, load payload-preset when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+For @nexload-sdk/payload-hooks, load payload-hooks when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
 ```
 
 ## Package context
@@ -7023,7 +7105,7 @@ For @nexload-sdk/payload-hooks, load payload-preset when its trigger matches. Re
 ## Prompts
 
 ```text
-Audit writes to an explicit collection. Use @nexload-sdk/payload-hooks and payload-preset. Inspect the installed version and show a minimal typed example for my project.
+Send a notification only after the order transaction commits, and audit writes to an explicit collection. Use @nexload-sdk/payload-hooks and the payload-hooks skill. Inspect the installed version and show a minimal typed example for my project.
 ```
 
 ```text
@@ -7174,7 +7256,7 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 ## Exported Factories Summary
 
-`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `logOperation` is deprecated; see the [migration guide](../guides/).
+`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `isAfterCommitInstalled(payload): boolean` returns `true` after `afterCommitPlugin()` ran `onInit` for that Payload instance; use it to choose commit-exact behaviour without a throw. `logOperation` is deprecated; see the [migration guide](../guides/).
 
 ---
 
@@ -7211,7 +7293,11 @@ Write event IDs may be absent. List events include a count rather than document 
 
 ## Boundaries
 
-Payload creates its implicit default `users` collection after plugins run. Declare the auth collection explicitly to audit its auth and write events. Write hooks emit events before transaction commit, so a later rollback can leave an event for a change that did not persist.
+Payload creates its implicit default `users` collection after plugins run. Declare the auth collection explicitly to audit its auth and write events.
+
+### Audit entries and transactions
+
+With `afterCommitPlugin()` installed (`nexloadPreset()` installs it by default), `payload.document.created`, `payload.document.updated` and `payload.document.deleted` are written after the transaction commits. A write that rolls back produces no entry. Without the plugin, write hooks emit events before the commit, so a later rollback can leave an event for a change that did not persist. A request with no transaction writes its entry at once. Read and auth entries are always written at once.
 
 ## Migrate from `logOperation`
 
@@ -8570,6 +8656,21 @@ export async function placeOrderAction(formData: FormData) {
 
 ***
 
+## Observability of Failed Operations
+
+An unexpected failure answers `500 INTERNAL_SERVER_ERROR` with a generic body. This covers a handler that throws, an access function that throws, and an output that fails its schema. Each failure is logged once through `req.payload.logger.error`:
+
+| Field | Value |
+| --- | --- |
+| `event` | `payload_operations.operation.failed` |
+| `operation` | The operation name |
+| `outcome` | `"failure"` |
+| `err` | The original thrown value |
+
+The message is `Operation failed`. With `payloadLoggerPlugin()` or `nexloadPreset()` the entry goes through `@nexload-sdk/logger`. Expected outcomes are not logged: input validation errors, denied access, defined errors, and other 4xx responses. If the logger is missing or throws, the response does not change.
+
+***
+
 ## Troubleshooting & Common Pitfalls
 
 ### 1. `INPUT_VALIDATION_FAILED` (No Network Request Sent)
@@ -9192,7 +9293,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
 ```
 
 ```bash
@@ -9324,9 +9425,9 @@ Public type exported by @nexload-sdk/payload-preset.
 
 ## Exported Factories Summary
 
-`nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
+`nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. Options: `persian`, `logger`, `afterCommit`, `fields`, `audit`; each accepts `false` to leave that plugin out. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
 
-Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields` and `auditPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
+Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields`, and `auditPlugin` and `afterCommitPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
 
 ---
 
@@ -9343,10 +9444,11 @@ Options, merge rules, ordering, and logging for the Payload preset.
 | --- | --- | --- |
 | `persian` | `true` | Persian admin defaults; set `false` to disable. |
 | `logger` | `true` | Bridge SDK options when `config.logger` is unset; set `false` to disable. |
+| `afterCommit` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`; set `false` to disable. |
 | `fields` | `{}` | Options for `payloadFieldsPlugin`; set `false` to disable. |
 | `audit` | `{}` | Options for `auditPlugin`; set `false` to disable. |
 
-`payloadFieldsPlugin` runs at order 900 and `auditPlugin` at 1000. Ordinary host plugins run first, so their collections are available to both. The preset does not add, remove, or change collection fields. Define them with [Payload Schema](/nexload-sdk/packages/payload-schema/) and [Payload Fields](/nexload-sdk/packages/payload-fields/).
+The preset returns its plugins in this order: Persian, logger bridge, after-commit, fields, audit. `payloadFieldsPlugin` runs at order 900 and `auditPlugin` at 1000. Ordinary host plugins run first, so their collections are available to both. The preset does not add, remove, or change collection fields. Define them with [Payload Schema](/nexload-sdk/packages/payload-schema/) and [Payload Fields](/nexload-sdk/packages/payload-fields/).
 
 ## Persian merge rules
 
@@ -9356,9 +9458,19 @@ The Persian plugin preserves host languages, fallback language, and default time
 
 Call `configureLogger()` before `buildConfig()`. When `config.logger` is unset, the plugin uses the options form from `getPayloadLoggerConfig()`; Payload creates its own Pino logger from those options. Payload writes JSON in development unless `configureLogger({ destination })` supplies a stream. Rebuild the Payload config after forced SDK reconfiguration. See the [logger API](/nexload-sdk/packages/logger/api/).
 
+## After-commit behaviour
+
+With `afterCommit` enabled (the default), three things work on the exact commit of each database transaction:
+
+* `auditPlugin` writes `payload.document.created`, `payload.document.updated` and `payload.document.deleted` after the commit. A write that rolls back produces no entry.
+* [`@nexload-sdk/payload-revalidate`](/nexload-sdk/packages/payload-revalidate/) sends each batch on commit, with no polling and no 5-second cap.
+* Your own hooks can call `runAfterCommit(req, key, fn)` from `@nexload-sdk/payload-hooks`.
+
+Set `afterCommit: false` to go back to immediate audit entries and the revalidate polling fallback. Callbacks live in process memory: an entry or a callback is lost if the process stops between the commit and the callback.
+
 ## Audit boundaries
 
-Audit reads are off by default; auth is on. The implicit default users collection is created after plugins run and is not audited: declare it explicitly. Write events are emitted before transaction commit and may describe rolled-back changes. See [Payload Hooks](/nexload-sdk/packages/payload-hooks/) for options and events.
+Audit reads are off by default; auth is on. The implicit default users collection is created after plugins run and is not audited: declare it explicitly. Read and auth entries are always written immediately. Write entries are written after commit unless `afterCommit` is `false`, in which case they are emitted before the commit and may describe rolled-back changes. See [Payload Hooks](/nexload-sdk/packages/payload-hooks/) for options and events.
 
 The `getPayloadLoggerConfig()` bridge maps the SDK `success` threshold to Payload `warn`. Payload’s logger has no `success()` method.
 
@@ -9377,13 +9489,15 @@ Compose Payload configuration with Nexload defaults.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-preset) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-preset)
 
-`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, field hooks, and collection audit logging. It is ESM only and runs in Node.js Payload configuration.
+`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, after-commit callbacks, field hooks, and collection audit logging. It is ESM only and runs in Node.js Payload configuration.
 
 ## Installation
 
 ```bash
-pnpm add @nexload-sdk/payload-preset @nexload-sdk/logger payload @payloadcms/translations
+pnpm add @nexload-sdk/payload-preset @nexload-sdk/logger payload @payloadcms/translations @payloadcms/ui react react-dom
 ```
+
+`@payloadcms/ui`, `react` and `react-dom` are peer dependencies, because the fields plugin registers admin components.
 
 ## Quick Start
 
@@ -9916,7 +10030,23 @@ const postHooks = revalidator.hooks("posts", {
 
 ## Batching, bulk jobs, and `flush()`
 
-Targets collected by hooks are batched per `req` and `transactionID`, deduplicated, and sent after the transaction commits (guarded by a 5000 ms wait cap).
+Targets collected by hooks are batched per `req` and `transactionID`, deduplicated, and sent after the transaction commits. How the package learns about the commit depends on your config:
+
+| Setup | When the batch is sent | Long transactions | Rollback |
+| --- | --- | --- | --- |
+| `afterCommitPlugin()` installed (default in `nexloadPreset()`) | Exactly on commit, from a `runAfterCommit` callback | No cap | Batch is discarded |
+| Plugin not installed | When polling sees the transaction end | Batch is dropped after 5000 ms with `revalidate.batch.dropped` | Batch is sent anyway |
+
+Install the plugin from `@nexload-sdk/payload-hooks` for production:
+
+```ts
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
+
+export default buildConfig({
+  plugins: [afterCommitPlugin()],
+  // ...
+});
+```
 
 For bulk operations, pass `context: { skipRevalidate: true }` to skip per-document hooks, then call `await revalidator.send(...)` only after the owning transaction has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you opened the transaction with `initTransaction`):
 
@@ -9935,7 +10065,7 @@ await revalidator.send({
 
 Never call `revalidator.send(...)` from inside a hook or someone else's transaction (such as a job step sharing `req`): unlike hooks, `send()` posts immediately before commit and throws on failure (`TypeError` on invalid targets or request errors on HTTP/network failure).
 
-`await revalidator.flush()` waits for all pending transaction waiters and in-flight HTTP sends (bounded by the 5000 ms wait cap). Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`. Never call `flush()` from inside a hook: the database commit waits on the hook while `flush()` waits on the transaction, hitting the 5000 ms cap and dropping the batch.
+`await revalidator.flush()` waits for in-flight HTTP sends. Without `afterCommitPlugin()` it also waits for pending transaction waiters (bounded by the 5000 ms wait cap). With the plugin, a batch whose transaction has not committed yet is not waited for, so call `flush()` after the write returns. Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`. Never call `flush()` from inside a hook: without the plugin the database commit waits on the hook while `flush()` waits on the transaction, which hits the 5000 ms cap and drops the batch; with the plugin it returns before anything was sent.
 
 ## Receiver (signed and unsigned)
 
@@ -10030,7 +10160,7 @@ await revalidator.flush();
 * **`localizeStatus: true`:** `_status` reaches hooks as a string on single-locale requests and as a per-locale map when locale is `"all"`. Custom `isPublic` must handle both shapes; snapshot resolution and published-version recovery are not guaranteed in v1. After unpublishing or publishing a renamed draft, call `await revalidator.send({ tags, paths })` with old targets after the owning transaction commits.
 * **No durable delivery:** Batches live in memory per transaction with bounded retries; process crashes or exhausted retries drop and log the batch.
 * **No multi-target fan-out:** Each `createRevalidator` targets a single `url`.
-* **5-second transaction wait cap:** Transactions open longer than 5000 ms after a hook runs drop the batch with a `revalidate.batch.dropped` warning; use `context: { skipRevalidate: true }` and `send()` after commit for long jobs.
+* **5-second transaction wait cap (only without `afterCommitPlugin()`):** Transactions open longer than 5000 ms after a hook runs drop the batch with a `revalidate.batch.dropped` warning; use `context: { skipRevalidate: true }` and `send()` after commit for long jobs.
 
 ---
 

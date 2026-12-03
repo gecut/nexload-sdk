@@ -140,11 +140,11 @@ const server = Bun.serve({
 });
 
 const serverCheck = bunServerMetricsCheck(server, {
-  maxPendingRequests: 500, // Degraded if pending requests exceed 500
+  scopes: ["diagnostics"],
 });
 ```
 
-The check inspects `server.pendingRequests` and active WebSocket connection counts, providing early warning when your server is overloaded.
+The check always reports `ok`. It records `pendingRequests` and `pendingWebSockets` from the server as metrics, so you can alert on them in your monitoring system. It has no thresholds of its own.
 
 ***
 

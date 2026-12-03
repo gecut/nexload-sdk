@@ -8,46 +8,66 @@ package: healthcheck-otel
 topic: guides
 ---
 
-## Attaching Health Reports to OpenTelemetry Spans
+## Record Health Metrics with Your OpenTelemetry SDK
 
-When running a health check endpoint under an active distributed trace:
+The package returns data. Your application owns the OpenTelemetry SDK, the meter and the exporter. This example assumes `@opentelemetry/api` is already set up in your service:
 
 ```ts
-import { otelExporter } from "@nexload-sdk/healthcheck-otel";
-import { trace } from "@opentelemetry/api";
+import { toOtelMetricRecords } from "@nexload-sdk/healthcheck-otel";
+import { metrics } from "@opentelemetry/api";
+
 import { health } from "@/lib/health";
 
-const exporter = otelExporter({ namespace: "service" });
+const meter = metrics.getMeter("health");
+const gauges = new Map<string, ReturnType<typeof meter.createGauge>>();
 
-export async function handleHealthCheck() {
-  const tracer = trace.getTracer("health-tracer");
+export async function recordHealth() {
+  const report = await health.run("diagnostics");
 
-  return tracer.startActiveSpan("health.check", async (span) => {
-    try {
-      const report = await health.run("readiness");
-      const attributes = exporter.exportAttributes(report);
-
-      // Attach structured attributes directly to span
-      span.setAttributes(attributes);
-
-      if (report.status === "unhealthy") {
-        span.setStatus({ code: 2, message: "Health check failed" });
-      }
-
-      return Response.json(report);
-    } finally {
-      span.end();
+  for (const record of toOtelMetricRecords(report)) {
+    let gauge = gauges.get(record.name);
+    if (!gauge) {
+      gauge = meter.createGauge(record.name, { unit: record.unit });
+      gauges.set(record.name, gauge);
     }
-  });
+    gauge.record(record.value, record.attributes);
+  }
 }
 ```
+
+Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`.
+
+---
+
+## Resource Attributes
+
+Use `toOtelResourceAttributes(report)` when you build the SDK resource or when you want to tag a log record:
+
+```ts
+import { toOtelResourceAttributes } from "@nexload-sdk/healthcheck-otel";
+
+const attributes = toOtelResourceAttributes(report);
+// { "service.name": "api", "service.version": "1.0.0", "process.runtime.name": "node", ... }
+```
+
+---
+
+## Emitted Metric Records
+
+| Metric name | Unit | Source |
+|---|---|---|
+| `health.status` | `state` | Aggregate report status (`1`, `0.5`, `0`) |
+| `health.run.duration_ms` | `milliseconds` | `report.durationMs` |
+| `health.check.status` | `state` | Status of each check (`1`, `0.5`, `0`) |
+| `health.check.duration_ms` | `milliseconds` | Duration of each check |
+| collector metrics | `metric.unit` | Every entry in `report.metrics` |
 
 ---
 
 ## Troubleshooting & Common Pitfalls
 
-### 1. Attribute Type Mapping
-OpenTelemetry spans accept string, number, and boolean attribute values. Nested objects in `report.checks[].data` are serialized as JSON strings or flattened automatically according to OTel semantic guidelines.
+### 1. Nothing Reaches the Collector
+The package does not send data. If no metric arrives, check the OpenTelemetry SDK and exporter in your application.
 
-### 2. Standalone Operation
-`@nexload-sdk/healthcheck-otel` does not initialize or configure the OpenTelemetry Node SDK itself. It acts as a converter; your application must initialize the OpenTelemetry SDK provider.
+### 2. Collector Metrics Are Missing
+Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them.

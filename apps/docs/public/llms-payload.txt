@@ -659,6 +659,18 @@ Use when adding, migrating, debugging, or reviewing @nexload-sdk/payload-fields 
 npx skills add gecut/nexload-sdk --skill payload-fields-money
 ```
 
+### payload-fields-iranian-fields
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-fields/iranian-fields/SKILL.md)
+
+```text
+Use when adding or reviewing the Iranian contact, identity, bank, address, search-key, LTR text, or sort-order factories of @nexload-sdk/payload-fields in a Payload collection - iranMobileField, iranLandlineField, nationalCodeField, legalIdField, postalCodeField, bankCardField, shebaField, iranAddressField, searchKeyField, ltrTextField, sortOrderField - including stored canonical values, default field names, storage format choice, uniqueness, Persian search queries, and backfill. Use a sibling skill for slug, Jalali date, or money fields, and the persian skill for the validators themselves outside Payload.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-fields-iranian-fields
+```
+
 ## Project AGENTS.md
 
 ```markdown
@@ -2075,14 +2087,26 @@ Configure a coding agent for @nexload-sdk/payload-hooks.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/agents/
 ## Install matching skills
 
-Use the preset skill for its audit-plugin integration and collection design for Payload boundaries. There is no dedicated hooks skill.
+Use the hooks skill for after-commit side effects and standalone audit logging, the preset skill for the composed setup, and collection design for Payload boundaries.
+
+### payload-hooks
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-hooks/SKILL.md)
+
+```text
+Use when adding, reviewing, or debugging transaction-safe side effects or audit logging in Payload CMS with @nexload-sdk/payload-hooks: afterCommitPlugin, runAfterCommit(req, key, fn), isAfterCommitInstalled, or standalone auditPlugin. Decides where a side effect (SMS, email, queue job, webhook, cache call) may run relative to the database commit, how to pick callback keys, what happens on rollback, and how audit entries relate to transactions. Do not use for the composed preset options (use payload-preset), cache revalidation rules (use payload-revalidate), log event naming and levels (use logger), or custom operation endpoints (use payload-operations).
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payload-hooks
+```
 
 ### payload-preset
 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
 ```
 
 ```bash
@@ -2104,7 +2128,7 @@ npx skills add gecut/nexload-sdk --skill payload-collection-design
 ## Project AGENTS.md
 
 ```markdown
-For @nexload-sdk/payload-hooks, load payload-preset when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+For @nexload-sdk/payload-hooks, load payload-hooks when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
 ```
 
 ## Package context
@@ -2114,7 +2138,7 @@ For @nexload-sdk/payload-hooks, load payload-preset when its trigger matches. Re
 ## Prompts
 
 ```text
-Audit writes to an explicit collection. Use @nexload-sdk/payload-hooks and payload-preset. Inspect the installed version and show a minimal typed example for my project.
+Send a notification only after the order transaction commits, and audit writes to an explicit collection. Use @nexload-sdk/payload-hooks and the payload-hooks skill. Inspect the installed version and show a minimal typed example for my project.
 ```
 
 ```text
@@ -2265,7 +2289,7 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 ## Exported Factories Summary
 
-`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `logOperation` is deprecated; see the [migration guide](../guides/).
+`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `isAfterCommitInstalled(payload): boolean` returns `true` after `afterCommitPlugin()` ran `onInit` for that Payload instance; use it to choose commit-exact behaviour without a throw. `logOperation` is deprecated; see the [migration guide](../guides/).
 
 ---
 
@@ -2302,7 +2326,11 @@ Write event IDs may be absent. List events include a count rather than document 
 
 ## Boundaries
 
-Payload creates its implicit default `users` collection after plugins run. Declare the auth collection explicitly to audit its auth and write events. Write hooks emit events before transaction commit, so a later rollback can leave an event for a change that did not persist.
+Payload creates its implicit default `users` collection after plugins run. Declare the auth collection explicitly to audit its auth and write events.
+
+### Audit entries and transactions
+
+With `afterCommitPlugin()` installed (`nexloadPreset()` installs it by default), `payload.document.created`, `payload.document.updated` and `payload.document.deleted` are written after the transaction commits. A write that rolls back produces no entry. Without the plugin, write hooks emit events before the commit, so a later rollback can leave an event for a change that did not persist. A request with no transaction writes its entry at once. Read and auth entries are always written at once.
 
 ## Migrate from `logOperation`
 
@@ -3661,6 +3689,21 @@ export async function placeOrderAction(formData: FormData) {
 
 ***
 
+## Observability of Failed Operations
+
+An unexpected failure answers `500 INTERNAL_SERVER_ERROR` with a generic body. This covers a handler that throws, an access function that throws, and an output that fails its schema. Each failure is logged once through `req.payload.logger.error`:
+
+| Field | Value |
+| --- | --- |
+| `event` | `payload_operations.operation.failed` |
+| `operation` | The operation name |
+| `outcome` | `"failure"` |
+| `err` | The original thrown value |
+
+The message is `Operation failed`. With `payloadLoggerPlugin()` or `nexloadPreset()` the entry goes through `@nexload-sdk/logger`. Expected outcomes are not logged: input validation errors, denied access, defined errors, and other 4xx responses. If the logger is missing or throws, the response does not change.
+
+***
+
 ## Troubleshooting & Common Pitfalls
 
 ### 1. `INPUT_VALIDATION_FAILED` (No Network Request Sent)
@@ -4283,7 +4326,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
 ```
 
 ```bash
@@ -4415,9 +4458,9 @@ Public type exported by @nexload-sdk/payload-preset.
 
 ## Exported Factories Summary
 
-`nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
+`nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. Options: `persian`, `logger`, `afterCommit`, `fields`, `audit`; each accepts `false` to leave that plugin out. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
 
-Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields` and `auditPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
+Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields`, and `auditPlugin` and `afterCommitPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
 
 ---
 
@@ -4434,10 +4477,11 @@ Options, merge rules, ordering, and logging for the Payload preset.
 | --- | --- | --- |
 | `persian` | `true` | Persian admin defaults; set `false` to disable. |
 | `logger` | `true` | Bridge SDK options when `config.logger` is unset; set `false` to disable. |
+| `afterCommit` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`; set `false` to disable. |
 | `fields` | `{}` | Options for `payloadFieldsPlugin`; set `false` to disable. |
 | `audit` | `{}` | Options for `auditPlugin`; set `false` to disable. |
 
-`payloadFieldsPlugin` runs at order 900 and `auditPlugin` at 1000. Ordinary host plugins run first, so their collections are available to both. The preset does not add, remove, or change collection fields. Define them with [Payload Schema](/nexload-sdk/packages/payload-schema/) and [Payload Fields](/nexload-sdk/packages/payload-fields/).
+The preset returns its plugins in this order: Persian, logger bridge, after-commit, fields, audit. `payloadFieldsPlugin` runs at order 900 and `auditPlugin` at 1000. Ordinary host plugins run first, so their collections are available to both. The preset does not add, remove, or change collection fields. Define them with [Payload Schema](/nexload-sdk/packages/payload-schema/) and [Payload Fields](/nexload-sdk/packages/payload-fields/).
 
 ## Persian merge rules
 
@@ -4447,9 +4491,19 @@ The Persian plugin preserves host languages, fallback language, and default time
 
 Call `configureLogger()` before `buildConfig()`. When `config.logger` is unset, the plugin uses the options form from `getPayloadLoggerConfig()`; Payload creates its own Pino logger from those options. Payload writes JSON in development unless `configureLogger({ destination })` supplies a stream. Rebuild the Payload config after forced SDK reconfiguration. See the [logger API](/nexload-sdk/packages/logger/api/).
 
+## After-commit behaviour
+
+With `afterCommit` enabled (the default), three things work on the exact commit of each database transaction:
+
+* `auditPlugin` writes `payload.document.created`, `payload.document.updated` and `payload.document.deleted` after the commit. A write that rolls back produces no entry.
+* [`@nexload-sdk/payload-revalidate`](/nexload-sdk/packages/payload-revalidate/) sends each batch on commit, with no polling and no 5-second cap.
+* Your own hooks can call `runAfterCommit(req, key, fn)` from `@nexload-sdk/payload-hooks`.
+
+Set `afterCommit: false` to go back to immediate audit entries and the revalidate polling fallback. Callbacks live in process memory: an entry or a callback is lost if the process stops between the commit and the callback.
+
 ## Audit boundaries
 
-Audit reads are off by default; auth is on. The implicit default users collection is created after plugins run and is not audited: declare it explicitly. Write events are emitted before transaction commit and may describe rolled-back changes. See [Payload Hooks](/nexload-sdk/packages/payload-hooks/) for options and events.
+Audit reads are off by default; auth is on. The implicit default users collection is created after plugins run and is not audited: declare it explicitly. Read and auth entries are always written immediately. Write entries are written after commit unless `afterCommit` is `false`, in which case they are emitted before the commit and may describe rolled-back changes. See [Payload Hooks](/nexload-sdk/packages/payload-hooks/) for options and events.
 
 The `getPayloadLoggerConfig()` bridge maps the SDK `success` threshold to Payload `warn`. Payload’s logger has no `success()` method.
 
@@ -4468,13 +4522,15 @@ Compose Payload configuration with Nexload defaults.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-preset) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-preset)
 
-`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, field hooks, and collection audit logging. It is ESM only and runs in Node.js Payload configuration.
+`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, after-commit callbacks, field hooks, and collection audit logging. It is ESM only and runs in Node.js Payload configuration.
 
 ## Installation
 
 ```bash
-pnpm add @nexload-sdk/payload-preset @nexload-sdk/logger payload @payloadcms/translations
+pnpm add @nexload-sdk/payload-preset @nexload-sdk/logger payload @payloadcms/translations @payloadcms/ui react react-dom
 ```
+
+`@payloadcms/ui`, `react` and `react-dom` are peer dependencies, because the fields plugin registers admin components.
 
 ## Quick Start
 
@@ -5007,7 +5063,23 @@ const postHooks = revalidator.hooks("posts", {
 
 ## Batching, bulk jobs, and `flush()`
 
-Targets collected by hooks are batched per `req` and `transactionID`, deduplicated, and sent after the transaction commits (guarded by a 5000 ms wait cap).
+Targets collected by hooks are batched per `req` and `transactionID`, deduplicated, and sent after the transaction commits. How the package learns about the commit depends on your config:
+
+| Setup | When the batch is sent | Long transactions | Rollback |
+| --- | --- | --- | --- |
+| `afterCommitPlugin()` installed (default in `nexloadPreset()`) | Exactly on commit, from a `runAfterCommit` callback | No cap | Batch is discarded |
+| Plugin not installed | When polling sees the transaction end | Batch is dropped after 5000 ms with `revalidate.batch.dropped` | Batch is sent anyway |
+
+Install the plugin from `@nexload-sdk/payload-hooks` for production:
+
+```ts
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
+
+export default buildConfig({
+  plugins: [afterCommitPlugin()],
+  // ...
+});
+```
 
 For bulk operations, pass `context: { skipRevalidate: true }` to skip per-document hooks, then call `await revalidator.send(...)` only after the owning transaction has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you opened the transaction with `initTransaction`):
 
@@ -5026,7 +5098,7 @@ await revalidator.send({
 
 Never call `revalidator.send(...)` from inside a hook or someone else's transaction (such as a job step sharing `req`): unlike hooks, `send()` posts immediately before commit and throws on failure (`TypeError` on invalid targets or request errors on HTTP/network failure).
 
-`await revalidator.flush()` waits for all pending transaction waiters and in-flight HTTP sends (bounded by the 5000 ms wait cap). Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`. Never call `flush()` from inside a hook: the database commit waits on the hook while `flush()` waits on the transaction, hitting the 5000 ms cap and dropping the batch.
+`await revalidator.flush()` waits for in-flight HTTP sends. Without `afterCommitPlugin()` it also waits for pending transaction waiters (bounded by the 5000 ms wait cap). With the plugin, a batch whose transaction has not committed yet is not waited for, so call `flush()` after the write returns. Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`. Never call `flush()` from inside a hook: without the plugin the database commit waits on the hook while `flush()` waits on the transaction, which hits the 5000 ms cap and drops the batch; with the plugin it returns before anything was sent.
 
 ## Receiver (signed and unsigned)
 
@@ -5121,7 +5193,7 @@ await revalidator.flush();
 * **`localizeStatus: true`:** `_status` reaches hooks as a string on single-locale requests and as a per-locale map when locale is `"all"`. Custom `isPublic` must handle both shapes; snapshot resolution and published-version recovery are not guaranteed in v1. After unpublishing or publishing a renamed draft, call `await revalidator.send({ tags, paths })` with old targets after the owning transaction commits.
 * **No durable delivery:** Batches live in memory per transaction with bounded retries; process crashes or exhausted retries drop and log the batch.
 * **No multi-target fan-out:** Each `createRevalidator` targets a single `url`.
-* **5-second transaction wait cap:** Transactions open longer than 5000 ms after a hook runs drop the batch with a `revalidate.batch.dropped` warning; use `context: { skipRevalidate: true }` and `send()` after commit for long jobs.
+* **5-second transaction wait cap (only without `afterCommitPlugin()`):** Transactions open longer than 5000 ms after a hook runs drop the batch with a `revalidate.batch.dropped` warning; use `context: { skipRevalidate: true }` and `send()` after commit for long jobs.
 
 ---
 

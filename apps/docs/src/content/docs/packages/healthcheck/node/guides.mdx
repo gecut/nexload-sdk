@@ -16,9 +16,9 @@ When running inside containers, Node's `os.totalmem()` reports the host machine'
 import { containerResourceCheck } from "@nexload-sdk/healthcheck-node";
 
 const check = containerResourceCheck({
-  memoryUsageWarningPercent: 80,  // "degraded" when above 80%
-  memoryUsageCriticalPercent: 95, // "unhealthy" when above 95%
-  cpuThrottleWarningPercent: 20,  // "degraded" when throttled >20%
+  memory: {
+    usageRatio: { degraded: 0.8, unhealthy: 0.95 }, // share of the cgroup memory limit
+  },
 });
 ```
 
@@ -32,8 +32,7 @@ Verify external database and downstream microservice reachability during readine
 import { dnsCheck, tcpCheck } from "@nexload-sdk/healthcheck-node";
 
 // 1. Verify TCP port connectivity (e.g. Postgres or Redis)
-const redisTcp = tcpCheck({
-  name: "redis.connection",
+const redisTcp = tcpCheck("redis.connection", {
   host: process.env.REDIS_HOST ?? "localhost",
   port: 6379,
   timeoutMs: 2000,
@@ -41,8 +40,7 @@ const redisTcp = tcpCheck({
 });
 
 // 2. Verify external DNS resolution
-const stripeDns = dnsCheck({
-  name: "dns.stripe",
+const stripeDns = dnsCheck("dns.stripe", {
   hostname: "api.stripe.com",
   timeoutMs: 1500,
   scopes: ["readiness"],
