@@ -1,0 +1,50 @@
+{
+  "skill_name": "healthcheck-bun",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Add liveness, readiness and a protected diagnostics endpoint to our Bun.serve API using @nexload-sdk/healthcheck and @nexload-sdk/healthcheck-bun.",
+      "expected_output": "One manager module with bunRuntimeAdapter, Bun checks limited to diagnostics, and health paths routed inside the Bun.serve fetch handler.",
+      "expectations": [
+        "Passes runtime: bunRuntimeAdapter() to createHealthManager once at module scope.",
+        "Registers bunServerMetricsCheck with the object returned by Bun.serve and keeps Bun checks in the diagnostics scope only.",
+        "Maps health.run(scope) results with statusToHttpStatus and serializes with toHealthJson or stringifyHealthJson, sending Cache-Control: no-store.",
+        "Protects the diagnostics route instead of exposing runtime version and server load publicly."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "Our Bun service reports memory.check as degraded in every report. We added memoryCheck() to readiness. Why, and what should we do?",
+      "expected_output": "Explains that the Bun adapter sets container memory totals and ratios to null, so memoryCheck degrades, and removes it from readiness.",
+      "expectations": [
+        "States that bunRuntimeAdapter does not read cgroups and returns null totalBytes, availableBytes and ratios.",
+        "Does not claim the Bun adapter measures container limits.",
+        "Removes memoryCheck from readiness or points to healthcheck-node only when the service actually runs on Node."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "failure_security",
+      "prompt": "Review: a Bun app registers bunRuntimeInfoCheck({ scopes: ['liveness'] }) and serves /health with includeDetails: true on a public port.",
+      "expected_output": "A review that moves Bun diagnostics out of liveness and removes details from the public route.",
+      "expectations": [
+        "Moves bunRuntimeInfoCheck back to the diagnostics scope.",
+        "Rejects includeDetails on a public route because it leaks Bun version, revision and pid.",
+        "Recommends a protected diagnostics route composed with healthcheck-diagnostics-security."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "review_diagnosis",
+      "prompt": "Graceful shutdown: Kubernetes keeps sending traffic to our Bun pods for a few seconds after SIGTERM. How do we wire healthcheck so readiness fails first?",
+      "expected_output": "Calls health.setShutdownState(true) on SIGTERM before server.stop(), with shutdownCheck() registered for readiness.",
+      "expectations": [
+        "Registers shutdownCheck() from @nexload-sdk/healthcheck.",
+        "Calls setShutdownState(true) before stopping the Bun server.",
+        "Does not invent a shutdown helper in @nexload-sdk/healthcheck-bun."
+      ]
+    }
+  ]
+}

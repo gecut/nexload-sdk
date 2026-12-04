@@ -1,6 +1,9 @@
 ---
 name: payload-hooks
-description: "Use when adding, reviewing, or debugging transaction-safe side effects or audit logging in Payload CMS with @nexload-sdk/payload-hooks: afterCommitPlugin, runAfterCommit(req, key, fn), isAfterCommitInstalled, or standalone auditPlugin. Decides where a side effect (SMS, email, queue job, webhook, cache call) may run relative to the database commit, how to pick callback keys, what happens on rollback, and how audit entries relate to transactions. Do not use for the composed preset options (use payload-preset), cache revalidation rules (use payload-revalidate), log event naming and levels (use logger), or custom operation endpoints (use payload-operations)."
+description: "Use when adding, reviewing or debugging transaction-safe side effects or audit logging with @nexload-sdk/payload-hooks: afterCommitPlugin, runAfterCommit, isAfterCommitInstalled, auditPlugin. Decides where SMS, email, queue, webhook or cache calls run relative to the DB commit, callback keys, and rollback. Preset options: payload-preset."
+metadata:
+  package: "@nexload-sdk/payload-hooks"
+  audience: consumer
 ---
 
 # Payload Hooks
@@ -19,6 +22,8 @@ Run side effects only after the database transaction commits, and keep collectio
 - Do not use to choose log levels, event names or redaction (use `logger`).
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/payload-hooks/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 - `packages/payload-hooks/src/after-commit.ts`: `afterCommitPlugin`, `runAfterCommit`, `isAfterCommitInstalled`, registry and flush rules.
 - `packages/payload-hooks/src/audit-plugin.ts`: `auditPlugin`, `AUDIT_PLUGIN_ORDER` (1000), event entries, `emit` after commit.

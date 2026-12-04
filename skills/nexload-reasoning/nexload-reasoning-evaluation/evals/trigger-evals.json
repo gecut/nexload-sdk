@@ -1,0 +1,42 @@
+[
+  {
+    "query": "Choose between BullMQ, a Postgres queue and SQS for our workload",
+    "should_trigger": true
+  },
+  {
+    "query": "Compare these three caching strategies and pick one with trade-offs",
+    "should_trigger": true
+  },
+  {
+    "query": "Run a pre-mortem on the plan to move images to an external CDN",
+    "should_trigger": true
+  },
+  {
+    "query": "Which migration strategy is more reversible: big-bang or strangler?",
+    "should_trigger": true
+  },
+  {
+    "query": "Prune these six vendor options to the ones worth piloting",
+    "should_trigger": true
+  },
+  {
+    "query": "Brainstorm unconventional vendor ideas",
+    "should_trigger": false
+  },
+  {
+    "query": "Implement the chosen queue",
+    "should_trigger": false
+  },
+  {
+    "query": "Diagnose why the queue worker crashes under load",
+    "should_trigger": false
+  },
+  {
+    "query": "Review our finished payments refactor and give a verdict",
+    "should_trigger": false
+  },
+  {
+    "query": "Add a test for the money formatter",
+    "should_trigger": false
+  }
+]

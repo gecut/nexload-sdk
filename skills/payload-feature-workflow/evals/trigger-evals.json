@@ -1,0 +1,42 @@
+[
+  {
+    "query": "Build a products module end to end with Payload and @nexload-sdk packages",
+    "should_trigger": true
+  },
+  {
+    "query": "Plan an orders feature: collection, fields, SMS on shipment, cache and SEO",
+    "should_trigger": true
+  },
+  {
+    "query": "We need a new vendors section in our Payload shop with public pages",
+    "should_trigger": true
+  },
+  {
+    "query": "In what order should we wire fields, hooks and revalidation for a new collection?",
+    "should_trigger": true
+  },
+  {
+    "query": "Add a blog to our Payload + Next.js site with sitemap and caching",
+    "should_trigger": true
+  },
+  {
+    "query": "Change the slug normalization of one existing field",
+    "should_trigger": false
+  },
+  {
+    "query": "Why does our health endpoint return 503?",
+    "should_trigger": false
+  },
+  {
+    "query": "Rename an export in @nexload-sdk/persian",
+    "should_trigger": false
+  },
+  {
+    "query": "Add one log line to the payment route",
+    "should_trigger": false
+  },
+  {
+    "query": "Compare Payload and Strapi for a new project",
+    "should_trigger": false
+  }
+]

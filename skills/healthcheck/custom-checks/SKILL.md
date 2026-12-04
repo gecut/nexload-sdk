@@ -1,6 +1,9 @@
 ---
 name: healthcheck-custom-checks
-description: Use when implementing or reviewing an individual custom @nexload-sdk/healthcheck check or metric collector, including check-versus-collector choice, AbortSignal propagation, scope criticality, raw metrics, stable errors, timeout and retry safety, side effects, and focused tests. Do not use for manager-only setup or a shipped adapter.
+description: "Use when implementing or reviewing an individual custom @nexload-sdk/healthcheck check or metric collector, including check-versus-collector choice, AbortSignal propagation, scope criticality, raw metrics, stable errors, timeout and retry safety, side effects, and focused tests. Do not use for manager-only setup or a shipped adapter."
+metadata:
+  package: "@nexload-sdk/healthcheck"
+  audience: consumer
 ---
 
 # Custom Health Checks and Collectors
@@ -16,6 +19,8 @@ Create deterministic, cancellation-aware definitions that preserve health semant
 - Compose with `healthcheck-core` when manager policy changes and with security/exporter skills when output will be exposed or exported.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use the core public types, manager behavior, built-ins, tests, and package README. Client-library behavior is secondary and must be adapted to the core contract.
 

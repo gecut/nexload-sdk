@@ -1,6 +1,9 @@
 ---
 name: payload-schema-use
-description: "Use for consumer-side work with @nexload-sdk/payload-schema: defining entities, choosing built-in factories versus field.native, deriving canonical input schemas, compiling fields via payloadFields from @nexload-sdk/payload-schema/payload, integrating compiled fields into collections, handling null semantics and Date objects, or diagnosing normalization and schema-availability failures. Do not use for package internals or generic Payload work."
+description: "Use for consumer work with @nexload-sdk/payload-schema: defining entities, built-in factories versus field.native, canonical input schemas, compiling fields with payloadFields from @nexload-sdk/payload-schema/payload, collection integration, null and Date semantics, or normalization failures. Internals: payload-schema-develop."
+metadata:
+  package: "@nexload-sdk/payload-schema"
+  audience: consumer
 ---
 
 # Payload Schema Use

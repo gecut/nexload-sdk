@@ -1,0 +1,50 @@
+{
+  "skill_name": "payload-feature-workflow",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Build a vendors module in our Payload + Next.js shop: vendor profile with Sheba and mobile, public vendor pages, and an email when a vendor is approved.",
+      "expected_output": "A sequenced plan from collection design through fields, preset, after-commit email, revalidation and SEO, each step naming its skill.",
+      "expectations": [
+        "Starts with payload-collection-design before choosing fields.",
+        "Uses payload-fields-iranian-fields for Sheba and mobile.",
+        "Sends the approval email through runAfterCommit (payload-hooks).",
+        "Adds revalidation rules and SEO for the public vendor pages."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "We are adding a price field to an existing products collection that currently stores Toman as a float. Walk through the feature.",
+      "expected_output": "Flags the storage format change as a data migration gated by read-only inspection before switching to payload-fields-money.",
+      "expectations": [
+        "Identifies the float-to-minor-unit change as a data migration.",
+        "Requires a read-only inspection of stored values first.",
+        "Loads payload-fields-money for the field decision."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "failure_security",
+      "prompt": "Plan an orders feature where a payment webhook to the ERP must never be lost, even if the server crashes.",
+      "expected_output": "Uses an outbox row in the same transaction rather than relying on runAfterCommit alone.",
+      "expectations": [
+        "Rejects runAfterCommit as the only delivery mechanism.",
+        "Writes the outbox row atomically with the order.",
+        "Adds logging for delivery failures via the logger skill."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "review_diagnosis",
+      "prompt": "Our team shipped a new blog collection but readers see stale posts for hours. Which workflow step was skipped and how do we fix it?",
+      "expected_output": "Identifies the missing cache step and routes to payload-revalidate for tag and path rules.",
+      "expectations": [
+        "Names the cache revalidation step as skipped.",
+        "Routes to payload-revalidate for hooks and a signed receiver.",
+        "Does not propose disabling caching globally."
+      ]
+    }
+  ]
+}

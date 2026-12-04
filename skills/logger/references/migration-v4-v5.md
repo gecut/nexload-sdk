@@ -16,7 +16,7 @@ A repeated configuration is ignored with a warning unless `force: true` is set. 
 | --- | --- |
 | `NexloadLogger` or `createGlobalLogger` | Configure with `configureLogger` and use the shared `logger` proxy. |
 | Custom renderer exports | Use `pretty` or `destination` on Node; custom renderer exports are removed. |
-| `@nexload-sdk/logger/log-test` | Import `createTestLogger` from `@nexload-sdk/logger/testing`. |
+| `@nexload-sdk/logger/log-test` | Import `createTestLogger` from `@nexload-sdk/logger/testing`. | <!-- skills-check-ignore: removed in v5 -->
 | Child tags | Use object bindings: `logger.child({ module: "orders" })`. |
 | Uppercase output level labels | Update queries and snapshots for lowercase labels. |
 

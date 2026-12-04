@@ -1,6 +1,9 @@
 ---
 name: payload-preset
-description: "Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields)."
+description: "Use when configuring or reviewing Payload config with @nexload-sdk/payload-preset: Persian admin defaults, logger bridge, the afterCommit option, field hooks, or audit logging. Decides preset versus standalone plugins, validates options and plugin order, or migrates from logOperation. Field schemas: payload-schema-use; one field: payload-fields."
+metadata:
+  package: "@nexload-sdk/payload-preset"
+  audience: consumer
 ---
 
 # Payload Preset
@@ -22,6 +25,8 @@ Compose top-level Payload CMS configuration—Persian admin defaults, `@nexload-
 - Do not use for general application logging outside Payload configuration (use `logger`).
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/payload-preset/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Treat package implementations as authoritative:
 - `packages/payload-preset/src/index.ts`: `nexloadPreset`, options, defaults.

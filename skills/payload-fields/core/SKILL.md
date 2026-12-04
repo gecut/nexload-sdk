@@ -1,6 +1,9 @@
 ---
 name: payload-fields-core
-description: Use when integrating or reviewing the overall @nexload-sdk/payload-fields factory architecture, including options-object compatibility, protected field names/types/components, safe overrides, hook composition, Payload Import Map subpaths, server versus Admin client boundaries, plugin registration decisions, major-version migration, or package-wide validation. Use a specialized sibling for one slug, Jalali, or money contract.
+description: "Use when integrating or reviewing the @nexload-sdk/payload-fields factory architecture: options-object compatibility, protected names/types/components, safe overrides, hook composition, Import Map subpaths, server versus Admin client boundaries, plugin registration, or major-version migration. Use a sibling skill for one field family."
+metadata:
+  package: "@nexload-sdk/payload-fields"
+  audience: consumer
 ---
 
 # Payload Fields Core
@@ -16,6 +19,8 @@ Integrate semantic Payload field factories without breaking package-owned invari
 - Compose with the relevant specialized skill when package-wide changes touch one semantic field contract.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/payload-fields/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use package exports, `src/index.ts`, each factory source, Admin entrypoints, tests, README, and Payload configuration in the consuming app. Docs must not promise unexported components or removed APIs.
 

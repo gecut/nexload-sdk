@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning-ideation
-description: "Specialist for divergent mechanism generation, alternative exploration, conceptual diversity, and escaping mental fixation. Use when exploring novel technical approaches, breaking out of dominant architectural patterns, brainstorming product mechanisms, or discovering non-obvious solutions. Do not use for evaluating pre-existing options, selecting final recommendations, or executing settled designs."
+description: "Divergence specialist: generates alternative mechanisms and escapes fixation on the dominant pattern. Use when exploring novel technical approaches, product mechanisms or non-obvious solutions. Not for evaluating existing options, picking a final recommendation, or executing settled designs."
 ---
 
 # Nexload Reasoning: Ideation
@@ -26,7 +26,15 @@ Every ideation pass operates under these binding invariants:
 7. **Claim-Matched Verification:**
    Verify that generated concepts represent genuinely distinct mechanisms, not cosmetic variations of a single idea.
 8. **Dynamic Reasoning Budget:**
-   Stop generating concepts once $\ge 3$ mechanism-distinct approaches have been produced.
+   Stop generating concepts once ≥ 3 mechanism-distinct approaches have been produced.
+
+---
+
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+Pair: `superpowers:brainstorming` owns proposing approaches. Use the divergence rules below to widen the option set before it converges.
 
 ---
 
@@ -39,10 +47,10 @@ Every ideation pass operates under these binding invariants:
 - Escaping deadlock when conventional solutions fail to meet hard constraints.
 
 ### When NOT to Activate
-- Choosing between two existing options (Option A vs Option B) $\rightarrow$ `nexload-reasoning-evaluation`.
-- Synthesizing detailed interfaces and state ownership for an already chosen concept $\rightarrow$ `nexload-reasoning-design`.
-- Investigating the root cause of a bug $\rightarrow$ `nexload-reasoning-investigation`.
-- Implementing or executing code $\rightarrow$ `nexload-reasoning-execution`.
+- Choosing between two existing options (Option A vs Option B) → `nexload-reasoning-evaluation`.
+- Synthesizing detailed interfaces and state ownership for an already chosen concept → `nexload-reasoning-design`.
+- Investigating the root cause of a bug → `nexload-reasoning-investigation`.
+- Implementing or executing code → `nexload-reasoning-execution`.
 
 ---
 
@@ -61,7 +69,7 @@ Every ideation pass operates under these binding invariants:
                          │
                          ▼
          3. GENERATE MECHANISM VARIANTS
-     (Produce $\ge 3$ radically different mechanisms)
+     (Produce ≥ 3 radically different mechanisms)
                          │
                          ▼
            4. RUN DIVERSITY VERIFICATION
@@ -85,11 +93,11 @@ Identify the default, conventional, or first-instinct solution (e.g., "Write a c
 
 ### 2. Route Ideation Techniques
 Select the appropriate cognitive technique based on the nature of the blockage:
-- *Narrow solution space?* $\rightarrow$ [Concept Fan](references/concept-fan.md) (Goal $\rightarrow$ Concepts $\rightarrow$ Mechanisms).
-- *Mental fixation on default pattern?* $\rightarrow$ [Collision & Escape](references/collision-escape.md) (Assumption Inversion).
-- *Conventional or repetitive ideas?* $\rightarrow$ Cross-pollination (Principle transfer from operating systems, biology, or distributed consensus).
+- *Narrow solution space?* → [Concept Fan](references/concept-fan.md) (Goal → Concepts → Mechanisms).
+- *Mental fixation on default pattern?* → [Collision & Escape](references/collision-escape.md) (Assumption Inversion).
+- *Conventional or repetitive ideas?* → Cross-pollination (Principle transfer from operating systems, biology, or distributed consensus).
 
-### 3. Generate $\ge 3$ Mechanism-Distinct Concepts
+### 3. Generate ≥ 3 Mechanism-Distinct Concepts
 A difference in language or library name is **cosmetic**, not diverse. True diversity varies across fundamental mechanisms:
 - **Locus of Control:** Client-driven vs. Worker-driven vs. Edge-driven vs. Event-driven.
 - **Timing:** Synchronous blocking vs. Asynchronous queuing vs. Speculative execution vs. Lazy on-demand.
@@ -155,5 +163,5 @@ Next Cognitive Objective:
 ## References
 
 - [divergence-engine.md](references/divergence-engine.md) — Tactical divergence methods and enforcement of the divergence firewall.
-- [concept-fan.md](references/concept-fan.md) — Systematic abstraction laddering: Goal $\rightarrow$ Broad Concepts $\rightarrow$ Concrete Mechanisms.
+- [concept-fan.md](references/concept-fan.md) — Systematic abstraction laddering: Goal → Broad Concepts → Concrete Mechanisms.
 - [collision-escape.md](references/collision-escape.md) — Breaking fixation via assumption inversion, random provocation, and cross-domain transfer.

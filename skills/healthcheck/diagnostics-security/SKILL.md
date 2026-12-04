@@ -1,6 +1,9 @@
 ---
 name: healthcheck-diagnostics-security
-description: Use when deciding or reviewing public versus private health exposure, diagnostics details, metrics access, JSON redaction, error and stack suppression, bearer or Basic authentication, IPv4/CIDR allowlists, trusted proxy headers, no-store policy, or sensitive and high-cardinality health data. Compose with the route or exporter skill that owns implementation.
+description: "Use when deciding public versus private health exposure: diagnostics details, metrics access, JSON redaction, error and stack suppression, bearer or Basic auth, IPv4/CIDR allowlists, trusted proxy headers, no-store, or sensitive and high-cardinality health data. Compose with the route or exporter skill that implements it."
+metadata:
+  package: "@nexload-sdk/healthcheck"
+  audience: consumer
 ---
 
 # Healthcheck Diagnostics Security
@@ -16,6 +19,8 @@ Keep public probes minimal and make diagnostics/metrics fail closed across seria
 - Compose with `healthcheck-nextjs-routes` for App Router endpoints and `healthcheck-monitoring-exporters` for metric names/labels.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use core serializer source/tests for data suppression and the Next adapter source/tests for protection behavior. Deployment proxy/network configuration remains external policy and must be verified separately.
 

@@ -1,0 +1,42 @@
+[
+  {
+    "query": "Execute the approved architecture for the orders module in phases",
+    "should_trigger": true
+  },
+  {
+    "query": "Apply these database migrations safely with verification after each step",
+    "should_trigger": true
+  },
+  {
+    "query": "We hit a blocker in phase 2 of the plan; route the failure and continue",
+    "should_trigger": true
+  },
+  {
+    "query": "Turn the accepted design into a sequenced implementation and deliver it",
+    "should_trigger": true
+  },
+  {
+    "query": "Implement the plan and prove each completion claim with evidence",
+    "should_trigger": true
+  },
+  {
+    "query": "Should we even build this feature?",
+    "should_trigger": false
+  },
+  {
+    "query": "Reopen the decision to use Payload instead of Strapi",
+    "should_trigger": false
+  },
+  {
+    "query": "Brainstorm feature ideas for the admin panel",
+    "should_trigger": false
+  },
+  {
+    "query": "Compare three ORMs",
+    "should_trigger": false
+  },
+  {
+    "query": "Why do intermittent 502s happen?",
+    "should_trigger": false
+  }
+]

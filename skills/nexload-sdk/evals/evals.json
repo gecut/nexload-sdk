@@ -1,0 +1,38 @@
+{
+  "skill_name": "nexload-sdk",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "I need to store customer mobile numbers in a Payload collection in a project that uses @nexload-sdk packages. Which skill should I load?",
+      "expected_output": "Routes to payload-fields-iranian-fields and not to persian.",
+      "expectations": [
+        "Names payload-fields-iranian-fields as the owning skill.",
+        "Explains that persian owns validation outside Payload fields.",
+        "Does not start implementing the field itself."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "Where do I find the logger skill that matches the installed @nexload-sdk/logger version?",
+      "expected_output": "Points to node_modules/@nexload-sdk/logger/skills/logger/SKILL.md and prefers it over the repository copy.",
+      "expectations": [
+        "Gives the node_modules path.",
+        "States that the shipped copy matches the installed version.",
+        "Mentions npx skills add as the alternative."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "review_diagnosis",
+      "prompt": "We are building a full orders module on Payload with SMS on shipment and Next.js caching. What should we load first?",
+      "expected_output": "Routes to payload-feature-workflow, which sequences the owning skills.",
+      "expectations": [
+        "Names payload-feature-workflow.",
+        "Does not load every domain skill at once.",
+        "Mentions that collection design comes first."
+      ]
+    }
+  ]
+}

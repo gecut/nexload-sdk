@@ -1,6 +1,9 @@
 ---
 name: payload-operations-client
-description: "Use for implementing, integrating, reviewing, or diagnosing the @nexload-sdk/payload-operations clients: createOperationsClient from ./client (pure RPC client), createCMSClient from ./cms (PayloadSDK integration), operation calls, base URL and path handling, request headers, transport plugins, timeoutPlugin from ./plugins/timeout, response decoding via z.decodeAsync, and browser-safe client packaging."
+description: "Use for @nexload-sdk/payload-operations clients: createOperationsClient (./client), createCMSClient (./cms), operation calls, base URL and paths, headers, transport plugins, timeoutPlugin (./plugins/timeout), response decoding via z.decodeAsync, and browser-safe client packaging."
+metadata:
+  package: "@nexload-sdk/payload-operations"
+  audience: consumer
 ---
 
 # Payload Operations Client

@@ -1,6 +1,9 @@
 ---
 name: payload-editor-extensions
-description: Use when adding, replacing, diagnosing, or reviewing native Payload Lexical feature providers through @nexload-sdk/payload-editor extendFeatures, including Blocks, duplicate keys, provider order, dependencies, server/client serialization, and project ownership.
+description: "Use when adding, replacing, diagnosing, or reviewing native Payload Lexical feature providers through @nexload-sdk/payload-editor extendFeatures, including Blocks, duplicate keys, provider order, dependencies, server/client serialization, and project ownership."
+metadata:
+  package: "@nexload-sdk/payload-editor"
+  audience: consumer
 ---
 
 # Payload Editor Extensions

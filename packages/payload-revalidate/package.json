@@ -42,6 +42,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -57,7 +58,8 @@
     "lint": "eslint src",
     "test": "pnpm build && node --test test/*.test.mjs",
     "test:sqlite": "pnpm build && node --test test/integration/sqlite.test.mjs",
-    "test:postgres": "pnpm build && node --test test/integration/postgres.test.mjs"
+    "test:postgres": "pnpm build && node --test test/integration/postgres.test.mjs",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "dependencies": {
     "@nexload-sdk/logger": "workspace:^",

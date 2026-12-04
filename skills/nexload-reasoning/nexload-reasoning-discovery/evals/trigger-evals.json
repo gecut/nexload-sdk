@@ -1,0 +1,42 @@
+[
+  {
+    "query": "The client asked us to 'add Redis' to fix slowness. Clarify what problem we are actually solving",
+    "should_trigger": true
+  },
+  {
+    "query": "Greenfield: we want a B2B portal. Define scope and boundaries before design",
+    "should_trigger": true
+  },
+  {
+    "query": "Stakeholders disagree on what 'multi-vendor' means for our marketplace; frame the problem",
+    "should_trigger": true
+  },
+  {
+    "query": "Which questions must we answer before starting the loyalty program feature?",
+    "should_trigger": true
+  },
+  {
+    "query": "The ticket says 'make checkout better'; extract the real goal and constraints",
+    "should_trigger": true
+  },
+  {
+    "query": "Debug this stack trace from the payment worker",
+    "should_trigger": false
+  },
+  {
+    "query": "Compare Postgres and MongoDB for our catalog with these criteria",
+    "should_trigger": false
+  },
+  {
+    "query": "Implement step 3 of the approved plan",
+    "should_trigger": false
+  },
+  {
+    "query": "Brainstorm ten wild mechanisms for referral growth",
+    "should_trigger": false
+  },
+  {
+    "query": "Fix the lint error in seo.ts",
+    "should_trigger": false
+  }
+]

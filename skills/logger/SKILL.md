@@ -1,6 +1,9 @@
 ---
 name: logger
-description: "MUST be loaded before writing, changing or reviewing ANY log call, console.* call, catch block, error handling, job/worker, outbound HTTP/provider call, route handler or observability code in a project that uses @nexload-sdk/logger. Decides whether a log is needed, its level, event name and fields, and what must never be logged. Do not use for metrics/health endpoints (use healthcheck skills)."
+description: "MUST load before writing, changing or reviewing any log call, console.* call, catch block, job/worker, outbound HTTP call, route handler or observability code in a project using @nexload-sdk/logger. Decides if a log is needed, its level, event name and fields, and what never to log. Not for health or metrics endpoints."
+metadata:
+  package: "@nexload-sdk/logger"
+  audience: consumer
 ---
 
 # Logger
@@ -15,6 +18,8 @@ Use `@nexload-sdk/logger` to record structured events at application boundaries 
 - Use the relevant healthcheck skill for metrics and health endpoints.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/logger/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Treat `packages/logger/src` as authoritative for runtime behavior and public exports.
 

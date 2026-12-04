@@ -43,6 +43,6 @@ Avoid speculative scalability:
 - **Rule of Never Now + 10:** Reject dynamic plugin architectures, distributed brokers, or multi-tenant sharding until confirmed metrics demand them.
 
 ### Audit Questions:
-1. Does this abstraction replace real boilerplate that currently exists in $\ge 3$ places?
+1. Does this abstraction replace real boilerplate that currently exists in ≥ 3 places?
 2. Does this module boundary isolate a volatile third-party dependency?
 3. Could a new developer understand the data flow without reading five layers of wrapper classes?

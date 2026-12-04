@@ -1,6 +1,9 @@
 ---
 name: payload-schema-develop
-description: "Use for internal development or review of @nexload-sdk/payload-schema itself: factories, private field seeds and compilation under /payload, canonical beforeValidate adapter, null semantics, Date normalization, blocks containers, cloning, structured errors, public type inference, package fixtures, packed distribution, browser-safe root verification, compatibility evidence, or release-impact analysis. Do not use for consumer entity migration or generic Payload/Zod work."
+description: "Use for development or review of @nexload-sdk/payload-schema itself: factories, private field seeds, compilation under /payload, the beforeValidate adapter, null and Date semantics, blocks, cloning, structured errors, type inference, fixtures, packed output, browser-safe root and release impact. Consumers use payload-schema-use."
+metadata:
+  package: "@nexload-sdk/payload-schema"
+  audience: maintainer
 ---
 
 # Payload Schema Develop

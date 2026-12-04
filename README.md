@@ -92,6 +92,9 @@ This repository distributes production-grade, progressively disclosed [Agent Ski
 Install skills directly into any project using the official CLI:
 
 ```bash
+# Install the skill index (maps every package and task to its skill)
+npx skills add gecut/nexload-sdk --skill nexload-sdk
+
 # Install the Cognitive Reasoning Kernel
 npx skills add gecut/nexload-sdk --skill nexload-reasoning
 
@@ -106,6 +109,8 @@ npx skills add gecut/nexload-sdk --skill seo
 # View all available skills
 npx skills add gecut/nexload-sdk --list
 ```
+
+Each published package also ships the skills that document it at `node_modules/@nexload-sdk/<package>/skills/`, matching the installed version.
 
 See the [Agent Skills Documentation](https://gecut.github.io/nexload-sdk/agents/) for the complete catalog and the **One-Shot Project Adoption Prompt**.
 

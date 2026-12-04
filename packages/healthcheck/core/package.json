@@ -27,6 +27,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -36,7 +37,8 @@
   "scripts": {
     "lint": "eslint src",
     "build": "node esbuild.config.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepack": "node ../../../scripts/skills/pack.mjs"
   },
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",

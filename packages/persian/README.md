@@ -22,6 +22,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -275,6 +276,14 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 
 - [payload-fields](../payload-fields/README.md) — Payload CMS field factories and Admin UI built on `@nexload-sdk/persian`
 - [payload-preset](../payload-preset/README.md) — Uses `TEHRAN_TIME_ZONE` for Payload Admin timezone defaults
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/persian/skills/`:
+
+- `persian` — `skills/persian/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

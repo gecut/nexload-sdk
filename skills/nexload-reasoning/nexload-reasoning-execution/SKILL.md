@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning-execution
-description: "Specialist for implementation planning, controlled autonomous delivery, claim-matched verification, and intelligent failure recovery routing. Use when executing an approved architecture, applying database migrations, writing code across sequenced phases, or recovering from implementation blockers. Do not use for re-debating settled architectural decisions or brainstorming feature ideas."
+description: "Delivery specialist: implementation planning, phased delivery, claim-matched verification and failure recovery routing. Use when executing an approved design, running migrations, sequencing multi-phase code changes, or recovering from a blocker. Not for reopening settled decisions or brainstorming."
 ---
 
 # Nexload Reasoning: Execution
@@ -24,9 +24,17 @@ Every execution pass operates under these binding invariants:
 6. **Preservation of Settled Decisions:**
    **ABSOLUTE INVARIANT:** Never reopen settled architecture decisions or approved ADRs during execution unless hard runtime evidence proves the design physically impossible.
 7. **Claim-Matched Verification:**
-   **ABSOLUTE INVARIANT:** "Builds" $\neq$ "Works". "Configured" $\neq$ "Exposed". Every completion claim must map to an observable, reproducible test or runtime check.
+   **ABSOLUTE INVARIANT:** "Builds" ≠ "Works". "Configured" ≠ "Exposed". Every completion claim must map to an observable, reproducible test or runtime check.
 8. **Dynamic Reasoning Budget:**
    Stop executing and verify as soon as the atomic task objectives are achieved.
+
+---
+
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+Pair: `superpowers:writing-plans` writes the plan, `superpowers:executing-plans` or `superpowers:subagent-driven-development` runs it, and `superpowers:verification-before-completion` gates completion claims. Use the claim-matched verification and failure-routing rules below within those steps.
 
 ---
 
@@ -39,10 +47,10 @@ Every execution pass operates under these binding invariants:
 - An implementation step fails and requires structured failure recovery or re-routing.
 
 ### When NOT to Activate
-- Business requirements or intent are still ambiguous $\rightarrow$ `nexload-reasoning-discovery`.
-- Exploring alternative architectural mechanisms $\rightarrow$ `nexload-reasoning-ideation`.
-- Comparing and selecting libraries or vendors $\rightarrow$ `nexload-reasoning-evaluation`.
-- Root-cause diagnosis of an unverified crash $\rightarrow$ `nexload-reasoning-investigation`.
+- Business requirements or intent are still ambiguous → `nexload-reasoning-discovery`.
+- Exploring alternative architectural mechanisms → `nexload-reasoning-ideation`.
+- Comparing and selecting libraries or vendors → `nexload-reasoning-evaluation`.
+- Root-cause diagnosis of an unverified crash → `nexload-reasoning-investigation`.
 
 ---
 
@@ -83,7 +91,7 @@ Honor user boundaries:
 ### 2. Decompose into Atomic Phases
 Apply [Plan Decomposition](references/plan-decomposition.md). Break implementation into sequential, verifiable increments:
 - Each phase must deliver a compilable, testable state.
-- Order by dependency (Types $\rightarrow$ Core Domain $\rightarrow$ Adapters $\rightarrow$ Ingress/UI).
+- Order by dependency (Types → Core Domain → Adapters → Ingress/UI).
 
 ### 3. Controlled Autonomy
 Operate with high autonomy on routine implementation details:
@@ -95,9 +103,9 @@ Operate with high autonomy on routine implementation details:
 
 ### 4. Claim-Matched Verification
 Apply [Claim Verification](references/claim-verification.md). Match proof to claim:
-- Claim: *"Build succeeds"* $\implies$ Run compiler (`pnpm build`).
-- Claim: *"Bug is fixed"* $\implies$ Run original reproduction check; verify it now passes.
-- Claim: *"Endpoint is live"* $\implies$ Execute real HTTP request; verify status code and payload.
+- Claim: *"Build succeeds"* ⇒ Run compiler (`pnpm build`).
+- Claim: *"Bug is fixed"* ⇒ Run original reproduction check; verify it now passes.
+- Claim: *"Endpoint is live"* ⇒ Execute real HTTP request; verify status code and payload.
 
 ### 5. Intelligent Failure Recovery Routing
 When verification fails, do NOT blindly patch symptoms. Apply the [Failure Recovery Router](references/failure-recovery-router.md):

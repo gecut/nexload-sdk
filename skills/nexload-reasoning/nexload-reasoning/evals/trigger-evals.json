@@ -1,0 +1,42 @@
+[
+  {
+    "query": "We need to decide whether to rewrite our job queue, but we don't know why jobs die. Where do we start?",
+    "should_trigger": true
+  },
+  {
+    "query": "This request mixes a production bug, a redesign, and a vendor choice. How should we approach it?",
+    "should_trigger": true
+  },
+  {
+    "query": "High-stakes migration of our order system; plan how deep the analysis should go before touching code",
+    "should_trigger": true
+  },
+  {
+    "query": "Our last implementation step failed verification; decide what kind of reasoning to apply next",
+    "should_trigger": true
+  },
+  {
+    "query": "The CEO wants 'AI recommendations' in the shop. Figure out what thinking this needs before anyone builds",
+    "should_trigger": true
+  },
+  {
+    "query": "Run git status",
+    "should_trigger": false
+  },
+  {
+    "query": "Rename this variable in utils.ts",
+    "should_trigger": false
+  },
+  {
+    "query": "What does useMemo return?",
+    "should_trigger": false
+  },
+  {
+    "query": "Add an export for formatPrice to index.ts",
+    "should_trigger": false
+  },
+  {
+    "query": "Format this JSON file",
+    "should_trigger": false
+  }
+]

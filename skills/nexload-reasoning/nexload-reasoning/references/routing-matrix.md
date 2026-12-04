@@ -69,7 +69,7 @@ When a task exhibits signals for multiple specialists, use these disambiguation 
 - **Investigation:** The failure stems from an observed deviation between expected system behavior and actual runtime/data facts ("Requests return 500 intermittently").
 
 ### B. Ideation vs. Design ("We need architecture options")
-- **Ideation:** Generates $\ge 3$ mechanism-distinct concepts (e.g., Pull vs. Push vs. Event-driven; Client vs. Worker). Focuses on conceptual variety without deep interface contracts.
+- **Ideation:** Generates ≥ 3 mechanism-distinct concepts (e.g., Pull vs. Push vs. Event-driven; Client vs. Worker). Focuses on conceptual variety without deep interface contracts.
 - **Design:** Synthesizes a candidate direction into state ownership, module boundaries, data flow, error paths, and concrete contracts.
 
 ### C. Design vs. Evaluation ("Should we build X or Y?")

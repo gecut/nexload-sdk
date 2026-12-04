@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning-evaluation
-description: "Specialist for convergent decision-making, Pareto option pruning, material trade-off analysis, pre-mortem stress testing, and reversibility assessment. Use when choosing between competing architectural options, libraries, vendors, migration strategies, or infrastructure designs. Do not use for unconstrained brainstorming, implementing approved plans, or diagnosing unknown crashes."
+description: "Decision specialist: Pareto pruning, material trade-offs, pre-mortems and reversibility. Use when choosing between architectures, libraries, vendors, migration strategies or infrastructure designs. Not for brainstorming (ideation), implementing approved plans (execution), or diagnosing unknown crashes (investigation)."
 ---
 
 # Nexload Reasoning: Evaluation
@@ -30,6 +30,14 @@ Every evaluation pass operates under these binding invariants:
 
 ---
 
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+superpowers has no option-evaluation skill, so this specialist owns choosing between options. A request to judge proposed or finished work belongs to `nexload-cto-review`, not here.
+
+---
+
 ## Trigger Boundary
 
 ### When to Activate
@@ -39,10 +47,10 @@ Every evaluation pass operates under these binding invariants:
 - Pre-mortem stress test required before committing engineering resources to a major delivery plan.
 
 ### When NOT to Activate
-- Brainstorming new mechanisms from scratch $\rightarrow$ `nexload-reasoning-ideation`.
-- Detailing module interfaces or internal state ownership $\rightarrow$ `nexload-reasoning-design`.
-- Diagnosing a failing production error $\rightarrow$ `nexload-reasoning-investigation`.
-- Executing an approved implementation plan $\rightarrow$ `nexload-reasoning-execution`.
+- Brainstorming new mechanisms from scratch → `nexload-reasoning-ideation`.
+- Detailing module interfaces or internal state ownership → `nexload-reasoning-design`.
+- Diagnosing a failing production error → `nexload-reasoning-investigation`.
+- Executing an approved implementation plan → `nexload-reasoning-execution`.
 
 ---
 
@@ -97,7 +105,7 @@ Evaluate remaining viable options using [Material Criteria Matrix](references/ma
 
 ### 4. Reversibility Assessment
 Classify the decision using the [Reversibility Ladder](references/reversibility-ladder.md):
-- **Type 1 (Two-Way Door):** Easily reversible in $< 1$ day without data loss (e.g., internal helper library, local UI styling). Decide quickly with minimal ceremony.
+- **Type 1 (Two-Way Door):** Easily reversible in < 1 day without data loss (e.g., internal helper library, local UI styling). Decide quickly with minimal ceremony.
 - **Type 2 (One-Way Door):** Extremely difficult or costly to reverse (e.g., database schema change, external API public contract, core auth rewrite). Subject to deep pre-mortem scrutiny.
 
 ### 5. Pre-Mortem Stress Test

@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning-discovery
-description: "Specialist for intent extraction, problem space framing, scope boundary definition, and question gating. Use when requests contain ambiguous business goals, stakeholder solutions disguised as technical requirements, greenfield initiatives, or unstated boundary constraints. Do not use for debugging known runtime crashes, evaluating pre-existing architecture options, or implementing settled plans."
+description: "Intent and scope specialist: problem framing, scope boundaries and question gating. Use when a request has ambiguous goals, a stakeholder solution posing as a requirement, a greenfield initiative, or unstated constraints. Not for known crashes (investigation), comparing existing options (evaluation), or settled plans (execution)."
 ---
 
 # Nexload Reasoning: Discovery
@@ -12,7 +12,7 @@ Specialist engine for uncovering desired reality: extracting intent, separating 
 Every discovery pass operates under these binding invariants:
 
 1. **Evidence Hierarchy (Grounding Gate):**
-   $$\text{Runtime Observation} > \text{Code/Config} > \text{Official Docs} > \text{Project Docs} > \text{Inference} > \text{Assumption}$$
+   Runtime Observation > Code/Config > Official Docs > Project Docs > Inference > Assumption
    Label unverified claims explicitly as `[ASSUMPTION]` or `[UNKNOWN]`.
 2. **Inspect Before Ask (Question Gate):**
    If an answer can be found in codebase files, package manifests, git logs, or environment configs: **DO NOT ASK THE USER**. Inspect first.
@@ -31,6 +31,14 @@ Every discovery pass operates under these binding invariants:
 
 ---
 
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+Pair: `superpowers:brainstorming` owns the question-and-spec flow. Use the question gate and scope rules below to decide which questions are worth asking.
+
+---
+
 ## Trigger Boundary
 
 ### When to Activate
@@ -40,10 +48,10 @@ Every discovery pass operates under these binding invariants:
 - Missing boundary specifications: unknown edge cases, non-goals, or preserved legacy systems.
 
 ### When NOT to Activate
-- Reproducing or diagnosing a known bug or error trace $\rightarrow$ `nexload-reasoning-investigation`.
-- Brainstorming mechanisms for an already clearly framed problem $\rightarrow$ `nexload-reasoning-ideation`.
-- Comparing well-defined architectural alternatives $\rightarrow$ `nexload-reasoning-evaluation`.
-- Routine coding tasks under an approved spec $\rightarrow$ `nexload-reasoning-execution`.
+- Reproducing or diagnosing a known bug or error trace → `nexload-reasoning-investigation`.
+- Brainstorming mechanisms for an already clearly framed problem → `nexload-reasoning-ideation`.
+- Comparing well-defined architectural alternatives → `nexload-reasoning-evaluation`.
+- Routine coding tasks under an approved spec → `nexload-reasoning-execution`.
 
 ---
 
@@ -75,7 +83,7 @@ Every discovery pass operates under these binding invariants:
        ┌───────────┴───────────┐
        ▼                       ▼
 Questions Remain        Scope Locked
- (Ask User $\le 3$)            │
+ (Ask User ≤ 3)            │
                                ▼
                    6. GENERATE ARTIFACT
              (Problem Framing Contract)

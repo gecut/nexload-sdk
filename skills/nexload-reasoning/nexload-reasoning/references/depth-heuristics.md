@@ -42,9 +42,9 @@ This reference establishes the operational heuristics used by `nexload-reasoning
   - Blast radius is contained within a single module or package.
   - Verification requires targeted integration checks or reproduction steps.
 - **Examples:**
-  - "Why is our Redis cache key expiring immediately after write?" $\rightarrow$ `nexload-reasoning-investigation`
-  - "The customer says 'make the export faster', what do they actually care about?" $\rightarrow$ `nexload-reasoning-discovery`
-  - "Should we use `pnpm-workspace` or `turbo` for this task orchestration?" $\rightarrow$ `nexload-reasoning-evaluation`
+  - "Why is our Redis cache key expiring immediately after write?" → `nexload-reasoning-investigation`
+  - "The customer says 'make the export faster', what do they actually care about?" → `nexload-reasoning-discovery`
+  - "Should we use `pnpm-workspace` or `turbo` for this task orchestration?" → `nexload-reasoning-evaluation`
 - **Operational Action:** Activate exactly one primary specialist. If that specialist discovers unexpected cross-cutting complexity, escalate to High Depth via a sparse handoff.
 
 ### Level 3: High Depth (Multi-Specialist Graph Traversal)
@@ -53,8 +53,8 @@ This reference establishes the operational heuristics used by `nexload-reasoning
   - One-way door decisions (data migrations, public API deprecations, new external dependencies).
   - System crashes under load with conflicting or incomplete telemetry.
 - **Examples:**
-  - "We need to replace our entire auth system with Passkeys while keeping SMS fallback." $\rightarrow$ Discovery $\rightarrow$ Design $\rightarrow$ Evaluation $\rightarrow$ Execution.
-  - "Production database OOMs every Tuesday at 03:00 UTC." $\rightarrow$ Investigation $\rightarrow$ Design $\rightarrow$ Execution.
+  - "We need to replace our entire auth system with Passkeys while keeping SMS fallback." → Discovery → Design → Evaluation → Execution.
+  - "Production database OOMs every Tuesday at 03:00 UTC." → Investigation → Design → Execution.
 - **Operational Action:** Execute sequential specialist passes with formal `[NEXLOAD HANDOFF]` checkpoints. Enforce stopping conditions after each step.
 
 ---

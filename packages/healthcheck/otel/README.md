@@ -24,6 +24,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -116,6 +117,14 @@ Neither `toOtelResourceAttributes` nor `toOtelMetricRecords` takes additional co
 
 - [healthcheck](../core/README.md) — Core `HealthManager` and `MetricCollectorDefinition`
 - [healthcheck-prometheus](../prometheus/README.md) — Prometheus and OpenMetrics text serializers
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/healthcheck-otel/skills/`:
+
+- `healthcheck-monitoring-exporters` — `skills/healthcheck-monitoring-exporters/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

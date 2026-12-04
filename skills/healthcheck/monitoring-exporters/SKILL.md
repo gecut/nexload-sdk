@@ -1,6 +1,9 @@
 ---
 name: healthcheck-monitoring-exporters
-description: Use when converting an existing HealthReport with @nexload-sdk/healthcheck-prometheus or @nexload-sdk/healthcheck-otel, including Prometheus/OpenMetrics text, OTel resource attributes and metric records, collector-only export boundaries, prefixes, metric names, HELP descriptions, label allowlists, dropped labels, deterministic output, and cardinality review.
+description: "Use when converting a HealthReport with @nexload-sdk/healthcheck-prometheus or @nexload-sdk/healthcheck-otel: Prometheus/OpenMetrics text, OTel resource attributes and metric records, prefixes, metric names, HELP text, label allowlists, dropped labels, deterministic output, and cardinality review."
+metadata:
+  package: "@nexload-sdk/healthcheck-prometheus @nexload-sdk/healthcheck-otel"
+  audience: consumer
 ---
 
 # Healthcheck Monitoring Exporters
@@ -16,6 +19,8 @@ Convert report-level monitoring data into predictable Prometheus/OpenMetrics tex
 - Compose with custom checks/container resources for collector design and Next routes for serving the generated format.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck-prometheus/` and `node_modules/@nexload-sdk/healthcheck-otel/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use both exporter packages' source, tests, READMEs, and core `HealthReport` types. These helpers transform reports only; they do not run checks or send telemetry.
 

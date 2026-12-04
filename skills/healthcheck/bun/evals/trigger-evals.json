@@ -1,0 +1,14 @@
+[
+  { "query": "Add a readiness endpoint to our Bun.serve API with @nexload-sdk/healthcheck", "should_trigger": true },
+  { "query": "How do I use bunRuntimeAdapter with createHealthManager?", "should_trigger": true },
+  { "query": "Report Bun pending requests and websockets in our health diagnostics", "should_trigger": true },
+  { "query": "Why does memoryCheck always degrade in our Bun service?", "should_trigger": true },
+  { "query": "Wire bunServerMetricsCheck to the server returned by Bun.serve", "should_trigger": true },
+  { "query": "Our Bun pods get traffic after SIGTERM, fix the health readiness order", "should_trigger": true },
+  { "query": "Add Next.js App Router health routes with @nexload-sdk/healthcheck-next", "should_trigger": false },
+  { "query": "Read cgroup v2 memory limits for our Node container health check", "should_trigger": false },
+  { "query": "Export our HealthReport to Prometheus text format", "should_trigger": false },
+  { "query": "Set up a Bun test runner for unit tests", "should_trigger": false },
+  { "query": "Add a Payload CMS readiness check", "should_trigger": false },
+  { "query": "Migrate our Express server to Bun.serve", "should_trigger": false }
+]

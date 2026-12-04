@@ -1,6 +1,9 @@
 ---
 name: payload-fields-slug
-description: Use when adding, debugging, migrating, or reviewing @nexload-sdk/payload-fields managed slugs, including the slug/lock tuple and spread usage, Unicode/Persian normalization, lock and localization synchronization, nested source paths, regeneration on source changes, source clearing and manual edits, protected Admin wiring, or registered server-side generator authentication, access, input validation, and final normalization.
+description: "Use when adding, debugging, migrating or reviewing @nexload-sdk/payload-fields managed slugs: the slug/lock tuple, Unicode and Persian normalization, lock and localization sync, nested source paths, regeneration on source change, manual edits, protected Admin wiring, or the server-side generator's auth, access and validation."
+metadata:
+  package: "@nexload-sdk/payload-fields"
+  audience: consumer
 ---
 
 # Payload Managed Slugs

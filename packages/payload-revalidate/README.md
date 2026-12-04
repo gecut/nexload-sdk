@@ -22,6 +22,7 @@
 - [Logging events](#logging-events)
 - [Testing](#testing)
 - [Limitations](#limitations)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Install
@@ -388,6 +389,14 @@ const { revalidator, calls, clear } = createTestRevalidator();
 - **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).
 - **Never call `flush()` from a hook, or `send()` inside an open transaction:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires. Calling `revalidator.send(...)` inside someone else's transaction (such as a hook or a job step sharing `req`) posts immediately before commit and throws on failure; call `send()` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`).
 - **5-second transaction wait cap (only without `afterCommitPlugin`):** Without [`afterCommitPlugin()`](#exact-commit-timing-with-aftercommitplugin) installed, a batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and call `await revalidator.send(...)` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`). If your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all.
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-revalidate/skills/`:
+
+- `payload-revalidate` — `skills/payload-revalidate/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

@@ -97,3 +97,18 @@ Reasoning depth must match task complexity. The kernel dynamically chooses depth
 
 ### Standalone Capability
 Every specialist skill is completely standalone-capable. It can be invoked directly by name without going through the kernel if the task cleanly targets its domain.
+
+---
+
+## Coexistence with superpowers
+
+When the superpowers plugin is installed, its process skills own the workflow and its artifacts; each specialist then works as a checklist inside that flow instead of running its own state machine.
+
+| Specialist | superpowers skill that owns the workflow |
+| --- | --- |
+| `nexload-reasoning-discovery` | `superpowers:brainstorming` |
+| `nexload-reasoning-ideation` | `superpowers:brainstorming` |
+| `nexload-reasoning-design` | `superpowers:brainstorming` (design section) |
+| `nexload-reasoning-investigation` | `superpowers:systematic-debugging` |
+| `nexload-reasoning-evaluation` | none; the specialist owns option comparison (`nexload-cto-review` judges finished work on request) |
+| `nexload-reasoning-execution` | `superpowers:writing-plans`, `superpowers:executing-plans` / `superpowers:subagent-driven-development`, `superpowers:verification-before-completion` |

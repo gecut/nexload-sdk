@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning
-description: "Kernel, orchestrator, and depth controller for the 6+1 cognitive graph reasoning ecosystem. Use when a complex, ambiguous, multi-step, or high-stakes task requires determining the appropriate reasoning specialists (discovery, investigation, ideation, design, evaluation, execution), selecting reasoning depth, preventing premature execution, or enforcing stopping discipline. Do not use for deterministic syntax transformations, trivial factual lookups, single-command executions, or when a task already cleanly targets a specific specialist."
+description: "Router and depth controller for the nexload-reasoning specialists (discovery, investigation, ideation, design, evaluation, execution). Use when a complex, ambiguous, multi-step or high-stakes task needs the right specialist, reasoning depth or stopping discipline. Not for trivial lookups, single commands, or a task that fits one specialist."
 ---
 
 # Nexload Reasoning (Kernel)
@@ -12,7 +12,7 @@ The orchestration kernel and depth controller for the Nexload 6+1 Cognitive Grap
 Every cognitive pass in this ecosystem executes under eight binding invariants:
 
 1. **Evidence Hierarchy (Grounding Gate):**
-   $$\text{Runtime Observation} > \text{Code/Config} > \text{Official Docs} > \text{Project Docs} > \text{Inference} > \text{Assumption}$$
+   Runtime Observation > Code/Config > Official Docs > Project Docs > Inference > Assumption
    Any claim lacking evidence must be tagged explicitly as `[ASSUMPTION]` or `[UNKNOWN]`.
 2. **Inspect Before Ask (Question Gate):**
    If an answer can be found in codebase files, config, git history, environment variables, or tools: **inspect first**. Never ask the user for information present in context or system.
@@ -25,9 +25,26 @@ Every cognitive pass in this ecosystem executes under eight binding invariants:
 6. **Preservation of Settled Decisions:**
    Approved decisions and architecture constraints are immutable unless new contradictory material evidence appears. Never reopen settled decisions without proof.
 7. **Claim-Matched Verification:**
-   "Builds" $\neq$ "Works". "Configured" $\neq$ "Exposed". Every completion claim requires observable, reproducible empirical evidence matching the claim scope.
+   "Builds" ≠ "Works". "Configured" ≠ "Exposed". Every completion claim requires observable, reproducible empirical evidence matching the claim scope.
 8. **Dynamic Reasoning Budget:**
    When remaining uncertainty has zero material impact on the final action, architecture, risk, or correctness: **STOP REASONING IMMEDIATELY**.
+
+---
+
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+| Specialist | superpowers skill that owns the workflow |
+|---|---|
+| `nexload-reasoning-discovery` | `superpowers:brainstorming` (intent and scope questions) |
+| `nexload-reasoning-ideation` | `superpowers:brainstorming` (alternative approaches) |
+| `nexload-reasoning-design` | `superpowers:brainstorming` (design section of the spec) |
+| `nexload-reasoning-investigation` | `superpowers:systematic-debugging` |
+| `nexload-reasoning-evaluation` | none; this specialist owns option comparison. Judging finished work on request belongs to `nexload-cto-review` |
+| `nexload-reasoning-execution` | `superpowers:writing-plans`, `superpowers:executing-plans` or `superpowers:subagent-driven-development`, then `superpowers:verification-before-completion` |
+
+Route to the superpowers skill first when it is available; route to the specialist only for what the table leaves to it.
 
 ---
 
@@ -94,13 +111,13 @@ Evaluate task complexity according to [depth heuristics](references/depth-heuris
 
 ### 3. Route to Primary Specialist
 Evaluate the primary cognitive question according to the [routing matrix](references/routing-matrix.md):
-- *"What problem are we actually solving?"* $\rightarrow$ `nexload-reasoning-discovery`
-- *"What is actually true/happening and why?"* $\rightarrow$ `nexload-reasoning-investigation`
-- *"What materially different mechanisms exist?"* $\rightarrow$ `nexload-reasoning-ideation`
-- *"How can this direction work as a coherent system?"* $\rightarrow$ `nexload-reasoning-design`
-- *"Which direction should we choose given trade-offs?"* $\rightarrow$ `nexload-reasoning-evaluation`
-- *"How do we safely build and verify this result?"* $\rightarrow$ `nexload-reasoning-execution`
-- *No structured reasoning needed* $\rightarrow$ `NONE` (Direct action)
+- *"What problem are we actually solving?"* → `nexload-reasoning-discovery`
+- *"What is actually true/happening and why?"* → `nexload-reasoning-investigation`
+- *"What materially different mechanisms exist?"* → `nexload-reasoning-ideation`
+- *"How can this direction work as a coherent system?"* → `nexload-reasoning-design`
+- *"Which direction should we choose given trade-offs?"* → `nexload-reasoning-evaluation`
+- *"How do we safely build and verify this result?"* → `nexload-reasoning-execution`
+- *No structured reasoning needed* → `NONE` (Direct action)
 
 ---
 

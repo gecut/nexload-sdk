@@ -1,6 +1,6 @@
 ---
 name: nexload-design-context
-description: "Compile validated pre-design context from a user request, product documents, source code, routes, content, brand evidence and references. Use before designing a new surface, feature, flow, redesign or product, or when preparing a provenance-aware JSON handoff for a separate design agent. Produces .design-context artifacts; does not design screens, implement UI or select a component library."
+description: "Compile validated pre-design context from the request, product docs, source code, routes, content, brand evidence and references. Use before designing a new surface, feature, flow or redesign, or to hand provenance-aware JSON to a design agent. Produces .design-context artifacts; does not design screens or implement UI."
 ---
 
 # Nexload Design Context

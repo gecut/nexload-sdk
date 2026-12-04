@@ -8,13 +8,15 @@
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "test": "turbo run test --concurrency=1",
-    "cublish": "pnpm build && pnpm install && changeset && git add . && changeset version && changeset publish && git push --follow-tags"
+    "cublish": "pnpm build && pnpm install && changeset && git add . && changeset version && changeset publish && git push --follow-tags",
+    "skills:check": "node scripts/skills/check.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.8",
     "@nexload-sdk/eslint-config": "workspace:*",
     "eslint": "catalog:",
     "prettier": "catalog:",
-    "turbo": "^2.6.3"
+    "turbo": "^2.6.3",
+    "typescript": "catalog:"
   }
 }

@@ -25,6 +25,7 @@
 - [Caveats](#caveats)
 - [Migration](#migration)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -210,6 +211,14 @@ Field factories accept options including `required`, `nullable`, `defaultValue`,
 - [payload-fields](../payload-fields/README.md) — Exposes `./schema` (`schemaFields`) built on `field.native()`
 - [payload-operations](../payload-operations/README.md) — Uses codec-safe Zod schemas for typed RPC contracts
 - [payload-editor](../payload-editor/README.md) — Lexical editor presets for `field.richText()`
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-schema/skills/`:
+
+- `payload-schema-use` — `skills/payload-schema-use/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

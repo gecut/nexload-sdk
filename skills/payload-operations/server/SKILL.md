@@ -1,6 +1,9 @@
 ---
 name: payload-operations-server
-description: "Use for implementing, integrating, reviewing, or diagnosing @nexload-sdk/payload-operations on Payload: createPayloadEndpoints, complete handler trees, required access.default, request body limits via maxBodyBytes, request parsing, CORS and OPTIONS, declared errors, output encoding via z.encodeAsync, request-scoped Local API use, and server-safe failures."
+description: "Use for @nexload-sdk/payload-operations on Payload: createPayloadEndpoints, complete handler trees, required access.default, maxBodyBytes limits, request parsing, CORS and OPTIONS, declared errors, output encoding via z.encodeAsync, request-scoped Local API use, and server-safe failures."
+metadata:
+  package: "@nexload-sdk/payload-operations"
+  audience: consumer
 ---
 
 # Payload Operations Server

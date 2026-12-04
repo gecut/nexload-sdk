@@ -40,6 +40,12 @@ jobs:
       - name: Lint packages
         run: pnpm lint
 
+      - name: Check skills against package exports
+        run: pnpm skills:check
+
+      - name: Audit reasoning skills
+        run: node scripts/audit-reasoning-skills.mjs
+
       - name: Test all packages
         run: pnpm test
 

@@ -22,6 +22,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -169,6 +170,14 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 - [payload-fields](../payload-fields/README.md) — Field factories and `payloadFieldsPlugin` (`order: 900`)
 - [payload-hooks](../payload-hooks/README.md) — Collection `auditPlugin` (`order: 1000`)
 - [persian](../persian/README.md) — Provides `TEHRAN_TIME_ZONE`
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-preset/skills/`:
+
+- `payload-preset` — `skills/payload-preset/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

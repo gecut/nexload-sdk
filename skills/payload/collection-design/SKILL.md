@@ -1,6 +1,6 @@
 ---
 name: payload-collection-design
-description: Design, name, review, and refactor Payload CMS collections and PostgreSQL-backed data relationships. Use whenever choosing embedded fields versus Globals or collections, modeling cardinality and ownership, defining junction collections, naming resources and fields, selecting indexes and constraints, setting deletion behavior, preserving historical snapshots, or auditing a Payload schema for data-model correctness.
+description: "Design, name, review and refactor Payload CMS collections and PostgreSQL relationships: embedded fields versus Globals or collections, cardinality and ownership, junction collections, resource and field naming, indexes and constraints, deletion behavior, historical snapshots, or data-model audits."
 ---
 
 # Payload Collection Design

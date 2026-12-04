@@ -1,0 +1,42 @@
+[
+  {
+    "query": "Jobs die intermittently under load; find the root cause",
+    "should_trigger": true
+  },
+  {
+    "query": "Latency doubled after the last deploy; diagnose why",
+    "should_trigger": true
+  },
+  {
+    "query": "Telemetry says the cache hit rate is 90% but the DB load grew; reconcile this",
+    "should_trigger": true
+  },
+  {
+    "query": "Verify the claim that the memory leak is fixed",
+    "should_trigger": true
+  },
+  {
+    "query": "Production crashes with ECONNRESET every few hours; investigate",
+    "should_trigger": true
+  },
+  {
+    "query": "Design the new notification service",
+    "should_trigger": false
+  },
+  {
+    "query": "Brainstorm alternatives to our search engine",
+    "should_trigger": false
+  },
+  {
+    "query": "Choose between two hosting providers",
+    "should_trigger": false
+  },
+  {
+    "query": "Implement the approved search plan",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a README for the logger package",
+    "should_trigger": false
+  }
+]

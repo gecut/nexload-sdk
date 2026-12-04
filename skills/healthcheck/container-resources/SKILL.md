@@ -1,6 +1,9 @@
 ---
 name: healthcheck-container-resources
-description: Use when implementing, debugging, or reviewing @nexload-sdk/healthcheck-node container resource detection and policy across Docker, Kubernetes, Dokploy, Linux cgroup v1/v2, memory and swap limits, CPU quota/cpuset, fractional CPU, source/confidence evidence, readiness thresholds, collector selection, or cgroup test fixtures.
+description: "Use when implementing, debugging, or reviewing @nexload-sdk/healthcheck-node container resource detection and policy across Docker, Kubernetes, Dokploy, Linux cgroup v1/v2, memory and swap limits, CPU quota/cpuset, fractional CPU, source/confidence evidence, readiness thresholds, collector selection, or cgroup test fixtures."
+metadata:
+  package: "@nexload-sdk/healthcheck-node"
+  audience: consumer
 ---
 
 # Container Resource Health
@@ -16,6 +19,8 @@ Interpret cgroup and host evidence without rounding away limits, confusing unlim
 - Compose with core for manager policy and exporters when resource collectors feed monitoring.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck-node/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use `packages/healthcheck/node/src/cgroup.ts`, root exports, tests, and README. Kernel files and deployment limits are runtime evidence; container platform labels are not proof by themselves.
 

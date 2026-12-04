@@ -1,0 +1,42 @@
+[
+  {
+    "query": "Which nexload-sdk skill covers Payload cache revalidation?",
+    "should_trigger": true
+  },
+  {
+    "query": "What agent skills does @nexload-sdk ship for healthchecks?",
+    "should_trigger": true
+  },
+  {
+    "query": "Find the right skill for adding money fields with @nexload-sdk",
+    "should_trigger": true
+  },
+  {
+    "query": "Where are the skills inside the installed @nexload-sdk packages?",
+    "should_trigger": true
+  },
+  {
+    "query": "List the nexload-sdk skills I can install",
+    "should_trigger": true
+  },
+  {
+    "query": "Add a runAfterCommit callback to send SMS after an order is saved",
+    "should_trigger": false
+  },
+  {
+    "query": "Fix the sitemap that is empty after one source failed",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a React hook for a debounced search input",
+    "should_trigger": false
+  },
+  {
+    "query": "Configure ESLint for a new TypeScript package",
+    "should_trigger": false
+  },
+  {
+    "query": "Explain Jalali to Gregorian conversion",
+    "should_trigger": false
+  }
+]

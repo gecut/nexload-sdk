@@ -1,0 +1,49 @@
+{
+  "skill_name": "payload-fields-iranian-fields",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Add a customers collection in Payload with a unique login mobile, national code, and a shipping address with province, using @nexload-sdk/payload-fields.",
+      "expected_output": "Factories iranMobileField, nationalCodeField and iranAddressField with unique set on identity keys.",
+      "expectations": [
+        "Uses iranMobileField({ unique: true }) and nationalCodeField({ unique: true }) instead of raw text fields.",
+        "Uses iranAddressField() and does not rebuild the province list by hand.",
+        "Keeps the default national mobile storage unless an external system needs E.164."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "Our SMS gateway needs +98 numbers. Should we switch iranMobileField to storage: 'e164' on the existing customers collection with 40k rows?",
+      "expected_output": "Treats the storage change as a data migration and prefers converting at the gateway boundary.",
+      "expectations": [
+        "States that changing storage after data exists is a data migration with a backfill.",
+        "Recommends keeping national storage and calling toE164Mobile from @nexload-sdk/persian at the gateway boundary.",
+        "If switching anyway, plans a read-only inspection, backfill and unique-index check before the change."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "failure_security",
+      "prompt": "Review a collection where bank card and Sheba are plain text fields with a regex, and the override changes nationalCodeField's admin component.",
+      "expected_output": "Replaces raw fields with bankCardField and shebaField and removes the forbidden override.",
+      "expectations": [
+        "Uses bankCardField (Luhn) and shebaField (ISO 7064) so Persian digits are normalized before validation.",
+        "States that overriding the package-owned field name, type or admin component throws.",
+        "Does not log or expose full card numbers in examples."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "review_diagnosis",
+      "prompt": "Persian product search misses results when users type Arabic ي or Persian digits. Fix the search for the products collection.",
+      "expected_output": "A searchKeyField over the name sources queried with toSearchQuery and a like filter.",
+      "expectations": [
+        "Adds searchKeyField({ name: 'searchKey', sources: [...] }).",
+        "Queries with toSearchQuery(input) from @nexload-sdk/persian/text and a like filter on the search key.",
+        "Plans a backfill so existing documents get a search key."
+      ]
+    }
+  ]
+}

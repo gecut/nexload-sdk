@@ -1,0 +1,42 @@
+[
+  {
+    "query": "We chose event-driven order processing; define bounded contexts and who owns order state",
+    "should_trigger": true
+  },
+  {
+    "query": "Design the interface contract between the payment service and checkout",
+    "should_trigger": true
+  },
+  {
+    "query": "Where should the single source of truth for stock levels live across warehouse and shop?",
+    "should_trigger": true
+  },
+  {
+    "query": "Model the failure paths for our SMS notification pipeline",
+    "should_trigger": true
+  },
+  {
+    "query": "Turn the selected multi-tenant direction into explicit seams and data flow",
+    "should_trigger": true
+  },
+  {
+    "query": "Generate many alternative ideas for tenant isolation",
+    "should_trigger": false
+  },
+  {
+    "query": "Decide between Stripe and Zibal for payments",
+    "should_trigger": false
+  },
+  {
+    "query": "Why is p99 latency spiking since Tuesday?",
+    "should_trigger": false
+  },
+  {
+    "query": "Apply the approved migration in phases",
+    "should_trigger": false
+  },
+  {
+    "query": "Change button color to blue",
+    "should_trigger": false
+  }
+]

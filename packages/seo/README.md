@@ -452,3 +452,11 @@ Structured logs use `@nexload-sdk/logger` child loggers (`module: "seo-next"` in
 | `seo.schema.offer_skipped` | `warn` | `resolveSeo` | Product `Offer` omitted from JSON-LD due to invalid or negative price |
 | `seo.redirect.written` | `info` | `nexloadSeo` | Automatic reference redirect row created on published path change |
 | `seo.redirect.preserved` | `info` | `nexloadSeo` | Existing redirect row kept untouched on published path change |
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/seo/skills/`:
+
+- `seo` — `skills/seo/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.

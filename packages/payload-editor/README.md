@@ -24,6 +24,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -172,6 +173,16 @@ export const editor = createEditor({
 
 - [payload-schema](../payload-schema/README.md) — Canonical entity definitions supporting `field.richText()`
 - [payload-fields](../payload-fields/README.md) — Semantic Payload field factories and Admin UI components
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-editor/skills/`:
+
+- `payload-editor-core` — `skills/payload-editor-core/SKILL.md`
+- `payload-editor-extensions` — `skills/payload-editor-extensions/SKILL.md`
+- `payload-editor-presets` — `skills/payload-editor-presets/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

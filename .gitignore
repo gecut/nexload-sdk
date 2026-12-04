@@ -15,3 +15,6 @@ public/dist
 
 output
 .playwright-cli
+# Skills copied into packages at pack time (scripts/skills/pack.mjs)
+/packages/*/skills/
+/packages/healthcheck/*/skills/

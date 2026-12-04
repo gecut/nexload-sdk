@@ -58,6 +58,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "package.json"
   ],
   "publishConfig": {
@@ -69,7 +70,8 @@
     "test": "pnpm build && node --test tests/unit/*.test.mjs",
     "test:sqlite": "pnpm build && node --test 'tests/integration/*.test.mjs'",
     "test:types": "tsc --project tests/types/tsconfig.json",
-    "typecheck": "tsc --project tsconfig.json --noEmit"
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "peerDependencies": {
     "@payloadcms/sdk": ">=3.85.0 <4.0.0",

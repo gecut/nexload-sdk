@@ -11,7 +11,7 @@ Confirmation bias is the tendency to run experiments that seek to confirm a favo
 > **Do not try to prove a hypothesis. Design tests that actively attempt to falsify hypotheses until only one coherent explanation survives.**
 
 An effective discriminating test has two properties:
-1. **High Information Gain:** The outcome cleanly separates competing explanations ($H_A$ survives if $X$, $H_B$ survives if $\neg X$).
+1. **High Information Gain:** The outcome cleanly separates competing explanations (HA survives if X, HB survives if not X).
 2. **Minimal Execution Cost:** It inspects existing logs or static code before running heavy integration or reproduction suites.
 
 ---
@@ -31,7 +31,7 @@ When faced with multiple explanations, construct a discriminator matrix:
 └─────────────────┴──────────────────────┴──────────────────────┘
 ```
 
-A single check of the memory metric immediately eliminates either $H_1$ or ($H_2 \land H_3$).
+A single check of the memory metric immediately eliminates either H1 or (H2 and H3).
 
 ---
 
@@ -39,13 +39,13 @@ A single check of the memory metric immediately eliminates either $H_1$ or ($H_2
 
 ### Step 1: Formulate Mutually Exclusive Explanations
 State at least two hypotheses that cannot both be the primary root cause:
-- $H_1$: The database client connection pool is exhausted due to connection leaks.
-- $H_2$: Database lock contention is causing long-running transactions to block writes.
+- H1: The database client connection pool is exhausted due to connection leaks.
+- H2: Database lock contention is causing long-running transactions to block writes.
 
 ### Step 2: Identify Divergent Predictions
-What must be true in system state if $H_1$ is true versus if $H_2$ is true?
-- If $H_1$: `active_connections == max_connections`, query execution time on Postgres server is low.
-- If $H_2$: `pg_locks` contains granted exclusive locks with waiting queries; connection pool is not necessarily maxed out.
+What must be true in system state if H1 is true versus if H2 is true?
+- If H1: `active_connections == max_connections`, query execution time on Postgres server is low.
+- If H2: `pg_locks` contains granted exclusive locks with waiting queries; connection pool is not necessarily maxed out.
 
 ### Step 3: Select the Cheapest Decisive Check
 Check `pg_stat_activity` and `pg_locks`. This single read query falsifies one of the two hypotheses definitively.

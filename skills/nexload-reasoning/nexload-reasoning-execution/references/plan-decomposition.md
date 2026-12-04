@@ -8,7 +8,7 @@ This reference governs how `nexload-reasoning-execution` breaks complex implemen
 
 A delivery plan must avoid "monolithic execution" where all changes are written at once before testing. An effective plan enforces:
 
-1. **Topological Dependency Ordering:** Dependencies are constructed before dependents (e.g. Models $\rightarrow$ Core Services $\rightarrow$ API Controllers $\rightarrow$ Client Hooks $\rightarrow$ UI).
+1. **Topological Dependency Ordering:** Dependencies are constructed before dependents (e.g. Models → Core Services → API Controllers → Client Hooks → UI).
 2. **Phase Compilability:** After every phase, the repository must compile cleanly (`pnpm build`). Never leave the repository in a broken state across phases.
 3. **Embedded Verification Checkpoints:** Every phase contains an empirical verification command, not a generic assertion.
 

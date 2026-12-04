@@ -1,6 +1,9 @@
 ---
 name: payload-fields-iranian-fields
-description: Use when adding or reviewing the Iranian contact, identity, bank, address, search-key, LTR text, or sort-order factories of @nexload-sdk/payload-fields in a Payload collection - iranMobileField, iranLandlineField, nationalCodeField, legalIdField, postalCodeField, bankCardField, shebaField, iranAddressField, searchKeyField, ltrTextField, sortOrderField - including stored canonical values, default field names, storage format choice, uniqueness, Persian search queries, and backfill. Use a sibling skill for slug, Jalali date, or money fields, and the persian skill for the validators themselves outside Payload.
+description: "Use when adding or reviewing Iranian field factories of @nexload-sdk/payload-fields in a Payload collection: iranMobileField, nationalCodeField, postalCodeField, bankCardField, shebaField, iranAddressField, searchKeyField and siblings; stored values, uniqueness, Persian search, backfill. For validators outside Payload use persian."
+metadata:
+  package: "@nexload-sdk/payload-fields"
+  audience: consumer
 ---
 
 # Payload Fields: Iranian, Search and Utility Fields
@@ -17,6 +20,8 @@ Store Iranian identifiers, contact data, addresses and Persian search keys in on
 - Do not use for validation or normalization outside Payload (use `persian`).
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/payload-fields/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 `packages/payload-fields/src/{contact,identity,bank,address,search,common}/index.ts`, `packages/payload-fields/README.md` (Field catalog, Persian search keys), and the package tests. Validators and normalizers come from `@nexload-sdk/persian`.
 

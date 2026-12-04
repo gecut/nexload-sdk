@@ -34,6 +34,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "CHANGELOG.md",
     "package.json"
@@ -49,7 +50,8 @@
     "test:sqlite": "pnpm build && node --test tests/integration/sqlite.test.mjs",
     "test:postgres": "pnpm build && node --test tests/integration/postgres.test.mjs",
     "test:consumer": "pnpm build && node tests/consumer-smoke.mjs 3.86.0 4.4.3",
-    "test:compat": "pnpm build && node tests/consumer-smoke.mjs"
+    "test:compat": "pnpm build && node tests/consumer-smoke.mjs",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "peerDependencies": {
     "payload": ">=3.85.0 <4.0.0",

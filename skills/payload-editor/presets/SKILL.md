@@ -1,6 +1,9 @@
 ---
 name: payload-editor-presets
-description: Use when selecting, defining, reviewing, or changing @nexload-sdk/payload-editor built-in or custom presets, including feature membership, heading policy, relational depth defaults, override merge behavior, immutability, and SemVer impact.
+description: "Use when selecting, defining, reviewing, or changing @nexload-sdk/payload-editor built-in or custom presets, including feature membership, heading policy, relational depth defaults, override merge behavior, immutability, and SemVer impact."
+metadata:
+  package: "@nexload-sdk/payload-editor"
+  audience: consumer
 ---
 
 # Payload Editor Presets

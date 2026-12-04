@@ -1,6 +1,6 @@
 ---
 name: nexload-cto-review
-description: "Use whenever the user explicitly asks to review, evaluate, or judge proposed or completed Nexload engineering work—such as an architecture, package, public API, subsystem, refactor, runtime boundary, or production-readiness decision—or asks for CTO judgment, overengineering analysis, scoring, or an approval verdict. Strictly review-only even when asked to review and then fix: report only material, traceable findings and never implement, patch, write code, or emit executable fix sequences. Do not use for generic line-by-line diff review or implementation-only tasks."
+description: "Use when the user explicitly asks to review, evaluate or judge Nexload engineering work (architecture, package, public API, refactor, runtime boundary, production readiness) or wants CTO judgment, overengineering analysis, a score or a verdict. Review-only: reports traceable findings, never patches. Not for line-by-line diff review."
 ---
 
 # Nexload CTO Review

@@ -1,6 +1,9 @@
 ---
 name: payload-operations-core
 description: "Use for defining, reviewing, or diagnosing @nexload-sdk/payload-operations contracts, operation trees, Zod codec boundaries, Date handling via z.codec, declared errors, safe results, type inference, public subpaths, and package-wide compatibility. Use the client or server sibling when transport or Payload endpoints are the primary concern."
+metadata:
+  package: "@nexload-sdk/payload-operations"
+  audience: consumer
 ---
 
 # Payload Operations Core
@@ -17,6 +20,8 @@ Define one typed operation contract shared by callers and Payload handlers using
 - Do not use for generic REST design, Payload CRUD, unrelated Zod schemas, or release publishing.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/payload-operations/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Prefer installed exports and declarations. The package exposes explicit subpaths:
 - `@nexload-sdk/payload-operations` (root): `operation`, `defineCMSOperations`, `safe`, `isDefinedError`, `isTimeoutError`, and types (universal; no `payload` or `@payloadcms/sdk`).

@@ -26,6 +26,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -38,7 +39,8 @@
     "test": "pnpm build && PAYLOAD_DISABLE_DEPENDENCY_CHECKER=true node --test test/*.test.mjs && pnpm test:types",
     "test:types": "tsc --project test/types/tsconfig.json",
     "test:consumer": "pnpm build && node test/consumer-smoke.mjs 3.68.5",
-    "test:compat:latest": "pnpm build && node test/consumer-smoke.mjs latest"
+    "test:compat:latest": "pnpm build && node test/consumer-smoke.mjs latest",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "peerDependencies": {
     "@payloadcms/richtext-lexical": ">=3.68.5 <4",

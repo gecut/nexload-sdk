@@ -27,6 +27,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -36,7 +37,8 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepack": "node ../../../scripts/skills/pack.mjs"
   },
   "dependencies": {
     "@nexload-sdk/healthcheck": "workspace:^"

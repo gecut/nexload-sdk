@@ -8,7 +8,7 @@ This reference establishes the epistemic grading system used to audit facts, log
 
 When investigating bugs, outages, or technical disputes, treat information according to strict hierarchy:
 
-$$\text{Tier 1: Runtime Observation} > \text{Tier 2: Code/Config} > \text{Tier 3: Official Docs} > \text{Tier 4: Project Docs} > \text{Tier 5: Inference} > \text{Tier 6: Assumption}$$
+Tier 1: Runtime Observation > Tier 2: Code/Config > Tier 3: Official Docs > Tier 4: Project Docs > Tier 5: Inference > Tier 6: Assumption
 
 ```text
 Tier 1: Runtime Observation

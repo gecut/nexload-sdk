@@ -1,6 +1,9 @@
 ---
 name: persian
 description: "Use when a project handles Persian, Farsi, or Iranian input or output, including mobile numbers, کد ملی (national code), postal codes, landlines, card numbers, Sheba/IBAN, Rial/Toman prices, Jalali/Shamsi dates, relative time, Persian digits, ي/ك normalization, slugs, provinces, or Zod validation of these values."
+metadata:
+  package: "@nexload-sdk/persian"
+  audience: consumer
 ---
 
 # Persian
@@ -8,6 +11,8 @@ description: "Use when a project handles Persian, Farsi, or Iranian input or out
 ## Purpose
 
 Use `@nexload-sdk/persian` for Iranian data and Persian presentation. Check the installed package version and use its public imports.
+
+This skill owns validation, normalization and formatting in plain TypeScript, Zod and UI code. When the value is stored in a Payload collection field, use `payload-fields-iranian-fields` (field factories that call this package) or `payload-fields-money` / `payload-fields-jalali-date`.
 
 ```bash
 pnpm add @nexload-sdk/persian

@@ -24,6 +24,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -129,6 +130,14 @@ const seededCheck = payloadHealthCheck(payload, {
 
 - [healthcheck](../core/README.md) — Core `HealthManager` and `HEALTH_ERROR_CODES`
 - [healthcheck-node](../node/README.md) — Node.js runtime and TCP/DNS probes
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/healthcheck-payload/skills/`:
+
+- `healthcheck-payload` — `skills/healthcheck-payload/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

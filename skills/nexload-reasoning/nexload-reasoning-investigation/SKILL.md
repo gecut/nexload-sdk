@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning-investigation
-description: "Specialist for empirical truth-finding, root-cause diagnosis, causal modeling, hypothesis discrimination, and systematic debugging. Use when encountering system crashes, intermittent errors, performance regressions, contradictory telemetry, or unverified claims. Do not use for brainstorming feature ideas, designing clean-slate architectures, or implementing planned roadmap items."
+description: "Root-cause specialist: evidence gathering, causal models, hypothesis discrimination and systematic debugging. Use for crashes, intermittent errors, performance regressions, contradictory telemetry or unverified claims. Not for brainstorming, clean-slate design, or implementing planned work."
 ---
 
 # Nexload Reasoning: Investigation
@@ -12,7 +12,7 @@ The causal truth-finding engine of the Nexload 6+1 ecosystem. Its mission is to 
 Every investigation pass operates under these binding invariants:
 
 1. **Evidence Hierarchy (Grounding Gate):**
-   $$\text{Runtime Observation} > \text{Code/Config} > \text{Official Docs} > \text{Project Docs} > \text{Inference} > \text{Assumption}$$
+   Runtime Observation > Code/Config > Official Docs > Project Docs > Inference > Assumption
    Observations must be directly verifiable. Tag unverified claims explicitly as `[ASSUMPTION]` or `[UNKNOWN]`.
 2. **Inspect Before Ask:**
    Never ask the user for stack traces, environment variables, logs, or system versions if they are accessible via available tools or workspace files.
@@ -31,6 +31,14 @@ Every investigation pass operates under these binding invariants:
 
 ---
 
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+Pair: `superpowers:systematic-debugging` owns the debugging loop. Use the evidence hierarchy and discriminator tests below inside its hypothesis step.
+
+---
+
 ## Trigger Boundary
 
 ### When to Activate
@@ -41,10 +49,10 @@ Every investigation pass operates under these binding invariants:
 - Failed verification handoffs escalated from `nexload-reasoning-execution`.
 
 ### When NOT to Activate
-- Generating alternative product features $\rightarrow$ `nexload-reasoning-ideation`.
-- Structuring system boundaries or interface contracts $\rightarrow$ `nexload-reasoning-design`.
-- Evaluating business or architectural trade-offs $\rightarrow$ `nexload-reasoning-evaluation`.
-- Writing or refactoring routine code $\rightarrow$ `nexload-reasoning-execution`.
+- Generating alternative product features → `nexload-reasoning-ideation`.
+- Structuring system boundaries or interface contracts → `nexload-reasoning-design`.
+- Evaluating business or architectural trade-offs → `nexload-reasoning-evaluation`.
+- Writing or refactoring routine code → `nexload-reasoning-execution`.
 
 ---
 
@@ -63,11 +71,11 @@ Every investigation pass operates under these binding invariants:
                       │
                       ▼
          3. GENERATE HYPOTHESES
-        ($H_1, H_2, \dots, H_n$ competing)
+        (H1, H2, …, Hn competing)
                       │
                       ▼
       4. DESIGN DISCRIMINATOR TESTS
-     (Cheapest test that falsifies $\ge 1$ H)
+     (Cheapest test that falsifies ≥ 1 H)
                       │
                       ▼
          5. EXECUTE TEST & UPDATE
@@ -94,7 +102,7 @@ Collect and audit raw facts using the [Evidence Audit](references/evidence-audit
 ### 2. Reproduce or Isolate
 Establish the cheapest reproducible check: a minimal unit test, curl command, script invocation, or static code trace. If non-deterministic, isolate the environmental variables (concurrency, data volume, clock drift).
 
-### 3. Generate Competing Hypotheses ($H_1 \dots H_n$)
+### 3. Generate Competing Hypotheses (H1 … Hn)
 Formulate at least 2–3 distinct, falsifiable explanations. Never stop at the first plausible guess. Use [Systematic Debugging](references/systematic-debugging.md) to explore:
 - Code defect (logic error, type coercion, off-by-one).
 - State/concurrency defect (race condition, stale lock, cache invalidation).
@@ -102,8 +110,8 @@ Formulate at least 2–3 distinct, falsifiable explanations. Never stop at the f
 - Dependency/version defect (transitive package break, runtime mismatch).
 
 ### 4. Design & Execute Discriminator Tests
-Apply the [Hypothesis Discriminator](references/hypothesis-discriminator.md) methodology. Identify an observation $E$ where:
-$$\text{If } H_1 \text{ is true} \implies E \text{ occurs}; \quad \text{If } H_2 \text{ is true} \implies E \text{ does NOT occur}$$
+Apply the [Hypothesis Discriminator](references/hypothesis-discriminator.md) methodology. Identify an observation E where:
+If H1 is true, E occurs; if H2 is true, E does NOT occur.
 Run the cheapest discriminator first (log inspection > unit test > reproduction script > full rebuild).
 
 ### 5. Confirm Root Cause & Assess Blast Radius

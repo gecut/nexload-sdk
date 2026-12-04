@@ -1,6 +1,9 @@
 ---
 name: healthcheck-nextjs-routes
-description: Use when wiring @nexload-sdk/healthcheck-next into Next.js App Router liveness, readiness, startup, diagnostics, or metrics route modules, including a server-only manager singleton, GET/HEAD behavior, scope and status policy, no-store route constants, response formats, and fail-closed route protection. Do not use for non-Next servers.
+description: "Use when wiring @nexload-sdk/healthcheck-next into Next.js App Router liveness, readiness, startup, diagnostics, or metrics route modules, including a server-only manager singleton, GET/HEAD behavior, scope and status policy, no-store route constants, response formats, and fail-closed route protection. Do not use for non-Next servers."
+metadata:
+  package: "@nexload-sdk/healthcheck-next"
+  audience: consumer
 ---
 
 # Next.js Health Routes
@@ -16,6 +19,8 @@ Build deterministic App Router health endpoints around one server-only manager w
 - Compose with diagnostics security whenever details, diagnostics, metrics, auth, IP allowlists, or proxy trust enter scope.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck-next/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use `packages/healthcheck/next/src/index.ts`, its tests/README, core HTTP/serializer contracts, and the actual Next route modules. Generated docs are secondary.
 

@@ -25,6 +25,7 @@
 - [Caveats](#caveats)
 - [Migration](#migration)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -461,6 +462,16 @@ const body = stringifyHealthJson(report, { includeDetails: false, redact: true }
 - [healthcheck-prometheus](../prometheus/README.md) — Prometheus / OpenMetrics text serializer
 - [healthcheck-otel](../otel/README.md) — OpenTelemetry resource and metric mappers
 - [healthcheck-payload](../payload/README.md) — Payload CMS readiness check
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/healthcheck/skills/`:
+
+- `healthcheck-core` — `skills/healthcheck-core/SKILL.md`
+- `healthcheck-custom-checks` — `skills/healthcheck-custom-checks/SKILL.md`
+- `healthcheck-diagnostics-security` — `skills/healthcheck-diagnostics-security/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

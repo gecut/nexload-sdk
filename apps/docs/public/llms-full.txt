@@ -6,6 +6,16 @@ Production package skills for Healthcheck, Payload CMS, and Persian data.
 **Canonical page:** https://gecut.github.io/nexload-sdk/agents/domain-skills/
 Tier 3 skills encode **deep operational invariants** for specific packages within the Nexload ecosystem. When your coding assistant works on health checks or Payload CMS, these skills ensure immediate, zero-shot compliance with runtime safety contracts.
 
+## Skill index and shipped copies
+
+* **`nexload-sdk`** (`--skill nexload-sdk`) maps every package and task to the skill that owns it. Install it first.
+* **`payload-feature-workflow`** (`--skill payload-feature-workflow`) sequences the domain skills for an end-to-end Payload feature.
+* Every published package also ships its own skills at `node_modules/@nexload-sdk/<package>/skills/<skill-name>/SKILL.md`, matching the installed version. Point your agent there from `AGENTS.md`, for example: load `node_modules/@nexload-sdk/logger/skills/logger/SKILL.md` before changing logging.
+
+```bash
+npx skills add gecut/nexload-sdk --skill nexload-sdk
+```
+
 ***
 
 ## 1. Healthcheck & Observability Skills
@@ -15,7 +25,7 @@ Designed to accompany `@nexload-sdk/healthcheck` across containerized and cloud 
 ### Core & Runtime Probes
 
 * **`healthcheck-core`** (`--skill healthcheck-core`)
-  * **Mission**: Defines health managers, collectors, checks, timeouts, status aggregation (`UP`, `DEGRADED`, `DOWN`), and report serialization.
+  * **Mission**: Defines health managers, collectors, checks, timeouts, status aggregation (`ok`, `degraded`, `unhealthy`), and report serialization.
   * **Trigger**: Initializing health check architectures; defining system check scopes; orchestrating health managers.
   * **Boundary**: Writing framework HTTP route handlers; parsing Linux cgroup files.
 
@@ -28,6 +38,11 @@ Designed to accompany `@nexload-sdk/healthcheck` across containerized and cloud 
   * **Mission**: Implements no-store, zero-cache route handlers (`/api/health`, `/api/ready`) in Next.js App Router with proxy protection.
   * **Trigger**: Next.js health endpoints; Kubernetes/Dokploy liveness and readiness probes; proxy authorization.
   * **Boundary**: Express/Fastify apps; creating custom database checks from scratch.
+
+* **`healthcheck-bun`** (`--skill healthcheck-bun`)
+  * **Mission**: Wires the manager into a `Bun.serve` service with `bunRuntimeAdapter`, `bunRuntimeInfoCheck`, and `bunServerMetricsCheck`.
+  * **Trigger**: Bun HTTP services; Bun health routes in a `fetch` handler; Bun diagnostics.
+  * **Boundary**: Container memory limits (the Bun adapter does not read cgroups); Next.js routes.
 
 ```bash
 npx skills add gecut/nexload-sdk --skill healthcheck-nextjs-routes
@@ -681,6 +696,21 @@ npx skills add gecut/nexload-sdk --skill nexload-reasoning-evaluation
 ```bash
 npx skills add gecut/nexload-sdk --skill nexload-reasoning-execution
 ```
+
+***
+
+## Coexistence with superpowers
+
+When the superpowers plugin is installed, its process skills own the workflow and its artifacts; each specialist then works as a checklist inside that flow instead of running its own state machine.
+
+| Specialist | superpowers skill that owns the workflow |
+| --- | --- |
+| `nexload-reasoning-discovery` | `superpowers:brainstorming` |
+| `nexload-reasoning-ideation` | `superpowers:brainstorming` |
+| `nexload-reasoning-design` | `superpowers:brainstorming` (design section) |
+| `nexload-reasoning-investigation` | `superpowers:systematic-debugging` |
+| `nexload-reasoning-evaluation` | none; the specialist owns option comparison (`nexload-cto-review` judges finished work on request) |
+| `nexload-reasoning-execution` | `superpowers:writing-plans`, `superpowers:executing-plans` / `superpowers:subagent-driven-development`, `superpowers:verification-before-completion` |
 
 ***
 

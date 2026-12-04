@@ -1,6 +1,9 @@
 ---
 name: healthcheck-core
-description: Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+description: "Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation."
+metadata:
+  package: "@nexload-sdk/healthcheck"
+  audience: consumer
 ---
 
 # Healthcheck Core
@@ -16,6 +19,8 @@ Build or review the orchestration layer around `@nexload-sdk/healthcheck` withou
 - Compose with `healthcheck-custom-checks` when adding a new check and with `healthcheck-diagnostics-security` when exposing report data.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Treat package source and tests as authoritative. README examples must agree with exports in `packages/healthcheck/core/src/index.ts`; skills and docs never override runtime behavior.
 

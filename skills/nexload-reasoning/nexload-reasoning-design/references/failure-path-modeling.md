@@ -37,7 +37,7 @@ Systems frequently break not because their core logic is flawed, but because edg
 
 ### C. Compensation & Rollbacks (Sagas)
 - For multi-step workflows that cross database boundaries:
-  - Define compensating actions for every forward step (e.g., Step 1: Charge Card $\rightarrow$ Compensation 1: Refund Card).
+  - Define compensating actions for every forward step (e.g., Step 1: Charge Card → Compensation 1: Refund Card).
   - Define dead-letter routing and human alerting when compensation itself fails.
 
 ---
@@ -45,6 +45,6 @@ Systems frequently break not because their core logic is flawed, but because edg
 ## 3. Graceful Degradation Patterns
 
 When an auxiliary dependency fails, design fallback behavior:
-- If recommendation engine is down $\rightarrow$ return static top 10 popular products.
-- If search cluster is down $\rightarrow$ fallback to simple database `LIKE` query or cached index.
-- If notification service is down $\rightarrow$ queue event in transactional outbox table for later delivery.
+- If recommendation engine is down → return static top 10 popular products.
+- If search cluster is down → fallback to simple database `LIKE` query or cached index.
+- If notification service is down → queue event in transactional outbox table for later delivery.

@@ -4,9 +4,9 @@ This reference defines the verification rules of `nexload-reasoning-execution`, 
 
 ---
 
-## 1. The Core Invariant: Claim $\equiv$ Evidence
+## 1. The Core Invariant: Claim ≡ Evidence
 
-> **"Builds" $\neq$ "Works". "Configured" $\neq$ "Exposed".**  
+> **"Builds" ≠ "Works". "Configured" ≠ "Exposed".**  
 > An agent must never assert that a task is complete without producing empirical evidence that precisely matches the scope of the claim.
 
 ```text

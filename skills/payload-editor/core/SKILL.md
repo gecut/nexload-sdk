@@ -1,6 +1,9 @@
 ---
 name: payload-editor-core
-description: Use when integrating, changing, or reviewing the @nexload-sdk/payload-editor public interface, semantic feature definitions, merge and error contracts, Payload version compatibility, ESM packaging, or package-wide validation. Use the preset or extensions sibling when that is the primary task.
+description: "Use when integrating, changing, or reviewing the @nexload-sdk/payload-editor public interface, semantic feature definitions, merge and error contracts, Payload version compatibility, ESM packaging, or package-wide validation. Use the preset or extensions sibling when that is the primary task."
+metadata:
+  package: "@nexload-sdk/payload-editor"
+  audience: consumer
 ---
 
 # Payload Editor Core

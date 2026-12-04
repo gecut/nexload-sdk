@@ -18,7 +18,7 @@ A frequent anti-pattern in technical evaluations is assigning arbitrary 1–10 s
 
 Before building any comparison table, prune dominated candidates:
 
-$$\text{Option } B \text{ is dominated by } A \iff (\forall c \in \text{Criteria}, A \ge B) \land (\exists c \in \text{Criteria}, A > B)$$
+Option B is dominated by option A when A is at least as good as B on every criterion and strictly better on at least one.
 
 If Option A is simpler, has zero new dependencies, has lower latency, and Option B offers no tangible advantage other than "hypothetical flexibility", **Option B is pruned immediately**.
 

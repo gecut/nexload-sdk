@@ -24,6 +24,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -171,6 +172,14 @@ Metrics route options also include `prefix` (string, default `"nexload"`) and `d
 - [healthcheck](../core/README.md) — Core `HealthManager` and status policies
 - [healthcheck-node](../node/README.md) — Node.js runtime adapter for Next.js `runtime = "nodejs"`
 - [healthcheck-prometheus](../prometheus/README.md) — Prometheus and OpenMetrics serializers used by `createNextMetricsRoute`
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/healthcheck-next/skills/`:
+
+- `healthcheck-nextjs-routes` — `skills/healthcheck-nextjs-routes/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

@@ -1,6 +1,9 @@
 ---
 name: payload-fields-money
-description: Use when adding, migrating, debugging, or reviewing @nexload-sdk/payload-fields money behavior, including integer minor-unit persistence and APIs, explicit major-unit parsing, IRR/IRT or custom currency fraction digits, Persian/Arabic numeric input, safe integers and precision, negative policy, min/max bounds, display formatting, consumer validation order, Admin behavior, or money data migration.
+description: "Use when adding, migrating, debugging or reviewing @nexload-sdk/payload-fields money: integer minor-unit storage, major-unit parsing, IRR/IRT or custom fraction digits, Persian/Arabic digit input, safe-integer precision, negative policy, min/max bounds, display formatting, Admin behavior, or money data migration."
+metadata:
+  package: "@nexload-sdk/payload-fields"
+  audience: consumer
 ---
 
 # Payload Money Fields

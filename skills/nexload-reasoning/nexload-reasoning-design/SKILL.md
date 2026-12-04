@@ -1,6 +1,6 @@
 ---
 name: nexload-reasoning-design
-description: "Specialist for architectural synthesis, bounded contexts, single source of truth (SSOT) allocation, interface contracts, state ownership, and failure path modeling. Use when a selected direction or candidate concept needs internal coherence, explicit seams, data flow topologies, or robust error semantics. Do not use for unconstrained brainstorming, final commercial evaluation, or task-by-task execution."
+description: "Architecture synthesis specialist: bounded contexts, single source of truth, interface contracts, state ownership, data flow and failure paths. Use when a chosen direction needs internal coherence and explicit seams. Not for brainstorming (ideation), choosing between options (evaluation), or step-by-step delivery (execution)."
 ---
 
 # Nexload Reasoning: Design
@@ -30,6 +30,14 @@ Every design pass operates under these binding invariants:
 
 ---
 
+## Coexistence with superpowers
+
+If the superpowers plugin is installed, its process skills own the workflow, its steps and its artifacts (specs, plans). Do not run this skill's state machine in parallel with them. Apply this skill's invariants as a checklist inside the superpowers flow, and its output template only when no superpowers artifact covers the same content.
+
+Pair: `superpowers:brainstorming` owns the design section of the spec. Use the seam, ownership and failure-path rules below to check that section.
+
+---
+
 ## Trigger Boundary
 
 ### When to Activate
@@ -39,10 +47,10 @@ Every design pass operates under these binding invariants:
 - Defining failure modes, retry rules, idempotency keys, and transaction boundaries.
 
 ### When NOT to Activate
-- Brainstorming broad alternatives from scratch $\rightarrow$ `nexload-reasoning-ideation`.
-- Comparing and choosing between two viable architecture proposals $\rightarrow$ `nexload-reasoning-evaluation`.
-- Investigating runtime crashes or bugs $\rightarrow$ `nexload-reasoning-investigation`.
-- Writing or refactoring implementation code $\rightarrow$ `nexload-reasoning-execution`.
+- Brainstorming broad alternatives from scratch → `nexload-reasoning-ideation`.
+- Comparing and choosing between two viable architecture proposals → `nexload-reasoning-evaluation`.
+- Investigating runtime crashes or bugs → `nexload-reasoning-investigation`.
+- Writing or refactoring implementation code → `nexload-reasoning-execution`.
 
 ---
 

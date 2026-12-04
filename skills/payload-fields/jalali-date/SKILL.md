@@ -1,6 +1,9 @@
 ---
 name: payload-fields-jalali-date
-description: Use when adding, migrating, debugging, or reviewing @nexload-sdk/payload-fields Jalali date behavior, including native ISO persistence, Persian presentation, display timezone boundaries, dayOnly/dayAndTime/timeOnly/monthOnly picker modes, canonical local noon, Jalali month normalization, null/clear behavior, virtual Jalali timestamps, Admin UI limitations, or date-focused tests.
+description: "Use when adding, migrating, debugging or reviewing @nexload-sdk/payload-fields Jalali dates: ISO persistence, Persian display, display timezone, dayOnly/dayAndTime/timeOnly/monthOnly pickers, canonical local noon, month normalization, null and clear behavior, virtual Jalali timestamps, Admin UI limits, or date tests."
+metadata:
+  package: "@nexload-sdk/payload-fields"
+  audience: consumer
 ---
 
 # Payload Jalali Date Fields

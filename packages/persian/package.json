@@ -89,6 +89,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -99,7 +100,8 @@
     "build": "node esbuild.config.mjs",
     "lint": "eslint .",
     "test": "pnpm build && node --test test/*.test.mjs",
-    "test:tz": "pnpm build && TZ=America/New_York node --test test/calendar.test.mjs test/date.test.mjs"
+    "test:tz": "pnpm build && TZ=America/New_York node --test test/calendar.test.mjs test/date.test.mjs",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "engines": {
     "node": ">=20"

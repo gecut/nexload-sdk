@@ -85,6 +85,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -97,7 +98,8 @@
     "test": "pnpm build && node --test test/*.test.mjs",
     "test:tz": "pnpm build && TZ=America/New_York node --test test/jalali.test.mjs",
     "test:sqlite": "pnpm build && node --test test/integration/sqlite.test.mjs test/integration/search-key.sqlite.test.mjs",
-    "test:postgres": "pnpm build && node --test test/integration/search-key.postgres.test.mjs"
+    "test:postgres": "pnpm build && node --test test/integration/search-key.postgres.test.mjs",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "dependencies": {
     "react-day-picker": "^9.12.0",

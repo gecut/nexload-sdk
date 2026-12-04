@@ -23,6 +23,7 @@
 - [Caveats](#caveats)
 - [Migration](#migration)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -219,6 +220,14 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 
 - [logger](../logger/README.md) — Default structured logger used by `auditPlugin`
 - [payload-preset](../payload-preset/README.md) — Composed Payload preset that bundles `auditPlugin`
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-hooks/skills/`:
+
+- `payload-hooks` — `skills/payload-hooks/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

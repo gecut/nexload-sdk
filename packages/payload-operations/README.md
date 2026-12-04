@@ -26,6 +26,7 @@
 - [Caveats](#caveats)
 - [Migration](#migration)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -261,6 +262,16 @@ Unexpected failures answer `500 INTERNAL_SERVER_ERROR` with a generic body. This
 
 - [payload-schema](../payload-schema/README.md) — Codec-safe entity schemas that compose with operation outputs
 - [payload-hooks](../payload-hooks/README.md) — Collection audit logging for Payload
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-operations/skills/`:
+
+- `payload-operations-client` — `skills/payload-operations-client/SKILL.md`
+- `payload-operations-core` — `skills/payload-operations-core/SKILL.md`
+- `payload-operations-server` — `skills/payload-operations-server/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

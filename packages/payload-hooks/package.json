@@ -26,6 +26,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "package.json"
   ],
@@ -36,7 +37,8 @@
     "build": "node esbuild.config.mjs",
     "lint": "eslint .",
     "test": "pnpm build && node --test test/*.test.mjs",
-    "test:integration": "pnpm build && node --test --test-force-exit test/integration/*.test.mjs"
+    "test:integration": "pnpm build && node --test --test-force-exit test/integration/*.test.mjs",
+    "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "dependencies": {
     "@nexload-sdk/logger": "workspace:^"

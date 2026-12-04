@@ -25,6 +25,7 @@
 - [Caveats](#caveats)
 - [Migration](#migration)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -258,6 +259,18 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 - [persian](../persian/README.md) — Core Persian/Iranian normalization and validation primitives
 - [payload-schema](../payload-schema/README.md) — Canonical entity definitions used by `./schema`
 - [payload-preset](../payload-preset/README.md) — Composed preset that includes `payloadFieldsPlugin()`
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/payload-fields/skills/`:
+
+- `payload-fields-core` — `skills/payload-fields-core/SKILL.md`
+- `payload-fields-iranian-fields` — `skills/payload-fields-iranian-fields/SKILL.md`
+- `payload-fields-jalali-date` — `skills/payload-fields-jalali-date/SKILL.md`
+- `payload-fields-money` — `skills/payload-fields-money/SKILL.md`
+- `payload-fields-slug` — `skills/payload-fields-slug/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

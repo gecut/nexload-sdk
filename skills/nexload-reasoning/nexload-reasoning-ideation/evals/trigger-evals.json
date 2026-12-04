@@ -1,0 +1,42 @@
+[
+  {
+    "query": "Give us fundamentally different approaches to inventory sync between stores",
+    "should_trigger": true
+  },
+  {
+    "query": "We keep defaulting to cron jobs; explore non-obvious alternatives for order expiry",
+    "should_trigger": true
+  },
+  {
+    "query": "Brainstorm product mechanisms for reducing cart abandonment in Iran",
+    "should_trigger": true
+  },
+  {
+    "query": "Escape our current caching pattern and propose alternative architectures",
+    "should_trigger": true
+  },
+  {
+    "query": "List diverse ways to let vendors customise product pages without code",
+    "should_trigger": true
+  },
+  {
+    "query": "Pick the best of these three queue options and justify it",
+    "should_trigger": false
+  },
+  {
+    "query": "Why does the build fail on CI?",
+    "should_trigger": false
+  },
+  {
+    "query": "Execute the migration plan we approved yesterday",
+    "should_trigger": false
+  },
+  {
+    "query": "Review this PR for bugs",
+    "should_trigger": false
+  },
+  {
+    "query": "Write unit tests for slugify",
+    "should_trigger": false
+  }
+]

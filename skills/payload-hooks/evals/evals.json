@@ -1,0 +1,50 @@
+{
+  "skill_name": "payload-hooks",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "When an order's status becomes shipped, send the customer an SMS. The orders collection is in a Payload app without @nexload-sdk/payload-preset.",
+      "expected_output": "afterCommitPlugin installed and the SMS enqueued through runAfterCommit from afterChange with a per-document key.",
+      "expectations": [
+        "Adds afterCommitPlugin() to plugins because no preset installs it.",
+        "Calls runAfterCommit(req, key, fn) from afterChange, not a direct SMS call inside the hook.",
+        "Uses a key unique per effect and document, such as sms:order:${doc.id}.",
+        "Keeps fn short: enqueue and return, no long network wait."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "edge_case",
+      "prompt": "In one afterChange hook we register runAfterCommit(req, `notify:${doc.id}`, sendEmail) and then runAfterCommit(req, `notify:${doc.id}`, sendSms). Only the SMS goes out. Why?",
+      "expected_output": "Explains last-wins key replacement inside one transaction and gives each effect its own key.",
+      "expectations": [
+        "States that the same key in the same transaction replaces the earlier callback and keeps its first position.",
+        "Uses different keys per effect, for example email:order:${doc.id} and sms:order:${doc.id}.",
+        "Does not claim keys deduplicate across transactions."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "failure_security",
+      "prompt": "A payment webhook must be delivered even if the Node process crashes right after the order is saved. The team wants runAfterCommit for it.",
+      "expected_output": "Rejects runAfterCommit as the delivery guarantee and proposes an outbox row written in the same transaction plus a worker.",
+      "expectations": [
+        "States that runAfterCommit is in-memory and a crash after commit loses the callback.",
+        "Writes an outbox row with the same req so it commits atomically with the order.",
+        "Leaves runAfterCommit only for best-effort nudges such as waking the worker."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "review_diagnosis",
+      "prompt": "Review: a beforeChange hook calls runAfterCommit to send a welcome email, and auditPlugin({ collections: ['users'] }) throws at startup with unknown collection \"users\".",
+      "expected_output": "Moves registration to afterChange and declares the auth collection explicitly so auditPlugin can see it.",
+      "expectations": [
+        "Rejects registering in beforeChange because the write may still fail; registers after the write succeeded.",
+        "Explains that Payload creates the implicit users collection after plugins run, so it must be declared explicitly.",
+        "Keeps audit hooks log-only and does not log emails, tokens or passwords."
+      ]
+    }
+  ]
+}

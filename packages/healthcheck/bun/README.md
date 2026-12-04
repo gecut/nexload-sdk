@@ -24,6 +24,7 @@
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
 - [Related packages](#related-packages)
+- [Agent skills](#agent-skills)
 - [License](#license)
 
 ## Overview
@@ -114,6 +115,14 @@ const runtimeCheck = bunRuntimeInfoCheck({ scopes: ["diagnostics"] });
 
 - [healthcheck](../core/README.md) — Core `HealthManager` and runtime-neutral checks
 - [healthcheck-prometheus](../prometheus/README.md) — Prometheus text exporter
+
+## Agent skills
+
+This package ships agent skills that match its version. After install they are at `node_modules/@nexload-sdk/healthcheck-bun/skills/`:
+
+- `healthcheck-bun` — `skills/healthcheck-bun/SKILL.md`
+
+Point your coding agent at them from `AGENTS.md`, or install from the repository with `npx skills add gecut/nexload-sdk --skill <name>`.
 
 ## License
 

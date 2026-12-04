@@ -1,6 +1,9 @@
 ---
 name: seo
-description: "Use when adding or reviewing SEO in a Payload CMS + Next.js App Router project with @nexload-sdk/seo: page metadata, canonical URLs, Open Graph, JSON-LD (Product, Article, Organization, BreadcrumbList), sitemap.ts, robots.ts, AI crawler rules (GPTBot, ClaudeBot, OAI-SearchBot, PerplexityBot), noindex vs robots.txt, Persian or percent-encoded slugs, IRT/IRR prices in schema, a seo-settings admin screen, publishedAt/contentUpdatedAt freshness, or automatic redirects when a slug changes. Also use when a sitemap is empty because one source failed, a title template applies twice, or old URLs 404 after a rename. Do not use for cache revalidation (use payload-revalidate), Persian text normalization (use persian), or logging (use logger)."
+description: "Use when adding or reviewing SEO in Payload CMS + Next.js App Router with @nexload-sdk/seo: metadata, canonical URLs, Open Graph, JSON-LD, sitemap.ts, robots.ts and AI crawler rules, Persian slugs, IRT/IRR prices, the seo-settings global, freshness dates, slug-change redirects, an empty sitemap or a doubled title template."
+metadata:
+  package: "@nexload-sdk/seo"
+  audience: consumer
 ---
 
 # SEO

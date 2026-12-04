@@ -1,6 +1,9 @@
 ---
 name: healthcheck-payload
-description: Use when integrating or reviewing @nexload-sdk/healthcheck-payload for Payload CMS dependency readiness, including the deterministic payload.find query contract, small limit and zero depth, optional where filters, expectedMinDocuments and empty-collection semantics, timeout normalization, readiness criticality, failure privacy, and adapter tests.
+description: "Use when integrating or reviewing @nexload-sdk/healthcheck-payload for Payload CMS dependency readiness, including the deterministic payload.find query contract, small limit and zero depth, optional where filters, expectedMinDocuments and empty-collection semantics, timeout normalization, readiness criticality, failure privacy, and adapter tests."
+metadata:
+  package: "@nexload-sdk/healthcheck-payload"
+  audience: consumer
 ---
 
 # Payload CMS Healthcheck
@@ -16,6 +19,8 @@ Verify Payload availability with a small deterministic query that gates readines
 - Compose with core for manager policy and Next/security skills when serving the report.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck-payload/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Use `packages/healthcheck/payload/src/index.ts`, its tests, README, and root package export. Do not import Payload through the core package.
 

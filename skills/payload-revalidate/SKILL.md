@@ -1,6 +1,9 @@
 ---
 name: payload-revalidate
-description: "Use when wiring, reviewing, or testing Payload CMS to Next.js cache revalidation with @nexload-sdk/payload-revalidate, configuring createRevalidator, composing hooks() or globalHooks(), designing tag/path rules, handling bulk skipRevalidate + send() jobs, or mounting createRevalidateHandler. Decides signed vs allowUnsigned receiver security, locale-scoped tags, custom isPublic predicates, flush() boundaries, and createTestRevalidator setup. Do not use for top-level Payload preset or collection audit logging (use payload-preset or payload-hooks/auditPlugin), general logging (use logger), Persian normalization/search keys (use persian), or standalone Next.js ISR without Payload."
+description: "Use when wiring, reviewing or testing Payload CMS to Next.js cache revalidation with @nexload-sdk/payload-revalidate: createRevalidator, hooks() and globalHooks(), tag and path rules, bulk skipRevalidate + send(), createRevalidateHandler, signed vs allowUnsigned receivers, locale tags, isPublic, flush() and createTestRevalidator."
+metadata:
+  package: "@nexload-sdk/payload-revalidate"
+  audience: consumer
 ---
 
 # Payload Revalidate
@@ -21,6 +24,8 @@ Wire per-transaction Payload CMS cache revalidation hooks (`hooks()`, `globalHoo
 - Do not use for standalone Next.js ISR/cache setups unrelated to Payload CMS.
 
 ## Source of truth
+
+Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/payload-revalidate/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
 Treat package implementation and README as authoritative:
 - `packages/payload-revalidate/README.md`: setup, proxy blocking snippets, shared tag map, limitations.
