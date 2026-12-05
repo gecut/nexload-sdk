@@ -32,9 +32,23 @@ function run(bin, args, cwd = root) {
 }
 
 function git(cwd, ...args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_EMAIL: "t@example.com",
+      GIT_AUTHOR_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@example.com",
+      GIT_COMMITTER_NAME: "t",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+  });
 
   assert.equal(result.status, 0, result.stderr);
+
+  return result.stdout;
 }
 
 for (const bin of BINARIES) {
@@ -128,6 +142,53 @@ for (const bin of BINARIES) {
       assert.match(result.stdout, /eslint: not run \(not installed\)/);
       assert.match(result.stdout, /enola: /);
       assert.match(result.stdout, /verify: \d+ violation\(s\); not run: /);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify with unknown --base exits 2`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "doctrine-badbase-"));
+
+    try {
+      git(dir, "init", "-q");
+      writeFileSync(join(dir, "a.txt"), "a\n");
+      git(dir, "add", "a.txt");
+      git(dir, "commit", "-q", "-m", "first");
+
+      const result = run(bin, ["verify", "--base", "nosuchref"], dir);
+
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /nosuchref/);
+      assert.doesNotMatch(result.stdout, /no changed files/);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify --base reports file committed after base`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "doctrine-base-"));
+
+    try {
+      git(dir, "init", "-q");
+      writeFileSync(join(dir, "a.txt"), "a\n");
+      git(dir, "add", "a.txt");
+      git(dir, "commit", "-q", "-m", "first");
+
+      const first = git(dir, "rev-parse", "HEAD").trim();
+
+      mkdirSync(join(dir, "src/modules/products"), { recursive: true });
+      writeFileSync(
+        join(dir, "src/modules/products/ProductCard.tsx"),
+        "export const x = 1;\n",
+      );
+      git(dir, "add", ".");
+      git(dir, "commit", "-q", "-m", "second");
+
+      const result = run(bin, ["verify", "--base", first], dir);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, /\[ST-06\]/);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

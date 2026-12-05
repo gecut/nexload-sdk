@@ -34,6 +34,12 @@ function err(text: string): void {
   process.stderr.write(`${text}\n`);
 }
 
+function usageError(): number {
+  process.stderr.write(USAGE);
+
+  return 2;
+}
+
 function runNames(paths: string[]): number {
   const cwd = process.cwd();
   let violations = 0;
@@ -77,10 +83,27 @@ function runSuggest(args: string[]): number {
   return 0;
 }
 
-function git(args: string[]): { status: number; stdout: string } {
+function git(args: string[]): { status: number; stderr: string; stdout: string } {
   const result = spawnSync("git", args, { encoding: "utf8" });
 
-  return { status: result.status ?? 2, stdout: result.stdout };
+  return {
+    status: result.status ?? 2,
+    stderr: result.stderr,
+    stdout: result.stdout,
+  };
+}
+
+/** Runs git and returns stdout lines; throws on a non-zero exit. */
+function gitLines(args: string[]): string[] {
+  const result = git(args);
+
+  if (result.status !== 0) {
+    throw new Error(
+      `git ${args.join(" ")} failed: ${result.stderr.trim() || `exit ${String(result.status)}`}`,
+    );
+  }
+
+  return lines(result.stdout);
 }
 
 function lines(text: string): string[] {
@@ -99,30 +122,22 @@ function changedFiles(base: string | undefined): string[] {
   if (hasHead) {
     const range = base === undefined ? "HEAD" : `${base}...HEAD`;
 
-    for (const file of lines(
-      git(["diff", "--name-only", "--relative", filter, range]).stdout,
-    )) {
+    for (const file of gitLines(["diff", "--name-only", "--relative", filter, range])) {
       found.add(file);
     }
 
     if (base !== undefined) {
-      for (const file of lines(
-        git(["diff", "--name-only", "--relative", filter, "HEAD"]).stdout,
-      )) {
+      for (const file of gitLines(["diff", "--name-only", "--relative", filter, "HEAD"])) {
         found.add(file);
       }
     }
   } else {
-    for (const file of lines(
-      git(["diff", "--name-only", "--relative", filter, "--cached"]).stdout,
-    )) {
+    for (const file of gitLines(["diff", "--name-only", "--relative", filter, "--cached"])) {
       found.add(file);
     }
   }
 
-  for (const file of lines(
-    git(["ls-files", "--others", "--exclude-standard"]).stdout,
-  )) {
+  for (const file of gitLines(["ls-files", "--others", "--exclude-standard"])) {
     found.add(file);
   }
 
@@ -193,7 +208,12 @@ function runEnola(notRun: string[]): { violations: number } {
   });
 
   if (result.error !== undefined) {
-    out("enola: not run (not on PATH)");
+    const reason =
+      "code" in result.error && result.error.code === "ENOENT"
+        ? "not on PATH"
+        : result.error.message;
+
+    out(`enola: not run (${reason})`);
     notRun.push("enola");
 
     return { violations: 0 };
@@ -231,7 +251,15 @@ function runVerify(args: string[]): number {
     return 2;
   }
 
-  const files = changedFiles(base);
+  let files: string[];
+
+  try {
+    files = changedFiles(base);
+  } catch (error) {
+    err(error instanceof Error ? error.message : String(error));
+
+    return 2;
+  }
 
   if (files.length === 0) {
     out("no changed files");
@@ -265,15 +293,13 @@ function main(argv: string[]): number {
 
   switch (command) {
     case "names":
-      return rest.length === 0 ? (err(USAGE), 2) : runNames(rest);
+      return rest.length === 0 ? usageError() : runNames(rest);
     case "suggest":
       return runSuggest(rest);
     case "verify":
       return runVerify(rest);
     default:
-      process.stderr.write(USAGE);
-
-      return 2;
+      return usageError();
   }
 }
 
