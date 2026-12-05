@@ -2,7 +2,7 @@
 
 # File roles
 
-File name pattern: `<name>.<role>.<ext>`. The role slot is the one segment before the extension.
+File name pattern (ST-06): `[_]<what>.<role>[.server|.client][.test].<ext>`. The role slot is the segment right after `<what>`; the optional runtime marker and then the test marker (`.test`, `.integration.test` or `.e2e.test`) follow it.
 
 Abbreviations allowed: only `comp`, `util`. Every other role name is written in full.
 
@@ -46,6 +46,7 @@ Exemptions:
 
 - Basenames: `index.ts`, `index.tsx`, `payload.config.ts`, `instrumentation.ts`, `instrumentation-client.ts`, `middleware.ts`, `proxy.ts`, `mdx-components.tsx`, `router.tsx`, `payload-types.ts`.
 - Directories: `app`, `routes`, `generated`, `migrations`.
+- Files: `*.d.ts`, `*.gen.ts` and `*.config.{ts,mts,js,mjs}`.
 - Default export allowed in: `**/src/app/**`, `**/src/routes/**`, `**/*.config.{ts,mts,js,mjs}`, `**/payload.config.ts`, `**/middleware.ts`, `**/proxy.ts`, `**/instrumentation.ts`.
 
 Thresholds:

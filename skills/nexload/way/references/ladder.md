@@ -4,7 +4,7 @@ The rung table, the independent-complexity test and the `Row` example are in [SK
 
 ### CD-08 · Extracted code takes the lowest sufficient ladder step
 
-Code pulled out of a function or component sits on the first sufficient rung: inline, local, private `_` file, then `shared/`. Move up only when the next rung's condition holds today. Lint counts lines (local unit over 15, file over 250); review judges independent complexity.
+Code pulled out of a function or component sits on the first sufficient rung: inline, local, private `_` file, then `shared/`. Move up only when the next rung's condition holds today. Lint (`nexload/local-unit-size`) flags a local unit over 15 lines that calls a hook or `match`, and a file over 250 lines; review judges any other independent complexity.
 
 Rung 2: the local `Row` grew a discount tooltip (`useState`) and a branch on the amount kind. It is now over 15 lines with independent complexity, so it becomes a private file with a context name.
 
