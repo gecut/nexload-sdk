@@ -38,7 +38,7 @@ Abbreviations allowed: only `comp`, `util`. Every other role name is written in 
 | `constants` | `ts` | Module constants | `modules/<feature>/` | `modules/shop/shop.constants.ts` | `shopPageSize` |
 | `errors` | `ts` | Module error classes or codes | `modules/<domain>/` | `modules/payments/payment.errors.ts` | `PaymentDeclinedError` |
 
-Src roots: `app`, `routes`, `modules`, `shared`, `generated`, `migrations`.
+Src roots: `app`, `routes`, `modules`, `shared`, `generated`, `migrations`, `admin`, `client`.
 
 Shared dirs (under `shared/`): `ui`, `lib`.
 

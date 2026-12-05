@@ -170,6 +170,16 @@ test("src-root config and declaration files are exempt from ST-01", () => {
   assert.deepEqual(checkPath("src/vitest.config.ts"), []);
 });
 
+test("package admin and client roots pass ST-01 and keep name checks", () => {
+  assert.deepEqual(checkPath("src/admin/slug-field.comp.tsx"), []);
+  assert.deepEqual(checkPath("src/client/cart.provider.tsx"), []);
+  assert.deepEqual(checkPath("src/admin/index.ts"), []);
+  assert.deepEqual(
+    checkPath("src/admin/slug-field.tsx").map((v) => v.ruleId),
+    ["ST-06"],
+  );
+});
+
 test("private banned stems and files directly in shared report ST-11", () => {
   assert.ok(
     checkPath("src/modules/orders/_utils.ts").some((v) => v.ruleId === "ST-11"),

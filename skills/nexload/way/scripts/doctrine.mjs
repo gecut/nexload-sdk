@@ -1003,7 +1003,16 @@ var manifest = {
   rules: RULE_TEXT.map((entry) => buildRule(entry)),
   runtimeMarkers: ["server", "client"],
   sharedDirs: ["ui", "lib"],
-  srcRoots: ["app", "routes", "modules", "shared", "generated", "migrations"],
+  srcRoots: [
+    "app",
+    "routes",
+    "modules",
+    "shared",
+    "generated",
+    "migrations",
+    "admin",
+    "client"
+  ],
   testMarkers: ["integration", "e2e"],
   thresholds: { fileMaxLines: 250, localUnitMaxLines: 15 },
   version: 1

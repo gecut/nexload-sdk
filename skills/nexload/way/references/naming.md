@@ -59,7 +59,7 @@ export function ProductCard() {}
 
 ### NM-06 · No default exports; the symbol name is the source of truth
 
-Use named exports only. Framework or tool files that require a default (mounts in `app/` and `routes/`, `payload.config.ts`, `*.config.ts`) re-export a module symbol. Do not rename on import with `as`, except to resolve a clash between two external packages. Removing a published default is a breaking change.
+Use named exports only. Framework or tool files that require a default (mounts in `app/` and `routes/`, `payload.config.ts`, `*.config.ts`) re-export a module symbol. Do not rename on import with `as`, except to resolve a clash between two external packages. Removing a default from a published package API is a breaking change: convert it anyway and release it as one.
 
 ```ts
 // bad: modules/products/card.comp.tsx

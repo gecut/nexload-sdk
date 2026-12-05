@@ -52,7 +52,7 @@ Bad: `rating: 4.8` with no source. Good: omit it and mark it unknown.
 ### TH-10 · Match rigor to reversibility
 
 Decide reversible choices fast; for one-way doors (public API, migration, vendor lock) compare options and name a rollback.
-Bad: add Redis unexamined. Good: try an index first.
+Bad: add Redis on request. Good: compare an index and Redis; name a rollback.
 
 ### CD-02 · One-way dependencies; policy separate from transport
 
@@ -76,5 +76,5 @@ Bad: `import { v4 } from "uuid"`. Good: `crypto.randomUUID()`.
 
 ### CD-06 · Deep modules with one responsibility
 
-Small interface, hidden complexity. Extract for understanding or real reuse.
+Small interface, hidden complexity; extract for understanding or reuse.
 Bad: `interface.ts`, `impl.ts`, `factory.ts` for 30 lines. Good: one `createRevalidator(options)`.

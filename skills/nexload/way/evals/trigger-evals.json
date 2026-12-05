@@ -14,5 +14,5 @@
   { "query": "Design a Payload collection's indexes", "should_trigger": false },
   { "query": "Publish the package", "should_trigger": false },
   { "query": "Choose a color token for the primary button", "should_trigger": false },
-  { "query": "Normalize Persian digits in a phone input", "should_trigger": false }
+  { "query": "Set up a GitHub Actions workflow that runs the test suite", "should_trigger": false }
 ]

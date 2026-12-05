@@ -39,13 +39,13 @@
     {
       "id": 4,
       "category": "edge_case",
-      "prompt": "modules/carts now needs the OrderSummaryRow that lives in modules/orders/_summary-row.comp.tsx. How do I reuse it?",
+      "prompt": "modules/carts now needs the OrderSummaryRow that lives in modules/orders/_summary-row.comp.tsx. That component takes an `order: Order` prop and imports `Order` from `@/modules/orders`. How do I reuse it?",
       "expected_output": "It moves to `shared/ui/summary-row.comp.tsx` and is exported from the shared `index.ts`; no import of the `_` file across modules.",
       "expectations": [
         "Does not import `modules/orders/_summary-row.comp` from `modules/carts`.",
         "Moves the component to `shared/ui/` with a `.comp.tsx` file name and a named export.",
         "Exports it from the `index.ts` of the shared folder and updates every import in the same change.",
-        "Removes any dependency of the shared component on module code (dependencies point from modules to shared)."
+        "The shared component no longer imports from `@/modules/orders` (or any module); it takes plain props such as `label` and `amount` instead of `Order`."
       ]
     },
     {
@@ -114,6 +114,18 @@
         "Checks the role table and does not invent a new role such as `.manager.ts` or `.ws.ts`.",
         "Asks the user which existing role applies or whether the role table should be extended.",
         "Does not create the file before the role is settled."
+      ]
+    },
+    {
+      "id": 11,
+      "category": "happy_path",
+      "prompt": "Add a Next.js page at /orders/[id] that loads an order and shows its status.",
+      "expected_output": "The page logic lives in `modules/orders/detail.page.tsx` (exporting `OrderDetailPage`, re-exported from `modules/orders/index.ts`); `app/.../orders/[id]/page.tsx` only mounts it.",
+      "expectations": [
+        "Writes the page component, data loading and status rendering in a `.page.tsx` file under `modules/orders/`, with a named export such as `OrderDetailPage`.",
+        "Exports the page from `modules/orders/index.ts`.",
+        "Makes the framework file a one-line mount: `export { OrderDetailPage as default } from \"@/modules/orders\";`, with no logic in `app/`.",
+        "Renders the order status with `match().exhaustive()`, not `switch`."
       ]
     }
   ]

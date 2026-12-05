@@ -1,6 +1,6 @@
 # Structure
 
-Lint-enforced: see [rule-index.md](rule-index.md) for ST-01 (allowed `src/` roots), ST-04 (`index.ts` is the only public door), ST-05 (`_` files stay in their module), ST-11 (focused helpers) and ST-13 (one-way dependencies). File names and roles are in [roles.md](roles.md).
+Lint-enforced: see [rule-index.md](rule-index.md) for ST-01 (allowed `src/` roots; packages may also use `admin/` and `client/` per ST-09), ST-04 (`index.ts` is the public door), ST-05 (`_` files stay in their module), ST-11 and ST-13. File names and roles are in [roles.md](roles.md).
 
 ### ST-02 · Write feature code once, in a stack-independent module
 
@@ -40,10 +40,12 @@ good: modules/products/catalog.service.server.ts
 A package's `src/index.ts` imports without React, CSS or browser APIs. Client and Admin code goes to `src/admin/` or `src/client/` behind its own subpath export.
 
 ```ts
-// bad: src/index.ts
-export { SlugFieldComponent } from "./admin/slug-field.comp.js";
-// good: src/index.ts exports only server-safe code; src/admin/index.ts is "./admin"
-export { slugField } from "./slug-field.js";
+// bad: src/index.ts pulls client React into the server-safe root
+export { SlugField } from "./admin/slug-field.comp.js";
+// good: src/index.ts
+export { slugField } from "./modules/slug/index.js";
+// good: src/admin/index.ts, published as the "./admin" subpath
+export { SlugField } from "./slug-field.comp.js";
 ```
 
 ### ST-12 · Payload code lives inside the domain module (recommended)
