@@ -18,3 +18,4 @@ output
 # Skills copied into packages at pack time (scripts/skills/pack.mjs)
 /packages/*/skills/
 /packages/healthcheck/*/skills/
+/tools/*/skills/

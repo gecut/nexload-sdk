@@ -21,120 +21,46 @@ This standard defines canonical file and directory layouts across the Nexload SD
 
 ---
 
-## The Four Production Archetypes
+## File Roles & Naming
 
-### Archetype 1: Zero-Dependency Core Library
+File layout, role suffixes and naming follow the `nexload-way` skill (`skills/nexload/way/`); do not hand-write layouts from this page.
+Run `nexload-doctrine verify` from `@nexload-sdk/eslint-config` to check a tree against the same manifest.
 
-Used for pure business logic, algorithmic engines, parsers, or serialization kernels (e.g., `@nexload-sdk/healthcheck`).
+{/* gen:nexload-way:start */}
+Load the `nexload-way` skill before creating, renaming or moving files. The table below is generated from its manifest.
 
-```text
-packages/<package-name>/
-├── package.json
-├── tsconfig.json
-├── README.md
-├── src/
-│   ├── index.ts               # Public barrel: only exports public APIs & types
-│   ├── types.ts               # Shared domain interfaces and schemas
-│   ├── errors.ts              # Custom error hierarchy
-│   ├── <domain-module>/
-│   │   ├── index.ts           # Domain submodule public facade
-│   │   ├── <feature>.ts       # Core logic
-│   │   ├── <feature>.spec.ts  # Co-located unit tests
-│   │   └── types.ts           # Submodule-specific types
-│   └── internal/              # Strictly unexported helpers
-│       ├── assertions.ts
-│       └── clone.ts
-```
-
----
-
-### Archetype 2: Multi-Platform / Adapter Package
-
-Used for packages supporting multiple runtimes (Node, Bun, Edge, Deno) or multiple monitoring exporters (Prometheus, OpenTelemetry).
-
-```text
-packages/<package-name>/
-├── package.json               # Defines subpath exports: "./node", "./bun", "./otel"
-├── tsconfig.json
-├── src/
-│   ├── index.ts               # Runtime-agnostic core entry
-│   ├── node/                  # Node.js specific implementation
-│   │   ├── index.ts
-│   │   └── cgroup.ts
-│   ├── bun/                   # Bun runtime specific implementation
-│   │   └── index.ts
-│   ├── otel/                  # OpenTelemetry exporter
-│   │   ├── index.ts
-│   │   └── serializers.ts
-│   └── shared/                # Cross-adapter shared utilities
-│       ├── formatting.ts
-│       └── types.ts
-```
-
----
-
-### Archetype 3: React UI & Feature Slice Architecture
-
-Used for frontend applications (Next.js, Vite) and React component libraries.
-
-```text
-src/
-├── components/
-│   ├── ui/                    # Reusable primitive tokens (Button, Dialog, Input)
-│   │   ├── button/
-│   │   │   ├── index.ts
-│   │   │   ├── button.tsx
-│   │   │   ├── button.styles.css
-│   │   │   └── button.spec.tsx
-│   │   └── dialog/
-│   └── layout/                # Shell, Navigation, Footer
-├── features/                  # Domain feature slices (Self-contained)
-│   ├── auth/
-│   │   ├── api/               # Feature data-fetching / server actions
-│   │   ├── components/        # Feature-scoped UI components
-│   │   ├── hooks/             # Custom hooks
-│   │   ├── types.ts
-│   │   └── index.ts           # Public boundary for other features
-│   └── dashboard/
-└── lib/                       # Global singleton utilities (fetcher, env)
-```
-
----
-
-### Archetype 4: Payload CMS Server vs. Admin Boundaries
-
-Used for Payload CMS plugins and custom fields (e.g., `@nexload-sdk/payload-fields`).
-
-```text
-packages/<package-name>/
-├── package.json               # Dual exports: "./" (server), "./client" (admin)
-├── src/
-│   ├── index.ts               # Server-safe entrypoint (CollectionConfig, Hooks)
-│   ├── plugin.ts              # Main plugin initialization
-│   ├── fields/                # Server field definitions
-│   │   ├── index.ts
-│   │   ├── slug-field.ts
-│   │   └── money-field.ts
-│   ├── admin/                 # Client-safe React admin components
-│   │   ├── index.ts
-│   │   ├── slug-cell.tsx
-│   │   └── money-cell.tsx
-│   └── errors/
-│       └── index.ts
-```
-
----
-
-## File Naming & Extension Matrix
-
-| Artifact Type | Convention | Example |
-|---|---|---|
-| Source implementation | `kebab-case.ts` | `health-manager.ts` |
-| React component | `kebab-case.tsx` | `status-badge.tsx` |
-| Co-located unit test | `<name>.spec.ts` | `health-manager.spec.ts` |
-| Submodule types | `types.ts` | `types.ts` |
-| Submodule entry | `index.ts` | `index.ts` |
-| Configuration file | `kebab-case.<ext>` | `eslint.config.mjs`, `esbuild.config.mjs` |
+| role | ext | meaning | folders | example | symbol |
+| --- | --- | --- | --- | --- | --- |
+| `page` | `tsx` | Renders a full page | `modules/<feature>/` | `checkout.page.tsx` | `CheckoutPage` |
+| `layout` | `tsx` | Shared frame for several pages of a module | `modules/<feature>/` | `account.layout.tsx` | `AccountLayout` |
+| `skeleton` | `tsx` | Loading state of a page or section | `next to its page` | `checkout.skeleton.tsx` | `CheckoutSkeleton` |
+| `comp` | `tsx` | React component (prefix _ when private to the module) | `modules/<feature>/ or shared/ui/` | `modules/products/card.comp.tsx` | `ProductCard` |
+| `hook` | `ts` | React hook | `modules/<feature>/` | `modules/carts/state.hook.ts` | `useCartState` |
+| `provider` | `tsx` | React context provider | `modules/<feature>/` | `modules/carts/cart.provider.tsx` | `CartProvider` |
+| `util` | `ts` | Pure helper function | `next to the module with _, or shared/lib/` | `shared/lib/slug.util.ts` | `formatSlug` |
+| `schema` | `ts` | Zod validation schema | `modules/<feature>/` | `modules/orders/checkout.schema.ts` | `checkoutSchema` |
+| `adapter` | `ts` | Connects to an external service (gateway, SMS) | `modules/<domain>/` | `modules/payments/zibal.adapter.ts` | `createZibalAdapter` |
+| `service` | `ts` | Runs domain logic or a use case | `modules/<domain>/` | `modules/orders/pricing.service.ts` | `calcOrderTotal` |
+| `router` | `ts` | Registers RPC or HTTP routes | `modules/<domain>/` | `modules/payments/payment.router.ts` | `paymentRouter` |
+| `mapper` | `ts` | Converts data between layers | `modules/<domain>/` | `modules/products/product.mapper.ts` | `toProductDto` |
+| `dto` | `ts` | Describes the input or output of an endpoint | `modules/<domain>/` | `modules/customers/create.dto.ts` | `CreateCustomerDto` |
+| `contract` | `ts` | API contract between apps | `packages/contracts/src/` | `catalog.contract.ts` | `catalogContract` |
+| `entity` | `ts` | Canonical model of an entity | `packages/schema/src/<domain>/` | `payments/payment.entity.ts` | `paymentEntity` |
+| `collection` | `ts` | Payload collection | `modules/<domain>/` | `modules/orders/order.collection.ts` | `Orders` |
+| `global` | `ts` | Payload global | `modules/<domain>/` | `modules/settings/store.global.ts` | `StoreSettings` |
+| `before-validate` | `ts` | Payload collection beforeValidate hook (module-private) | `next to the collection` | `_<what>.before-validate.ts` | `verb-named function` |
+| `before-change` | `ts` | Payload collection beforeChange hook (module-private) | `next to the collection` | `_total.before-change.ts` | `computeOrderTotal` |
+| `after-change` | `ts` | Payload collection afterChange hook (module-private) | `next to the collection` | `_<what>.after-change.ts` | `verb-named function` |
+| `after-read` | `ts` | Payload collection afterRead hook (module-private) | `next to the collection` | `_<what>.after-read.ts` | `verb-named function` |
+| `after-delete` | `ts` | Payload collection afterDelete hook (module-private) | `next to the collection` | `_<what>.after-delete.ts` | `verb-named function` |
+| `access` | `ts` | Payload access rule | `modules/<domain>/` | `modules/customers/customer.access.ts` | `customerAccess` |
+| `operations` | `ts` | Typed operations on the Payload Local API | `modules/<domain>/` | `modules/payments/payment.operations.ts` | `paymentOperations` |
+| `job` | `ts` | Background job or task | `modules/<domain>/` | `modules/orders/expiry.job.ts` | `orderExpiryJob` |
+| `endpoint` | `ts` | Custom endpoint | `modules/<domain>/` | `modules/catalog/preview.endpoint.ts` | `catalogPreviewEndpoint` |
+| `types` | `ts` | Types only | `next to the owner` | `modules/products/card.types.ts` | `ProductCardProps` |
+| `constants` | `ts` | Module constants | `modules/<feature>/` | `modules/shop/shop.constants.ts` | `shopPageSize` |
+| `errors` | `ts` | Module error classes or codes | `modules/<domain>/` | `modules/payments/payment.errors.ts` | `PaymentDeclinedError` |
+{/* gen:nexload-way:end */}
 
 ---
 

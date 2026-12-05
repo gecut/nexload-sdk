@@ -9,7 +9,9 @@
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "test": "turbo run test --concurrency=1",
     "cublish": "pnpm build && pnpm install && changeset && git add . && changeset version && changeset publish && git push --follow-tags",
-    "skills:check": "node scripts/skills/check.mjs"
+    "skills:check": "node scripts/skills/check.mjs",
+    "skills:gen": "node scripts/skills/gen-doctrine.mjs",
+    "skills:gen:check": "node scripts/skills/gen-doctrine.mjs --check"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.8",
