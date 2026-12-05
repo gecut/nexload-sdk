@@ -14,7 +14,7 @@ Tier 2 skills serve as the **Engineering Hands** of the ecosystem. While Tier 1 
 
 The primary standard for placing, naming and structuring TypeScript and React code. Ships inside `@nexload-sdk/eslint-config` together with the `nexload-doctrine` CLI.
 
-* **Core Engineering Mission**: Gives every file a role, a name and a place; keeps helpers, exports and branching predictable; keeps React components pure with explicit state and effect ownership. Mechanical rules fail in lint with a rule ID such as `ST-12`.
+* **Core Engineering Mission**: Gives every file a role, a name and a place; keeps helpers, exports and branching predictable; keeps React components pure with explicit state and effect ownership. Mechanical rules fail in lint with a rule ID such as `ST-12`; this requires opting in with `nexloadConfig({ doctrine: true })` or `doctrineConfig`.
 * **Mandatory Configuration & Standards**: Requires strict adherence to [`@nexload-sdk/eslint-config`](/nexload-sdk/packages/eslint-config/) and [`@nexload-sdk/typescript-config`](/nexload-sdk/packages/typescript-config/). Enforces canonical folder layouts defined in the [Canonical File & Directory Structure Standard](/nexload-sdk/standards/file-structure/). Can be initialized across any project using the [Universal Agent Setup Prompt](/nexload-sdk/standards/agent-setup-prompt/).
 * **When to Use**: Creating, naming, moving or splitting files, components and helpers; React component and hook behavior; local bug fixes.
 * **When NOT to Use**: Package release publishing; high-level CTO architecture approval.

@@ -160,7 +160,7 @@ Tier 2 skills serve as the **Engineering Hands** of the ecosystem. While Tier 1 
 
 The primary standard for placing, naming and structuring TypeScript and React code. Ships inside `@nexload-sdk/eslint-config` together with the `nexload-doctrine` CLI.
 
-* **Core Engineering Mission**: Gives every file a role, a name and a place; keeps helpers, exports and branching predictable; keeps React components pure with explicit state and effect ownership. Mechanical rules fail in lint with a rule ID such as `ST-12`.
+* **Core Engineering Mission**: Gives every file a role, a name and a place; keeps helpers, exports and branching predictable; keeps React components pure with explicit state and effect ownership. Mechanical rules fail in lint with a rule ID such as `ST-12`; this requires opting in with `nexloadConfig({ doctrine: true })` or `doctrineConfig`.
 * **Mandatory Configuration & Standards**: Requires strict adherence to [`@nexload-sdk/eslint-config`](/nexload-sdk/packages/eslint-config/) and [`@nexload-sdk/typescript-config`](/nexload-sdk/packages/typescript-config/). Enforces canonical folder layouts defined in the [Canonical File & Directory Structure Standard](/nexload-sdk/standards/file-structure/). Can be initialized across any project using the [Universal Agent Setup Prompt](/nexload-sdk/standards/agent-setup-prompt/).
 * **When to Use**: Creating, naming, moving or splitting files, components and helpers; React component and hook behavior; local bug fixes.
 * **When NOT to Use**: Package release publishing; high-level CTO architecture approval.
@@ -256,8 +256,9 @@ Rather than treating skills as an unstructured list of tools, the Nexload ecosys
 ┌─────────────────────────────────────────────────────────────────┐
 │              TIER 2: THE ENGINEERING HANDS                      │
 │            nexload-way | nexload-package | ...                  │
-│  Executes precise TypeScript changes, enforces type safety,     │
-│  maintains React render purity, preserves UI, conducts CTO review│
+│  Places files by role, shapes modules and helpers, guards       │
+│  exports and union branching, keeps React components pure,      │
+│  preserves UI, conducts CTO review                              │
 └───────────────────────────────┬─────────────────────────────────┘
                                 │ (Domain Contracts)
                                 ▼
@@ -781,7 +782,7 @@ These are shared engineering skills.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/nexload/way/SKILL.md)
 
 ```text
-Use when internal TypeScript behavior, refactoring, or repository-wide file naming is the primary task in Nexload: scope discipline, readable functions and modules, type or trust-boundary safety, lifecycle ownership, abstraction value, dependency restraint, internal imports, or honest verification. Route package API compatibility to nexload-package and framework or specialist policy to the owning sibling skill.
+MUST load before writing or refactoring TypeScript or React in a project that follows the nexload way: creating, naming, moving or splitting a file, module, component or helper; extracting repeated code; exports; branching on a union or status. Picks the file role, module location and helper rung. Lint and enola enforce the mechanical rules.
 ```
 
 ```bash
@@ -14748,7 +14749,7 @@ These are shared engineering skills.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/nexload/way/SKILL.md)
 
 ```text
-Use when internal TypeScript behavior, refactoring, or repository-wide file naming is the primary task in Nexload: scope discipline, readable functions and modules, type or trust-boundary safety, lifecycle ownership, abstraction value, dependency restraint, internal imports, or honest verification. Route package API compatibility to nexload-package and framework or specialist policy to the owning sibling skill.
+MUST load before writing or refactoring TypeScript or React in a project that follows the nexload way: creating, naming, moving or splitting a file, module, component or helper; extracting repeated code; exports; branching on a union or status. Picks the file role, module location and helper rung. Lint and enola enforce the mechanical rules.
 ```
 
 ```bash

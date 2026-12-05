@@ -33,13 +33,15 @@ This document outlines the specialized engineering standards and gatekeeping ski
 
 
 ### B. `nexload-way` (Code Structure & Components)
-- **Rules:**
-  1. Types represent domain reality, not convenience.
-  2. Avoid type assertions (`as Type`) unless interfacing with untyped legacy boundaries.
-  3. Narrow unknown types using Zod or custom type guards before consumption.
-  4. Preserve full return types on public SDK entrypoints.
-  5. Server Components by default; Client Components (`'use client'`) only at leaves requiring browser state or interactivity.
-  6. Never synchronize props to state unless implementing an intentional reset pattern.
+- **Invariants** (summary of [`skills/nexload/way/SKILL.md`](../../skills/nexload/way/SKILL.md)):
+  1. File roles come only from the closed role table; if none fits, stop and ask.
+  2. `<what>` never repeats the folder; the export adds the context.
+  3. No `export default` outside framework mounts and config files.
+  4. Branch on a union or status with `ts-pattern` `match().exhaustive()`, never `switch`.
+  5. Modules are stack-independent; `app/` and `routes/` only re-export or register from a module's `index.ts`.
+  6. No new layer, file or `shared/` code without a real second consumer today.
+- **Helper ladder:** extracted code takes the lowest sufficient rung: inline, local (same file, at most 15 lines), private (`_<what>.<role>` in the module), shared (`shared/ui/` or `shared/lib/`, only when another module needs it now).
+- **Full rule list:** [`rule-index.md`](../../skills/nexload/way/references/rule-index.md).
 
 ### C. `nexload-package` (Monorepo Package Boundaries)
 - **Rules:**
