@@ -1,4 +1,4 @@
-// src/seo/endpoints.ts
+// src/modules/seo/seo.endpoint.ts
 import { toRedirectKey, toSeoDocument } from "@nexload-sdk/seo";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import type { Access, CollectionConfig, Endpoint, FieldAccess, PayloadRequest } from "payload";
