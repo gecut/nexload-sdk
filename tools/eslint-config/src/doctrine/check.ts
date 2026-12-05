@@ -111,6 +111,17 @@ function singular(name: string): string {
   return name;
 }
 
+const ABSOLUTE = /^(?:\/|[A-Za-z]:\/)/;
+
+/** Drops the `cwd` prefix of an absolute path so a `src` above the project is ignored. */
+function relativize(file: string, cwd: string | undefined): string {
+  if (cwd === undefined || !ABSOLUTE.test(file)) return file;
+
+  const base = normalize(cwd).replace(/\/+$/, "");
+
+  return file.startsWith(`${base}/`) ? file.slice(base.length + 1) : file;
+}
+
 function violation(
   file: string,
   ruleId: string,
@@ -128,8 +139,8 @@ function isExemptFile(basename: string): boolean {
 }
 
 /** Checks a file path against the doctrine structure and naming rules. */
-export function checkPath(filePath: string): Violation[] {
-  const file = normalize(filePath);
+export function checkPath(filePath: string, cwd?: string): Violation[] {
+  const file = relativize(normalize(filePath), cwd);
   const segments = file.split("/");
   const srcIndex = findSrc(segments);
 
@@ -140,7 +151,7 @@ export function checkPath(filePath: string): Violation[] {
   const out: Violation[] = [];
 
   if (inner.length === 0) {
-    if (!manifest.exemptBasenames.includes(basename)) {
+    if (!isExemptFile(basename)) {
       out.push(violation(filePath, "ST-01"));
     }
 
@@ -157,7 +168,9 @@ export function checkPath(filePath: string): Violation[] {
     out.push(violation(filePath, "ST-10"));
   }
 
-  if (
+  if (root === "shared" && inner.length === 1) {
+    out.push(violation(filePath, "ST-11", "file directly in shared"));
+  } else if (
     root === "shared" &&
     second !== undefined &&
     !manifest.sharedDirs.includes(second)
@@ -172,7 +185,7 @@ export function checkPath(filePath: string): Violation[] {
     return out;
   }
 
-  const stem = basename.split(".")[0] ?? "";
+  const stem = (basename.split(".")[0] ?? "").replace(/^_/, "");
 
   if (BANNED_STEMS.has(stem)) {
     out.push(violation(filePath, "ST-11", stem));
@@ -206,7 +219,7 @@ export function checkPath(filePath: string): Violation[] {
     return out;
   }
 
-  if (root === "modules" && second !== undefined && inner.length >= 1) {
+  if (root === "modules" && second !== undefined) {
     const { what } = split.name;
     const one = singular(second);
 
@@ -263,8 +276,9 @@ function moduleOf(parts: readonly string[]): string | undefined {
 export function checkImport(
   importerFile: string,
   specifier: string,
+  cwd?: string,
 ): Violation[] {
-  const importer = normalize(importerFile);
+  const importer = relativize(normalize(importerFile), cwd);
   const located = locateImporter(importer);
 
   if (located === null) return [];
@@ -311,8 +325,9 @@ export function checkImport(
 
   if (targetModule !== undefined && targetModule !== importerModule) {
     const rest = targetParts.slice(2);
+    const entry = (rest[0] ?? "").replace(/\.(?:[cm]?js|tsx?|jsx)$/, "");
 
-    if (rest.length > 0 && !(rest.length === 1 && rest[0] === "index")) {
+    if (rest.length > 1 || (rest.length === 1 && entry !== "index")) {
       return [violation(importerFile, "ST-04", specifier)];
     }
   }
@@ -340,12 +355,49 @@ function camel(value: string): string {
   return result.charAt(0).toLowerCase() + result.slice(1);
 }
 
-const PASCAL_ROLES_WITH_SUFFIX = new Set([
-  "layout",
-  "page",
-  "provider",
-  "skeleton",
-]);
+function pluralize(name: string): string {
+  if (name.endsWith("y")) return `${name.slice(0, -1)}ies`;
+  if (/(?:s|x|ch|sh)$/.test(name)) return `${name}es`;
+
+  return `${name}s`;
+}
+
+/** Export symbol per role, following the role table's symbol column. */
+function symbolFor(role: string, what: string, one: string): string {
+  const prefixed = what === one || one === "" ? what : `${one}-${what}`;
+
+  switch (role) {
+    case "adapter":
+      return `create${pascal(what)}Adapter`;
+    case "collection":
+      return pascal(pluralize(what));
+    case "comp":
+      return pascal(prefixed);
+    case "dto":
+      return `${pascal(what)}${pascal(one)}Dto`;
+    case "errors":
+      return `${pascal(what)}Error`;
+    case "global":
+      return pascal(what);
+    case "hook":
+      return `use${pascal(prefixed)}`;
+    case "job":
+      return camel(`${prefixed}-job`);
+    case "endpoint":
+      return camel(`${prefixed}-endpoint`);
+    case "layout":
+    case "page":
+    case "provider":
+    case "skeleton":
+      return pascal(`${what}-${role}`);
+    case "mapper":
+      return `to${pascal(what)}Dto`;
+    case "types":
+      return `${pascal(prefixed)}Props`;
+    default:
+      return camel(`${what}-${role}`);
+  }
+}
 
 /** Suggests the doctrine file name and export symbol for a file in a role. */
 export function suggestName(
@@ -356,37 +408,57 @@ export function suggestName(
   const dir = posix.dirname(file);
   const basename = posix.basename(file);
   const isPrivate = basename.startsWith("_");
-  const ext = basename.endsWith(".tsx") ? "tsx" : "ts";
-  const stem = (isPrivate ? basename.slice(1) : basename).split(".")[0] ?? "";
-  const segments = dir.split("/");
-  const modulesIndex = segments.lastIndexOf("modules");
-  const folder =
-    modulesIndex !== -1 && segments[modulesIndex + 1] !== undefined
-      ? (segments[modulesIndex + 1] ?? "")
-      : (segments.at(-1) ?? "");
-  const one = singular(folder);
+  const parts = (isPrivate ? basename.slice(1) : basename).split(".");
+  const ext = parts.pop() === "tsx" ? "tsx" : "ts";
+  const suffix: string[] = [];
 
-  let what = words(stem).join("-");
+  if (parts.at(-1) === "test") {
+    parts.pop();
+    suffix.unshift("test");
+    const marker = parts.at(-1);
 
-  for (const prefix of [`${folder}-`, `${one}-`]) {
-    if (what.startsWith(prefix) && what.length > prefix.length) {
-      what = what.slice(prefix.length);
-      break;
+    if (marker === "integration" || marker === "e2e") {
+      parts.pop();
+      suffix.unshift(marker);
     }
   }
 
-  const base = what === one ? what : `${one}-${what}`;
-  let symbol: string;
+  const runtime = parts.at(-1);
 
-  if (role === "hook") symbol = `use${pascal(base)}`;
-  else if (role === "comp") symbol = pascal(base);
-  else if (PASCAL_ROLES_WITH_SUFFIX.has(role)) symbol = pascal(`${base}-${role}`);
-  else symbol = camel(`${what}-${role}`);
+  if (parts.length > 1 && (runtime === "server" || runtime === "client")) {
+    parts.pop();
+    suffix.unshift(runtime);
+  }
 
-  const name = `${isPrivate ? "_" : ""}${what}.${role}.${ext}`;
+  const segments = dir.split("/");
+  const srcIndex = findSrc([...segments, ""]);
+  const inner = srcIndex === -1 ? segments : segments.slice(srcIndex + 1);
+  const folder = inner[0] === "modules" ? (inner[1] ?? "") : "";
+  const one = singular(folder);
+
+  let whatWords = words(parts[0] ?? "");
+
+  if (whatWords[0] === "use" && whatWords.length > 1 && role === "hook") {
+    whatWords = whatWords.slice(1);
+  }
+
+  let what = whatWords.join("-");
+
+  if (folder !== "") {
+    for (const prefix of [`${folder}-`, `${one}-`]) {
+      if (what.startsWith(prefix) && what.length > prefix.length) {
+        what = what.slice(prefix.length);
+        break;
+      }
+    }
+  }
+
+  // Runtime marker precedes the test marker in the file name pattern.
+  const marked = [role, ...suffix].join(".");
+  const name = `${isPrivate ? "_" : ""}${what}.${marked}.${ext}`;
 
   return {
     file: dir === "." ? name : `${dir}/${name}`,
-    symbol,
+    symbol: symbolFor(role, what, one),
   };
 }

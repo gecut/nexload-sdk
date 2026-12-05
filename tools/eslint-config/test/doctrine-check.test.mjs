@@ -64,7 +64,7 @@ for (const [id, path] of FAIL) {
 test("checkPath names the replacement role in ST-07", () => {
   const [item] = checkPath(`${WEB}modules/products/card.component.tsx`);
 
-  assert.match(item.message, /comp/);
+  assert.match(item.message, /\(component -> comp\)/);
 });
 
 test("checkPath ignores paths outside src", () => {
@@ -137,3 +137,132 @@ test("suggestName renames into the doctrine pattern", () => {
     "useCartState",
   );
 });
+
+const CWD = "/home/u/src/shop";
+
+test("cwd relativizes absolute paths before the src search", () => {
+  assert.deepEqual(checkPath(`${CWD}/scripts/seed.ts`, CWD), []);
+  assert.deepEqual(checkPath(`${CWD}/apps/web/next.config.ts`, CWD), []);
+  const ids = checkPath(
+    `${CWD}/apps/web/src/modules/products/ProductCard.tsx`,
+    CWD,
+  ).map((item) => item.ruleId);
+
+  assert.ok(ids.includes("ST-06"));
+  assert.deepEqual(
+    checkImport(
+      `${CWD}/apps/web/src/modules/carts/d.comp.tsx`,
+      "@/modules/orders/pricing.service",
+      CWD,
+    ).map((item) => item.ruleId),
+    ["ST-04"],
+  );
+});
+
+test("checkImport accepts an index file with an extension", () => {
+  for (const spec of ["index.js", "index.ts", "index.tsx", "index.mjs"]) {
+    assert.deepEqual(checkImport(CARTS, `@/modules/orders/${spec}`), []);
+  }
+});
+
+test("src-root config and declaration files are exempt from ST-01", () => {
+  assert.deepEqual(checkPath("src/env.d.ts"), []);
+  assert.deepEqual(checkPath("src/vitest.config.ts"), []);
+});
+
+test("private banned stems and files directly in shared report ST-11", () => {
+  assert.ok(
+    checkPath("src/modules/orders/_utils.ts").some((v) => v.ruleId === "ST-11"),
+  );
+  assert.ok(
+    checkPath("src/shared/foo.util.ts").some((v) => v.ruleId === "ST-11"),
+  );
+});
+
+test("the nearest src wins in a nested path", () => {
+  assert.deepEqual(
+    checkPath("apps/web/src/tools/src/modules/orders/a.service.ts"),
+    [],
+  );
+  assert.ok(
+    checkPath("apps/web/src/tools/src/components/a.comp.tsx").some(
+      (v) => v.ruleId === "ST-01",
+    ),
+  );
+});
+
+test("checkImport handles a Windows importer path", () => {
+  assert.deepEqual(
+    checkImport(
+      "C:\\x\\apps\\web\\src\\modules\\carts\\d.comp.tsx",
+      "@/modules/orders/pricing.service",
+    ).map((v) => v.ruleId),
+    ["ST-04"],
+  );
+});
+
+test("suggestName handles hooks, shared dirs and markers", () => {
+  assert.deepEqual(suggestName("src/modules/carts/useCartState.ts", "hook"), {
+    file: "src/modules/carts/state.hook.ts",
+    symbol: "useCartState",
+  });
+  assert.deepEqual(suggestName("src/modules/carts/use-cart.ts", "hook"), {
+    file: "src/modules/carts/cart.hook.ts",
+    symbol: "useCart",
+  });
+  assert.deepEqual(suggestName("src/shared/ui/button.tsx", "comp"), {
+    file: "src/shared/ui/button.comp.tsx",
+    symbol: "Button",
+  });
+  assert.equal(
+    suggestName("src/modules/products/product-card.test.tsx", "comp").file,
+    "src/modules/products/card.comp.test.tsx",
+  );
+  assert.equal(
+    suggestName("src/modules/products/_add.client.tsx", "comp").file,
+    "src/modules/products/_add.comp.client.tsx",
+  );
+  assert.equal(
+    suggestName("src/modules/orders/pricing.integration.test.ts", "service").file,
+    "src/modules/orders/pricing.service.integration.test.ts",
+  );
+});
+
+// [role, folder, source basename, expected file basename, expected symbol]
+// Roles absent here have symbols the table gives as a verb or domain phrase
+// that cannot be derived from the file name: util (formatSlug), service
+// (calcOrderTotal), constants (shopPageSize), errors (PaymentDeclinedError),
+// global (StoreSettings), before-change (computeOrderTotal), and the
+// placeholder before-validate / after-* rows.
+const SYMBOL_TABLE = [
+  ["page", "orders", "checkout.tsx", "checkout.page.tsx", "CheckoutPage"],
+  ["layout", "accounts", "account.tsx", "account.layout.tsx", "AccountLayout"],
+  ["skeleton", "orders", "checkout.tsx", "checkout.skeleton.tsx", "CheckoutSkeleton"],
+  ["comp", "products", "card.tsx", "card.comp.tsx", "ProductCard"],
+  ["hook", "carts", "state.ts", "state.hook.ts", "useCartState"],
+  ["provider", "carts", "cart.tsx", "cart.provider.tsx", "CartProvider"],
+  ["schema", "orders", "checkout.ts", "checkout.schema.ts", "checkoutSchema"],
+  ["adapter", "payments", "zibal.ts", "zibal.adapter.ts", "createZibalAdapter"],
+  ["router", "payments", "payment.ts", "payment.router.ts", "paymentRouter"],
+  ["mapper", "products", "product.ts", "product.mapper.ts", "toProductDto"],
+  ["dto", "customers", "create.ts", "create.dto.ts", "CreateCustomerDto"],
+  ["contract", "catalog", "catalog.ts", "catalog.contract.ts", "catalogContract"],
+  ["entity", "payments", "payment.ts", "payment.entity.ts", "paymentEntity"],
+  ["collection", "orders", "order.ts", "order.collection.ts", "Orders"],
+  ["access", "customers", "customer.ts", "customer.access.ts", "customerAccess"],
+  ["operations", "payments", "payment.ts", "payment.operations.ts", "paymentOperations"],
+  ["job", "orders", "expiry.ts", "expiry.job.ts", "orderExpiryJob"],
+  ["endpoint", "catalog", "preview.ts", "preview.endpoint.ts", "catalogPreviewEndpoint"],
+  ["types", "products", "card.ts", "card.types.ts", "ProductCardProps"],
+];
+
+for (const [role, folder, source, file, symbol] of SYMBOL_TABLE) {
+  test(`suggestName matches the role table for ${role}`, () => {
+    const dir = `src/modules/${folder}`;
+
+    assert.deepEqual(suggestName(`${dir}/${source}`, role), {
+      file: `${dir}/${file}`,
+      symbol,
+    });
+  });
+}
