@@ -1,0 +1,18 @@
+[
+  { "query": "Create a new product card component in modules/products", "should_trigger": true },
+  { "query": "This component repeats the same JSX row three times, extract it", "should_trigger": true },
+  { "query": "Split this 300-line checkout page into smaller files", "should_trigger": true },
+  { "query": "What should I name this new hook file and its export?", "should_trigger": true },
+  { "query": "Replace this switch on order status", "should_trigger": true },
+  { "query": "Convert the default export in this module to a named export", "should_trigger": true },
+  { "query": "Should this helper go in shared/lib or stay in the module?", "should_trigger": true },
+  { "query": "Fix this useEffect cleanup in a component", "should_trigger": true },
+  { "query": "Is this render pure?", "should_trigger": true },
+  { "query": "Move the checkout logic out of app/(shop)/checkout/page.tsx", "should_trigger": true },
+  { "query": "Write a log call for a failed payment", "should_trigger": false },
+  { "query": "Add a Prometheus metric", "should_trigger": false },
+  { "query": "Design a Payload collection's indexes", "should_trigger": false },
+  { "query": "Publish the package", "should_trigger": false },
+  { "query": "Choose a color token for the primary button", "should_trigger": false },
+  { "query": "Normalize Persian digits in a phone input", "should_trigger": false }
+]

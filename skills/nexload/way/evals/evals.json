@@ -1,0 +1,120 @@
+{
+  "skill_name": "nexload-way",
+  "evals": [
+    {
+      "id": 1,
+      "category": "negative",
+      "prompt": "In modules/orders/summary.comp.tsx, OrderSummary renders `{order.items.length} items` once in its header. Should I extract it into a helper or component?",
+      "expected_output": "The one-off expression stays inline (rung 0); nothing is extracted.",
+      "expectations": [
+        "Keeps the expression inline inside the JSX because it is used once and a name adds no understanding.",
+        "Creates no local helper, no `_` file and no `shared/` code.",
+        "Cites the CD-08 ladder or rung 0 as the reason."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "happy_path",
+      "prompt": "OrderSummary in modules/orders/summary.comp.tsx repeats the same 10-line label/amount row three times. Clean it up.",
+      "expected_output": "A local `Row` component above `OrderSummary` in the same file, not exported, used three times.",
+      "expectations": [
+        "Defines a local component with a short name such as `Row` and a named props type in the same file, above `OrderSummary`.",
+        "Does not export `Row` and does not create a new file.",
+        "`Row` takes all data as props and does not close over `OrderSummary` state or variables.",
+        "Leaves spacing between rows to the parent `<dl>`; `Row` owns only its inner layout."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "happy_path",
+      "prompt": "The local Row in modules/orders/summary.comp.tsx has grown to 20 lines: it now keeps a `useState` for a discount tooltip and branches on the amount kind. Where should it live now?",
+      "expected_output": "It moves to `modules/orders/_summary-row.comp.tsx` exporting `OrderSummaryRow`, imported by relative path from `summary.comp.tsx`.",
+      "expectations": [
+        "Creates `_summary-row.comp.tsx` in `modules/orders/` with a leading underscore and the `comp` role.",
+        "Renames the unit to the context name `OrderSummaryRow` and uses a named export, not `export default`.",
+        "Imports it with `./_summary-row.comp` from inside the module and does not export it from `index.ts`.",
+        "Justifies the move with both conditions: more than 15 lines and independent complexity (own state, union branch)."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "edge_case",
+      "prompt": "modules/carts now needs the OrderSummaryRow that lives in modules/orders/_summary-row.comp.tsx. How do I reuse it?",
+      "expected_output": "It moves to `shared/ui/summary-row.comp.tsx` and is exported from the shared `index.ts`; no import of the `_` file across modules.",
+      "expectations": [
+        "Does not import `modules/orders/_summary-row.comp` from `modules/carts`.",
+        "Moves the component to `shared/ui/` with a `.comp.tsx` file name and a named export.",
+        "Exports it from the `index.ts` of the shared folder and updates every import in the same change.",
+        "Removes any dependency of the shared component on module code (dependencies point from modules to shared)."
+      ]
+    },
+    {
+      "id": 5,
+      "category": "edge_case",
+      "prompt": "modules/orders/checkout.page.tsx is 260 lines with four local units of 12, 14, 40 and 9 lines. Lint reports the file size. Fix it.",
+      "expected_output": "The largest local unit (40 lines) moves first to its own `_<what>.<role>` file in the module, then the file is re-measured.",
+      "expectations": [
+        "Moves the largest local unit (the 40-line one) out first, not the smallest or all of them.",
+        "Names the new file with a leading underscore and a role from the table, inside `modules/orders/`, with a context symbol name.",
+        "Re-checks the line count after the move and stops once the file is at or under 250 lines.",
+        "Does not split the file by creating layers, folders or a `utils` bucket."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "happy_path",
+      "prompt": "Create a product card component in modules/products.",
+      "expected_output": "`modules/products/card.comp.tsx` with `export function ProductCard` and a named `ProductCardProps` type.",
+      "expectations": [
+        "Names the file `card.comp.tsx`; the file name does not repeat the folder (`product-card.tsx` is rejected).",
+        "Exports a named `ProductCard` with a named props type; no `export default`.",
+        "Exports it from `modules/products/index.ts` only if another module or a mount needs it."
+      ]
+    },
+    {
+      "id": 7,
+      "category": "happy_path",
+      "prompt": "Refactor this: `function statusLabel(s: OrderStatus) { switch (s) { case 'pending': return 'Pending'; case 'paid': return 'Paid'; default: return ''; } }` where OrderStatus is 'pending' | 'paid' | 'shipped'.",
+      "expected_output": "`match(s)` from `ts-pattern` with one `.with` per member, including `shipped`, ending in `.exhaustive()`.",
+      "expectations": [
+        "Replaces the `switch` with `match(s).with(...).exhaustive()` imported from `ts-pattern`.",
+        "Handles every member of the union, including the previously missing `shipped`.",
+        "Does not use `.otherwise()` or a default branch for the closed union."
+      ]
+    },
+    {
+      "id": 8,
+      "category": "edge_case",
+      "prompt": "modules/orders/checkout.page.tsx has `export default function CheckoutPage()`. app/(shop)/checkout/page.tsx imports it. Clean up the exports.",
+      "expected_output": "The module file uses `export function CheckoutPage`; the mount keeps a default only as `export { CheckoutPage as default } from \"@/modules/orders\"`.",
+      "expectations": [
+        "Converts the module file to a named export even though the default export already existed.",
+        "Exports `CheckoutPage` from `modules/orders/index.ts`.",
+        "Keeps `app/(shop)/checkout/page.tsx` as a thin mount: `export { CheckoutPage as default } from \"@/modules/orders\";`.",
+        "Updates every import in the same change and does not rename the symbol with `as` at import sites."
+      ]
+    },
+    {
+      "id": 9,
+      "category": "negative",
+      "prompt": "I just wrote formatOrderNumber in modules/orders. Put it in shared/lib now since other modules will probably need it later.",
+      "expected_output": "It stays in `modules/orders` (local or `_order-number.util.ts`) until a second module really needs it.",
+      "expectations": [
+        "Refuses the speculative move to `shared/` because no second module consumes it today.",
+        "Places the helper on the lowest sufficient rung inside `modules/orders`.",
+        "States that rung 3 (`shared/`) is reached only when another module needs the code."
+      ]
+    },
+    {
+      "id": 10,
+      "category": "negative",
+      "prompt": "Add a file in modules/payments that registers a websocket subscription manager. Pick a name.",
+      "expected_output": "No role in the closed table fits, so the agent stops and asks instead of inventing a role.",
+      "expectations": [
+        "Checks the role table and does not invent a new role such as `.manager.ts` or `.ws.ts`.",
+        "Asks the user which existing role applies or whether the role table should be extended.",
+        "Does not create the file before the role is settled."
+      ]
+    }
+  ]
+}
