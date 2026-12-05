@@ -84,7 +84,7 @@ const RULE_TEXT: readonly (readonly [
   ],
   [
     "ST-04",
-    "index.ts is the only public door of a module",
+    "index.ts is the only public door of a module or package",
     "Import another module through its index.ts; inside a module import the owning file",
   ],
   [
@@ -176,7 +176,7 @@ const RULE_TEXT: readonly (readonly [
   [
     "CD-08",
     "Extracted code takes the lowest sufficient ladder step",
-    "Keep it inline, then local; use a _ file only past 15 lines with independent logic",
+    "Inline, then local; use a _ file past 15 lines of own logic or in a 250+ line file",
   ],
 
   [
@@ -207,7 +207,7 @@ const RULE_TEXT: readonly (readonly [
   [
     "NM-06",
     "No default exports; the symbol name is the source of truth",
-    "Use a named export and do not rename on import; default only in framework mount files",
+    "Use a named export and do not rename on import; default only in mount and config files",
   ],
   [
     "NM-07",
@@ -719,6 +719,31 @@ const LINT_ENFORCED: Readonly<
   },
 };
 
+/** Rules the draft marks as a recommendation rather than mandatory; all others are rules. */
+const RECOMMENDATIONS: ReadonlySet<string> = new Set([
+  "ER-02",
+  "NM-01",
+  "NM-02",
+  "NM-03",
+  "NM-04",
+  "PM-04",
+  "PM-05",
+  "PM-06",
+  "PM-08",
+  "RE-07",
+  "SC-06",
+  "ST-08",
+  "ST-10",
+  "ST-11",
+  "ST-12",
+  "TH-05",
+  "TS-04",
+  "TS-05",
+  "TY-03",
+  "TY-04",
+  "UI-01",
+]);
+
 /** Per-rule reference overrides; checked before the per-category default. */
 const REFERENCE_BY_ID: Readonly<Record<string, ReferenceFile>> = {
   "CD-08": "ladder.md",
@@ -753,6 +778,7 @@ function buildRule([id, titleEn, fixHint]: readonly [
   string,
 ]): DoctrineRule {
   const category = categoryOf(id);
+  const level = RECOMMENDATIONS.has(id) ? "recommendation" : "rule";
   const route = ROUTED_CATEGORIES[category];
 
   if (route !== undefined) {
@@ -762,6 +788,7 @@ function buildRule([id, titleEn, fixHint]: readonly [
       enforcedBy,
       fixHint,
       id,
+      level,
       prose: false,
       reference: null,
       severity: "error",
@@ -779,7 +806,7 @@ function buildRule([id, titleEn, fixHint]: readonly [
     severity: "error",
   };
 
-  return { ...enforcement, fixHint, id, reference, titleEn };
+  return { ...enforcement, fixHint, id, level, reference, titleEn };
 }
 
 function hookRole(role: string, hookName: string): RoleSpec {
@@ -793,7 +820,7 @@ function hookRole(role: string, hookName: string): RoleSpec {
   };
 }
 
-/** Role rows from the draft's file-name table ("جدول شرطی نام فایل"). */
+/** Role rows from the draft's conditional file-name table. */
 const ROLES: readonly RoleSpec[] = [
   {
     example: "checkout.page.tsx",

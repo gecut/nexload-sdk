@@ -153,3 +153,111 @@ test("formatMessage keeps the format when a detail is given", () => {
 test("getRule throws on an unknown ID", () => {
   assert.throws(() => getRule("XX-99"));
 });
+
+const RECOMMENDATION_IDS = [
+  "ER-02",
+  "NM-01",
+  "NM-02",
+  "NM-03",
+  "NM-04",
+  "PM-04",
+  "PM-05",
+  "PM-06",
+  "PM-08",
+  "RE-07",
+  "SC-06",
+  "ST-08",
+  "ST-10",
+  "ST-11",
+  "ST-12",
+  "TH-05",
+  "TS-04",
+  "TS-05",
+  "TY-03",
+  "TY-04",
+  "UI-01",
+];
+
+test("level is recommendation exactly for the draft's advisory rules", () => {
+  const recommendations = manifest.rules
+    .filter((rule) => rule.level === "recommendation")
+    .map((rule) => rule.id)
+    .sort();
+  assert.deepEqual(recommendations, RECOMMENDATION_IDS);
+  for (const rule of manifest.rules) {
+    assert.ok(["rule", "recommendation"].includes(rule.level), rule.id);
+  }
+});
+
+const LINT_ENFORCED = {
+  "ST-01": ["eslint:nexload/file-role", "error", false],
+  "ST-06": ["eslint:nexload/file-role", "error", false],
+  "ST-07": ["eslint:nexload/file-role", "error", false],
+  "ST-10": ["eslint:nexload/file-role", "error", false],
+  "ST-11": ["eslint:nexload/file-role", "error", false],
+  "ST-04": ["eslint:nexload/import-boundary", "error", false],
+  "ST-05": ["eslint:nexload/import-boundary", "error", false],
+  "ST-13": ["eslint:nexload/import-boundary", "error", false],
+  "NM-06": ["eslint:no-restricted-syntax", "error", true],
+  "PM-01": ["eslint:no-restricted-syntax", "error", true],
+  "CD-08": ["eslint:nexload/local-unit-size", "warn", true],
+};
+
+const ROUTES = {
+  LG: "route:logger",
+  FA: "route:persian",
+  PL: "route:payload-feature-workflow",
+  PK: "route:nexload-package",
+  UI: "route:nexload-design",
+};
+
+function expectedReference(id) {
+  const category = id.slice(0, 2);
+  const number = Number(id.slice(3));
+  if (category in ROUTES) return null;
+  if (id === "ST-06" || id === "ST-07") return "roles.md";
+  if (id === "ST-10" || category === "TS") return "testing.md";
+  if (category === "ST") return "structure.md";
+  if (id === "CD-08" || id === "RE-07") return "ladder.md";
+  if (category === "TH" || (category === "CD" && number <= 7))
+    return "principles.md";
+  if (category === "NM") return "naming.md";
+  if (["TY", "AP", "SC"].includes(category)) return "boundaries.md";
+  if (category === "ER" || category === "AS") return "errors-async.md";
+  if (category === "PM") return "patterns.md";
+  if (category === "RE" && number <= 6) return "react.md";
+  throw new Error(`no expected reference for ${id}`);
+}
+
+test("enforcement, severity, prose and reference match the brief's tables", () => {
+  for (const rule of manifest.rules) {
+    const route = ROUTES[rule.id.slice(0, 2)];
+    if (route !== undefined) {
+      assert.equal(rule.enforcedBy, route, rule.id);
+    } else {
+      const [enforcedBy, severity, prose] = LINT_ENFORCED[rule.id] ?? [
+        "skill",
+        "error",
+        true,
+      ];
+      assert.deepEqual(
+        {
+          enforcedBy: rule.enforcedBy,
+          severity: rule.severity,
+          prose: rule.prose,
+        },
+        { enforcedBy, severity, prose },
+        rule.id,
+      );
+    }
+    assert.equal(rule.reference, expectedReference(rule.id), rule.id);
+  }
+  const lintIds = manifest.rules
+    .filter((rule) => rule.enforcedBy.startsWith("eslint:"))
+    .map((rule) => rule.id);
+  assert.deepEqual(lintIds.sort(), Object.keys(LINT_ENFORCED).sort());
+});
+
+test("CD-08 fix hint covers the 250-line file case", () => {
+  assert.match(getRule("CD-08").fixHint, /250/);
+});

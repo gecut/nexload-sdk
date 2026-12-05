@@ -51,6 +51,8 @@ export interface DoctrineRule {
   reference: ReferenceFile | null;
   /** `true` when a hand-written reference must explain the rule. */
   prose: boolean;
+  /** `"recommendation"` when the draft marks the rule as advisory, else `"rule"`. */
+  level: "recommendation" | "rule";
 }
 
 export interface RoleSpec {
