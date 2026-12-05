@@ -34,8 +34,8 @@ Audit repository configuration files (package.json, tsconfig.json, docker-compos
 Install ONLY skills with confirmed leverage for this stack using official CLI (`npx skills add gecut/nexload-sdk --skill <name>`):
 - Core Reasoning: `nexload-reasoning` (Always install).
   If complex system/refactor: add `nexload-reasoning-discovery`, `nexload-reasoning-investigation`, `nexload-reasoning-ideation`, `nexload-reasoning-design`, `nexload-reasoning-evaluation`, `nexload-reasoning-execution`.
-- TypeScript / Library: `nexload-code` (If TS codebase) | `nexload-package` + `nexload-cto-review` (If publishing npm package/monorepo).
-- React / Next.js: `nexload-react` + `nexload-design`.
+- TypeScript / Library: `nexload-way` (If TS codebase) | `nexload-package` + `nexload-cto-review` (If publishing npm package/monorepo).
+- React / Next.js: `nexload-way` + `nexload-design`.
 - Reliability / Probes: `healthcheck-core` + runtime adapter (`healthcheck-nextjs-routes`, `healthcheck-node`, or `healthcheck-bun`).
 - Payload CMS: `payload-fields-core` + (`payload-editor-core`, `payload-schema-use`, or `payload-operations-core` as needed).
 - Persian / Iranian data: `persian` for validation, canonical storage, and display formatting.
@@ -83,7 +83,7 @@ Install skills individually into your project using the official `skills` CLI.
 
 3. Install foundational engineering standards:
    ```bash
-   npx skills add gecut/nexload-sdk --skill nexload-code
+   npx skills add gecut/nexload-sdk --skill nexload-way
    ```
 
 4. Install domain-specific packages as needed:
@@ -114,10 +114,10 @@ To avoid installing unneeded skills, use these battle-tested combinations:
 
 | Project Type | Recommended Core Skills | Why This Combination Works |
 |---|---|---|
-| **Next.js Full-Stack App** | `nexload-reasoning``nexload-code``nexload-react``nexload-design``healthcheck-nextjs-routes` | Combines structured reasoning with strict React render purity, semantic tokens, and zero-cache health endpoints for Kubernetes or Dokploy. |
-| **Node.js / Bun Microservice** | `nexload-reasoning``nexload-code``healthcheck-core``healthcheck-node` (or `bun`) | Ensures boundary narrowing, monitors Linux cgroup resource limits, and prevents container OOM restarts. |
-| **TypeScript Library / Monorepo** | `nexload-reasoning``nexload-code``nexload-package``nexload-cto-review` | Enforces dual CJS/ESM exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
-| **Payload CMS Enterprise App** | `nexload-reasoning``nexload-code``payload-fields-core``payload-editor-core``payload-schema-use` | Enforces atomic field validation, deterministic rich-text presets, and single-source-of-truth Zod schema derivation. |
+| **Next.js Full-Stack App** | `nexload-reasoning``nexload-way``nexload-design``healthcheck-nextjs-routes` | Combines structured reasoning with strict React render purity, semantic tokens, and zero-cache health endpoints for Kubernetes or Dokploy. |
+| **Node.js / Bun Microservice** | `nexload-reasoning``nexload-way``healthcheck-core``healthcheck-node` (or `bun`) | Ensures boundary narrowing, monitors Linux cgroup resource limits, and prevents container OOM restarts. |
+| **TypeScript Library / Monorepo** | `nexload-reasoning``nexload-way``nexload-package``nexload-cto-review` | Enforces dual CJS/ESM exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
+| **Payload CMS Enterprise App** | `nexload-reasoning``nexload-way``payload-fields-core``payload-editor-core``payload-schema-use` | Enforces atomic field validation, deterministic rich-text presets, and single-source-of-truth Zod schema derivation. |
 | **Complex Refactor / Migration** | `nexload-reasoning``nexload-reasoning-discovery``nexload-reasoning-design``nexload-reasoning-evaluation``nexload-reasoning-execution` | Full 6+1 cognitive graph pipeline to frame scope, design boundaries, stress-test trade-offs, and verify atomic delivery. |
 
 ***

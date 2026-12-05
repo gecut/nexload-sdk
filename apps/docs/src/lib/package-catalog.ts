@@ -243,7 +243,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     sourcePath: "tools/typescript-config",
     docsPath: "/packages/typescript-config/",
     runtimes: ["TypeScript 5+", "Node.js", "Browser", "Next.js"],
-    skills: ["nexload-code", "nexload-package"],
+    skills: ["nexload-way", "nexload-package"],
     ...stableRelease,
   },
   {
@@ -254,7 +254,7 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     sourcePath: "tools/eslint-config",
     docsPath: "/packages/eslint-config/",
     runtimes: ["ESLint 9", "Node.js", "TypeScript", "React", "Next.js", "Payload CMS"],
-    skills: ["nexload-code", "nexload-package"],
+    skills: ["nexload-way", "nexload-package"],
     ...stableRelease,
   },
 ];

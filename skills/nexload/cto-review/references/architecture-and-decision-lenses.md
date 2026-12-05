@@ -156,9 +156,8 @@ How does the system behave when operations fail?
 
 | Specialist | Domain Delegated | CTO Gate Role |
 | --- | --- | --- |
-| `nexload-code` | TypeScript strictness, module structure, naming, trust narrowing | Weighs whether type or module defects create material architecture risk |
+| `nexload-way` | File roles, module layout, naming, helper placement, exports, branching, component contracts, render purity, hook lifecycle | Weighs whether structure defects create material architecture risk |
 | `nexload-package` | Package exports, entrypoints, subpaths, bundle formats, dependency classes | Weighs package contract integrity, runtime isolation, and SemVer stability |
-| `nexload-react` | Component contracts, render purity, client/server boundaries, hook lifecycle | Weighs whether React defects impact application architecture or runtime safety |
 | `nexload-design` | Semantic tokens, responsive/RTL layout, geometry preservation | Weighs whether design defects break design system cohesion or approved UI |
 
 ### Composition Rule

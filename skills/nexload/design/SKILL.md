@@ -12,7 +12,7 @@ Create coherent, adaptable interfaces by expressing visual intent through shared
 ## Trigger boundary
 
 - Use for design-token architecture, visual hierarchy, spacing/alignment, radii, controls, surfaces, responsive composition, RTL-safe styling, and UI-locked cleanup.
-- Compose with `nexload-react` for component behavior, `nexload-code` for program structure, and `nexload-package` for distributable style entrypoints.
+- Compose with `nexload-way` for component behavior and program structure, and `nexload-package` for distributable style entrypoints.
 - Use installed specialists for full accessibility, motion, visual-test strategy, and performance policy. Otherwise preserve the approved geometry, state concrete acceptance questions, flag obvious harm, and report the deferred implementation.
 
 ## Source of truth

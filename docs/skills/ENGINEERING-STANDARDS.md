@@ -9,9 +9,8 @@ This document outlines the specialized engineering standards and gatekeeping ski
 | Skill | Focus Area | Primary Responsibility |
 | --- | --- | --- |
 | **`nexload-cto-review`** | Principal Architecture & Approval | Issues a final CTO verdict, score, and priority-ranked (P0/P1/P2) material findings. Strictly review-only (never emits executable fix code). |
-| **`nexload-code`** | TypeScript Precision & Correctness | Enforces strict type inference, zero unwarranted `any`, exhaustive switch/enums, immutability, and boundary validation. |
+| **`nexload-way`** | File Roles, Module Layout & Components | Enforces file roles and names, module layout, helper placement, exports, `match().exhaustive()` branching, and React component behavior. Mechanical rules ship as `@nexload-sdk/eslint-config` lint and the `nexload-doctrine` CLI. |
 | **`nexload-package`** | Package & Module Architecture | Enforces clean package boundaries, explicit `package.json` exports, dependency direction, and prevention of cyclical or hidden coupling. |
-| **`nexload-react`** | React Render Safety & Lifecycle | Enforces React 19 rules, hook dependencies, prevention of unnecessary re-renders, and proper Server Component / Client Component boundaries. |
 | **`nexload-design`** | Visual Design Systems & Layout | Enforces design system consistency, layout tokens, responsive design, Solar Icons, and typography rules. |
 | **`nexload-design-context`** | Pre-design Context | Compiles source-grounded product, brand, experience and page contracts into validated JSON; no UI design or implementation. |
 
@@ -33,12 +32,14 @@ This document outlines the specialized engineering standards and gatekeeping ski
     - `P2`: Minor non-blocking improvement or public contract polish with local blast radius.
 
 
-### B. `nexload-code` (TypeScript Excellence)
+### B. `nexload-way` (Code Structure & Components)
 - **Rules:**
   1. Types represent domain reality, not convenience.
   2. Avoid type assertions (`as Type`) unless interfacing with untyped legacy boundaries.
   3. Narrow unknown types using Zod or custom type guards before consumption.
   4. Preserve full return types on public SDK entrypoints.
+  5. Server Components by default; Client Components (`'use client'`) only at leaves requiring browser state or interactivity.
+  6. Never synchronize props to state unless implementing an intentional reset pattern.
 
 ### C. `nexload-package` (Monorepo Package Boundaries)
 - **Rules:**
@@ -46,13 +47,6 @@ This document outlines the specialized engineering standards and gatekeeping ski
   2. Internal source files in `src/` must never be imported across package boundaries using relative paths (e.g., `../../packages/other/src/...` is strictly prohibited).
   3. Peer dependencies must be explicitly declared and externalized during bundling.
   4. Zero circular dependencies across packages.
-
-### D. `nexload-react` (Render Safety & Lifecycle)
-- **Rules:**
-  1. Server Components by default; Client Components (`'use client'`) only at leaves requiring browser state or interactivity.
-  2. Never synchronize props to state unless implementing an intentional reset pattern.
-  3. Stable callback references with `useCallback` when passed to memoized children.
-  4. Strict adherence to React 19 concurrent features.
 
 ### Pre-design context compilation
 

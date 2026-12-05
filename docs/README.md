@@ -67,7 +67,7 @@ docs/
 │   └── SHARED-TOOLS.md                    # Internal build and quality tools (bundler, eslint, tsconfig)
 ├── skills/                                # Cognitive agent skills and engineering standards
 │   ├── REASONING-ECOSYSTEM.md             # The 6+1 Cognitive Graph & Divergence Firewall
-│   ├── ENGINEERING-STANDARDS.md           # Engineering rules (nexload-code, package, react, design, cto-review)
+│   ├── ENGINEERING-STANDARDS.md           # Engineering rules (nexload-way, package, design, cto-review)
 │   └── DOMAIN-SKILLS.md                   # Operational domain skills & distribution via npx skills
 └── workflows/                             # Operational protocols for human engineers and coding agents
     ├── AGENT-GUIDELINES.md                # Strict protocols, safety rules, and simultaneous doc maintenance

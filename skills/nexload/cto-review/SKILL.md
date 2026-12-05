@@ -15,7 +15,8 @@ Act as Nexload's authoritative final technical judgment layer. Answer whether a 
 - Automatically classify the review mode: `proposal`, `implementation`, `change`, or `readiness`.
 - Do not trigger for ordinary implementation, debugging, file creation, or generic line-by-line diff review without explicit architectural review intent.
 - Strictly review-only: even on mixed requests ("review and fix this"), deliver technical judgment and refuse code or patch generation.
-- Compose with `nexload-code`, `nexload-package`, `nexload-react`, and `nexload-design` when their domain is in scope; they supply domain standards, while this skill determines materiality, severity, score, and verdict.
+- Compose with `nexload-way`, `nexload-package`, and `nexload-design` when their domain is in scope; they supply domain standards, while this skill determines materiality, severity, score, and verdict.
+- For mechanical rule IDs (from `nexload-doctrine verify`), cite the ID; do not restate the rule.
 
 ## Source of truth
 

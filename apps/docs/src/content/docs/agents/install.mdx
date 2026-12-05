@@ -40,8 +40,8 @@ Audit repository configuration files (package.json, tsconfig.json, docker-compos
 Install ONLY skills with confirmed leverage for this stack using official CLI (`npx skills add gecut/nexload-sdk --skill <name>`):
 - Core Reasoning: `nexload-reasoning` (Always install).
   If complex system/refactor: add `nexload-reasoning-discovery`, `nexload-reasoning-investigation`, `nexload-reasoning-ideation`, `nexload-reasoning-design`, `nexload-reasoning-evaluation`, `nexload-reasoning-execution`.
-- TypeScript / Library: `nexload-code` (If TS codebase) | `nexload-package` + `nexload-cto-review` (If publishing npm package/monorepo).
-- React / Next.js: `nexload-react` + `nexload-design`.
+- TypeScript / Library: `nexload-way` (If TS codebase) | `nexload-package` + `nexload-cto-review` (If publishing npm package/monorepo).
+- React / Next.js: `nexload-way` + `nexload-design`.
 - Reliability / Probes: `healthcheck-core` + runtime adapter (`healthcheck-nextjs-routes`, `healthcheck-node`, or `healthcheck-bun`).
 - Payload CMS: `payload-fields-core` + (`payload-editor-core`, `payload-schema-use`, or `payload-operations-core` as needed).
 - Persian / Iranian data: `persian` for validation, canonical storage, and display formatting.
@@ -91,7 +91,7 @@ Query `skills.sh` via `npx skills find <stack-keyword>` or web search for non-Ne
 
     3. Install foundational engineering standards:
        ```bash
-       npx skills add gecut/nexload-sdk --skill nexload-code
+       npx skills add gecut/nexload-sdk --skill nexload-way
        ```
 
     4. Install domain-specific packages as needed:
@@ -123,10 +123,10 @@ To avoid installing unneeded skills, use these battle-tested combinations:
 
 | Project Type | Recommended Core Skills | Why This Combination Works |
 |---|---|---|
-| **Next.js Full-Stack App** | `nexload-reasoning`<br/>`nexload-code`<br/>`nexload-react`<br/>`nexload-design`<br/>`healthcheck-nextjs-routes` | Combines structured reasoning with strict React render purity, semantic tokens, and zero-cache health endpoints for Kubernetes or Dokploy. |
-| **Node.js / Bun Microservice** | `nexload-reasoning`<br/>`nexload-code`<br/>`healthcheck-core`<br/>`healthcheck-node` (or `bun`) | Ensures boundary narrowing, monitors Linux cgroup resource limits, and prevents container OOM restarts. |
-| **TypeScript Library / Monorepo** | `nexload-reasoning`<br/>`nexload-code`<br/>`nexload-package`<br/>`nexload-cto-review` | Enforces dual CJS/ESM exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
-| **Payload CMS Enterprise App** | `nexload-reasoning`<br/>`nexload-code`<br/>`payload-fields-core`<br/>`payload-editor-core`<br/>`payload-schema-use` | Enforces atomic field validation, deterministic rich-text presets, and single-source-of-truth Zod schema derivation. |
+| **Next.js Full-Stack App** | `nexload-reasoning`<br/>`nexload-way`<br/>`nexload-design`<br/>`healthcheck-nextjs-routes` | Combines structured reasoning with strict React render purity, semantic tokens, and zero-cache health endpoints for Kubernetes or Dokploy. |
+| **Node.js / Bun Microservice** | `nexload-reasoning`<br/>`nexload-way`<br/>`healthcheck-core`<br/>`healthcheck-node` (or `bun`) | Ensures boundary narrowing, monitors Linux cgroup resource limits, and prevents container OOM restarts. |
+| **TypeScript Library / Monorepo** | `nexload-reasoning`<br/>`nexload-way`<br/>`nexload-package`<br/>`nexload-cto-review` | Enforces dual CJS/ESM exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
+| **Payload CMS Enterprise App** | `nexload-reasoning`<br/>`nexload-way`<br/>`payload-fields-core`<br/>`payload-editor-core`<br/>`payload-schema-use` | Enforces atomic field validation, deterministic rich-text presets, and single-source-of-truth Zod schema derivation. |
 | **Complex Refactor / Migration** | `nexload-reasoning`<br/>`nexload-reasoning-discovery`<br/>`nexload-reasoning-design`<br/>`nexload-reasoning-evaluation`<br/>`nexload-reasoning-execution` | Full 6+1 cognitive graph pipeline to frame scope, design boundaries, stress-test trade-offs, and verify atomic delivery. |
 
 ---

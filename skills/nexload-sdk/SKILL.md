@@ -11,12 +11,13 @@ Load the one skill that owns the task. Load a second skill only when the row say
 
 - Inside an installed package: `node_modules/@nexload-sdk/<package>/skills/<skill-name>/SKILL.md`. These copies match the installed package version; prefer them.
 - From the repository: `npx skills add gecut/nexload-sdk --skill <skill-name>`.
-- Engineering and reasoning skills are not shipped in packages; install them from the repository.
+- Reasoning and the remaining engineering skills are not shipped in packages; `nexload-way` ships in `@nexload-sdk/eslint-config`.
 
 ## By package
 
 | Package | Skill | Owns |
 | --- | --- | --- |
+| `@nexload-sdk/eslint-config` | `nexload-way` | File roles, module layout, helper placement, exports, branching |
 | `@nexload-sdk/logger` | `logger` | Log calls, catch blocks, jobs, outbound calls, event names and levels |
 | `@nexload-sdk/persian` | `persian` | Iranian identifiers, money, Jalali dates and Persian text outside Payload fields |
 | `@nexload-sdk/seo` | `seo` | Metadata, JSON-LD, sitemap, robots, redirects |
@@ -51,9 +52,8 @@ Load the one skill that owns the task. Load a second skill only when the row say
 | --- | --- |
 | Build a Payload feature end to end (collection, fields, side effects, cache, SEO, health) | `payload-feature-workflow` |
 | Model collections, relations, indexes, deletion behavior | `payload-collection-design` |
-| Internal TypeScript code, refactoring, naming | `nexload-code` |
 | Public package contract, exports, packaging | `nexload-package` |
-| React components and hooks | `nexload-react` |
+| Create, name, move or split files, components, helpers; React component behavior | `nexload-way` |
 | Visual and CSS-system rules | `nexload-design` |
 | Context gathering before a design | `nexload-design-context` |
 | Explicit request to judge or score engineering work | `nexload-cto-review` |

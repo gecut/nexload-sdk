@@ -19,6 +19,7 @@ Build one Payload feature across the nexload-sdk packages in an order where each
 
 Skip a step only when the feature does not need it, and say so in the handoff.
 
+0. **Place files**: name each new file with `nexload-doctrine suggest <path> --kind <role>` (ST-12: Payload files live in `modules/<domain>/`).
 1. **Model the data** with `payload-collection-design`: collection or Global, ownership, cardinality, relations, indexes, deletion behavior, historical snapshots. Gate: names and relations are fixed before fields are written.
 2. **Choose fields.**
    - Iranian identifiers, addresses, search keys: `payload-fields-iranian-fields`.

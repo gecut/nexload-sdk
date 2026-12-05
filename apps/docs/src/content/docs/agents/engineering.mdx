@@ -15,16 +15,16 @@ Tier 2 skills serve as the **Engineering Hands** of the ecosystem. While Tier 1 
 
 ## The Foundational Engineering Skills
 
-### 1. TypeScript Implementation Standard (`nexload-code`)
+### 1. File Roles, Module Layout & Components (`nexload-way`)
 
-The primary standard for writing and refactoring TypeScript.
+The primary standard for placing, naming and structuring TypeScript and React code. Ships inside `@nexload-sdk/eslint-config` together with the `nexload-doctrine` CLI.
 
-- **Core Engineering Mission**: Produces the smallest correct, reviewable TypeScript change. Enforces type narrowing at trust boundaries, explicit lifecycle ownership, minimal abstraction debt, and honest verification.
+- **Core Engineering Mission**: Gives every file a role, a name and a place; keeps helpers, exports and branching predictable; keeps React components pure with explicit state and effect ownership. Mechanical rules fail in lint with a rule ID such as `ST-12`.
 - **Mandatory Configuration & Standards**: Requires strict adherence to [`@nexload-sdk/eslint-config`](/nexload-sdk/packages/eslint-config/) and [`@nexload-sdk/typescript-config`](/nexload-sdk/packages/typescript-config/). Enforces canonical folder layouts defined in the [Canonical File & Directory Structure Standard](/nexload-sdk/standards/file-structure/). Can be initialized across any project using the [Universal Agent Setup Prompt](/nexload-sdk/standards/agent-setup-prompt/).
-- **When to Use**: Everyday TypeScript implementation, function refactoring, strict type modeling, boundary assertions, and local bug fixes.
-- **When NOT to Use**: Detailed React UI hooks/state; package release publishing; high-level CTO architecture approval.
+- **When to Use**: Creating, naming, moving or splitting files, components and helpers; React component and hook behavior; local bug fixes.
+- **When NOT to Use**: Package release publishing; high-level CTO architecture approval.
 
-<SkillInstall skill="nexload-code" />
+<SkillInstall skill="nexload-way" />
 
 ---
 
@@ -42,21 +42,7 @@ npx skills add gecut/nexload-sdk --skill nexload-package
 
 ---
 
-### 3. React & Next.js Render Purity (`nexload-react`)
-
-Governs component architecture and lifecycle safety in React applications.
-
-- **Core Engineering Mission**: Enforces render purity, explicit state and effect ownership, Next.js Server vs. Client Component boundaries, and hydration safety.
-- **When to Use**: React component design, custom hooks architecture, eliminating effect synchronization loops, and Server Action security.
-- **When NOT to Use**: Backend microservices without React; bundler configurations; pure CSS styling.
-
-```bash
-npx skills add gecut/nexload-sdk --skill nexload-react
-```
-
----
-
-### 4. Layout & Design System Preservation (`nexload-design`)
+### 3. Layout & Design System Preservation (`nexload-design`)
 
 Governs user interface presentation and design token systems.
 
@@ -70,7 +56,7 @@ npx skills add gecut/nexload-sdk --skill nexload-design
 
 ---
 
-### 5. Principal CTO Architectural Review (`nexload-cto-review`)
+### 4. Principal CTO Architectural Review (`nexload-cto-review`)
 
 A **reviewer-only** skill that acts as an architectural gate before merging.
 
@@ -88,8 +74,7 @@ npx skills add gecut/nexload-sdk --skill nexload-cto-review
 
 | Skill Name | CLI Identifier | Primary Engineering Focus | Boundary Rule |
 |---|---|---|---|
-| **nexload-code** | `nexload-code` | Smallest correct change, type narrowing | Delegate React/UI to sibling skills |
+| **nexload-way** | `nexload-way` | File roles, module layout, helper placement, React components | Code structure only |
 | **nexload-package** | `nexload-package` | Clean dual exports, zero bundle bloat | Package boundaries only |
-| **nexload-react** | `nexload-react` | Render purity, RSC/Client boundaries | React UI layer only |
 | **nexload-design** | `nexload-design` | Semantic tokens, responsive/RTL safety | Styling and layout only |
 | **nexload-cto-review** | `nexload-cto-review` | Principal audit, approval verdicts | Reviewer only — never writes code |

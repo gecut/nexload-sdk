@@ -126,7 +126,7 @@ As Nexload projects grew, several structural challenges emerged:
 |  Observability              <--- @nexload-sdk/healthcheck-prometheus, -otel             |
 |  Workspace Tooling          <--- @nexload-sdk/bundler, -eslint-config, -typescript-config|
 |  AI Engineering Reasoning   <--- nexload-reasoning (6+1 Cognitive Graph)                |
-|  Engineering Standards      <--- nexload-code, -package, -react, -design, -cto-review   |
+|  Engineering Standards      <--- nexload-way, -package, -design, -cto-review            |
 +-----------------------------------------------------------------------------------------+
 ```
 
