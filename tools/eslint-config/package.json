@@ -63,6 +63,9 @@
       "default": "./dist/*.js"
     }
   },
+  "bin": {
+    "nexload-doctrine": "./dist/doctrine/cli.js"
+  },
   "files": [
     "dist",
     "README.md",
@@ -72,7 +75,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "pnpm tsc",
+    "build": "tsc && node scripts/bundle-doctrine.mjs",
     "lint": "eslint src",
     "test": "pnpm build && node --test test/*.test.mjs"
   },
@@ -97,6 +100,7 @@
   "devDependencies": {
     "@nexload-sdk/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "^0.27.2",
     "eslint": "catalog:",
     "typescript": "catalog:"
   }
