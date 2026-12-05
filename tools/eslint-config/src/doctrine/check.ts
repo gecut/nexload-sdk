@@ -104,9 +104,25 @@ function findSrc(segments: readonly string[]): number {
   return segments.slice(0, -1).lastIndexOf("src");
 }
 
+/** Nouns with no separate plural form, such as Payload's `Media` collection. */
+const UNCOUNTABLE = new Set([
+  "analytics",
+  "content",
+  "data",
+  "feedback",
+  "information",
+  "media",
+  "metadata",
+  "news",
+  "series",
+  "species",
+]);
+
 function singular(name: string): string {
-  if (name.endsWith("ies")) return `${name.slice(0, -3)}y`;
-  if (/(?:ss|x|ch|sh)es$/.test(name)) return name.slice(0, -2);
+  if (UNCOUNTABLE.has(name)) return name;
+  if (/[^aeiou]ies$/.test(name)) return `${name.slice(0, -3)}y`;
+  if (/(?:ss|x|z|ch|sh)es$/.test(name)) return name.slice(0, -2);
+  if (/(?:ss|us|is)$/.test(name)) return name;
   if (name.endsWith("s")) return name.slice(0, -1);
 
   return name;
@@ -377,15 +393,36 @@ function camel(value: string): string {
 }
 
 function pluralize(name: string): string {
-  if (name.endsWith("y")) return `${name.slice(0, -1)}ies`;
-  if (/(?:s|x|ch|sh)$/.test(name)) return `${name}es`;
+  if (UNCOUNTABLE.has(name)) return name;
+  if (/[^aeiou]y$/.test(name)) return `${name.slice(0, -1)}ies`;
+  if (/(?:s|x|z|ch|sh)$/.test(name)) return `${name}es`;
 
   return `${name}s`;
 }
 
-/** Export symbol per role, following the role table's symbol column. */
+/** Roles whose export is a verb-named function (role table: `formatSlug`). */
+function isVerbRole(role: string): boolean {
+  return role === "util" || role === "service" || /^(?:before|after)-/.test(role);
+}
+
+/** The role, its synonyms and their singular and plural forms. */
+function roleWords(role: string): Set<string> {
+  const names = [
+    role,
+    ...Object.keys(SYNONYMS).filter((name) => SYNONYMS[name] === role),
+  ];
+
+  return new Set(names.flatMap((name) => [name, singular(name), pluralize(name)]));
+}
+
+/**
+ * Export symbol per role, following the role table's symbol column. Verb-named
+ * roles get a `<verb><What>` hint: the verb depends on what the function does.
+ */
 function symbolFor(role: string, what: string, one: string): string {
   const prefixed = what === one || one === "" ? what : `${one}-${what}`;
+
+  if (isVerbRole(role)) return `<verb>${pascal(what)}`;
 
   switch (role) {
     case "adapter":
@@ -420,7 +457,13 @@ function symbolFor(role: string, what: string, one: string): string {
   }
 }
 
-/** Suggests the doctrine file name and export symbol for a file in a role. */
+/**
+ * Suggests the doctrine file name and export symbol for a file in a role.
+ *
+ * @throws Error when the file name is a junk-drawer stem (`utils`, `helpers`,
+ * `common`; the file must be split by responsibility) or names only the role
+ * outside a module folder (no `<what>` can be derived).
+ */
 export function suggestName(
   filePath: string,
   role: string,
@@ -430,7 +473,12 @@ export function suggestName(
   const basename = posix.basename(file);
   const isPrivate = basename.startsWith("_");
   const parts = (isPrivate ? basename.slice(1) : basename).split(".");
-  const ext = parts.pop() === "tsx" ? "tsx" : "ts";
+  const sourceExt = parts.pop() === "tsx" ? "tsx" : "ts";
+  const roleExt = manifest.roles.find((spec) => spec.role === role)?.ext;
+  const ext =
+    roleExt === undefined || roleExt.includes(sourceExt)
+      ? sourceExt
+      : (roleExt[0] ?? sourceExt);
   const suffix: string[] = [];
 
   if (parts.at(-1) === "test") {
@@ -473,6 +521,24 @@ export function suggestName(
       }
     }
   }
+
+  if (BANNED_STEMS.has(what)) {
+    throw new Error(
+      `"${what}" is a junk-drawer name (ST-11); split the file by responsibility into one <what>.<role> file per concern`,
+    );
+  }
+
+  if (roleWords(role).has(what)) {
+    if (one === "") {
+      throw new Error(
+        `"${what}" only repeats the role; name the file after what it holds, such as <what>.${role}.${ext}`,
+      );
+    }
+
+    what = one;
+  }
+
+  if (role === "collection") what = singular(what);
 
   // Runtime marker precedes the test marker in the file name pattern.
   const marked = [role, ...suffix].join(".");

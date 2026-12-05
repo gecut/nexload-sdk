@@ -75,7 +75,15 @@ function runSuggest(args: string[]): number {
     return 2;
   }
 
-  const suggestion = suggestName(path, kind);
+  let suggestion: { file: string; symbol: string };
+
+  try {
+    suggestion = suggestName(path, kind);
+  } catch (error) {
+    err(`suggest: ${error instanceof Error ? error.message : String(error)}`);
+
+    return 2;
+  }
 
   out(`file: ${suggestion.file}`);
   out(`symbol: ${suggestion.symbol}`);

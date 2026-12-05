@@ -81,6 +81,35 @@ for (const bin of BINARIES) {
     assert.match(result.stdout, /^symbol: ProductCard$/m);
   });
 
+  test(`${label}: suggest fixes collection, constants and endpoint names`, () => {
+    const cases = [
+      ["src/modules/users/Users.ts", "collection", "src/modules/users/user.collection.ts", "Users"],
+      ["src/modules/shop/constants.ts", "constants", "src/modules/shop/shop.constants.ts", "shopConstants"],
+      ["src/modules/seo/endpoints.ts", "endpoint", "src/modules/seo/seo.endpoint.ts", "seoEndpoint"],
+      ["src/shared/lib/slug.ts", "util", "src/shared/lib/slug.util.ts", "<verb>Slug"],
+    ];
+
+    for (const [path, kind, file, symbol] of cases) {
+      const result = run(bin, ["suggest", path, "--kind", kind]);
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, `file: ${file}\nsymbol: ${symbol}\n`);
+    }
+  });
+
+  test(`${label}: suggest exits 2 for a banned stem`, () => {
+    const result = run(bin, [
+      "suggest",
+      "src/modules/orders/utils.ts",
+      "--kind",
+      "util",
+    ]);
+
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /split the file by responsibility/);
+  });
+
   test(`${label}: suggest rejects unknown role`, () => {
     const result = run(bin, ["suggest", "x", "--kind", "component"]);
 

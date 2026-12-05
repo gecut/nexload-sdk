@@ -1101,9 +1101,23 @@ function normalize(filePath) {
 function findSrc(segments) {
   return segments.slice(0, -1).lastIndexOf("src");
 }
+var UNCOUNTABLE = /* @__PURE__ */ new Set([
+  "analytics",
+  "content",
+  "data",
+  "feedback",
+  "information",
+  "media",
+  "metadata",
+  "news",
+  "series",
+  "species"
+]);
 function singular(name) {
-  if (name.endsWith("ies")) return `${name.slice(0, -3)}y`;
-  if (/(?:ss|x|ch|sh)es$/.test(name)) return name.slice(0, -2);
+  if (UNCOUNTABLE.has(name)) return name;
+  if (/[^aeiou]ies$/.test(name)) return `${name.slice(0, -3)}y`;
+  if (/(?:ss|x|z|ch|sh)es$/.test(name)) return name.slice(0, -2);
+  if (/(?:ss|us|is)$/.test(name)) return name;
   if (name.endsWith("s")) return name.slice(0, -1);
   return name;
 }
@@ -1190,12 +1204,24 @@ function camel(value) {
   return result.charAt(0).toLowerCase() + result.slice(1);
 }
 function pluralize(name) {
-  if (name.endsWith("y")) return `${name.slice(0, -1)}ies`;
-  if (/(?:s|x|ch|sh)$/.test(name)) return `${name}es`;
+  if (UNCOUNTABLE.has(name)) return name;
+  if (/[^aeiou]y$/.test(name)) return `${name.slice(0, -1)}ies`;
+  if (/(?:s|x|z|ch|sh)$/.test(name)) return `${name}es`;
   return `${name}s`;
+}
+function isVerbRole(role) {
+  return role === "util" || role === "service" || /^(?:before|after)-/.test(role);
+}
+function roleWords(role) {
+  const names = [
+    role,
+    ...Object.keys(SYNONYMS).filter((name) => SYNONYMS[name] === role)
+  ];
+  return new Set(names.flatMap((name) => [name, singular(name), pluralize(name)]));
 }
 function symbolFor(role, what, one) {
   const prefixed = what === one || one === "" ? what : `${one}-${what}`;
+  if (isVerbRole(role)) return `<verb>${pascal(what)}`;
   switch (role) {
     case "adapter":
       return `create${pascal(what)}Adapter`;
@@ -1234,7 +1260,9 @@ function suggestName(filePath, role) {
   const basename = posix.basename(file);
   const isPrivate = basename.startsWith("_");
   const parts = (isPrivate ? basename.slice(1) : basename).split(".");
-  const ext = parts.pop() === "tsx" ? "tsx" : "ts";
+  const sourceExt = parts.pop() === "tsx" ? "tsx" : "ts";
+  const roleExt = manifest.roles.find((spec) => spec.role === role)?.ext;
+  const ext = roleExt === void 0 || roleExt.includes(sourceExt) ? sourceExt : roleExt[0] ?? sourceExt;
   const suffix = [];
   if (parts.at(-1) === "test") {
     parts.pop();
@@ -1268,6 +1296,20 @@ function suggestName(filePath, role) {
       }
     }
   }
+  if (BANNED_STEMS.has(what)) {
+    throw new Error(
+      `"${what}" is a junk-drawer name (ST-11); split the file by responsibility into one <what>.<role> file per concern`
+    );
+  }
+  if (roleWords(role).has(what)) {
+    if (one === "") {
+      throw new Error(
+        `"${what}" only repeats the role; name the file after what it holds, such as <what>.${role}.${ext}`
+      );
+    }
+    what = one;
+  }
+  if (role === "collection") what = singular(what);
   const marked = [role, ...suffix].join(".");
   const name = `${isPrivate ? "_" : ""}${what}.${marked}.${ext}`;
   return {
@@ -1322,7 +1364,13 @@ function runSuggest(args) {
     err(`suggest: unknown role "${kind}"; known roles: ${roles.join(", ")}`);
     return 2;
   }
-  const suggestion = suggestName(path, kind);
+  let suggestion;
+  try {
+    suggestion = suggestName(path, kind);
+  } catch (error) {
+    err(`suggest: ${error instanceof Error ? error.message : String(error)}`);
+    return 2;
+  }
   out(`file: ${suggestion.file}`);
   out(`symbol: ${suggestion.symbol}`);
   return 0;

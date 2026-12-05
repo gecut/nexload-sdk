@@ -130,7 +130,7 @@ test("suggestName renames into the doctrine pattern", () => {
   );
   assert.deepEqual(
     suggestName("src/modules/orders/pricing.ts", "service"),
-    { file: "src/modules/orders/pricing.service.ts", symbol: "pricingService" },
+    { file: "src/modules/orders/pricing.service.ts", symbol: "<verb>Pricing" },
   );
   assert.equal(
     suggestName("src/modules/carts/state.ts", "hook").symbol,
@@ -296,4 +296,52 @@ for (const path of FRAMEWORK_FILES) {
 test("generated *.gen.ts files are exempt like *.d.ts", () => {
   assert.deepEqual(checkPath("src/modules/catalog/route-tree.gen.ts"), []);
   assert.deepEqual(checkPath("src/api.gen.ts"), []);
+});
+
+// [source path, role, expected file, expected symbol]
+const SUGGEST_FIXES = [
+  ["src/modules/users/Users.ts", "collection", "src/modules/users/user.collection.ts", "Users"],
+  ["src/modules/categories/Categories.ts", "collection", "src/modules/categories/category.collection.ts", "Categories"],
+  ["src/modules/media/Media.ts", "collection", "src/modules/media/media.collection.ts", "Media"],
+  ["src/modules/addresses/Addresses.ts", "collection", "src/modules/addresses/address.collection.ts", "Addresses"],
+  ["src/modules/orders/collections.ts", "collection", "src/modules/orders/order.collection.ts", "Orders"],
+  ["src/modules/shop/constants.ts", "constants", "src/modules/shop/shop.constants.ts", "shopConstants"],
+  ["src/modules/shop/const.ts", "constants", "src/modules/shop/shop.constants.ts", "shopConstants"],
+  ["src/modules/seo/endpoints.ts", "endpoint", "src/modules/seo/seo.endpoint.ts", "seoEndpoint"],
+  ["src/modules/payments/errors.ts", "errors", "src/modules/payments/payment.errors.ts", "PaymentError"],
+  ["src/modules/products/types.ts", "types", "src/modules/products/product.types.ts", "ProductProps"],
+  ["src/shared/lib/slug.ts", "util", "src/shared/lib/slug.util.ts", "<verb>Slug"],
+  ["src/modules/orders/_total.ts", "before-change", "src/modules/orders/_total.before-change.ts", "<verb>Total"],
+  ["src/modules/orders/stock.ts", "after-change", "src/modules/orders/stock.after-change.ts", "<verb>Stock"],
+  ["src/modules/products/index.ts", "comp", "src/modules/products/index.comp.tsx", "ProductIndex"],
+  ["src/modules/products/product-card.ts", "comp", "src/modules/products/card.comp.tsx", "ProductCard"],
+  ["src/modules/carts/state.tsx", "hook", "src/modules/carts/state.hook.ts", "useCartState"],
+];
+
+for (const [source, role, file, symbol] of SUGGEST_FIXES) {
+  test(`suggestName ${source} --kind ${role}`, () => {
+    assert.deepEqual(suggestName(source, role), { file, symbol });
+  });
+}
+
+for (const stem of ["utils", "helpers", "common", "_utils", "orders-utils"]) {
+  test(`suggestName refuses the banned stem ${stem}`, () => {
+    assert.throws(
+      () => suggestName(`src/modules/orders/${stem}.ts`, "util"),
+      /split the file by responsibility/,
+    );
+  });
+}
+
+test("suggestName refuses a role-only name outside a module", () => {
+  assert.throws(
+    () => suggestName("src/shared/lib/constants.ts", "constants"),
+    /name the file after what it holds/,
+  );
+});
+
+test("suggested names pass checkPath", () => {
+  for (const [source, role] of SUGGEST_FIXES) {
+    assert.deepEqual(checkPath(suggestName(source, role).file), [], source);
+  }
 });

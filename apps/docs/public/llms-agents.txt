@@ -54,7 +54,7 @@ pnpm exec nexload-doctrine verify [--base <ref>]
 ```
 
 * `names` checks file names and prints violations.
-* `suggest` prints the correct file name and export symbol for a role.
+* `suggest` prints the correct file name and export symbol for a role. Verb-named roles (`util`, `service` and the Payload `before-*` / `after-*` hooks) print a `<verb><What>` symbol hint, such as `<verb>Slug`. A junk-drawer name (`utils`, `helpers`, `common`) exits `2`: split the file by responsibility first.
 * `verify` runs ESLint and the name check on changed files, then `enola check` on the whole repository. A missing tool prints `<tool>: not run (<reason>)`. The last line is `verify: <n> violation(s); not run: ...`.
 
 The skill also ships inside the package at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`. Without a bin, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
