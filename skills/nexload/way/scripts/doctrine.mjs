@@ -1254,15 +1254,11 @@ function symbolFor(role, what, one) {
       return camel(`${what}-${role}`);
   }
 }
-function suggestName(filePath, role) {
-  const file = normalize(filePath);
-  const dir = posix.dirname(file);
-  const basename = posix.basename(file);
-  const isPrivate = basename.startsWith("_");
-  const parts = (isPrivate ? basename.slice(1) : basename).split(".");
-  const sourceExt = parts.pop() === "tsx" ? "tsx" : "ts";
-  const roleExt = manifest.roles.find((spec) => spec.role === role)?.ext;
-  const ext = roleExt === void 0 || roleExt.includes(sourceExt) ? sourceExt : roleExt[0] ?? sourceExt;
+function roleExt(role, sourceExt) {
+  const allowed = manifest.roles.find((spec) => spec.role === role)?.ext;
+  return allowed === void 0 || allowed.includes(sourceExt) ? sourceExt : allowed[0] ?? sourceExt;
+}
+function takeMarkers(parts) {
   const suffix = [];
   if (parts.at(-1) === "test") {
     parts.pop();
@@ -1278,38 +1274,50 @@ function suggestName(filePath, role) {
     parts.pop();
     suffix.unshift(runtime);
   }
-  const segments = dir.split("/");
-  const srcIndex = findSrc([...segments, ""]);
-  const inner = srcIndex === -1 ? segments : segments.slice(srcIndex + 1);
-  const folder = inner[0] === "modules" ? inner[1] ?? "" : "";
-  const one = singular(folder);
-  let whatWords = words(parts[0] ?? "");
+  return suffix;
+}
+function stripWhat(stem, role, folder) {
+  let whatWords = words(stem);
   if (whatWords[0] === "use" && whatWords.length > 1 && role === "hook") {
     whatWords = whatWords.slice(1);
   }
-  let what = whatWords.join("-");
-  if (folder !== "") {
-    for (const prefix of [`${folder}-`, `${one}-`]) {
-      if (what.startsWith(prefix) && what.length > prefix.length) {
-        what = what.slice(prefix.length);
-        break;
-      }
-    }
-  }
+  const what = whatWords.join("-");
+  const prefix = [`${folder}-`, `${singular(folder)}-`].find(
+    (candidate) => folder !== "" && what.startsWith(candidate) && what.length > candidate.length
+  );
+  return prefix === void 0 ? what : what.slice(prefix.length);
+}
+function resolveWhat(what, role, one) {
   if (BANNED_STEMS.has(what)) {
     throw new Error(
       `"${what}" is a junk-drawer name (ST-11); split the file by responsibility into one <what>.<role> file per concern`
     );
   }
+  let resolved = what;
   if (roleWords(role).has(what)) {
     if (one === "") {
       throw new Error(
-        `"${what}" only repeats the role; name the file after what it holds, such as <what>.${role}.${ext}`
+        `"${what}" only repeats the role; name the file after what it holds, such as <what>.${role}.<ext>`
       );
     }
-    what = one;
+    resolved = one;
   }
-  if (role === "collection") what = singular(what);
+  return role === "collection" ? singular(resolved) : resolved;
+}
+function suggestName(filePath, role) {
+  const file = normalize(filePath);
+  const dir = posix.dirname(file);
+  const basename = posix.basename(file);
+  const isPrivate = basename.startsWith("_");
+  const parts = (isPrivate ? basename.slice(1) : basename).split(".");
+  const ext = roleExt(role, parts.pop() === "tsx" ? "tsx" : "ts");
+  const suffix = takeMarkers(parts);
+  const segments = dir.split("/");
+  const srcIndex = findSrc([...segments, ""]);
+  const inner = srcIndex === -1 ? segments : segments.slice(srcIndex + 1);
+  const folder = inner[0] === "modules" ? inner[1] ?? "" : "";
+  const one = singular(folder);
+  const what = resolveWhat(stripWhat(parts[0] ?? "", role, folder), role, one);
   const marked = [role, ...suffix].join(".");
   const name = `${isPrivate ? "_" : ""}${what}.${marked}.${ext}`;
   return {

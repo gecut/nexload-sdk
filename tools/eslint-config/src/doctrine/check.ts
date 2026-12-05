@@ -457,28 +457,17 @@ function symbolFor(role: string, what: string, one: string): string {
   }
 }
 
-/**
- * Suggests the doctrine file name and export symbol for a file in a role.
- *
- * @throws Error when the file name is a junk-drawer stem (`utils`, `helpers`,
- * `common`; the file must be split by responsibility) or names only the role
- * outside a module folder (no `<what>` can be derived).
- */
-export function suggestName(
-  filePath: string,
-  role: string,
-): { file: string; symbol: string } {
-  const file = normalize(filePath);
-  const dir = posix.dirname(file);
-  const basename = posix.basename(file);
-  const isPrivate = basename.startsWith("_");
-  const parts = (isPrivate ? basename.slice(1) : basename).split(".");
-  const sourceExt = parts.pop() === "tsx" ? "tsx" : "ts";
-  const roleExt = manifest.roles.find((spec) => spec.role === role)?.ext;
-  const ext =
-    roleExt === undefined || roleExt.includes(sourceExt)
-      ? sourceExt
-      : (roleExt[0] ?? sourceExt);
+/** Extension for the suggested name: the source one if the role allows it. */
+function roleExt(role: string, sourceExt: "ts" | "tsx"): "ts" | "tsx" {
+  const allowed = manifest.roles.find((spec) => spec.role === role)?.ext;
+
+  return allowed === undefined || allowed.includes(sourceExt)
+    ? sourceExt
+    : (allowed[0] ?? sourceExt);
+}
+
+/** Pops the runtime and test markers off `parts`, in file-name order. */
+function takeMarkers(parts: string[]): string[] {
   const suffix: string[] = [];
 
   if (parts.at(-1) === "test") {
@@ -499,47 +488,73 @@ export function suggestName(
     suffix.unshift(runtime);
   }
 
-  const segments = dir.split("/");
-  const srcIndex = findSrc([...segments, ""]);
-  const inner = srcIndex === -1 ? segments : segments.slice(srcIndex + 1);
-  const folder = inner[0] === "modules" ? (inner[1] ?? "") : "";
-  const one = singular(folder);
+  return suffix;
+}
 
-  let whatWords = words(parts[0] ?? "");
+/** Kebab-case `<what>` without a hook's `use` prefix or the folder prefix. */
+function stripWhat(stem: string, role: string, folder: string): string {
+  let whatWords = words(stem);
 
   if (whatWords[0] === "use" && whatWords.length > 1 && role === "hook") {
     whatWords = whatWords.slice(1);
   }
 
-  let what = whatWords.join("-");
+  const what = whatWords.join("-");
+  const prefix = [`${folder}-`, `${singular(folder)}-`].find(
+    (candidate) =>
+      folder !== "" && what.startsWith(candidate) && what.length > candidate.length,
+  );
 
-  if (folder !== "") {
-    for (const prefix of [`${folder}-`, `${one}-`]) {
-      if (what.startsWith(prefix) && what.length > prefix.length) {
-        what = what.slice(prefix.length);
-        break;
-      }
-    }
-  }
+  return prefix === undefined ? what : what.slice(prefix.length);
+}
 
+/** Resolves `<what>`: refuses junk-drawer stems, replaces a role-only name. */
+function resolveWhat(what: string, role: string, one: string): string {
   if (BANNED_STEMS.has(what)) {
     throw new Error(
       `"${what}" is a junk-drawer name (ST-11); split the file by responsibility into one <what>.<role> file per concern`,
     );
   }
 
+  let resolved = what;
+
   if (roleWords(role).has(what)) {
     if (one === "") {
       throw new Error(
-        `"${what}" only repeats the role; name the file after what it holds, such as <what>.${role}.${ext}`,
+        `"${what}" only repeats the role; name the file after what it holds, such as <what>.${role}.<ext>`,
       );
     }
 
-    what = one;
+    resolved = one;
   }
 
-  if (role === "collection") what = singular(what);
+  return role === "collection" ? singular(resolved) : resolved;
+}
 
+/**
+ * Suggests the doctrine file name and export symbol for a file in a role.
+ *
+ * @throws Error when the file name is a junk-drawer stem (`utils`, `helpers`,
+ * `common`; the file must be split by responsibility) or names only the role
+ * outside a module folder (no `<what>` can be derived).
+ */
+export function suggestName(
+  filePath: string,
+  role: string,
+): { file: string; symbol: string } {
+  const file = normalize(filePath);
+  const dir = posix.dirname(file);
+  const basename = posix.basename(file);
+  const isPrivate = basename.startsWith("_");
+  const parts = (isPrivate ? basename.slice(1) : basename).split(".");
+  const ext = roleExt(role, parts.pop() === "tsx" ? "tsx" : "ts");
+  const suffix = takeMarkers(parts);
+  const segments = dir.split("/");
+  const srcIndex = findSrc([...segments, ""]);
+  const inner = srcIndex === -1 ? segments : segments.slice(srcIndex + 1);
+  const folder = inner[0] === "modules" ? (inner[1] ?? "") : "";
+  const one = singular(folder);
+  const what = resolveWhat(stripWhat(parts[0] ?? "", role, folder), role, one);
   // Runtime marker precedes the test marker in the file name pattern.
   const marked = [role, ...suffix].join(".");
   const name = `${isPrivate ? "_" : ""}${what}.${marked}.${ext}`;
