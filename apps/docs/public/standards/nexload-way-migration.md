@@ -11,8 +11,9 @@ Migrate this whole project to the nexload way in one pass. Follow the steps in o
 
 1. Run `pnpm add -D @nexload-sdk/eslint-config`. In the ESLint config, enable `nexloadConfig({ ..., doctrine: true })`.
 
-2. Run `npx skills add gecut/nexload-sdk --skill nexload-way`. Then paste this block into the project's AGENTS.md:
+2. Run `npx skills add gecut/nexload-sdk --skill nexload-way`. Then paste the text between the markers (not the markers) into the project's AGENTS.md:
 
+--- AGENTS.md block start ---
 ## Code conventions — MANDATORY
 
 Load the installed `nexload-way` skill before you create, name, move or split a file, module, component or helper, or extract repeated code. Open only the reference its index names.
@@ -22,8 +23,9 @@ Load the installed `nexload-way` skill before you create, name, move or split a 
 - Before reporting done, run `pnpm lint` and `pnpm exec nexload-doctrine verify`. Report any check that did not run as not run.
 
 Install: `npx skills add gecut/nexload-sdk --skill nexload-way` (also at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`).
+--- AGENTS.md block end ---
 
-Optionally create path-scoped adapters `.cursor/rules/nexload-way.mdc` and `.claude/rules/nexload-way.md` (paths: `src/**`) from the same block.
+Optionally create path-scoped adapters `.cursor/rules/nexload-way.mdc` and `.claude/rules/nexload-way.md` (paths: `src/**`) from the same block text.
 
 3. Run `enola --generate`, then `enola baseline pin`. Note the current commit as <start-commit>.
 
@@ -44,6 +46,6 @@ Constraints: no behavior change, no rule suppression. Ask me when a file's role 
 
 ## After the migration
 
-* `pnpm exec nexload-doctrine names <path...>` checks file names. `suggest <path> --kind <role>` prints the correct file name and export symbol. `verify [--base <ref>]` runs ESLint, the name check and `enola check` on changed files, and prints `<tool>: not run (<reason>)` for any tool that is missing.
+* `pnpm exec nexload-doctrine names <path...>` checks file names. `suggest <path> --kind <role>` prints the correct file name and export symbol. `verify [--base <ref>]` runs ESLint, the name check and `enola check` on the whole repository (ESLint and the name check cover changed files only), and prints `<tool>: not run (<reason>)` for any tool that is missing.
 * Without a local install, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
 * See [Agent usage for eslint-config](/nexload-sdk/packages/eslint-config/agents/) for the AGENTS.md block and CLI details, and [File & Directory Structure](/nexload-sdk/standards/file-structure/) for the role table.

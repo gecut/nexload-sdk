@@ -55,7 +55,7 @@ pnpm exec nexload-doctrine verify [--base <ref>]
 
 * `names` checks file names and prints violations.
 * `suggest` prints the correct file name and export symbol for a role.
-* `verify` checks changed files with ESLint and `enola check`. A missing tool prints `<tool>: not run (<reason>)`. The last line is `verify: <n> violation(s); not run: ...`.
+* `verify` runs ESLint and the name check on changed files, then `enola check` on the whole repository. A missing tool prints `<tool>: not run (<reason>)`. The last line is `verify: <n> violation(s); not run: ...`.
 
 The skill also ships inside the package at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`. Without a bin, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
 

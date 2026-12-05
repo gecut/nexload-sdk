@@ -10,13 +10,14 @@ CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, redirects, 
 Add `nexloadSeo` to your existing Payload config: set `serverURL: process.env.CMS_PUBLIC_URL` so upload `url` values are absolute (otherwise relative upload URLs resolve against the storefront origin). Configure `@payloadcms/plugin-redirects` **before** `nexloadSeo` when `redirects: true`, include every SEO collection in its `collections` array, require `alt` on your uploads collection, enable database transactions on your adapter, and restrict `settingsAccess.update` to an explicit permission—any signed-in user must not change site-wide indexing. Anonymous readers only see published documents, including through Payload's built-in REST API. Only admins can create accounts or assign roles:
 
 ```ts
-// payload.config.ts
+// src/payload.config.ts
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { nexloadSeo } from "@nexload-sdk/seo/payload";
 import { buildConfig } from "payload";
 import type { Access, FieldAccess, PayloadRequest } from "payload";
-import { seoEndpoints } from "./seo/endpoints";
+// src/modules/seo/index.ts re-exports seoEndpoints from ./seo.endpoint
+import { seoEndpoints } from "./modules/seo";
 
 const hasRole = (req: PayloadRequest, role: "admin" | "seo") =>
   Array.isArray(req.user?.roles) && (req.user.roles as string[]).includes(role);
