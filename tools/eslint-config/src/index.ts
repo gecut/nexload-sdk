@@ -2,6 +2,7 @@ import { nexloadConfig } from "./factory.js";
 
 export { default as base, baseConfig } from "./base.js";
 export { baseConfig as config } from "./base.js";
+export { doctrineConfig } from "./doctrine/config.js";
 export { nexloadConfig, type NexloadConfigOptions } from "./factory.js";
 export { default as nextjs, nextJsConfig } from "./nextjs.js";
 export { default as node, nodeConfig } from "./node.js";

@@ -3,6 +3,7 @@ import type { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 
 import { baseConfig } from "./base.js";
+import { doctrineConfig } from "./doctrine/config.js";
 import { nextJsConfig } from "./nextjs.js";
 import { nodeConfig } from "./node.js";
 import { payloadConfig } from "./payload.js";
@@ -13,6 +14,8 @@ export interface NexloadConfigOptions {
   react?: boolean;
   /** Include Next.js core web vitals and next-specific rules */
   next?: boolean;
+  /** Opt in to the nexload doctrine rules (file roles, import boundaries, size). Default false */
+  doctrine?: boolean;
   /** Include Node.js and builtin globals */
   node?: boolean;
   /** Include Payload CMS specific adjustments */
@@ -47,6 +50,10 @@ export function nexloadConfig(
 
   if (options.payload) {
     configs.push(...payloadConfig);
+  }
+
+  if (options.doctrine) {
+    configs.push(...doctrineConfig);
   }
 
   if (options.ignores && options.ignores.length > 0) {
