@@ -42,6 +42,21 @@ tester.run("import-boundary", doctrinePlugin.rules["import-boundary"], {
   ],
   invalid: [
     {
+      code: 'import { A } from "~/modules/orders/_price.util";',
+      filename: "/r/apps/web/src/modules/carts/a.service.ts",
+      errors: [{ message: /^\[ST-05\]/ }],
+    },
+    {
+      code: 'export * from "@/modules/orders/pricing.service";',
+      filename: "/r/apps/web/src/modules/carts/a.service.ts",
+      errors: [{ message: /^\[ST-04\]/ }],
+    },
+    {
+      code: 'const m = import("@/modules/orders/_price.util");',
+      filename: "/r/apps/web/src/modules/carts/a.service.ts",
+      errors: [{ message: /^\[ST-05\]/ }],
+    },
+    {
       code: 'import type { A } from "@/modules/orders/_price.util";',
       filename: "/r/apps/web/src/modules/carts/a.service.ts",
       errors: [{ message: /^\[ST-05\]/ }],
@@ -59,6 +74,11 @@ const localComp = (lines, hook) =>
 
 tester.run("local-unit-size", doctrinePlugin.rules["local-unit-size"], {
   valid: [
+    { code: "const x = 1;\n".repeat(250), filename: "/r/src/a/x.util.ts" },
+    {
+      code: "const x = 1;\n".repeat(249) + "const y = 1;",
+      filename: "/r/src/a/x.util.ts",
+    },
     { code: localComp(14, true), filename: "/r/src/a/x.comp.tsx" },
     { code: localComp(18, false), filename: "/r/src/a/x.comp.tsx" },
     {
@@ -74,6 +94,11 @@ tester.run("local-unit-size", doctrinePlugin.rules["local-unit-size"], {
     },
     {
       code: "const x = 1;\n".repeat(251),
+      filename: "/r/src/a/x.util.ts",
+      errors: [{ message: /^\[CD-08\].*file over 250 lines/ }],
+    },
+    {
+      code: "const x = 1;\n".repeat(250) + "const y = 1;",
       filename: "/r/src/a/x.util.ts",
       errors: [{ message: /^\[CD-08\].*file over 250 lines/ }],
     },
@@ -111,5 +136,20 @@ describe("doctrineConfig integration", () => {
     const msgs = await lint("switch (x) {}", "/r/src/app/page.tsx");
 
     assert.ok(msgs.some((m) => m.startsWith("[PM-01]")), msgs.join("\n"));
+  });
+
+  it("does not apply mount relaxation or switch rule outside src", async () => {
+    const msgs = await lint("switch (x) {}", "/r/vite.config.ts");
+
+    assert.ok(!msgs.some((m) => m.startsWith("[PM-01]")), msgs.join("\n"));
+  });
+
+  it("flags string-literal default export specifier", async () => {
+    const msgs = await lint(
+      'const x = 1; export { x as "default" };',
+      "/r/src/modules/a/x.util.ts",
+    );
+
+    assert.ok(msgs.some((m) => m.startsWith("[NM-06]")), msgs.join("\n"));
   });
 });

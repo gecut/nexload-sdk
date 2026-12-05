@@ -8,6 +8,11 @@ import { formatMessage } from "./message.js";
 
 type Node = NonNullable<Parameters<SourceCode["getText"]>[0]>;
 
+/** Counts real lines: a trailing newline does not start another line. */
+function countLines(lines: readonly string[]): number {
+  return lines.at(-1) === "" ? lines.length - 1 : lines.length;
+}
+
 const HOOK_NAME = /^use[A-Z]/;
 
 function report(
@@ -166,7 +171,7 @@ const localUnitSize: Rule.RuleModule = {
         }
       },
       "Program:exit"(program) {
-        if (sourceCode.lines.length > fileMaxLines) {
+        if (countLines(sourceCode.lines) > fileMaxLines) {
           context.report({
             loc: { column: 0, line: 1 },
             message: formatMessage("CD-08", `file over ${fileMaxLines} lines`),
