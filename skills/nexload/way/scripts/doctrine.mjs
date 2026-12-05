@@ -4,7 +4,7 @@
 // src/doctrine/cli.ts
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 
 // src/doctrine/check.ts
 import { posix } from "node:path";
@@ -1419,35 +1419,62 @@ function changedFiles(base) {
   }
   return [...found].filter((file) => /\.tsx?$/.test(file)).sort();
 }
-function runEslint(files, notRun) {
-  const bin = join(process.cwd(), "node_modules", ".bin", "eslint");
-  if (!existsSync(bin)) {
+var DOCTRINE_ID = /^\[([A-Z]{2}-\d{2})\]/;
+function findingKey(file, ruleId) {
+  return `${file}\0${ruleId}`;
+}
+function findEslint() {
+  const binDir = join(process.cwd(), "node_modules", ".bin");
+  const names = process.platform === "win32" ? ["eslint.cmd", "eslint"] : ["eslint"];
+  return names.map((name) => join(binDir, name)).find((bin) => existsSync(bin));
+}
+function spawnEslint(bin, files) {
+  const args = ["--format", "json", ...files];
+  const options = {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024
+  };
+  return bin.endsWith(".cmd") ? spawnSync(`"${bin}"`, args.map((arg) => `"${arg}"`), {
+    ...options,
+    shell: true
+  }) : spawnSync(bin, args, options);
+}
+function failureLine(stderr) {
+  const found = lines(stderr).map((line) => line.trim()).filter((line) => line.length > 0);
+  return found.find(
+    (line) => !line.startsWith("Oops!") && !/^ESLint: \d/.test(line)
+  ) ?? found[0];
+}
+function parseEslint(stdout) {
+  try {
+    const parsed = JSON.parse(stdout);
+    return Array.isArray(parsed) ? parsed : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function runEslint(files, notRun, reported) {
+  const bin = findEslint();
+  if (bin === void 0) {
     out("eslint: not run (not installed)");
     notRun.push("eslint");
     return { violations: 0 };
   }
-  const result = spawnSync(bin, ["--format", "json", ...files], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024
-  });
-  let parsed;
-  if (result.status === 0 || result.status === 1) {
-    try {
-      parsed = JSON.parse(result.stdout);
-    } catch {
-      parsed = void 0;
-    }
-  }
+  const result = spawnEslint(bin, files);
+  const parsed = result.status === 0 || result.status === 1 ? parseEslint(result.stdout) : void 0;
   if (parsed === void 0) {
-    out(`eslint: not run (eslint exit ${String(result.status ?? "unknown")})`);
-    notRun.push("eslint");
-    return { violations: 0 };
+    const reason = failureLine(result.stderr) ?? result.error?.message;
+    out(`eslint: failed (eslint exit ${String(result.status ?? "unknown")})`);
+    if (reason !== void 0) out(`  ${reason}`);
+    return { violations: 1 };
   }
   let violations = 0;
   for (const file of parsed) {
-    const name = file.filePath.startsWith(`${process.cwd()}/`) ? file.filePath.slice(process.cwd().length + 1) : file.filePath;
+    const name = (isAbsolute(file.filePath) ? relative(process.cwd(), file.filePath) : file.filePath).replaceAll("\\", "/");
     for (const message of file.messages) {
+      const id = DOCTRINE_ID.exec(message.message)?.[1];
+      if (id !== void 0 && reported.has(findingKey(name, id))) continue;
       out(
         `${name}:${String(message.line ?? 0)}:${String(message.column ?? 0)}: ${message.message}`
       );
@@ -1504,15 +1531,17 @@ function runVerify(args) {
     return 0;
   }
   const notRun = [];
+  const reported = /* @__PURE__ */ new Set();
   const cwd = process.cwd();
   let violations = 0;
   for (const file of files) {
     for (const violation2 of checkPath(file, cwd)) {
       out(`${file}: ${violation2.message}`);
+      reported.add(findingKey(file, violation2.ruleId));
       violations += 1;
     }
   }
-  violations += runEslint(files, notRun).violations;
+  violations += runEslint(files, notRun, reported).violations;
   violations += runEnola(notRun).violations;
   out(
     `verify: ${String(violations)} violation(s); not run: ${notRun.length > 0 ? notRun.join(", ") : "none"}`

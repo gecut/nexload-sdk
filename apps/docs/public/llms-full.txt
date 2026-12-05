@@ -823,7 +823,7 @@ pnpm exec nexload-doctrine verify [--base <ref>]
 
 * `names` checks file names and prints violations.
 * `suggest` prints the correct file name and export symbol for a role. Verb-named roles (`util`, `service` and the Payload `before-*` / `after-*` hooks) print a `<verb><What>` symbol hint, such as `<verb>Slug`. A junk-drawer name (`utils`, `helpers`, `common`) exits `2`: split the file by responsibility first.
-* `verify` runs ESLint and the name check on changed files, then `enola check` on the whole repository. A missing tool prints `<tool>: not run (<reason>)`. The last line is `verify: <n> violation(s); not run: ...`.
+* `verify` runs ESLint and the name check on changed files, then `enola check` on the whole repository. A missing tool prints `<tool>: not run (<reason>)`. An installed ESLint that crashes or prints unreadable output prints `eslint: failed (eslint exit <n>)` and its error line, and counts as a failure. A file-name finding reported by both the name check and ESLint's `nexload/file-role` rule is printed and counted once. The last line is `verify: <n> violation(s); not run: ...`.
 
 The skill also ships inside the package at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`. Without a bin, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
 
@@ -15261,7 +15261,7 @@ Constraints: no behavior change, no rule suppression. Ask me when a file's role 
 
 ## After the migration
 
-* `pnpm exec nexload-doctrine names <path...>` checks file names. `suggest <path> --kind <role>` prints the correct file name and export symbol. `verify [--base <ref>]` runs ESLint, the name check and `enola check` on the whole repository (ESLint and the name check cover changed files only), and prints `<tool>: not run (<reason>)` for any tool that is missing.
+* `pnpm exec nexload-doctrine names <path...>` checks file names. `suggest <path> --kind <role>` prints the correct file name and export symbol. `verify [--base <ref>]` runs ESLint, the name check and `enola check` on the whole repository (ESLint and the name check cover changed files only), and prints `<tool>: not run (<reason>)` for any tool that is missing. An installed ESLint that crashes prints `eslint: failed (eslint exit <n>)` and fails `verify`.
 * Without a local install, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
 * See [Agent usage for eslint-config](/nexload-sdk/packages/eslint-config/agents/) for the AGENTS.md block and CLI details, and [File & Directory Structure](/nexload-sdk/standards/file-structure/) for the role table.
 

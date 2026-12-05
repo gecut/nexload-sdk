@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BINARIES = [
@@ -12,7 +19,15 @@ const BINARIES = [
   join(root, "dist/doctrine/cli.js"),
 ];
 
-function run(bin, args, cwd = root) {
+const ESLINT_JS = join(
+  dirname(createRequire(import.meta.url).resolve("eslint/package.json")),
+  "bin/eslint.js",
+);
+const DOCTRINE_INDEX = pathToFileURL(join(root, "dist/doctrine/index.js")).href;
+// PATH without enola, so verify's enola step is "not run" and counts stay exact.
+const NO_ENOLA_PATH = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
+
+function run(bin, args, cwd = root, env = {}) {
   const result = spawnSync(process.execPath, [bin, ...args], {
     cwd,
     encoding: "utf8",
@@ -20,6 +35,7 @@ function run(bin, args, cwd = root) {
       ...process.env,
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_NOSYSTEM: "1",
+      ...env,
     },
     timeout: 120_000,
   });
@@ -50,6 +66,31 @@ function git(cwd, ...args) {
 
   return result.stdout;
 }
+
+/** Creates a git repo whose node_modules/.bin/eslint runs this repo's ESLint. */
+function eslintRepo(prefix, config, files, shim) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const binDir = join(dir, "node_modules/.bin");
+
+  git(dir, "init", "-q");
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
+  writeFileSync(
+    join(binDir, "eslint"),
+    shim ?? `#!/bin/sh\nexec "${process.execPath}" "${ESLINT_JS}" "$@"\n`,
+  );
+  chmodSync(join(binDir, "eslint"), 0o755);
+  writeFileSync(join(dir, "eslint.config.mjs"), config);
+
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, dirname(path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+
+  return dir;
+}
+
+const DOCTRINE_CONFIG = `import { doctrineConfig } from "${DOCTRINE_INDEX}";\nexport default doctrineConfig;\n`;
 
 for (const bin of BINARIES) {
   const label = bin.endsWith(".mjs") ? "bundle" : "cli.js";
@@ -218,6 +259,86 @@ for (const bin of BINARIES) {
 
       assert.equal(result.status, 1);
       assert.match(result.stdout, /\[ST-06\]/);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+}
+
+for (const bin of BINARIES) {
+  const label = bin.endsWith(".mjs") ? "bundle" : "cli.js";
+  const verify = (dir) => run(bin, ["verify"], dir, { PATH: NO_ENOLA_PATH });
+
+  test(`${label}: verify reports an installed ESLint violation`, () => {
+    const dir = eslintRepo("doctrine-eslint-", DOCTRINE_CONFIG, {
+      "src/modules/products/card.comp.tsx":
+        "export default function Card() {\n  return null;\n}\n",
+    });
+
+    try {
+      const result = verify(dir);
+
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(
+        result.stdout,
+        /^src\/modules\/products\/card\.comp\.tsx:1:\d+: \[NM-06\]/m,
+      );
+      assert.doesNotMatch(result.stdout, /eslint: (?:not run|failed)/);
+      assert.match(result.stdout, /verify: 1 violation\(s\); not run: enola$/m);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify fails when installed ESLint crashes`, () => {
+    const dir = eslintRepo(
+      "doctrine-eslint-broken-",
+      'throw new Error("broken config");\n',
+      { "src/modules/products/card.comp.tsx": "export const x = 1;\n" },
+    );
+
+    try {
+      const result = verify(dir);
+
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stdout, /^eslint: failed \(eslint exit 2\)$/m);
+      assert.match(result.stdout, /broken config/);
+      assert.doesNotMatch(result.stdout, /eslint: not run/);
+      assert.match(result.stdout, /verify: 1 violation\(s\); not run: enola$/m);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify fails on unparsable ESLint output`, () => {
+    const dir = eslintRepo(
+      "doctrine-eslint-garbage-",
+      DOCTRINE_CONFIG,
+      { "src/modules/products/card.comp.tsx": "export const x = 1;\n" },
+      "#!/bin/sh\necho not-json\nexit 1\n",
+    );
+
+    try {
+      const result = verify(dir);
+
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stdout, /^eslint: failed \(eslint exit 1\)$/m);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify prints and counts a path violation once with doctrine on`, () => {
+    const dir = eslintRepo("doctrine-eslint-dedupe-", DOCTRINE_CONFIG, {
+      "src/modules/products/ProductCard.tsx": "export const x = 1;\n",
+    });
+
+    try {
+      const result = verify(dir);
+
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.equal(result.stdout.match(/\[ST-06\]/g)?.length, 1, result.stdout);
+      assert.match(result.stdout, /verify: 1 violation\(s\); not run: enola$/m);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

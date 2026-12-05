@@ -46,6 +46,6 @@ Constraints: no behavior change, no rule suppression. Ask me when a file's role 
 
 ## After the migration
 
-* `pnpm exec nexload-doctrine names <path...>` checks file names. `suggest <path> --kind <role>` prints the correct file name and export symbol. `verify [--base <ref>]` runs ESLint, the name check and `enola check` on the whole repository (ESLint and the name check cover changed files only), and prints `<tool>: not run (<reason>)` for any tool that is missing.
+* `pnpm exec nexload-doctrine names <path...>` checks file names. `suggest <path> --kind <role>` prints the correct file name and export symbol. `verify [--base <ref>]` runs ESLint, the name check and `enola check` on the whole repository (ESLint and the name check cover changed files only), and prints `<tool>: not run (<reason>)` for any tool that is missing. An installed ESLint that crashes prints `eslint: failed (eslint exit <n>)` and fails `verify`.
 * Without a local install, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
 * See [Agent usage for eslint-config](/nexload-sdk/packages/eslint-config/agents/) for the AGENTS.md block and CLI details, and [File & Directory Structure](/nexload-sdk/standards/file-structure/) for the role table.

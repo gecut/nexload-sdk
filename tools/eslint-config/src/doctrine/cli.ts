@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 
 import { checkPath, suggestName } from "./check.js";
 import { manifest } from "./manifest.js";
@@ -152,49 +152,111 @@ function changedFiles(base: string | undefined): string[] {
   return [...found].filter((file) => /\.tsx?$/.test(file)).sort();
 }
 
+const DOCTRINE_ID = /^\[([A-Z]{2}-\d{2})\]/;
+
+/** Key that identifies one doctrine finding on one file, for deduplication. */
+function findingKey(file: string, ruleId: string): string {
+  return `${file}\u0000${ruleId}`;
+}
+
+/** Finds the installed ESLint bin; on Windows npm and pnpm install `eslint.cmd`. */
+function findEslint(): string | undefined {
+  const binDir = join(process.cwd(), "node_modules", ".bin");
+  const names =
+    process.platform === "win32" ? ["eslint.cmd", "eslint"] : ["eslint"];
+
+  return names.map((name) => join(binDir, name)).find((bin) => existsSync(bin));
+}
+
+function spawnEslint(bin: string, files: string[]) {
+  const args = ["--format", "json", ...files];
+  const options = {
+    cwd: process.cwd(),
+    encoding: "utf8" as const,
+    maxBuffer: 64 * 1024 * 1024,
+  };
+
+  // A .cmd shim only runs through the shell; quote each argument for cmd.exe.
+  return bin.endsWith(".cmd")
+    ? spawnSync(`"${bin}"`, args.map((arg) => `"${arg}"`), {
+        ...options,
+        shell: true,
+      })
+    : spawnSync(bin, args, options);
+}
+
+/** First stderr line that says what failed, skipping ESLint's crash banner. */
+function failureLine(stderr: string): string | undefined {
+  const found = lines(stderr)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  return (
+    found.find(
+      (line) => !line.startsWith("Oops!") && !/^ESLint: \d/.test(line),
+    ) ?? found[0]
+  );
+}
+
+function parseEslint(stdout: string): EslintFileResult[] | undefined {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+
+    return Array.isArray(parsed) ? (parsed as EslintFileResult[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Runs the installed ESLint on `files`. A finding already reported by the name
+ * check (same file and rule ID, from the doctrine `file-role` rule) is skipped.
+ * An ESLint crash or unparsable output counts as one failure.
+ */
 function runEslint(
   files: string[],
   notRun: string[],
+  reported: ReadonlySet<string>,
 ): { violations: number } {
-  const bin = join(process.cwd(), "node_modules", ".bin", "eslint");
+  const bin = findEslint();
 
-  if (!existsSync(bin)) {
+  if (bin === undefined) {
     out("eslint: not run (not installed)");
     notRun.push("eslint");
 
     return { violations: 0 };
   }
 
-  const result = spawnSync(bin, ["--format", "json", ...files], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  let parsed: EslintFileResult[] | undefined;
-
-  if (result.status === 0 || result.status === 1) {
-    try {
-      parsed = JSON.parse(result.stdout) as EslintFileResult[];
-    } catch {
-      parsed = undefined;
-    }
-  }
+  const result = spawnEslint(bin, files);
+  const parsed =
+    result.status === 0 || result.status === 1
+      ? parseEslint(result.stdout)
+      : undefined;
 
   if (parsed === undefined) {
-    out(`eslint: not run (eslint exit ${String(result.status ?? "unknown")})`);
-    notRun.push("eslint");
+    const reason = failureLine(result.stderr) ?? result.error?.message;
 
-    return { violations: 0 };
+    out(`eslint: failed (eslint exit ${String(result.status ?? "unknown")})`);
+
+    if (reason !== undefined) out(`  ${reason}`);
+
+    return { violations: 1 };
   }
 
   let violations = 0;
 
   for (const file of parsed) {
-    const name = file.filePath.startsWith(`${process.cwd()}/`)
-      ? file.filePath.slice(process.cwd().length + 1)
-      : file.filePath;
+    const name = (
+      isAbsolute(file.filePath)
+        ? relative(process.cwd(), file.filePath)
+        : file.filePath
+    ).replaceAll("\\", "/");
 
     for (const message of file.messages) {
+      const id = DOCTRINE_ID.exec(message.message)?.[1];
+
+      if (id !== undefined && reported.has(findingKey(name, id))) continue;
+
       out(
         `${name}:${String(message.line ?? 0)}:${String(message.column ?? 0)}: ${message.message}`,
       );
@@ -276,17 +338,19 @@ function runVerify(args: string[]): number {
   }
 
   const notRun: string[] = [];
+  const reported = new Set<string>();
   const cwd = process.cwd();
   let violations = 0;
 
   for (const file of files) {
     for (const violation of checkPath(file, cwd)) {
       out(`${file}: ${violation.message}`);
+      reported.add(findingKey(file, violation.ruleId));
       violations += 1;
     }
   }
 
-  violations += runEslint(files, notRun).violations;
+  violations += runEslint(files, notRun, reported).violations;
   violations += runEnola(notRun).violations;
 
   out(
