@@ -50,6 +50,10 @@
       "types": "./dist/payload.d.ts",
       "default": "./dist/payload.js"
     },
+    "./doctrine": {
+      "types": "./dist/doctrine/index.d.ts",
+      "default": "./dist/doctrine/index.js"
+    },
     "./*": {
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
@@ -69,7 +73,8 @@
   },
   "scripts": {
     "build": "pnpm tsc",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "test": "pnpm build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@eslint/js": "^9.39.2",
