@@ -15,9 +15,9 @@ This standard defines canonical file naming and placement across the Nexload SDK
 
 1. **Predictable Discovery**: A developer or agent inspecting `src/` should grasp module boundaries within 10 seconds.
 2. **Explicit Dependency Flow**: Dependencies flow inward; internal helper utilities never leak through root barrel exports.
-3. **Mandatory Kebab-Case**: Every file and folder name uses `kebab-case`. Never use `camelCase` or `PascalCase` filenames.
-4. **Co-location of Tests**: Unit tests live directly adjacent to the unit under test (e.g., `pricing.service.ts` and `pricing.service.test.ts`) or in a dedicated `test/` folder for integration suites.
-5. **Private Boundary Markers**: Internal submodules or implementation details not meant for consumer import are prefixed with `_` or placed in `internal/`.
+3. **Mandatory Kebab-Case**: Every file and folder name uses `kebab-case`. Never use `camelCase` or `PascalCase` filenames. Only framework convention and generated files keep the name their tool requires, such as `payload-types.ts` or `routeTree.gen.ts`.
+4. **Co-location of Tests**: Every test sits next to the file it tests and repeats its full file name: `pricing.service.test.ts` and `pricing.service.integration.test.ts` beside `pricing.service.ts`. Never use a separate `test/`, `tests/` or `__tests__/` folder (ST-10).
+5. **Private Boundary Markers**: A leading `_` marks a module-private file, such as `_price-row.comp.tsx`. Import it only from inside its own module and never export it from `index.ts` (ST-05). Do not create an `internal/` folder; the `_` prefix is the only private marker.
 
 ---
 
@@ -66,7 +66,7 @@ Load the `nexload-way` skill before creating, renaming or moving files. The tabl
 
 ## Anti-Patterns to Avoid
 
-- ❌ **Deep Relative Import Leaks**: Importing across sibling boundaries like `../../../../feature-a/internal/utils`. Always import via published subpath or feature index.
-- ❌ **Mixed Case Filenames**: Files like `UserProfile.tsx` or `dataFetcher.ts`. Use `user-profile.tsx` and `data-fetcher.ts`.
+- ❌ **Deep Relative Import Leaks**: Importing another module's files, such as `../orders/pricing.service` or `../orders/_price-row.comp`. Import another module only through its `index.ts` (ST-04, ST-05).
+- ❌ **Mixed Case or Role-less Filenames**: Files like `UserProfile.tsx` or `dataFetcher.ts`. Use a kebab-case `<what>` plus a role from the table (ST-06, ST-07): `modules/users/profile.comp.tsx`, and name a fetcher after what it does, such as `modules/orders/order.operations.ts`. Run `nexload-doctrine suggest <path> --kind <role>` for the exact name.
 - ❌ **Barrel Bloat**: Re-exporting every private function in `src/index.ts`. Only export public interfaces, contracts, and entry functions.
-- ❌ **Circular Dependencies**: Cycles between `types.ts` and implementation files. Types must remain leaf nodes.
+- ❌ **Circular Dependencies**: Cycles between a `<what>.types.ts` file and implementation files. Types must remain leaf nodes.

@@ -47,6 +47,29 @@ await buildPackage({
 - Disallowing dangerous `any` when explicit types can be inferred or specified.
 - React hooks rules (exhaustive deps, no conditional hooks).
 
+### Doctrine (opt-in)
+
+The `nexload-way` doctrine rules (file roles, import boundaries, size limits) are off by default and are never enabled for this repository's own packages. Enable them in a consumer project:
+
+```js
+import { nexloadConfig } from "@nexload-sdk/eslint-config";
+
+export default nexloadConfig({ doctrine: true });
+```
+
+- `doctrineConfig` is exported from `@nexload-sdk/eslint-config` and from the `@nexload-sdk/eslint-config/doctrine` subpath, for custom flat configs.
+- The `nexload-doctrine` bin ships with the package:
+
+  ```bash
+  pnpm exec nexload-doctrine names <path...>              # check file names
+  pnpm exec nexload-doctrine suggest <path> --kind <role> # print the doctrine file name and export symbol
+  pnpm exec nexload-doctrine verify [--base <ref>]        # name check + ESLint on changed files, then enola check
+  ```
+
+  `verify` prints `<tool>: not run (<reason>)` for a missing ESLint or enola, and `eslint: failed (eslint exit <n>)` (exit `1`) when an installed ESLint crashes.
+- The `nexload-way` skill ships inside the package at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`. Install it with `npx skills add gecut/nexload-sdk --skill nexload-way`.
+- To move a legacy project, follow [Migrate a Project to the nexload Way](https://gecut.github.io/nexload-sdk/standards/nexload-way-migration/).
+
 ---
 
 ## 3. `@nexload-sdk/typescript-config`
