@@ -402,7 +402,8 @@ if (!fs.existsSync(DOCTRINE_ENTRY)) {
   }
 
   // 12. Example paths in code fences obey the doctrine.
-  const examplePath = /(?<![\w./@-])(?:src\/)?(?:modules|shared)\/[\w./@[\]()-]+\.(?:ts|tsx)\b/g;
+  const examplePath =
+    /(?<![\w./@-])(?:(?:apps\/[\w-]+\/)?src\/[\w./@[\]()-]+|(?:modules|shared)\/[\w./@[\]()-]+)\.(?:ts|tsx)\b/g;
   const badMarker = /bad|Bad|\/\/ ✗|بد/;
 
   for (const file of markdownFiles) {
@@ -420,7 +421,7 @@ if (!fs.existsSync(DOCTRINE_ENTRY)) {
 
       for (const match of line.matchAll(examplePath)) {
         const example = match[0];
-        const prefixed = example.startsWith("src/") ? example : `src/${example}`;
+        const prefixed = /^(?:apps\/[\w-]+\/)?src\//.test(example) ? example : `src/${example}`;
         const violations = checkPath(prefixed, root);
 
         if (violations.length > 0) {
