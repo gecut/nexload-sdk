@@ -36,6 +36,48 @@ Use when the primary task changes or evaluates the shipped contract of a publish
 npx skills add gecut/nexload-sdk --skill nexload-package
 ```
 
+## Doctrine (opt-in)
+
+Enable the `nexload-way` rules (file roles, import boundaries, size limits) per project:
+
+```js
+import { nexloadConfig } from "@nexload-sdk/eslint-config";
+
+export default nexloadConfig({ doctrine: true });
+```
+
+The exported `doctrineConfig` (also at `@nexload-sdk/eslint-config/doctrine`) can be spread into a custom flat config instead. The option is off by default; existing projects are never migrated implicitly. Whole-project moves: [Migrate a Project to the nexload Way](/nexload-sdk/standards/nexload-way-migration/).
+
+The `nexload-doctrine` bin ships with the package:
+
+```bash
+pnpm exec nexload-doctrine names <path...>
+pnpm exec nexload-doctrine suggest <path> --kind <role>
+pnpm exec nexload-doctrine verify [--base <ref>]
+```
+
+- `names` checks file names and prints violations.
+- `suggest` prints the correct file name and export symbol for a role.
+- `verify` checks changed files with ESLint and `enola check`. A missing tool prints `<tool>: not run (<reason>)`. The last line is `verify: <n> violation(s); not run: ...`.
+
+The skill also ships inside the package at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`. Without a bin, run `node node_modules/@nexload-sdk/eslint-config/skills/nexload-way/scripts/doctrine.mjs verify`.
+
+### AGENTS.md block
+
+Paste into the consumer project's `AGENTS.md`:
+
+````markdown
+## Code conventions — MANDATORY
+
+Load the installed `nexload-way` skill before you create, name, move or split a file, module, component or helper, or extract repeated code. Open only the reference its index names.
+
+- File name: `[_]<what>.<role>[.server|.client].<ext>`; `<what>` never repeats the folder name. No `export default` outside framework-mandated files. Branch on unions with `match().exhaustive()`, not `switch`.
+- Lint and check messages start with a rule ID (for example `[ST-06]`). Fix the code; never suppress the rule.
+- Before reporting done, run `pnpm lint` and `pnpm exec nexload-doctrine verify`. Report any check that did not run as not run.
+
+Install: `npx skills add gecut/nexload-sdk --skill nexload-way` (also at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`).
+````
+
 ## Project AGENTS.md
 
 ```markdown

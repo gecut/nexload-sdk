@@ -137,6 +137,7 @@
     "packages/typescript-config/optimization.md",
     "standards/agent-setup-prompt.md",
     "standards/file-structure.md",
+    "standards/nexload-way-migration.md",
     "start/choose-a-package.md",
     "start/glossary.md",
     "start/installation.md",

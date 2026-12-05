@@ -83,6 +83,26 @@ export default [
 ];
 ```
 
+## Doctrine (opt-in)
+
+Enable the `nexload-way` doctrine rules (file roles, import boundaries, size limits). Off by default.
+
+```js
+import { nexloadConfig } from "@nexload-sdk/eslint-config";
+
+export default nexloadConfig({ doctrine: true });
+```
+
+`doctrineConfig` is also exported (and at `@nexload-sdk/eslint-config/doctrine`) for custom flat configs. The `nexload-doctrine` bin offers:
+
+```bash
+pnpm exec nexload-doctrine names <path...>
+pnpm exec nexload-doctrine suggest <path> --kind <role>
+pnpm exec nexload-doctrine verify [--base <ref>]
+```
+
+`verify` prints `<tool>: not run (<reason>)` for a missing ESLint or enola. The skill ships at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`; install it with `npx skills add gecut/nexload-sdk --skill nexload-way`. To move a whole legacy project, see [Migrate a Project to the nexload Way](https://gecut.github.io/nexload-sdk/standards/nexload-way-migration/).
+
 ## Available Subpath Exports
 
 - `@nexload-sdk/eslint-config`
@@ -91,3 +111,4 @@ export default [
 - `@nexload-sdk/eslint-config/react`
 - `@nexload-sdk/eslint-config/nextjs`
 - `@nexload-sdk/eslint-config/payload`
+- `@nexload-sdk/eslint-config/doctrine`
