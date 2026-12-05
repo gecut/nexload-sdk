@@ -2,7 +2,7 @@ import type { ESLint, Rule, SourceCode } from "eslint";
 
 import type { Violation } from "./types.js";
 
-import { checkImport, checkPath } from "./check.js";
+import { checkImport, checkPath, isExemptPath } from "./check.js";
 import { manifest } from "./manifest.js";
 import { formatMessage } from "./message.js";
 
@@ -94,6 +94,8 @@ function isFunctionInit(
 
 const localUnitSize: Rule.RuleModule = {
   create(context) {
+    if (isExemptPath(context.filename, context.cwd)) return {};
+
     const { fileMaxLines, localUnitMaxLines } = manifest.thresholds;
     const { sourceCode } = context;
 

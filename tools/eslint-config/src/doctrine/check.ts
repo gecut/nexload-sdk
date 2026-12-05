@@ -27,6 +27,7 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   view: "page",
 };
 const CONFIG_FILE = /\.config\.(?:ts|mts|js|mjs)$/;
+const GENERATED_FILE = /\.(?:d|gen)\.ts$/;
 const BANNED_STEMS = new Set(["common", "helpers", "utils"]);
 
 /** Parses `[_]<what>.<role>[.client|.server][.[integration|e2e.]test].<ts|tsx>`. */
@@ -133,8 +134,28 @@ function violation(
 function isExemptFile(basename: string): boolean {
   return (
     manifest.exemptBasenames.includes(basename) ||
-    basename.endsWith(".d.ts") ||
+    GENERATED_FILE.test(basename) ||
     CONFIG_FILE.test(basename)
+  );
+}
+
+/**
+ * Returns `true` when a file is exempt from the doctrine name and size rules:
+ * an exempt basename (framework convention files), a declaration, generated or
+ * config file, or a file under an exempt directory of `src/`.
+ */
+export function isExemptPath(filePath: string, cwd?: string): boolean {
+  const segments = relativize(normalize(filePath), cwd).split("/");
+
+  if (isExemptFile(segments.at(-1) ?? "")) return true;
+
+  const srcIndex = findSrc(segments);
+  const root = srcIndex === -1 ? undefined : segments[srcIndex + 1];
+
+  return (
+    root !== undefined &&
+    srcIndex + 1 < segments.length - 1 &&
+    manifest.exemptDirs.includes(root)
   );
 }
 

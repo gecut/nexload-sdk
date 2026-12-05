@@ -153,3 +153,67 @@ describe("doctrineConfig integration", () => {
     assert.ok(msgs.some((m) => m.startsWith("[NM-06]")), msgs.join("\n"));
   });
 });
+
+describe("framework convention and generated files", () => {
+  const lint = async (text, filePath) => {
+    const eslint = new ESLint({
+      overrideConfigFile: true,
+      overrideConfig: doctrineConfig,
+      cwd: "/r",
+    });
+    const [result] = await eslint.lintText(text, { filePath });
+
+    return result.messages.map((m) => m.message);
+  };
+  const doctrine = (msgs) => msgs.filter((m) => /^\[[A-Z]{2}-\d{2}\]/.test(m));
+  const big = "export const x = 1;\n".repeat(300);
+
+  for (const file of [
+    "proxy.ts",
+    "instrumentation-client.ts",
+    "mdx-components.tsx",
+    "router.tsx",
+    "routeTree.gen.ts",
+  ]) {
+    it(`gives no doctrine message for src/${file}`, async () => {
+      assert.deepEqual(
+        doctrine(await lint("export const x = 1;", `/r/src/${file}`)),
+        [],
+      );
+    });
+  }
+
+  it("allows a default export in src/proxy.ts", async () => {
+    assert.deepEqual(
+      doctrine(await lint("export default function proxy() {}", "/r/src/proxy.ts")),
+      [],
+    );
+  });
+
+  for (const file of [
+    "src/payload-types.ts",
+    "src/routeTree.gen.ts",
+    "src/migrations/20260101_init.ts",
+    "src/generated/schema.ts",
+    "src/env.d.ts",
+  ]) {
+    it(`skips local-unit-size for 300-line ${file}`, async () => {
+      assert.deepEqual(doctrine(await lint(big, `/r/${file}`)), []);
+    });
+  }
+
+  it("still flags a 300-line module file", async () => {
+    const msgs = await lint(big, "/r/src/modules/a/x.util.ts");
+
+    assert.ok(msgs.some((m) => m.startsWith("[CD-08]")), msgs.join("\n"));
+  });
+
+  it("flags a default export in src/modules/app/", async () => {
+    const msgs = await lint(
+      "export default function A() {}",
+      "/r/src/modules/app/x.comp.tsx",
+    );
+
+    assert.ok(msgs.some((m) => m.startsWith("[NM-06]")), msgs.join("\n"));
+  });
+});

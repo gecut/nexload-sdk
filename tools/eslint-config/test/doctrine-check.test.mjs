@@ -276,3 +276,24 @@ for (const [role, folder, source, file, symbol] of SYMBOL_TABLE) {
     });
   });
 }
+
+const FRAMEWORK_FILES = [
+  "src/proxy.ts",
+  "src/instrumentation-client.ts",
+  "src/mdx-components.tsx",
+  "src/router.tsx",
+  "src/routeTree.gen.ts",
+  "src/payload-types.ts",
+  "apps/web/src/proxy.ts",
+];
+
+for (const path of FRAMEWORK_FILES) {
+  test(`framework convention file ${path} is exempt`, () => {
+    assert.deepEqual(checkPath(path), []);
+  });
+}
+
+test("generated *.gen.ts files are exempt like *.d.ts", () => {
+  assert.deepEqual(checkPath("src/modules/catalog/route-tree.gen.ts"), []);
+  assert.deepEqual(checkPath("src/api.gen.ts"), []);
+});

@@ -44,9 +44,9 @@ Shared dirs (under `shared/`): `ui`, `lib`.
 
 Exemptions:
 
-- Basenames: `index.ts`, `index.tsx`, `payload.config.ts`, `instrumentation.ts`, `middleware.ts`, `payload-types.ts`.
+- Basenames: `index.ts`, `index.tsx`, `payload.config.ts`, `instrumentation.ts`, `instrumentation-client.ts`, `middleware.ts`, `proxy.ts`, `mdx-components.tsx`, `router.tsx`, `payload-types.ts`.
 - Directories: `app`, `routes`, `generated`, `migrations`.
-- Default export allowed in: `**/src/app/**`, `**/app/**`, `**/src/routes/**`, `**/*.config.{ts,mts,js,mjs}`, `**/payload.config.ts`, `**/middleware.ts`, `**/instrumentation.ts`.
+- Default export allowed in: `**/src/app/**`, `**/src/routes/**`, `**/*.config.{ts,mts,js,mjs}`, `**/payload.config.ts`, `**/middleware.ts`, `**/proxy.ts`, `**/instrumentation.ts`.
 
 Thresholds:
 

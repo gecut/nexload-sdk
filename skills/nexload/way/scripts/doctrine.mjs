@@ -983,11 +983,11 @@ var manifest = {
   abbreviations: ["comp", "util"],
   defaultExportAllowed: [
     "**/src/app/**",
-    "**/app/**",
     "**/src/routes/**",
     "**/*.config.{ts,mts,js,mjs}",
     "**/payload.config.ts",
     "**/middleware.ts",
+    "**/proxy.ts",
     "**/instrumentation.ts"
   ],
   exemptBasenames: [
@@ -995,7 +995,11 @@ var manifest = {
     "index.tsx",
     "payload.config.ts",
     "instrumentation.ts",
+    "instrumentation-client.ts",
     "middleware.ts",
+    "proxy.ts",
+    "mdx-components.tsx",
+    "router.tsx",
     "payload-types.ts"
   ],
   exemptDirs: ["app", "routes", "generated", "migrations"],
@@ -1049,6 +1053,7 @@ var SYNONYMS = {
   view: "page"
 };
 var CONFIG_FILE = /\.config\.(?:ts|mts|js|mjs)$/;
+var GENERATED_FILE = /\.(?:d|gen)\.ts$/;
 var BANNED_STEMS = /* @__PURE__ */ new Set(["common", "helpers", "utils"]);
 function splitName(basename) {
   const isPrivate = basename.startsWith("_");
@@ -1112,7 +1117,7 @@ function violation(file, ruleId, detail) {
   return { file, message: formatMessage(ruleId, detail), ruleId };
 }
 function isExemptFile(basename) {
-  return manifest.exemptBasenames.includes(basename) || basename.endsWith(".d.ts") || CONFIG_FILE.test(basename);
+  return manifest.exemptBasenames.includes(basename) || GENERATED_FILE.test(basename) || CONFIG_FILE.test(basename);
 }
 function checkPath(filePath, cwd) {
   const file = relativize(normalize(filePath), cwd);
