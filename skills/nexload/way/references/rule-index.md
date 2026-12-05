@@ -17,7 +17,7 @@
 - `ST-03` The framework tree only mounts — skill — references/structure.md
 - `ST-04` index.ts is the only public door of a module or package — eslint:nexload/import-boundary — references/structure.md
 - `ST-05` A leading _ marks a module-private file — eslint:nexload/import-boundary — references/structure.md
-- `ST-06` File names follow [_]<what>.<role>[.server|.client].<ext> — eslint:nexload/file-role — references/roles.md
+- `ST-06` File names follow [_]\<what\>.\<role\>[.server|.client].\<ext\> — eslint:nexload/file-role — references/roles.md
 - `ST-07` File roles come from the closed role table — eslint:nexload/file-role — references/roles.md
 - `ST-08` The runtime marker goes after the role in the file name (recommended) — skill — references/structure.md
 - `ST-09` The package root entry is server-safe — skill — references/structure.md

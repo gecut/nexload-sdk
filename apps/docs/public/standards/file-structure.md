@@ -1,10 +1,10 @@
 # Canonical File & Directory Structure Standard
 
-Architectural directory layout archetypes, naming conventions, and file placement rules for engineering teams and autonomous agents.
+File role suffixes, naming conventions, and file placement rules defined by the nexload-way doctrine for engineering teams and autonomous agents.
 
 **Topic:** ecosystem
 **Canonical page:** https://gecut.github.io/nexload-sdk/standards/file-structure/
-This standard defines canonical file and directory layouts across the Nexload SDK ecosystem. Autonomous agents and human engineers must adhere to these archetypes when creating, refactoring, or modernizing packages and applications.
+This standard defines canonical file naming and placement across the Nexload SDK ecosystem. Autonomous agents and human engineers must follow the `nexload-way` roles and the generated role table below when creating, refactoring, or modernizing packages and applications.
 
 ***
 
@@ -13,7 +13,7 @@ This standard defines canonical file and directory layouts across the Nexload SD
 1. **Predictable Discovery**: A developer or agent inspecting `src/` should grasp module boundaries within 10 seconds.
 2. **Explicit Dependency Flow**: Dependencies flow inward; internal helper utilities never leak through root barrel exports.
 3. **Mandatory Kebab-Case**: Every file and folder name uses `kebab-case`. Never use `camelCase` or `PascalCase` filenames.
-4. **Co-location of Tests**: Unit tests live directly adjacent to the unit under test (e.g., `manager.ts` and `manager.spec.ts`) or in a dedicated `test/` folder for integration suites.
+4. **Co-location of Tests**: Unit tests live directly adjacent to the unit under test (e.g., `pricing.service.ts` and `pricing.service.test.ts`) or in a dedicated `test/` folder for integration suites.
 5. **Private Boundary Markers**: Internal submodules or implementation details not meant for consumer import are prefixed with `_` or placed in `internal/`.
 
 ***

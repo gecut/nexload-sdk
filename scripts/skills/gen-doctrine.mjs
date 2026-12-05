@@ -2,6 +2,9 @@
 // Generate the nexload-way references, the bundled CLI copy and the doc blocks from the
 // doctrine manifest in tools/eslint-config. Output is deterministic and committed.
 //
+// Inputs are read from tools/eslint-config/dist, in --check mode too: run
+// `pnpm -C tools/eslint-config build` first (CI runs `pnpm build` before `skills:check`).
+//
 //   node scripts/skills/gen-doctrine.mjs          write the generated files
 //   node scripts/skills/gen-doctrine.mjs --check  write nothing; exit 1 and list stale files
 import fs from "node:fs";
@@ -27,7 +30,7 @@ const manifestFile = path.join(eslintDir, "dist/doctrine/index.js");
 const bundleFile = path.join(eslintDir, "dist/doctrine/doctrine.bundle.mjs");
 
 if (!fs.existsSync(manifestFile) || !fs.existsSync(bundleFile)) {
-  process.stderr.write("run pnpm -C tools/eslint-config build first\n");
+  process.stderr.write("missing tools/eslint-config/dist/doctrine output: run pnpm -C tools/eslint-config build first\n");
   process.exit(2);
 }
 
@@ -35,6 +38,8 @@ const { manifest } = await import(pathToFileURL(manifestFile).href);
 const bundle = fs.readFileSync(bundleFile, "utf8");
 
 const code = (value) => `\`${value}\``;
+// Escape angle brackets so placeholders such as <what> are not read as HTML or JSX tags.
+const esc = (value) => value.replaceAll("<", String.raw`\<`).replaceAll(">", String.raw`\>`);
 const list = (values) => values.map(code).join(", ");
 
 function roleTable() {
@@ -84,7 +89,7 @@ function rolesMd() {
 function ruleIndexMd() {
   const lines = manifest.rules.map((r) => {
     const target = r.reference === null ? `skill ${r.enforcedBy.slice("route:".length)}` : `references/${r.reference}`;
-    const title = r.level === "recommendation" ? `${r.titleEn} (recommended)` : r.titleEn;
+    const title = r.level === "recommendation" ? `${esc(r.titleEn)} (recommended)` : esc(r.titleEn);
 
     return `- ${code(r.id)} ${title} — ${r.enforcedBy} — ${target}`;
   });
@@ -102,13 +107,23 @@ function block({ start, end }) {
   return `${start}\n${POINTER}\n\n${roleTable()}\n${end}`;
 }
 
+class MarkerError extends Error {}
+
 function withBlock(text, file) {
   const markers = MARKERS[file.endsWith(".mdx") ? "mdx" : "md"];
   const s = text.indexOf(markers.start);
   const e = text.indexOf(markers.end);
 
-  if (s === -1 || e === -1 || e < s) {
-    throw new Error(`${file}: gen:nexload-way markers missing`);
+  if (s === -1 || e === -1) {
+    throw new MarkerError(`${file}: gen:nexload-way markers missing`);
+  }
+
+  if (text.indexOf(markers.start, s + 1) !== -1 || text.indexOf(markers.end, e + 1) !== -1) {
+    throw new MarkerError(`${file}: gen:nexload-way markers duplicated`);
+  }
+
+  if (e < s) {
+    throw new MarkerError(`${file}: gen:nexload-way markers misordered (end before start)`);
   }
 
   return text.slice(0, s) + block(markers) + text.slice(e + markers.end.length);
@@ -123,7 +138,16 @@ const outputs = [
 for (const rel of ["docs/skills/ENGINEERING-STANDARDS.md", "apps/docs/src/content/docs/standards/file-structure.mdx"]) {
   const file = path.join(root, rel);
 
-  outputs.push({ file, content: withBlock(fs.readFileSync(file, "utf8"), rel) });
+  try {
+    outputs.push({ file, content: withBlock(fs.readFileSync(file, "utf8"), rel) });
+  } catch (error) {
+    if (!(error instanceof MarkerError)) {
+      throw error;
+    }
+
+    process.stderr.write(`${error.message}\n`);
+    process.exit(2);
+  }
 }
 
 const stale = [];
