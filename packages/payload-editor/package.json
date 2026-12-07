@@ -1,6 +1,6 @@
 {
   "name": "@nexload-sdk/payload-editor",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Semantic, deterministic Payload Lexical editor configuration.",
   "keywords": [
     "payload",

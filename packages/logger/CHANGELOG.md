@@ -1,5 +1,15 @@
 # @nexload-sdk/logger
 
+## 5.1.0
+
+### Minor Changes
+
+- Minor release of all published packages: ship the bundled agent skills and the nexload way doctrine.
+
+### Patch Changes
+
+- 20a52f0: Ship the agent skills that document each package inside its published tarball, under `skills/<skill-name>/SKILL.md`, so the skill always matches the installed version. The README of each package lists its skills.
+
 ## 5.0.1
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @nexload-sdk/eslint-config
 
+## 9.40.0
+
+### Minor Changes
+
+- Minor release of all published packages: ship the bundled agent skills and the nexload way doctrine.
+- 6e07500: Add the nexload way doctrine: an opt-in `./doctrine` export with the rule manifest and ESLint rules, the `nexload-doctrine` CLI, and the `nexload-way` agent skill. The skill ships in the package `skills/` folder (copied at pack time) with generated role and rule references and a bundled CLI copy.
+
 ## 9.39.3
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@nexload-sdk/healthcheck-otel",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "OpenTelemetry-friendly transforms for @nexload-sdk/healthcheck reports.",
   "keywords": [
     "healthcheck",

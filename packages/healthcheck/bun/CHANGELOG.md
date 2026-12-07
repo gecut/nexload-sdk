@@ -1,5 +1,18 @@
 # @nexload-sdk/healthcheck-bun
 
+## 3.1.0
+
+### Minor Changes
+
+- Minor release of all published packages: ship the bundled agent skills and the nexload way doctrine.
+
+### Patch Changes
+
+- 20a52f0: Ship the agent skills that document each package inside its published tarball, under `skills/<skill-name>/SKILL.md`, so the skill always matches the installed version. The README of each package lists its skills.
+- Updated dependencies
+- Updated dependencies [20a52f0]
+  - @nexload-sdk/healthcheck@5.1.0
+
 ## 3.0.1
 
 ### Patch Changes
