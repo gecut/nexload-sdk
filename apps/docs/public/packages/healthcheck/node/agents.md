@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/healthcheck-node.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-node` v3.0.1
+**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/agents/
 ## Install matching skills
 

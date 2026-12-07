@@ -3,11 +3,11 @@
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-revalidate` v1.0.0
+**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/
 **Package:** `@nexload-sdk/payload-revalidate`
 
-**Workspace version:** `1.0.0`
+**Workspace version:** `1.1.0`
 
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 

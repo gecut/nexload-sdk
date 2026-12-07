@@ -3,11 +3,11 @@
 Bun runtime adapter and server metrics health check integration for Bun HTTP services.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-bun` v3.0.1
+**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/
 **Package:** `@nexload-sdk/healthcheck-bun`
 
-**Workspace version:** `3.0.1`
+**Workspace version:** `3.1.0`
 
 Bun runtime adapter and Bun server metrics for @nexload-sdk/healthcheck.
 

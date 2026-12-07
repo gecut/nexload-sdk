@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/eslint-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/eslint-config` v9.39.3
+**Package:** `@nexload-sdk/eslint-config` v9.40.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/optimization/
 ## Choose the runtime preset
 

@@ -3,11 +3,11 @@
 SEO contracts, Next.js metadata/sitemap/robots helpers, and a Payload CMS SEO plugin.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seo` v1.0.0
+**Package:** `@nexload-sdk/seo` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/
 **Package:** `@nexload-sdk/seo`
 
-**Workspace version:** `1.0.0`
+**Workspace version:** `1.1.0`
 
 SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.
 
