@@ -76,3 +76,51 @@ test("contract suite fails on unexpected http request", async () => {
   const settled = await Promise.all(results);
   assert.ok(settled.some((e) => e && /Unexpected HTTP request/.test(e.message)));
 });
+
+runAdapterContract(test, {
+  adapter: mockAdapter({ scenarios: { t1: "timeout" } }),
+  credentials: { merchant: "m1" },
+  fixtures: [
+    {
+      name: "verify timeout throws GATEWAY_TIMEOUT",
+      call: "verify",
+      ctx: { attempt: { id: "t1" } },
+      expectError: { code: "GATEWAY_TIMEOUT" },
+    },
+  ],
+});
+
+test("contract suite fails expectError fixture when call resolves", async () => {
+  const results = [];
+  const fakeTest = (name, fn) => results.push(Promise.resolve().then(fn).then(() => ({ name, err: null }), (err) => ({ name, err })));
+  runAdapterContract(fakeTest, {
+    adapter: mockAdapter(),
+    credentials: { merchant: "m1" },
+    fixtures: [{ name: "resolves", call: "verify", ctx: { attempt: { id: "r1" } }, expectError: { code: "GATEWAY_TIMEOUT" } }],
+  });
+  const settled = await Promise.all(results);
+  const f = settled.find((r) => r.name.endsWith("resolves"));
+  assert.match(f.err.message, /call resolved/);
+});
+
+test("contract suite fails expectError fixture on wrong code", async () => {
+  const results = [];
+  const fakeTest = (name, fn) => results.push(Promise.resolve().then(fn).then(() => ({ name, err: null }), (err) => ({ name, err })));
+  runAdapterContract(fakeTest, {
+    adapter: mockAdapter({ scenarios: { w: "timeout" } }),
+    credentials: { merchant: "m1" },
+    fixtures: [{ name: "wrong", call: "verify", ctx: { attempt: { id: "w" } }, expectError: { code: "GATEWAY_ERROR" } }],
+  });
+  const f = (await Promise.all(results)).find((r) => r.name.endsWith("wrong"));
+  assert.match(f.err.message, /got GATEWAY_TIMEOUT/);
+});
+
+test("mock refund scenarios", async () => {
+  const adapter = mockAdapter({ refundScenarios: { "mock-p": "pending", "mock-f": "failed" } });
+  const refund = (id) => adapter.refund({ ...ctxFor(id), refund: { amount: money(10, "IRR") } });
+  assert.deepEqual(await refund("ok"), { status: "succeeded" });
+  assert.deepEqual(await refund("p"), { status: "pending" });
+  const f = await refund("f");
+  assert.equal(f.status, "failed");
+  assert.ok(f.failureCode);
+});

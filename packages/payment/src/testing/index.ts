@@ -6,6 +6,7 @@ import { money } from "@nexload-sdk/persian";
 import type { AdapterContext, PaymentAdapter } from "../adapter/types.js";
 
 import { defineAdapterDescriptor } from "../adapter/define.js";
+import { isPaymentError } from "../core/errors.js";
 
 export type AdapterFixture = {
   name: string;
@@ -14,7 +15,10 @@ export type AdapterFixture = {
   /** Request handed to `parseCallback` fixtures. */
   request?: { url: string; method?: string; headers?: Record<string, string>; body?: string };
   http?: Array<{ method: string; url: string; response: { status: number; body: unknown } }>;
-  expect: Record<string, unknown>;
+  /** Mutually exclusive with `expectError`. */
+  expect?: Record<string, unknown>;
+  /** Passes only if the call rejects with a `PaymentError` of this code. Mutually exclusive with `expect`. */
+  expectError?: { code: string };
 };
 
 export type RunAdapterContractOptions = {
@@ -90,23 +94,47 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
         logger,
         ...fixture.ctx,
       };
-      let result: unknown;
 
-      if (fixture.call === "parseCallback") {
-        const req = fixture.request ?? { url: ctx.callbackUrl };
-        const init: RequestInit = { method: req.method ?? "GET" };
+      if (fixture.expect && fixture.expectError) throw new Error("Fixture sets both expect and expectError");
 
-        if (req.headers) init.headers = req.headers;
-        if (req.body !== undefined) init.body = req.body;
-        result = await adapter.parseCallback(new Request(req.url, init));
-      } else {
+      const invoke = async (): Promise<unknown> => {
+        if (fixture.call === "parseCallback") {
+          const req = fixture.request ?? { url: ctx.callbackUrl };
+          const init: RequestInit = { method: req.method ?? "GET" };
+
+          if (req.headers) init.headers = req.headers;
+          if (req.body !== undefined) init.body = req.body;
+
+          return adapter.parseCallback(new Request(req.url, init));
+        }
+
         const fn = adapter[fixture.call] as ((c: AdapterContext) => Promise<unknown>) | undefined;
 
         if (!fn) throw new Error(`Adapter does not implement "${fixture.call}"`);
-        result = await fn(ctx);
+
+        return fn(ctx);
+      };
+
+      if (fixture.expectError) {
+        let thrown: unknown;
+
+        try {
+          await invoke();
+        } catch (error) {
+          thrown = error;
+        }
+
+        if (thrown === undefined) throw new Error(`expectError ${fixture.expectError.code}: call resolved`);
+        if (!isPaymentError(thrown) || thrown.code !== fixture.expectError.code) {
+          throw new Error(`expectError ${fixture.expectError.code}: got ${isPaymentError(thrown) ? thrown.code : "non-PaymentError"}`);
+        }
+
+        return;
       }
 
-      for (const [path, expected] of Object.entries(fixture.expect)) {
+      const result = await invoke();
+
+      for (const [path, expected] of Object.entries(fixture.expect ?? {})) {
         const actual = getPath(result, path);
 
         if (JSON.stringify(actual) !== JSON.stringify(expected)) {

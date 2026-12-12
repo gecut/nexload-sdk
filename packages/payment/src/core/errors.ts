@@ -60,5 +60,6 @@ export class PaymentError extends Error {
 }
 
 export function isPaymentError(value: unknown): value is PaymentError {
-  return value instanceof PaymentError;
+  // Entry points are bundled separately, so each holds its own PaymentError class; instanceof alone would miss cross-entry errors.
+  return value instanceof PaymentError || (value instanceof Error && value.name === "PaymentError" && typeof (value as { code?: unknown }).code === "string");
 }

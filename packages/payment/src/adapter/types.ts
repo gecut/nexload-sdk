@@ -40,6 +40,20 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
   testCredentials?: (c: z.output<C>) => boolean;
 };
 
+/**
+ * Outcome of a worker task (`deliver`, `cancel`, `update`, `refund`).
+ * - `succeeded`: provider completed the operation.
+ * - `pending`: provider accepted it but it is not final; poll again later.
+ * - `failed`: provider rejected it; do not retry.
+ * A thrown error is transient: the worker retries.
+ */
+export type TaskResult = {
+  status: "succeeded" | "pending" | "failed";
+  refNumber?: string;
+  failureCode?: PaymentErrorCode | string;
+  providerData?: unknown;
+};
+
 export type InvoiceItem = { id: string; title: string; quantity: number; unitPrice: Money };
 
 export type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
@@ -75,10 +89,10 @@ export type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {
   verify(ctx: AdapterContext<C>): Promise<VerifyResult>;
   inquiry?(ctx: AdapterContext<C>): Promise<VerifyResult>;
   eligibility?(ctx: AdapterContext<C>): Promise<{ eligible: boolean; reason?: string }>;
-  deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<void>;
-  cancel?(ctx: AdapterContext<C>): Promise<void>;
-  update?(ctx: AdapterContext<C>): Promise<void>;
-  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<{ refNumber?: string }>;
+  deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<TaskResult>;
+  cancel?(ctx: AdapterContext<C>): Promise<TaskResult>;
+  update?(ctx: AdapterContext<C>): Promise<TaskResult>;
+  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<TaskResult>;
   parseCallback(request: Request): Promise<ParsedCallback>;
   redact(raw: unknown): unknown;
 };
