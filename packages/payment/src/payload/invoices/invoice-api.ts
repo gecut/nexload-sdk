@@ -28,7 +28,7 @@ export type CreateInvoiceInput = {
   expiresAt?: Date;
 };
 
-type StoredMoney = { amount?: number | null; unit?: string | null } | null | undefined;
+export type StoredMoney = { amount?: number | null; unit?: string | null } | null | undefined;
 type StoredItem = { itemId: string; title: string; quantity: number; unitPrice: StoredMoney };
 type StoredInvoice = {
   id: string | number;
@@ -40,9 +40,10 @@ type StoredInvoice = {
   expiresAt?: string | null;
 };
 
-function readMoney(value: StoredMoney): Money {
+/** Reads a stored `Money` group; throws when the row holds something else. */
+export function readMoney(value: StoredMoney): Money {
   if (!value || typeof value.amount !== "number" || (value.unit !== "IRR" && value.unit !== "IRT")) {
-    throw new TypeError("Stored invoice holds an invalid money value.");
+    throw new TypeError("Stored row holds an invalid money value.");
   }
 
   return money(value.amount, value.unit);
@@ -132,10 +133,10 @@ export async function cancelInvoice(req: PayloadRequest, id: string): Promise<In
 }
 
 /**
- * Loads an invoice for a payer. Missing invoices and other owners' invoices both raise
- * `NOT_OWNER`, so callers cannot probe which ids exist.
+ * Loads an invoice for its owner, whatever its status. Missing invoices and other owners'
+ * invoices both raise `NOT_OWNER`, so callers cannot probe which ids exist.
  */
-export async function loadPayableInvoice(req: PayloadRequest, invoiceId: string, ownerId: string): Promise<Invoice> {
+export async function loadOwnedInvoice(req: PayloadRequest, invoiceId: string, ownerId: string): Promise<Invoice> {
   const found = await req.payload.find({
     collection: INVOICES_SLUG as never,
     where: { id: { equals: invoiceId } },
@@ -152,8 +153,21 @@ export async function loadPayableInvoice(req: PayloadRequest, invoiceId: string,
   const invoice = toInvoice(doc);
 
   if (invoice.owner !== ownerId) throw new PaymentError("NOT_OWNER", { invoiceId });
-  if (invoice.status !== "open") throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId, status: invoice.status });
-  if (invoice.expiresAt && invoice.expiresAt.getTime() <= Date.now()) throw new PaymentError("INVOICE_EXPIRED", { invoiceId });
+
+  return invoice;
+}
+
+/** Throws `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED` unless the invoice can take a payment now. */
+export function assertPayable(invoice: Invoice): void {
+  if (invoice.status !== "open") throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: invoice.id, status: invoice.status });
+  if (invoice.expiresAt && invoice.expiresAt.getTime() <= Date.now()) throw new PaymentError("INVOICE_EXPIRED", { invoiceId: invoice.id });
+}
+
+/** Loads an invoice for a payer and checks it is open and not expired. */
+export async function loadPayableInvoice(req: PayloadRequest, invoiceId: string, ownerId: string): Promise<Invoice> {
+  const invoice = await loadOwnedInvoice(req, invoiceId, ownerId);
+
+  assertPayable(invoice);
 
   return invoice;
 }

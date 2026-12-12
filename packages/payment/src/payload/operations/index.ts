@@ -5,7 +5,10 @@ import type { CMSOperationHandlers } from "@nexload-sdk/payload-operations/serve
 import type { paymentContract } from "../../contract/index.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
-import { listMethods, type ListMethodsOptions } from "./list-methods.js";
+import { attachAuthority, type AttachAuthorityInput } from "./attach-authority.js";
+import { failAttempt } from "./fail-attempt.js";
+import { listMethods } from "./list-methods.js";
+import { startAttempt, type StartAttemptInput, type StartAttemptOptions } from "./start-attempt.js";
 
 type PaymentOperations = typeof paymentContract;
 type AnyHandler = (context: {
@@ -37,15 +40,15 @@ function withPaymentErrors<H extends AnyHandler>(handler: H): H {
 const notImplemented: AnyHandler = () => Promise.reject(new PaymentError("INVALID_TRANSITION"));
 
 /** Handlers for `paymentContract`. Operations land in later tasks; until then each refuses with `INVALID_TRANSITION`. */
-export function createOperationHandlers(options: ListMethodsOptions): CMSOperationHandlers<PaymentOperations> {
+export function createOperationHandlers(options: StartAttemptOptions): CMSOperationHandlers<PaymentOperations> {
   const stub = withPaymentErrors(notImplemented);
 
   return {
     payment: {
       listMethods: withPaymentErrors(({ req, input }) => listMethods(req, input as { invoiceId: string; ownerId: string }, options)),
-      startAttempt: stub,
-      attachAuthority: stub,
-      failAttempt: stub,
+      startAttempt: withPaymentErrors(({ req, input }) => startAttempt(req, input as StartAttemptInput, options)),
+      attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput)),
+      failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
       beginVerify: stub,
       recordVerification: stub,
       submitCardToCard: stub,

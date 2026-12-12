@@ -69,19 +69,33 @@ export async function transition<S extends string, TDoc = Record<string, unknown
   data: { status: S } & Record<string, unknown>,
 ): Promise<TDoc | null> {
   const fromList: readonly S[] = typeof from === "string" ? [from] : from;
-  const ownsTransaction = await initTransaction(req);
 
-  try {
+  return withTransaction(req, async () => {
     const claimed = await claimStatus(req, collection, id, fromList, data.status);
     const doc = claimed
       ? await req.payload.update({ collection: collection as never, id, data, req, overrideAccess: true, depth: 0 })
       : null;
 
+    return doc as TDoc | null;
+  });
+}
+
+/**
+ * Runs `work` on the request's transaction, opening one when there is none. A transaction this
+ * call opened is committed when `work` resolves and rolled back when it throws; a joined one is
+ * left to its owner.
+ */
+export async function withTransaction<T>(req: PayloadRequest, work: () => Promise<T>): Promise<T> {
+  const ownsTransaction = await initTransaction(req);
+
+  try {
+    const result = await work();
+
     if (ownsTransaction) await commitTransaction(req);
 
-    return doc as TDoc | null;
+    return result;
   } catch (error) {
-    // Roll back the status claim; the caller handles and logs the error.
+    // Roll back; the caller handles and logs the error.
     if (ownsTransaction) await killTransaction(req);
     throw error;
   }

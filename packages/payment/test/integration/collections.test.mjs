@@ -168,7 +168,7 @@ test("adjustmentPercent bounds", async () => {
 });
 
 test("operations reject a missing or wrong service token", async () => {
-  const input = { attemptId: "1", authority: "A", redirect: { method: "GET", url: "https://pay.example/1" } };
+  const input = { attemptId: "987654", authority: "A", redirect: { method: "GET", url: "https://pay.example/1" } };
   const rejectsWith = (status, code) => (error) => {
     assert.equal(error.status, status);
     assert.equal(error.code, code);
@@ -196,10 +196,10 @@ test("operations reject a missing or wrong service token", async () => {
     rejectsWith(403, "FORBIDDEN"),
   );
 
-  // The right token reaches the handler, which is still a stub.
+  // The right token reaches the handler, which finds no such attempt.
   await assert.rejects(
     client.payment.attachAuthority(input, { headers: { Authorization: `Bearer ${serviceToken}` } }),
-    rejectsWith(409, "INVALID_TRANSITION"),
+    rejectsWith(404, "ATTEMPT_NOT_FOUND"),
   );
 
   assert.equal(JSON.stringify(logs).includes(serviceToken), false);
