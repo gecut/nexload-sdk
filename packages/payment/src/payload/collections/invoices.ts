@@ -22,7 +22,8 @@ export function invoicesCollection({ access, ownerCollection }: CollectionContex
         admin: { description: "The host entity this invoice pays for." },
         fields: [
           { name: "type", type: "text", required: true, index: true },
-          { name: "id", type: "text", required: true, index: true },
+          // Not `id`: Payload drops a group field named `id` when it merges the stored doc into a partial update, which then fails validation.
+          { name: "refId", type: "text", required: true, index: true },
         ],
       },
       { name: "owner", type: "relationship", relationTo: ownerCollection, required: true, index: true },

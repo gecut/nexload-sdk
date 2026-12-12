@@ -47,7 +47,7 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
           return false;
         },
       },
-      handlers: createOperationHandlers(),
+      handlers: createOperationHandlers(options),
     });
 
     return {

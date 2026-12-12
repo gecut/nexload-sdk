@@ -38,7 +38,7 @@ function createInvoice(data = {}) {
 
   return payload.create({
     collection: "payment-invoices",
-    data: { ref: { type: "order", id: `order-${seq}` }, owner: owner.id, amount: money(10_000), ...data },
+    data: { ref: { type: "order", refId: `order-${seq}` }, owner: owner.id, amount: money(10_000), ...data },
   });
 }
 

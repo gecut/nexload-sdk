@@ -1,0 +1,141 @@
+import type { PayloadRequest } from "payload";
+
+import { convertMoney, money, type Money } from "@nexload-sdk/persian";
+
+import type { InvoiceItem } from "../adapter/types.js";
+
+import { PaymentError } from "../core/errors.js";
+import { INVOICES_SLUG } from "./collections/invoices.js";
+import { transition } from "./transitions.js";
+
+export type InvoiceStatus = "open" | "awaiting-review" | "paid" | "partially-refunded" | "refunded" | "cancelled";
+
+export type Invoice = {
+  id: string;
+  ref: { type: string; id: string };
+  owner: string;
+  amount: Money;
+  items: InvoiceItem[];
+  status: InvoiceStatus;
+  expiresAt: Date | null;
+};
+
+export type CreateInvoiceInput = {
+  ref: { type: string; id: string };
+  owner: string;
+  amount: Money;
+  items?: InvoiceItem[];
+  expiresAt?: Date;
+};
+
+type StoredMoney = { amount?: number | null; unit?: string | null } | null | undefined;
+type StoredItem = { itemId: string; title: string; quantity: number; unitPrice: StoredMoney };
+type StoredInvoice = {
+  id: string | number;
+  ref: { type: string; refId: string };
+  owner: string | number | { id: string | number };
+  amount: StoredMoney;
+  items?: StoredItem[] | null;
+  status: InvoiceStatus;
+  expiresAt?: string | null;
+};
+
+function readMoney(value: StoredMoney): Money {
+  if (!value || typeof value.amount !== "number" || (value.unit !== "IRR" && value.unit !== "IRT")) {
+    throw new TypeError("Stored invoice holds an invalid money value.");
+  }
+
+  return money(value.amount, value.unit);
+}
+
+/** Maps a stored invoice (depth 0 or populated owner) to the public shape. `itemId` becomes `id`. */
+export function toInvoice(doc: StoredInvoice): Invoice {
+  const owner = typeof doc.owner === "object" ? doc.owner.id : doc.owner;
+
+  return {
+    id: String(doc.id),
+    ref: { type: doc.ref.type, id: doc.ref.refId },
+    owner: String(owner),
+    amount: readMoney(doc.amount),
+    items: (doc.items ?? []).map((item) => ({
+      id: item.itemId,
+      title: item.title,
+      quantity: item.quantity,
+      unitPrice: readMoney(item.unitPrice),
+    })),
+    status: doc.status,
+    expiresAt: doc.expiresAt ? new Date(doc.expiresAt) : null,
+  };
+}
+
+/** Throws `ITEMS_SUM_MISMATCH` unless the line totals add up to `amount` exactly, in `amount`'s unit. */
+export function assertItemsSum(amount: Money, items: readonly InvoiceItem[]): void {
+  let sum = 0;
+
+  try {
+    for (const item of items) sum += item.quantity * convertMoney(item.unitPrice, amount.unit).amount;
+  } catch {
+    // A unit price that does not convert exactly can never add up to an integer total.
+    throw new PaymentError("ITEMS_SUM_MISMATCH", { expected: amount.amount });
+  }
+
+  if (sum !== amount.amount) throw new PaymentError("ITEMS_SUM_MISMATCH", { expected: amount.amount, actual: sum });
+}
+
+export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInput): Promise<Invoice> {
+  const items = input.items ?? [];
+
+  if (items.length > 0) assertItemsSum(input.amount, items);
+
+  const doc = await req.payload.create({
+    collection: INVOICES_SLUG as never,
+    data: {
+      ref: { type: input.ref.type, refId: input.ref.id },
+      owner: input.owner,
+      amount: input.amount,
+      items: items.map((item) => ({ itemId: item.id, title: item.title, quantity: item.quantity, unitPrice: item.unitPrice })),
+      ...(input.expiresAt ? { expiresAt: input.expiresAt.toISOString() } : {}),
+    } as never,
+    req,
+    overrideAccess: true,
+    depth: 0,
+  });
+
+  return toInvoice(doc as unknown as StoredInvoice);
+}
+
+/** Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status. */
+export async function cancelInvoice(req: PayloadRequest, id: string): Promise<Invoice> {
+  const doc = await transition<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
+
+  if (!doc) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
+
+  return toInvoice(doc);
+}
+
+/**
+ * Loads an invoice for a payer. Missing invoices and other owners' invoices both raise
+ * `NOT_OWNER`, so callers cannot probe which ids exist.
+ */
+export async function loadPayableInvoice(req: PayloadRequest, invoiceId: string, ownerId: string): Promise<Invoice> {
+  const found = await req.payload.find({
+    collection: INVOICES_SLUG as never,
+    where: { id: { equals: invoiceId } },
+    limit: 1,
+    depth: 0,
+    pagination: false,
+    req,
+    overrideAccess: true,
+  });
+  const doc = found.docs[0] as unknown as StoredInvoice | undefined;
+
+  if (!doc) throw new PaymentError("NOT_OWNER", { invoiceId });
+
+  const invoice = toInvoice(doc);
+
+  if (invoice.owner !== ownerId) throw new PaymentError("NOT_OWNER", { invoiceId });
+  if (invoice.status !== "open") throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId, status: invoice.status });
+  if (invoice.expiresAt && invoice.expiresAt.getTime() <= Date.now()) throw new PaymentError("INVOICE_EXPIRED", { invoiceId });
+
+  return invoice;
+}

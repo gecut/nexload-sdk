@@ -49,7 +49,7 @@ test("works next to afterCommitPlugin; concurrent transitions have one winner", 
   try {
     const invoice = await payload.create({
       collection: "payment-invoices",
-      data: { ref: { type: "order", id: "o-1" }, owner: owner.id, amount: { amount: 1000, unit: "IRT" } },
+      data: { ref: { type: "order", refId: "o-1" }, owner: owner.id, amount: { amount: 1000, unit: "IRT" } },
     });
     const attempt = await payload.create({
       collection: "payment-attempts",
