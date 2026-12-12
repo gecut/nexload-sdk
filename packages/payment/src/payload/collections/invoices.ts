@@ -3,7 +3,7 @@ import type { CollectionConfig } from "payload";
 import type { CollectionContext } from "./shared.js";
 
 import { InvoiceStatusSchema } from "../../contract/schemas.js";
-import { refundActionField, savedFiltersComponent } from "../admin/components.js";
+import { refundActionField, savedFiltersComponent } from "./admin-components.js";
 import { ADMIN_GROUP, moneyField, readOnlyDate } from "./fields.js";
 
 export const INVOICES_SLUG = "payment-invoices";

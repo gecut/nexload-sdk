@@ -2,7 +2,7 @@ import type { CollectionAfterReadHook, CollectionBeforeChangeHook, CollectionCon
 
 import { PaymentError } from "../../core/errors.js";
 import { isSealedFor, sealCredentials } from "../../seal/seal.js";
-import { credentialsFieldComponent } from "../admin/components.js";
+import { credentialsFieldComponent } from "./admin-components.js";
 import { ADMIN_GROUP, moneyField } from "./fields.js";
 import { CARD_TO_CARD_TYPE, type CollectionContext } from "./shared.js";
 

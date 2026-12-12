@@ -3,7 +3,7 @@ import type { CollectionConfig } from "payload";
 import type { CollectionContext } from "./shared.js";
 
 import { TaskKindSchema } from "../../contract/schemas.js";
-import { taskRetryActionField } from "../admin/components.js";
+import { taskRetryActionField } from "./admin-components.js";
 import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
 
 export const TASKS_SLUG = "payment-tasks";

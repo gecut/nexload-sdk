@@ -3,7 +3,7 @@ import type { CollectionBeforeChangeHook, CollectionConfig, Field } from "payloa
 import type { CollectionContext } from "./shared.js";
 
 import { AttemptStatusSchema } from "../../contract/schemas.js";
-import { cardReviewActionsField, savedFiltersComponent } from "../admin/components.js";
+import { cardReviewActionsField, savedFiltersComponent } from "./admin-components.js";
 import { ADMIN_GROUP, jsonField, moneyField, readOnlyDate } from "./fields.js";
 
 export const ATTEMPTS_SLUG = "payment-attempts";

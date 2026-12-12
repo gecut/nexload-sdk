@@ -3,7 +3,7 @@ import type { CustomComponent, Field } from "payload";
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { CredentialInputField, SavedFilter } from "../client/helpers.js";
 
-import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
+import { CARD_TO_CARD_TYPE } from "./shared.js";
 
 /** Import path of the admin components; Payload resolves it through the host's import map. */
 const CLIENT_ENTRY = "@nexload-sdk/payment/payload/client";
