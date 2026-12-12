@@ -1,0 +1,33 @@
+---
+title: "payment — Optimization"
+description: "Production choices for @nexload-sdk/payment."
+sidebar:
+  label: "Optimization"
+  order: 4
+package: payment
+topic: optimization
+---
+
+## One worker per deployment
+
+`payment.startWorker()` reconciles stuck attempts and runs provider tasks. Run exactly one per deployment. Task reports are checked against the claim time, so an overlapping worker during a rollout cannot report twice, but two permanent workers only add provider load. The interval defaults to the smallest adapter `reconcileAfterMs`, floored at 30 s.
+
+## Task retries and leases
+
+A failed provider task retries with a backoff of `2^tries × 30 s` from its last update, up to 5 tries, then fires `onTaskFailed`. A backed-off task keeps its claim until the lease (`leaseMs`, default 120 s) ends, so the first real retry comes after about two minutes. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
+
+## Credentials cache and timeouts
+
+Opened credentials stay in API memory for `credentialsTtlMs` (60 s) to avoid opening the sealed box on every call. Provider `request` and `verify` have a 15 s deadline (`adapterTimeoutMs`) and eligibility checks 5 s (`eligibilityTimeoutMs`); an adapter that ignores its `AbortSignal` still cannot hang a request. A timed-out verify leaves the attempt `verifying` for the worker instead of failing it.
+
+## Event redispatch cadence
+
+Schedule `payment-redispatch-events` every minute or two. It picks events undispatched for more than 60 s, 50 per run, fewest tries first, and a failing event waits 60 s before its next try, so a broken handler cannot starve healthy events. Keep handlers fast and idempotent; delivery is at-least-once.
+
+## Postgres in production
+
+Tests run on SQLite with transactions off; locking and the single-success guarantee rely on conditional updates and unique indexes, which Postgres enforces under real concurrency. Generate a migration on first install and after each upgrade.
+
+## Sources
+
+[Package guidance](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/README.md) · [Integration guide](https://github.com/gecut/nexload-sdk/blob/main/docs/packages/payment.md) · [Matching skills](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/cms/SKILL.md).

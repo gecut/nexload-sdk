@@ -29,6 +29,7 @@ export const collections: { docs: DocsCollection } = {
             "payload-editor",
             "payload-operations",
             "payload-schema",
+            "payment",
             "typescript-config",
             "eslint-config",
           ])

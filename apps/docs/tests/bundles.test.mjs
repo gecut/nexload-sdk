@@ -8,7 +8,7 @@ test("each package topic reaches its individual, family, topic and full bundles"
   const index = read("llms.txt");
   for (const id of [...Object.keys(catalog), "typescript-config", "eslint-config"]) {
     const dir = catalog[id]?.sourcePath.replace(/^packages\//, "") ?? id;
-    const family = id.startsWith("healthcheck") ? "healthcheck" : id.startsWith("payload-") || id === "seo" ? "payload" : id.endsWith("-config") ? "tooling" : "core";
+    const family = id.startsWith("healthcheck") ? "healthcheck" : id.startsWith("payload-") || id === "seo" || id === "payment" ? "payload" : id.endsWith("-config") ? "tooling" : "core";
     const prefix = `packages/${dir}/`;
     assert.ok(read(prefix + "api.md").includes("**Topic:** api"));
     assert.ok(index.includes(`/nexload-sdk/${prefix}index.md`));

@@ -115,6 +115,15 @@ npx skills add gecut/nexload-sdk --skill payload-fields-core
 * **`payload-operations-server`** (`--skill payload-operations-server`)
   * Implements secure custom server endpoints in Payload with RBAC access control and error masking.
 
+### Payments (`@nexload-sdk/payment`)
+
+* **`payment-cms`** (`--skill payment-cms`)
+  * Wires the Payload side: `paymentPlugin`, invoices in the order transaction, idempotent event handlers, card-to-card receipts and the two payment jobs.
+* **`payment-api`** (`--skill payment-api`)
+  * Builds the API service: `createPaymentServer`, list/start/callback routes, POST redirects and the reconciler worker.
+* **`payment-adapter`** (`--skill payment-adapter`)
+  * Writes gateway adapters: descriptor/implementation split, verify statuses with `verifiedAmount`, idempotent tasks and the contract suite.
+
 ***
 
 ### Transactions & Audit (`@nexload-sdk/payload-hooks`)

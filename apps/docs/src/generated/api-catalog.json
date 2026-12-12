@@ -5467,5 +5467,1092 @@
         ]
       }
     ]
+  },
+  "payment": {
+    "id": "payment",
+    "name": "@nexload-sdk/payment",
+    "sourcePath": "packages/payment",
+    "symbols": [
+      {
+        "name": "PaymentError",
+        "category": "classes",
+        "signature": "class PaymentError",
+        "description": "Public classe exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/errors.ts",
+        "line": 63,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L63",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "AttemptStatusSchema",
+        "category": "constants",
+        "signature": "AttemptStatusSchema: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 25,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L25",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "CustomerSchema",
+        "category": "constants",
+        "signature": "CustomerSchema: z.ZodObject<{ mobile: z.ZodString; nationalCode: z.ZodOptional<z.ZodString>; }, z.core.$strip>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 20,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L20",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "InvoiceItemSchema",
+        "category": "constants",
+        "signature": "InvoiceItemSchema: z.ZodObject<{ id: z.ZodString; title: z.ZodString; quantity: z.ZodNumber; unitPrice: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; }, z.core.$strip>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 13,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L13",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "InvoiceStatusSchema",
+        "category": "constants",
+        "signature": "InvoiceStatusSchema: z.ZodEnum<{ open: \"open\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; \"partially-refunded\": \"partially-refunded\"; refunded: \"refunded\"; cancelled: \"cancelled\"; }>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 37,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L37",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "ModeSchema",
+        "category": "constants",
+        "signature": "ModeSchema: z.ZodEnum<{ sandbox: \"sandbox\"; live: \"live\"; }>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 48,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L48",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "MoneySchema",
+        "category": "constants",
+        "signature": "MoneySchema: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 3,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L3",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "ProviderRefSchema",
+        "category": "constants",
+        "signature": "ProviderRefSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 52,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L52",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "RedirectSchema",
+        "category": "constants",
+        "signature": "RedirectSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<\"GET\">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<\"POST\">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], \"method\">",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L8",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "SealedCredentialsSchema",
+        "category": "constants",
+        "signature": "SealedCredentialsSchema: z.ZodNullable<z.ZodString>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 50,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L50",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "TaskKindSchema",
+        "category": "constants",
+        "signature": "TaskKindSchema: z.ZodEnum<{ cancel: \"cancel\"; update: \"update\"; settle: \"settle\"; deliver: \"deliver\"; refund: \"refund\"; }>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 54,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L54",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "VerifyReportSchema",
+        "category": "constants",
+        "signature": "VerifyReportSchema: z.ZodObject<{ status: z.ZodEnum<{ paid: \"paid\"; cancelled: \"cancelled\"; failed: \"failed\"; \"already-verified\": \"already-verified\"; pending: \"pending\"; retryable: \"retryable\"; }>; verifiedAmount: z.ZodOptional<z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>>; refNumber: z.ZodOptional<z.ZodString>; cardMasked: z.ZodOptional<z.ZodString>; failureCode: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 56,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L56",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "VerifyStatusSchema",
+        "category": "constants",
+        "signature": "VerifyStatusSchema: z.ZodEnum<{ paid: \"paid\"; cancelled: \"cancelled\"; failed: \"failed\"; \"already-verified\": \"already-verified\"; pending: \"pending\"; retryable: \"retryable\"; }>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/schemas.ts",
+        "line": 46,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L46",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "mockDescriptor",
+        "category": "constants",
+        "signature": "mockDescriptor: Readonly<import(\"@nexload-sdk/payment\").AdapterDescriptor<z.ZodObject<{ merchant: z.ZodString; }, z.core.$strip>>>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/mock-descriptor.ts",
+        "line": 5,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/mock-descriptor.ts#L5",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "paymentContract",
+        "category": "constants",
+        "signature": "paymentContract: { readonly payment: { readonly listMethods: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ invoice: z.ZodObject<{ id: z.ZodString; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; status: z.ZodEnum<{ open: \"open\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; \"partially-refunded\": \"partially-refunded\"; refunded: \"refunded\"; cancelled: \"cancelled\"; }>; hasItems: z.ZodBoolean; }, z.core.$strip>; methods: z.ZodArray<z.ZodObject<{ methodId: z.ZodString; type: z.ZodString; title: z.ZodString; logoUrl: z.ZodOptional<z.ZodString>; adjustment: z.ZodObject<{ percent: z.ZodNumber; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; }, z.core.$strip>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; requiresItems: z.ZodBoolean; eligibilityCheck: z.ZodBoolean; mode: z.ZodEnum<{ sandbox: \"sandbox\"; live: \"live\"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; NOT_OWNER: ErrorDefinition; }>; readonly startAttempt: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; methodId: z.ZodString; ownerId: z.ZodString; idempotencyKey: z.ZodString; expectedPayable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; customer: z.ZodOptional<z.ZodObject<{ mobile: z.ZodString; nationalCode: z.ZodOptional<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, z.ZodObject<{ attemptId: z.ZodString; status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: \"sandbox\"; live: \"live\"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; items: z.ZodOptional<z.ZodArray<z.ZodObject<{ id: z.ZodString; title: z.ZodString; quantity: z.ZodNumber; unitPrice: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; }, z.core.$strip>>>; card: z.ZodOptional<z.ZodObject<{ number: z.ZodString; holderName: z.ZodString; bankName: z.ZodString; }, z.core.$strip>>; redirect: z.ZodOptional<z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<\"GET\">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<\"POST\">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], \"method\">>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; METHOD_UNAVAILABLE: ErrorDefinition; PRICE_CHANGED: ErrorDefinition; IDEMPOTENCY_CONFLICT: ErrorDefinition; REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; ITEMS_SUM_MISMATCH: ErrorDefinition; }>; readonly attachAuthority: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; authority: z.ZodString; redirect: z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<\"GET\">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<\"POST\">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], \"method\">; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly failAttempt: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly beginVerify: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; peek: z.ZodOptional<z.ZodBoolean>; }, z.core.$strip>, z.ZodDiscriminatedUnion<[z.ZodObject<{ state: z.ZodLiteral<\"verify\">; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: \"sandbox\"; live: \"live\"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ state: z.ZodLiteral<\"final\">; status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; invoiceId: z.ZodString; }, z.core.$strip>], \"state\">, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly recordVerification: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; result: z.ZodObject<{ status: z.ZodEnum<{ paid: \"paid\"; cancelled: \"cancelled\"; failed: \"failed\"; \"already-verified\": \"already-verified\"; pending: \"pending\"; retryable: \"retryable\"; }>; verifiedAmount: z.ZodOptional<z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>>; refNumber: z.ZodOptional<z.ZodString>; cardMasked: z.ZodOptional<z.ZodString>; failureCode: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>; }, z.core.$strip>, z.ZodObject<{ attemptStatus: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; invoiceStatus: z.ZodEnum<{ open: \"open\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; \"partially-refunded\": \"partially-refunded\"; refunded: \"refunded\"; cancelled: \"cancelled\"; }>; invoiceId: z.ZodString; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; AMOUNT_MISMATCH: ErrorDefinition; VERIFY_WINDOW_MISSED: ErrorDefinition; }>; readonly submitCardToCard: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; trackingCode: z.ZodString; payerCardLast4: z.ZodString; paidAt: z.ZodISODateTime; receiptId: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; }, z.core.$strip>, { REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly withdrawCardToCard: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; }, z.core.$strip>, { NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly listStuckAttempts: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ attempts: z.ZodArray<z.ZodObject<{ attemptId: z.ZodString; methodType: z.ZodString; status: z.ZodEnum<{ created: \"created\"; \"awaiting-review\": \"awaiting-review\"; paid: \"paid\"; cancelled: \"cancelled\"; redirected: \"redirected\"; verifying: \"verifying\"; failed: \"failed\"; expired: \"expired\"; rejected: \"rejected\"; }>; authority: z.ZodOptional<z.ZodString>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; mode: z.ZodEnum<{ sandbox: \"sandbox\"; live: \"live\"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; pastVerifyDeadline: z.ZodBoolean; createdAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly claimTasks: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ tasks: z.ZodArray<z.ZodObject<{ taskId: z.ZodString; kind: z.ZodEnum<{ cancel: \"cancel\"; update: \"update\"; settle: \"settle\"; deliver: \"deliver\"; refund: \"refund\"; }>; attemptId: z.ZodString; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: \"sandbox\"; live: \"live\"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: \"IRR\"; IRT: \"IRT\"; }>; }, z.core.$strip>; payload: z.ZodUnknown; tries: z.ZodNumber; updatedAt: z.ZodISODateTime; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportTask: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ taskId: z.ZodString; claimedAt: z.ZodISODateTime; outcome: z.ZodEnum<{ failed: \"failed\"; succeeded: \"succeeded\"; retry: \"retry\"; }>; result: z.ZodOptional<z.ZodUnknown>; error: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodString; }, z.core.$strip>, { INVALID_TRANSITION: ErrorDefinition; }>; }; }",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/contract/index.ts",
+        "line": 103,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/index.ts#L103",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "paymentErrorMessagesFa",
+        "category": "constants",
+        "signature": "paymentErrorMessagesFa: Record<PaymentErrorCode, string>",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/errors.ts",
+        "line": 25,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L25",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "paymentEventNames",
+        "category": "constants",
+        "signature": "paymentEventNames: readonly [\"onInvoicePaid\", \"onInvoicePaidLate\", \"onInvoiceRefunded\", \"onInvoicePartiallyRefunded\", \"onInvoiceDelivered\", \"onAttemptFailed\", \"onCardToCardSubmitted\", \"onCardToCardRejected\", \"onCardToCardReviewOverdue\", \"onTaskFailed\"]",
+        "description": "Public constant exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/collections/shared.ts",
+        "line": 7,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/collections/shared.ts#L7",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "CardReviewActions",
+        "category": "functions",
+        "signature": "CardReviewActions() => JSX.Element",
+        "description": "Approve or reject a card-to-card submission waiting for review.",
+        "source": "packages/payment/src/payload/client/actions.tsx",
+        "line": 55,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L55",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload/client"
+        ]
+      },
+      {
+        "name": "CredentialsField",
+        "category": "functions",
+        "signature": "CredentialsField({ path, field, sealPublicKey, methodTypes, readOnly }: CredentialsFieldProps) => JSX.Element | null",
+        "description": "Write-only credentials input for `payment-methods`. The typed values live only in this\ncomponent's state. They are checked against the method type's full credentials schema and, only\nwhen they pass, sealed in the browser with the API's public key; only the sealed blob goes into\nthe form (`credentialsInput`), so neither Payload form state nor CMS ever holds the plaintext.",
+        "source": "packages/payment/src/payload/client/credentials-field.tsx",
+        "line": 67,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/credentials-field.tsx#L67",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload/client"
+        ]
+      },
+      {
+        "name": "RefundAction",
+        "category": "functions",
+        "signature": "RefundAction() => JSX.Element",
+        "description": "Record a manual refund or queue a provider refund for a paid invoice.",
+        "source": "packages/payment/src/payload/client/actions.tsx",
+        "line": 115,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L115",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload/client"
+        ]
+      },
+      {
+        "name": "SavedFilters",
+        "category": "functions",
+        "signature": "SavedFilters({ filters }: { filters: SavedFilter[]; }) => JSX.Element | null",
+        "description": "Preset filter links above a list table. The links are built after mount: the overdue cut-off\ndepends on the current time, which would differ between server render and hydration.",
+        "source": "packages/payment/src/payload/client/saved-filters.tsx",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/saved-filters.tsx#L9",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload/client"
+        ]
+      },
+      {
+        "name": "TaskRetryAction",
+        "category": "functions",
+        "signature": "TaskRetryAction() => JSX.Element",
+        "description": "Queue a task that failed for good again.",
+        "source": "packages/payment/src/payload/client/actions.tsx",
+        "line": 204,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L204",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload/client"
+        ]
+      },
+      {
+        "name": "buildRedirectForm",
+        "category": "functions",
+        "signature": "buildRedirectForm(redirect: Redirect) => string",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/redirect-form.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/redirect-form.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "canTransitionAttempt",
+        "category": "functions",
+        "signature": "canTransitionAttempt(from: AttemptStatus, to: AttemptStatus) => boolean",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/status.ts",
+        "line": 38,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L38",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "canTransitionInvoice",
+        "category": "functions",
+        "signature": "canTransitionInvoice(from: InvoiceStatus, to: InvoiceStatus) => boolean",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/status.ts",
+        "line": 42,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L42",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "cancelInvoice",
+        "category": "functions",
+        "signature": "cancelInvoice(req: PayloadRequest, id: string) => Promise<Invoice>",
+        "description": "Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status.",
+        "source": "packages/payment/src/payload/invoices/invoice-api.ts",
+        "line": 146,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L146",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "computePayable",
+        "category": "functions",
+        "signature": "computePayable(input: ComputePayableInput) => ComputePayableResult",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/pricing.ts",
+        "line": 35,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/pricing.ts#L35",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "createInvoice",
+        "category": "functions",
+        "signature": "createInvoice(req: PayloadRequest, input: CreateInvoiceInput) => Promise<Invoice>",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/invoices/invoice-api.ts",
+        "line": 123,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L123",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "createPaymentServer",
+        "category": "functions",
+        "signature": "createPaymentServer(options: PaymentServerOptions) => PaymentServer",
+        "description": "The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS only through the\n`paymentContract` operations client, opens sealed credentials in memory and talks to providers\nthrough the registered adapters.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 128,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L128",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "defineAdapter",
+        "category": "functions",
+        "signature": "defineAdapter<C extends z.ZodObject>(descriptor: AdapterDescriptor<C>, impl: AdapterImplementation<C>) => PaymentAdapter<C>",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/define.ts",
+        "line": 19,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/define.ts#L19",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "defineAdapterDescriptor",
+        "category": "functions",
+        "signature": "defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescriptor<C>) => Readonly<AdapterDescriptor<C>>",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/define.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/define.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "generateSealKeyPair",
+        "category": "functions",
+        "signature": "generateSealKeyPair() => SealKeyPair",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/seal/seal.ts",
+        "line": 27,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L27",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "isPaymentError",
+        "category": "functions",
+        "signature": "isPaymentError(value: unknown) => value is PaymentError",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/errors.ts",
+        "line": 82,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L82",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "markDelivered",
+        "category": "functions",
+        "signature": "markDelivered(req: PayloadRequest, invoiceId: string, input: MarkDeliveredInput) => Promise<Invoice>",
+        "description": "The host reports fulfilment of a paid invoice whose provider settles only after Delivery (spec\n7.8): `delivery.status` moves `pending | failed → queued` as one conditional update, the delivery\ndetails are stored, and a `deliver` task is queued for API's worker, in one transaction. Any other\ndelivery status (`not-required`, already `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the\nprovider ignores new data on a second Delivery, so it is never sent twice. Malformed input is a\n`TypeError`.",
+        "source": "packages/payment/src/payload/invoices/invoice-api.ts",
+        "line": 232,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L232",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "mockAdapter",
+        "category": "functions",
+        "signature": "mockAdapter(options?: MockAdapterOptions) => PaymentAdapter<ZodObject<{ merchant: ZodString; }, $strip>>",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/adapters/mock.ts",
+        "line": 30,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L30",
+        "exportPaths": [
+          "@nexload-sdk/payment/server/adapters"
+        ]
+      },
+      {
+        "name": "openCredentials",
+        "category": "functions",
+        "signature": "openCredentials(blob: string, keys: Array<{ keyId: string; privateKey: string; }>) => unknown",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/seal/open.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/open.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "paymentPlugin",
+        "category": "functions",
+        "signature": "paymentPlugin(pluginOptions: PaymentPluginOptions) => Plugin",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/plugin.ts",
+        "line": 30,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/plugin.ts#L30",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "refundBreakdown",
+        "category": "functions",
+        "signature": "refundBreakdown(amounts: AttemptAmounts, refundedSoFar: { base: Money; total: Money; }, baseRefund: Money) => RefundBreakdown",
+        "description": "Splits a refund of `baseRefund` into its base and pro-rata adjustment parts. The refund that\nbrings the refunded base to the full base amount closes the payment: its total is whatever of\n`payableAmount` is left. Throws `REFUND_EXCEEDS_PAID` when the base or the total would pass what\nwas paid.",
+        "source": "packages/payment/src/core/refund.ts",
+        "line": 20,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/refund.ts#L20",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "runAdapterContract",
+        "category": "functions",
+        "signature": "runAdapterContract(t: typeof nodeTest, options: RunAdapterContractOptions) => void",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/testing/index.ts",
+        "line": 70,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L70",
+        "exportPaths": [
+          "@nexload-sdk/payment/testing"
+        ]
+      },
+      {
+        "name": "sealCredentials",
+        "category": "functions",
+        "signature": "sealCredentials(plain: unknown, key: { keyId: string; publicKey: string; }) => string",
+        "description": "Public function exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/seal/seal.ts",
+        "line": 33,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L33",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "transition",
+        "category": "functions",
+        "signature": "transition<S extends string, TDoc = Record<string, unknown>>(req: PayloadRequest, collection: string, id: string | number, from: S | readonly S[], data: { status: S; } & Record<string, unknown>) => Promise<TDoc | null>",
+        "description": "Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,\nas one conditional update. Returns the updated document, or `null` when the status had already\nmoved (another request won the race). Joins the request's transaction or opens its own.",
+        "source": "packages/payment/src/payload/db/transitions.ts",
+        "line": 195,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/db/transitions.ts#L195",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "AdapterCapabilities",
+        "category": "types",
+        "signature": "type AdapterCapabilities = {\n  inquiry?: true;\n  eligibility?: true;\n  deliver?: true;\n  cancel?: true;\n  update?: true;\n  refund?: true;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 31,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L31",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "AdapterContext",
+        "category": "types",
+        "signature": "type AdapterContext<C extends z.ZodObject = z.ZodObject> = {\n  credentials: z.output<C>;\n  mode: \"sandbox\" | \"live\";\n  attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };\n  amount: Money;\n  items?: InvoiceItem[];\n  customer?: { mobile: string; nationalCode?: string };\n  callbackUrl: string;\n  callback?: ParsedCallback;\n  fetch: typeof fetch;\n  signal: AbortSignal;\n  logger: Logger;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 78,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L78",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "AdapterDescriptor",
+        "category": "types",
+        "signature": "type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {\n  type: string;\n  unit: \"IRR\" | \"IRT\";\n  credentials: C;\n  capabilities: AdapterCapabilities;\n  timing: { verifyDeadlineMs: number; reconcileAfterMs: number };\n  requiresItems: boolean;\n  /**\n   * Method syntax on purpose: a descriptor for a specific credentials schema must still be\n   * assignable to `AdapterDescriptor` (for example in `paymentPlugin({ methodTypes })`).\n   */\n  testCredentials?(c: z.output<C>): boolean;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 40,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L40",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "AdapterFixture",
+        "category": "types",
+        "signature": "type AdapterFixture = {\n  name: string;\n  call: \"request\" | \"verify\" | \"inquiry\" | \"parseCallback\";\n  ctx: Partial<AdapterContext>;\n  /** Request handed to `parseCallback` fixtures. */\n  request?: { url: string; method?: string; headers?: Record<string, string>; body?: string };\n  http?: Array<{ method: string; url: string; response: { status: number; body: unknown } }>;\n  /** Mutually exclusive with `expectError`. */\n  expect?: Record<string, unknown>;\n  /** Passes only if the call rejects with a `PaymentError` of this code. Mutually exclusive with `expect`. */\n  expectError?: { code: string };\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/testing/index.ts",
+        "line": 11,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L11",
+        "exportPaths": [
+          "@nexload-sdk/payment/testing"
+        ]
+      },
+      {
+        "name": "AdapterImplementation",
+        "category": "types",
+        "signature": "type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {\n  request(ctx: AdapterContext<C>): Promise<RequestResult>;\n  verify(ctx: AdapterContext<C>): Promise<VerifyResult>;\n  inquiry?(ctx: AdapterContext<C>): Promise<VerifyResult>;\n  eligibility?(ctx: AdapterContext<C>): Promise<{ eligible: boolean; reason?: string }>;\n  deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<TaskResult>;\n  cancel?(ctx: AdapterContext<C>): Promise<TaskResult>;\n  update?(ctx: AdapterContext<C>): Promise<TaskResult>;\n  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<TaskResult>;\n  parseCallback(request: Request): Promise<ParsedCallback>;\n  redact(raw: unknown): unknown;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 98,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L98",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "AttemptAmounts",
+        "category": "types",
+        "signature": "type AttemptAmounts = {\n  baseAmount: Money;\n  adjustmentAmount: Money;\n  payableAmount: Money;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/refund.ts",
+        "line": 6,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/refund.ts#L6",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "AttemptStatus",
+        "category": "types",
+        "signature": "type AttemptStatus =\n  | \"created\"\n  | \"redirected\"\n  | \"verifying\"\n  | \"paid\"\n  | \"failed\"\n  | \"cancelled\"\n  | \"expired\"\n  | \"awaiting-review\"\n  | \"rejected\";",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/status.ts",
+        "line": 1,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L1",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "CallbackResultStatus",
+        "category": "types",
+        "signature": "type CallbackResultStatus = \"paid\" | \"failed\" | \"cancelled\" | \"pending\" | \"error\";",
+        "description": "The `status` query parameter of the result URL.",
+        "source": "packages/payment/src/server/callback.ts",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/callback.ts#L8",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "ComputePayableInput",
+        "category": "types",
+        "signature": "type ComputePayableInput = {\n  base: Money;\n  percent: number;\n  roundingStep: Money;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/pricing.ts",
+        "line": 3,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/pricing.ts#L3",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "ComputePayableResult",
+        "category": "types",
+        "signature": "type ComputePayableResult = {\n  base: Money;\n  adjustment: Money;\n  payable: Money;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/pricing.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/pricing.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "CreateInvoiceInput",
+        "category": "types",
+        "signature": "type CreateInvoiceInput = {\n  ref: { type: string; id: string };\n  owner: string;\n  amount: Money;\n  items?: InvoiceItem[];\n  expiresAt?: Date;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/invoices/invoice-api.ts",
+        "line": 24,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L24",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "CredentialsFieldProps",
+        "category": "types",
+        "signature": "type CredentialsFieldProps = JSONFieldClientProps & {\n  sealPublicKey: SealPublicKey;\n  /** Credentials JSON Schema per method type, built by the plugin from each descriptor. */\n  methodTypes: Record<string, CredentialsJsonSchema>;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/client/credentials-field.tsx",
+        "line": 20,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/credentials-field.tsx#L20",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload/client"
+        ]
+      },
+      {
+        "name": "Customer",
+        "category": "types",
+        "signature": "type Customer = { mobile: string; nationalCode?: string };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 15,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L15",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "DeliveryInput",
+        "category": "types",
+        "signature": "type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 70,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L70",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "Invoice",
+        "category": "types",
+        "signature": "type Invoice = {\n  id: string;\n  ref: { type: string; id: string };\n  owner: string;\n  amount: Money;\n  items: InvoiceItem[];\n  status: InvoiceStatus;\n  expiresAt: Date | null;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/invoices/invoice-api.ts",
+        "line": 14,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L14",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "InvoiceItem",
+        "category": "types",
+        "signature": "type InvoiceItem = { id: string; title: string; quantity: number; unitPrice: Money };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 68,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L68",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "InvoiceStatus",
+        "category": "types",
+        "signature": "type InvoiceStatus = \"open\" | \"awaiting-review\" | \"paid\" | \"partially-refunded\" | \"refunded\" | \"cancelled\";",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/status.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "ListMethodsInput",
+        "category": "types",
+        "signature": "type ListMethodsInput = { invoiceId: string; ownerId: string; customer?: Customer };",
+        "description": "`ownerId` must come from the authenticated session, never from the request body.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 56,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L56",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "ListMethodsResult",
+        "category": "types",
+        "signature": "type ListMethodsResult = {\n  invoice: { id: string; amount: Money; status: InvoiceStatus; hasItems: boolean };\n  methods: ListedMethod[];\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 50,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L50",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "ListedMethod",
+        "category": "types",
+        "signature": "type ListedMethod = {\n  methodId: string;\n  type: string;\n  title: string;\n  logoUrl?: string | undefined;\n  adjustment: { percent: number; amount: Money };\n  payable: Money;\n  requiresItems: boolean;\n  eligibilityCheck: boolean;\n  mode: \"sandbox\" | \"live\";\n  /** False when the provider's eligibility check said no, failed or timed out. */\n  available: boolean;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 36,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L36",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "MarkDeliveredInput",
+        "category": "types",
+        "signature": "type MarkDeliveredInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/invoices/invoice-api.ts",
+        "line": 211,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L211",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "MockAdapterOptions",
+        "category": "types",
+        "signature": "type MockAdapterOptions = {\n  scenarios?: Record<string, MockScenario>;\n  /** Keyed by authority (`mock-<attemptId>`). Default `succeeded`. */\n  refundScenarios?: Record<string, MockRefundScenario>;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/adapters/mock.ts",
+        "line": 13,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L13",
+        "exportPaths": [
+          "@nexload-sdk/payment/server/adapters"
+        ]
+      },
+      {
+        "name": "MockRefundScenario",
+        "category": "types",
+        "signature": "type MockRefundScenario = \"succeeded\" | \"pending\" | \"failed\";",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/adapters/mock.ts",
+        "line": 11,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L11",
+        "exportPaths": [
+          "@nexload-sdk/payment/server/adapters"
+        ]
+      },
+      {
+        "name": "MockScenario",
+        "category": "types",
+        "signature": "type MockScenario = \"paid\" | \"failed\" | \"cancelled\" | \"pending\" | \"timeout\" | \"mismatch\";",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/adapters/mock.ts",
+        "line": 9,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L9",
+        "exportPaths": [
+          "@nexload-sdk/payment/server/adapters"
+        ]
+      },
+      {
+        "name": "ParsedCallback",
+        "category": "types",
+        "signature": "type ParsedCallback = {\n  authority?: string;\n  outcomeHint: \"success\" | \"cancelled\" | \"failed\" | \"unknown\";\n  providerRef?: Record<string, unknown>;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 72,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L72",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "PaymentAdapter",
+        "category": "types",
+        "signature": "type PaymentAdapter<C extends z.ZodObject = z.ZodObject> = AdapterImplementation<C> & {\n  readonly descriptor: AdapterDescriptor<C>;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 111,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L111",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "PaymentCmsClient",
+        "category": "types",
+        "signature": "type PaymentCmsClient = InferOperationsClient<typeof paymentContract>;",
+        "description": "The operations client API uses to reach CMS, authenticated with the service token (for example through `baseInit`).",
+        "source": "packages/payment/src/server/runtime.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/runtime.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "PaymentErrorCode",
+        "category": "types",
+        "signature": "type PaymentErrorCode =\n  | \"INVOICE_NOT_OPEN\"\n  | \"INVOICE_EXPIRED\"\n  | \"METHOD_UNAVAILABLE\"\n  | \"PRICE_CHANGED\"\n  | \"IDEMPOTENCY_CONFLICT\"\n  | \"REVIEW_PENDING\"\n  | \"NOT_OWNER\"\n  | \"ATTEMPT_NOT_FOUND\"\n  | \"INVALID_TRANSITION\"\n  | \"AUTHORITY_MISMATCH\"\n  | \"AMOUNT_MISMATCH\"\n  | \"GATEWAY_TIMEOUT\"\n  | \"GATEWAY_ERROR\"\n  | \"VERIFY_WINDOW_MISSED\"\n  | \"INVALID_CREDENTIALS\"\n  | \"TEST_CREDENTIALS_IN_LIVE\"\n  | \"SEAL_KEY_UNKNOWN\"\n  | \"SEAL_INVALID\"\n  | \"REFUND_EXCEEDS_PAID\"\n  | \"REFUND_NOT_SUPPORTED\"\n  | \"DELIVERY_NOT_PENDING\"\n  | \"ITEMS_SUM_MISMATCH\";",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/errors.ts",
+        "line": 1,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L1",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "PaymentEvent",
+        "category": "types",
+        "signature": "type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/options.ts",
+        "line": 14,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/options.ts#L14",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "PaymentEventHandlers",
+        "category": "types",
+        "signature": "type PaymentEventHandlers = Record<\n  PaymentEventName,\n  (event: PaymentEvent, req: PayloadRequest) => Promise<void> | void\n>;",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/options.ts",
+        "line": 16,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/options.ts#L16",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "PaymentEventName",
+        "category": "types",
+        "signature": "type PaymentEventName = (typeof paymentEventNames)[number];",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/collections/shared.ts",
+        "line": 20,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/collections/shared.ts#L20",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "PaymentPluginOptions",
+        "category": "types",
+        "signature": "type PaymentPluginOptions = {\n  /** Public half of the API's seal key pair. CMS seals credentials with it and can never open them. */\n  sealPublicKey: { keyId: string; publicKey: string };\n  /** Shared secret API sends as `Authorization: Bearer <serviceToken>` on every operation call. */\n  serviceToken: string;\n  /** Slug of the collection invoice owners live in. */\n  ownerCollection: string;\n  /** Decides who is a payment admin. Used by every admin access rule; there is no default. */\n  isAdmin: (req: PayloadRequest) => boolean;\n  methodTypes: readonly AdapterDescriptor[];\n  cardToCard?: { enabled: boolean };\n  /** Upload collection for card-to-card receipts. Without it, attempts have no `receipt` field. */\n  receiptUploadCollection?: string;\n  roundingStep?: Money;\n  attemptTtlMs?: number;\n  overdueDeliveryMs?: number;\n  events?: Partial<PaymentEventHandlers>;\n  logger?: Logger;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/payload/options.ts",
+        "line": 21,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/options.ts#L21",
+        "exportPaths": [
+          "@nexload-sdk/payment/payload"
+        ]
+      },
+      {
+        "name": "PaymentServer",
+        "category": "types",
+        "signature": "type PaymentServer = {\n  listMethods(input: ListMethodsInput): Promise<ListMethodsResult>;\n  start(input: StartInput): Promise<StartResult>;\n  handleCallback(attemptId: string, request: Request): Promise<Response>;\n  submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;\n  withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;\n  /** Starts the reconciler and task worker (spec 7.6). Run one per deployment. */\n  startWorker(options?: WorkerOptions): PaymentWorker;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 87,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L87",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "PaymentServerOptions",
+        "category": "types",
+        "signature": "type PaymentServerOptions = {\n  /** Operations client for `paymentContract`, sending the service token on every call. */\n  cms: PaymentCmsClient;\n  sealPrivateKeys: SealPrivateKey[];\n  /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */\n  callbackUrl: string;\n  /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */\n  resultUrl: string;\n  adapters: PaymentAdapter[];\n  logger: Logger;\n  fetch?: typeof fetch;\n  /** How long opened credentials stay in memory. Default 60 s. */\n  credentialsTtlMs?: number;\n  /** Deadline for a provider `request` or `verify`. Default 15 s. */\n  adapterTimeoutMs?: number;\n  /** Deadline for a provider eligibility check while listing. Default 5 s. */\n  eligibilityTimeoutMs?: number;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 17,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L17",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "PaymentWorker",
+        "category": "types",
+        "signature": "type PaymentWorker = {\n  /** Stops scheduling passes and resolves once a running pass has finished. */\n  stop(): Promise<void>;\n  /** Runs one reconcile pass and one task pass. Does nothing once the worker is stopped. */\n  tick(): Promise<void>;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/worker.ts",
+        "line": 18,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L18",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "Redirect",
+        "category": "types",
+        "signature": "type Redirect =\n  | { method: \"GET\"; url: string }\n  | { method: \"POST\"; url: string; fields: Record<string, string> };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L8",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "RefundBreakdown",
+        "category": "types",
+        "signature": "type RefundBreakdown = { base: Money; adjustment: Money; total: Money };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/core/refund.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/refund.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "RequestResult",
+        "category": "types",
+        "signature": "type RequestResult = {\n  authority: string;\n  redirect: Redirect;\n  providerRef?: Record<string, unknown>;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 92,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L92",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "RunAdapterContractOptions",
+        "category": "types",
+        "signature": "type RunAdapterContractOptions = {\n  adapter: PaymentAdapter;\n  credentials: unknown;\n  fixtures: AdapterFixture[];\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/testing/index.ts",
+        "line": 24,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L24",
+        "exportPaths": [
+          "@nexload-sdk/payment/testing"
+        ]
+      },
+      {
+        "name": "SealKeyPair",
+        "category": "types",
+        "signature": "type SealKeyPair = { keyId: string; publicKey: string; privateKey: string };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/seal/seal.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "SealPrivateKey",
+        "category": "types",
+        "signature": "type SealPrivateKey = { keyId: string; privateKey: string };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/credentials-cache.ts",
+        "line": 3,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/credentials-cache.ts#L3",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "StartInput",
+        "category": "types",
+        "signature": "type StartInput = {\n  invoiceId: string;\n  methodId: string;\n  ownerId: string;\n  idempotencyKey: string;\n  expectedPayable: Money;\n  customer?: Customer;\n};",
+        "description": "`ownerId` must come from the authenticated session, never from the request body.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 59,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L59",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "StartResult",
+        "category": "types",
+        "signature": "type StartResult =\n  | { kind: \"redirect\"; attemptId: string; redirect: Redirect }\n  | { kind: \"card-to-card\"; attemptId: string; card: { number: string; holderName: string; bankName: string }; payable: Money }\n  /** A repeated start of a card-to-card attempt the customer already submitted: no card details. */\n  | { kind: \"awaiting-review\"; attemptId: string; payable: Money };",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 68,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L68",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "SubmitCardToCardInput",
+        "category": "types",
+        "signature": "type SubmitCardToCardInput = {\n  attemptId: string;\n  ownerId: string;\n  trackingCode: string;\n  payerCardLast4: string;\n  paidAt: string;\n  receiptId?: string;\n};",
+        "description": "`ownerId` must come from the authenticated session, never from the request body.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 75,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L75",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "TaskResult",
+        "category": "types",
+        "signature": "type TaskResult = {\n  status: \"succeeded\" | \"pending\" | \"failed\";\n  refNumber?: string;\n  failureCode?: PaymentErrorCode | string;\n  providerData?: unknown;\n};",
+        "description": "Outcome of a worker task (`deliver`, `cancel`, `update`, `refund`).\n- `succeeded`: provider completed the operation.\n- `pending`: provider accepted it but it is not final; poll again later.\n- `failed`: provider rejected it; do not retry.\nA thrown error is transient: the worker retries.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 61,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L61",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "VerifyResult",
+        "category": "types",
+        "signature": "type VerifyResult =\n  | (VerifyResultFields & { status: \"paid\" | \"already-verified\"; verifiedAmount: Money })\n  | (VerifyResultFields & { status: \"pending\" | \"failed\" | \"cancelled\" | \"retryable\"; verifiedAmount?: Money });",
+        "description": "A provider's verify or inquiry answer. A success (`paid`, `already-verified`) must carry the\namount the provider holds: without it the payment cannot be checked against the attempt, and API\ntreats the answer as `retryable` instead of recording it.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 27,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L27",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "VerifyStatus",
+        "category": "types",
+        "signature": "type VerifyStatus = \"paid\" | \"already-verified\" | \"pending\" | \"failed\" | \"cancelled\" | \"retryable\";",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/adapter/types.ts",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L12",
+        "exportPaths": [
+          "@nexload-sdk/payment"
+        ]
+      },
+      {
+        "name": "WithdrawCardToCardInput",
+        "category": "types",
+        "signature": "type WithdrawCardToCardInput = { attemptId: string; ownerId: string };",
+        "description": "`ownerId` must come from the authenticated session, never from the request body.",
+        "source": "packages/payment/src/server/create-server.ts",
+        "line": 85,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L85",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      },
+      {
+        "name": "WorkerOptions",
+        "category": "types",
+        "signature": "type WorkerOptions = {\n  /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */\n  intervalMs?: number;\n  /** How long a claimed task stays this worker's before another worker may take it. Default 120 s. */\n  leaseMs?: number;\n};",
+        "description": "Public type exported by @nexload-sdk/payment.",
+        "source": "packages/payment/src/server/worker.ts",
+        "line": 11,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L11",
+        "exportPaths": [
+          "@nexload-sdk/payment/server"
+        ]
+      }
+    ]
   }
 }

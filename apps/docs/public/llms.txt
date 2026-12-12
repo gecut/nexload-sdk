@@ -1,6 +1,6 @@
 # Nexload SDK documentation
 
-Current-version documentation for 19 Nexload SDK packages.
+Current-version documentation for 20 Nexload SDK packages.
 
 - [packages/logger/llms.txt](/nexload-sdk/packages/logger/llms.txt)
 - [packages/persian/llms.txt](/nexload-sdk/packages/persian/llms.txt)
@@ -19,6 +19,7 @@ Current-version documentation for 19 Nexload SDK packages.
 - [packages/payload-editor/llms.txt](/nexload-sdk/packages/payload-editor/llms.txt)
 - [packages/payload-schema/llms.txt](/nexload-sdk/packages/payload-schema/llms.txt)
 - [packages/payload-operations/llms.txt](/nexload-sdk/packages/payload-operations/llms.txt)
+- [packages/payment/llms.txt](/nexload-sdk/packages/payment/llms.txt)
 - [packages/typescript-config/llms.txt](/nexload-sdk/packages/typescript-config/llms.txt)
 - [packages/eslint-config/llms.txt](/nexload-sdk/packages/eslint-config/llms.txt)
 - [llms-core.txt](/nexload-sdk/llms-core.txt)
@@ -122,6 +123,11 @@ Current-version documentation for 19 Nexload SDK packages.
 - [Overview & Quick Start](/nexload-sdk/packages/payload-schema/index.md) — Define canonical field validation and normalization once, then reuse it across Payload CMS fields and Zod schemas. [@nexload-sdk/payload-schema v3.1.0] [topic: overview]
 - [payload-schema — Optimization](/nexload-sdk/packages/payload-schema/optimization.md) — Production choices for @nexload-sdk/payload-schema. [@nexload-sdk/payload-schema v3.1.0] [topic: optimization]
 - [payload-schema — Playground](/nexload-sdk/packages/payload-schema/playground.md) — Validate product input. [@nexload-sdk/payload-schema v3.1.0] [topic: playground]
+- [payment — Agent usage](/nexload-sdk/packages/payment/agents.md) — Configure a coding agent for @nexload-sdk/payment. [@nexload-sdk/payment v0.0.0] [topic: agents]
+- [API Reference & Compatibility](/nexload-sdk/packages/payment/api.md) — Public exports, runtime constraints, error codes and logging events. [@nexload-sdk/payment v0.0.0] [topic: api]
+- [Production Guides & Recipes](/nexload-sdk/packages/payment/guides.md) — CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs and custom adapters. [@nexload-sdk/payment v0.0.0] [topic: guides]
+- [Overview & Quick Start](/nexload-sdk/packages/payment/index.md) — Payment engine for Payload CMS: invoices, verified payments, refunds, events and card-to-card, with provider traffic in a separate API service. [@nexload-sdk/payment v0.0.0] [topic: overview]
+- [payment — Optimization](/nexload-sdk/packages/payment/optimization.md) — Production choices for @nexload-sdk/payment. [@nexload-sdk/payment v0.0.0] [topic: optimization]
 - [persian — Agent usage](/nexload-sdk/packages/persian/agents.md) — Configure a coding agent for @nexload-sdk/persian. [@nexload-sdk/persian v1.2.0] [topic: agents]
 - [API Reference & Compatibility](/nexload-sdk/packages/persian/api.md) — Persian and Iranian utilities. [@nexload-sdk/persian v1.2.0] [topic: api]
 - [Guides & Recipes](/nexload-sdk/packages/persian/guides.md) — Persian and Iranian utilities. [@nexload-sdk/persian v1.2.0] [topic: guides]

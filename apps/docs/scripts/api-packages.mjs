@@ -217,4 +217,17 @@ export const apiPackages = [
     ],
     sourcePath: "packages/payload-operations",
   },
+  {
+    id: "payment",
+    name: "@nexload-sdk/payment",
+    entries: [
+      { exportPath: "@nexload-sdk/payment", entry: "../../packages/payment/src/index.ts" },
+      { exportPath: "@nexload-sdk/payment/payload", entry: "../../packages/payment/src/payload/index.ts" },
+      { exportPath: "@nexload-sdk/payment/payload/client", entry: "../../packages/payment/src/payload/client/index.ts" },
+      { exportPath: "@nexload-sdk/payment/server", entry: "../../packages/payment/src/server/index.ts" },
+      { exportPath: "@nexload-sdk/payment/server/adapters", entry: "../../packages/payment/src/server/adapters/index.ts" },
+      { exportPath: "@nexload-sdk/payment/testing", entry: "../../packages/payment/src/testing/index.ts" },
+    ],
+    sourcePath: "packages/payment",
+  },
 ];

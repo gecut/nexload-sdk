@@ -1,0 +1,53 @@
+---
+title: "API Reference & Compatibility"
+description: "Public exports, runtime constraints, error codes and logging events."
+sidebar:
+  label: "API Reference & Compatibility"
+  order: 3
+package: payment
+topic: api
+---
+
+import ApiInventory from "../../../../components/docs/ApiInventory.astro";
+
+The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
+
+<ApiInventory packageId="payment" />
+
+## Entrypoints and Runtime Constraints
+
+- **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+- **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
+- **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
+- **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
+- **Database:** SQL adapters only. MongoDB is not supported.
+- **Bin:** `nexload-payment-keygen` prints a seal key pair.
+- **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points.
+
+## Error Codes Hosts Usually Map
+
+| Code | Where | Meaning |
+| --- | --- | --- |
+| `PRICE_CHANGED` | `start` | Payable changed since `listMethods`; re-list and confirm. |
+| `IDEMPOTENCY_CONFLICT` | `start` | Same `idempotencyKey` reused for another method. |
+| `INVALID_TRANSITION` | `start`, card-to-card | Attempt or invoice is not in a state that allows the call; status in `details`. |
+| `INVOICE_NOT_OPEN` | `start`, `cancelInvoice` | Invoice is paid, cancelled or expired. |
+| `ITEMS_SUM_MISMATCH` | `createInvoice`, refunds (400) | Items do not add up to the amount. |
+| `REFUND_EXCEEDS_PAID` | refunds (409) | Refunded total would pass the paid amount. |
+| `REFUND_NOT_SUPPORTED` | refunds (400) | Adapter lacks the `cancel` / `update` capability for a provider refund. |
+| `DELIVERY_NOT_PENDING` | `markDelivered` | Invoice is not waiting for delivery. |
+
+## Logging Events Worth Alerting On
+
+Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and `payment.server` on API). Adapter errors are logged as `name` and `code` only.
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `payment.attempt.unresolved` | `error` | Attempt still unresolved 24 h past its verify deadline. |
+| `payment.attempt.method_missing` | `error` | Stuck attempt whose payment method was deleted. |
+| `payment.attempt.adapter_missing` | `error` | Stuck attempt whose type has no adapter registered on API. |
+| `payment.provider.verified_amount_missing` | `error` | Adapter reported success without `verifiedAmount`; treated as retryable. |
+| `payment.verification.amount_mismatched` | `error` | Provider verified a different amount than payable. |
+| `payment.attempt.paid_after_end` | `warn` | Provider success arrived after the attempt had ended; it was settled. |
+| `payment.callback.authority_mismatched` | `error` | Callback authority did not match the attempt (possible forgery); nothing changed. |
+| `payment.service_token.rejected` | `warn` | An operations call arrived with a wrong service token. |

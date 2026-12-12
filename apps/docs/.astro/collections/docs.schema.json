@@ -661,6 +661,7 @@
             "payload-editor",
             "payload-operations",
             "payload-schema",
+            "payment",
             "typescript-config",
             "eslint-config"
           ]

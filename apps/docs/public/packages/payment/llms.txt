@@ -1,0 +1,1975 @@
+# payment — Agent usage
+
+Configure a coding agent for @nexload-sdk/payment.
+
+**Topic:** agents
+**Package:** `@nexload-sdk/payment` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/agents/
+## Install matching skills
+
+Install the skills whose triggers match the task. Most projects need `payment-cms` and `payment-api`; add `payment-adapter` only when writing a gateway adapter.
+
+### payment-cms
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/cms/SKILL.md)
+
+```text
+Use when wiring or reviewing the Payload CMS side of @nexload-sdk/payment: paymentPlugin options, seal keys and service token, createInvoice, cancelInvoice, markDelivered, payment event handlers, card-to-card setup and receipt access, refunds from the admin panel, the payment-redispatch-events and payment-card-review-overdue jobs, migrations, or an invoice that never becomes paid.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payment-cms
+```
+
+### payment-api
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/api/SKILL.md)
+
+```text
+Use when building or reviewing the API service of @nexload-sdk/payment: createPaymentServer, the operations client with the service token, listMethods and start routes, the provider callback route (GET and POST), web checkout with buildRedirectForm, card-to-card submit and withdraw, the reconciler and task worker, seal key rotation, PRICE_CHANGED or IDEMPOTENCY_CONFLICT, a callback that answers pending, or a payment stuck in verifying.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payment-api
+```
+
+### payment-adapter
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/adapter/SKILL.md)
+
+```text
+Use when writing, reviewing or testing a payment gateway adapter for @nexload-sdk/payment: defineAdapterDescriptor and defineAdapter, the descriptor/implementation split, credentials schemas, capabilities and timing, request/verify/inquiry/parseCallback/redact, provider tasks, IRR/IRT conversion, verifiedAmount, POST redirects, the mock adapter, or runAdapterContract fixtures.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill payment-adapter
+```
+
+The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, invoices inside the order transaction, idempotent at-least-once events, card-to-card receipt ownership, the worker that never records an unknown outcome as failed, and the adapter contract.
+
+## Project AGENTS.md
+
+```markdown
+For @nexload-sdk/payment, load payment-cms for Payload work, payment-api for the API service and payment-adapter for gateway adapters. Read the package bundle and check public exports against the installed version before editing.
+```
+
+## Package context
+
+[Scoped Markdown bundle](/nexload-sdk/packages/payment/llms.txt).
+
+## Prompts
+
+```text
+Add @nexload-sdk/payment to my Payload shop with the mock adapter: plugin, invoice per order, onInvoicePaid fulfilment, and the two jobs. Use the payment-cms skill.
+```
+
+```text
+Build the payment API routes and worker in my Next.js app with the payment-api skill, including the GET and POST callback and POST redirects.
+```
+
+```text
+Write a gateway adapter for <provider> from its docs with the payment-adapter skill, with runAdapterContract fixtures recorded from the documented examples.
+```
+
+---
+
+# API Reference & Compatibility
+
+Public exports, runtime constraints, error codes and logging events.
+
+**Topic:** api
+**Package:** `@nexload-sdk/payment` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/api/
+The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
+
+## Functions
+
+### `CardReviewActions`
+
+```ts
+CardReviewActions() => JSX.Element
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Approve or reject a card-to-card submission waiting for review.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L55)
+
+### `CredentialsField`
+
+```ts
+CredentialsField({ path, field, sealPublicKey, methodTypes, readOnly }: CredentialsFieldProps) => JSX.Element | null
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Write-only credentials input for `payment-methods`. The typed values live only in this
+component's state. They are checked against the method type's full credentials schema and, only
+when they pass, sealed in the browser with the API's public key; only the sealed blob goes into
+the form (`credentialsInput`), so neither Payload form state nor CMS ever holds the plaintext.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/credentials-field.tsx#L67)
+
+### `RefundAction`
+
+```ts
+RefundAction() => JSX.Element
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Record a manual refund or queue a provider refund for a paid invoice.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L115)
+
+### `SavedFilters`
+
+```ts
+SavedFilters({ filters }: { filters: SavedFilter[]; }) => JSX.Element | null
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Preset filter links above a list table. The links are built after mount: the overdue cut-off
+depends on the current time, which would differ between server render and hydration.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/saved-filters.tsx#L9)
+
+### `TaskRetryAction`
+
+```ts
+TaskRetryAction() => JSX.Element
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Queue a task that failed for good again.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L204)
+
+### `buildRedirectForm`
+
+```ts
+buildRedirectForm(redirect: Redirect) => string
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/redirect-form.ts#L9)
+
+### `canTransitionAttempt`
+
+```ts
+canTransitionAttempt(from: AttemptStatus, to: AttemptStatus) => boolean
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L38)
+
+### `canTransitionInvoice`
+
+```ts
+canTransitionInvoice(from: InvoiceStatus, to: InvoiceStatus) => boolean
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L42)
+
+### `cancelInvoice`
+
+```ts
+cancelInvoice(req: PayloadRequest, id: string) => Promise<Invoice>
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L146)
+
+### `computePayable`
+
+```ts
+computePayable(input: ComputePayableInput) => ComputePayableResult
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/pricing.ts#L35)
+
+### `createInvoice`
+
+```ts
+createInvoice(req: PayloadRequest, input: CreateInvoiceInput) => Promise<Invoice>
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L123)
+
+### `createPaymentServer`
+
+```ts
+createPaymentServer(options: PaymentServerOptions) => PaymentServer
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS only through the
+`paymentContract` operations client, opens sealed credentials in memory and talks to providers
+through the registered adapters.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L128)
+
+### `defineAdapter`
+
+```ts
+defineAdapter<C extends z.ZodObject>(descriptor: AdapterDescriptor<C>, impl: AdapterImplementation<C>) => PaymentAdapter<C>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/define.ts#L19)
+
+### `defineAdapterDescriptor`
+
+```ts
+defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescriptor<C>) => Readonly<AdapterDescriptor<C>>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/define.ts#L9)
+
+### `generateSealKeyPair`
+
+```ts
+generateSealKeyPair() => SealKeyPair
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L27)
+
+### `isPaymentError`
+
+```ts
+isPaymentError(value: unknown) => value is PaymentError
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L82)
+
+### `markDelivered`
+
+```ts
+markDelivered(req: PayloadRequest, invoiceId: string, input: MarkDeliveredInput) => Promise<Invoice>
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+The host reports fulfilment of a paid invoice whose provider settles only after Delivery (spec
+7.8): `delivery.status` moves `pending | failed → queued` as one conditional update, the delivery
+details are stored, and a `deliver` task is queued for API's worker, in one transaction. Any other
+delivery status (`not-required`, already `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the
+provider ignores new data on a second Delivery, so it is never sent twice. Malformed input is a
+`TypeError`.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L232)
+
+### `mockAdapter`
+
+```ts
+mockAdapter(options?: MockAdapterOptions) => PaymentAdapter<ZodObject<{ merchant: ZodString; }, $strip>>
+```
+
+**Exported from:** `@nexload-sdk/payment/server/adapters`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L30)
+
+### `openCredentials`
+
+```ts
+openCredentials(blob: string, keys: Array<{ keyId: string; privateKey: string; }>) => unknown
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/open.ts#L9)
+
+### `paymentPlugin`
+
+```ts
+paymentPlugin(pluginOptions: PaymentPluginOptions) => Plugin
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/plugin.ts#L30)
+
+### `refundBreakdown`
+
+```ts
+refundBreakdown(amounts: AttemptAmounts, refundedSoFar: { base: Money; total: Money; }, baseRefund: Money) => RefundBreakdown
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Splits a refund of `baseRefund` into its base and pro-rata adjustment parts. The refund that
+brings the refunded base to the full base amount closes the payment: its total is whatever of
+`payableAmount` is left. Throws `REFUND_EXCEEDS_PAID` when the base or the total would pass what
+was paid.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/refund.ts#L20)
+
+### `runAdapterContract`
+
+```ts
+runAdapterContract(t: typeof nodeTest, options: RunAdapterContractOptions) => void
+```
+
+**Exported from:** `@nexload-sdk/payment/testing`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L70)
+
+### `sealCredentials`
+
+```ts
+sealCredentials(plain: unknown, key: { keyId: string; publicKey: string; }) => string
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public function exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L33)
+
+### `transition`
+
+```ts
+transition<S extends string, TDoc = Record<string, unknown>>(req: PayloadRequest, collection: string, id: string | number, from: S | readonly S[], data: { status: S; } & Record<string, unknown>) => Promise<TDoc | null>
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,
+as one conditional update. Returns the updated document, or `null` when the status had already
+moved (another request won the race). Joins the request's transaction or opens its own.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/db/transitions.ts#L195)
+
+## Classes
+
+### `PaymentError`
+
+```ts
+class PaymentError
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public classe exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L63)
+
+## Constants
+
+### `AttemptStatusSchema`
+
+```ts
+AttemptStatusSchema: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L25)
+
+### `CustomerSchema`
+
+```ts
+CustomerSchema: z.ZodObject<{ mobile: z.ZodString; nationalCode: z.ZodOptional<z.ZodString>; }, z.core.$strip>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L20)
+
+### `InvoiceItemSchema`
+
+```ts
+InvoiceItemSchema: z.ZodObject<{ id: z.ZodString; title: z.ZodString; quantity: z.ZodNumber; unitPrice: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L13)
+
+### `InvoiceStatusSchema`
+
+```ts
+InvoiceStatusSchema: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L37)
+
+### `ModeSchema`
+
+```ts
+ModeSchema: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L48)
+
+### `MoneySchema`
+
+```ts
+MoneySchema: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L3)
+
+### `ProviderRefSchema`
+
+```ts
+ProviderRefSchema: z.ZodRecord<z.ZodString, z.ZodUnknown>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L52)
+
+### `RedirectSchema`
+
+```ts
+RedirectSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L8)
+
+### `SealedCredentialsSchema`
+
+```ts
+SealedCredentialsSchema: z.ZodNullable<z.ZodString>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L50)
+
+### `TaskKindSchema`
+
+```ts
+TaskKindSchema: z.ZodEnum<{ cancel: "cancel"; update: "update"; settle: "settle"; deliver: "deliver"; refund: "refund"; }>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L54)
+
+### `VerifyReportSchema`
+
+```ts
+VerifyReportSchema: z.ZodObject<{ status: z.ZodEnum<{ paid: "paid"; cancelled: "cancelled"; failed: "failed"; "already-verified": "already-verified"; pending: "pending"; retryable: "retryable"; }>; verifiedAmount: z.ZodOptional<z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>>; refNumber: z.ZodOptional<z.ZodString>; cardMasked: z.ZodOptional<z.ZodString>; failureCode: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L56)
+
+### `VerifyStatusSchema`
+
+```ts
+VerifyStatusSchema: z.ZodEnum<{ paid: "paid"; cancelled: "cancelled"; failed: "failed"; "already-verified": "already-verified"; pending: "pending"; retryable: "retryable"; }>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L46)
+
+### `mockDescriptor`
+
+```ts
+mockDescriptor: Readonly<import("@nexload-sdk/payment").AdapterDescriptor<z.ZodObject<{ merchant: z.ZodString; }, z.core.$strip>>>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/mock-descriptor.ts#L5)
+
+### `paymentContract`
+
+```ts
+paymentContract: { readonly payment: { readonly listMethods: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ invoice: z.ZodObject<{ id: z.ZodString; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; status: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>; hasItems: z.ZodBoolean; }, z.core.$strip>; methods: z.ZodArray<z.ZodObject<{ methodId: z.ZodString; type: z.ZodString; title: z.ZodString; logoUrl: z.ZodOptional<z.ZodString>; adjustment: z.ZodObject<{ percent: z.ZodNumber; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; requiresItems: z.ZodBoolean; eligibilityCheck: z.ZodBoolean; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; NOT_OWNER: ErrorDefinition; }>; readonly startAttempt: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; methodId: z.ZodString; ownerId: z.ZodString; idempotencyKey: z.ZodString; expectedPayable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; customer: z.ZodOptional<z.ZodObject<{ mobile: z.ZodString; nationalCode: z.ZodOptional<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, z.ZodObject<{ attemptId: z.ZodString; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; items: z.ZodOptional<z.ZodArray<z.ZodObject<{ id: z.ZodString; title: z.ZodString; quantity: z.ZodNumber; unitPrice: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>>>; card: z.ZodOptional<z.ZodObject<{ number: z.ZodString; holderName: z.ZodString; bankName: z.ZodString; }, z.core.$strip>>; redirect: z.ZodOptional<z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; METHOD_UNAVAILABLE: ErrorDefinition; PRICE_CHANGED: ErrorDefinition; IDEMPOTENCY_CONFLICT: ErrorDefinition; REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; ITEMS_SUM_MISMATCH: ErrorDefinition; }>; readonly attachAuthority: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; authority: z.ZodString; redirect: z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly failAttempt: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly beginVerify: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; peek: z.ZodOptional<z.ZodBoolean>; }, z.core.$strip>, z.ZodDiscriminatedUnion<[z.ZodObject<{ state: z.ZodLiteral<"verify">; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ state: z.ZodLiteral<"final">; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; invoiceId: z.ZodString; }, z.core.$strip>], "state">, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly recordVerification: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; result: z.ZodObject<{ status: z.ZodEnum<{ paid: "paid"; cancelled: "cancelled"; failed: "failed"; "already-verified": "already-verified"; pending: "pending"; retryable: "retryable"; }>; verifiedAmount: z.ZodOptional<z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>>; refNumber: z.ZodOptional<z.ZodString>; cardMasked: z.ZodOptional<z.ZodString>; failureCode: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>; }, z.core.$strip>, z.ZodObject<{ attemptStatus: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; invoiceStatus: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>; invoiceId: z.ZodString; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; AMOUNT_MISMATCH: ErrorDefinition; VERIFY_WINDOW_MISSED: ErrorDefinition; }>; readonly submitCardToCard: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; trackingCode: z.ZodString; payerCardLast4: z.ZodString; paidAt: z.ZodISODateTime; receiptId: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly withdrawCardToCard: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly listStuckAttempts: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ attempts: z.ZodArray<z.ZodObject<{ attemptId: z.ZodString; methodType: z.ZodString; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; authority: z.ZodOptional<z.ZodString>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; pastVerifyDeadline: z.ZodBoolean; createdAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly claimTasks: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ tasks: z.ZodArray<z.ZodObject<{ taskId: z.ZodString; kind: z.ZodEnum<{ cancel: "cancel"; update: "update"; settle: "settle"; deliver: "deliver"; refund: "refund"; }>; attemptId: z.ZodString; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; payload: z.ZodUnknown; tries: z.ZodNumber; updatedAt: z.ZodISODateTime; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportTask: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ taskId: z.ZodString; claimedAt: z.ZodISODateTime; outcome: z.ZodEnum<{ failed: "failed"; succeeded: "succeeded"; retry: "retry"; }>; result: z.ZodOptional<z.ZodUnknown>; error: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodString; }, z.core.$strip>, { INVALID_TRANSITION: ErrorDefinition; }>; }; }
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/index.ts#L103)
+
+### `paymentErrorMessagesFa`
+
+```ts
+paymentErrorMessagesFa: Record<PaymentErrorCode, string>
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L25)
+
+### `paymentEventNames`
+
+```ts
+paymentEventNames: readonly ["onInvoicePaid", "onInvoicePaidLate", "onInvoiceRefunded", "onInvoicePartiallyRefunded", "onInvoiceDelivered", "onAttemptFailed", "onCardToCardSubmitted", "onCardToCardRejected", "onCardToCardReviewOverdue", "onTaskFailed"]
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public constant exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/collections/shared.ts#L7)
+
+## Types
+
+### `AdapterCapabilities`
+
+```ts
+type AdapterCapabilities = {
+  inquiry?: true;
+  eligibility?: true;
+  deliver?: true;
+  cancel?: true;
+  update?: true;
+  refund?: true;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L31)
+
+### `AdapterContext`
+
+```ts
+type AdapterContext<C extends z.ZodObject = z.ZodObject> = {
+  credentials: z.output<C>;
+  mode: "sandbox" | "live";
+  attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };
+  amount: Money;
+  items?: InvoiceItem[];
+  customer?: { mobile: string; nationalCode?: string };
+  callbackUrl: string;
+  callback?: ParsedCallback;
+  fetch: typeof fetch;
+  signal: AbortSignal;
+  logger: Logger;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L78)
+
+### `AdapterDescriptor`
+
+```ts
+type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
+  type: string;
+  unit: "IRR" | "IRT";
+  credentials: C;
+  capabilities: AdapterCapabilities;
+  timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
+  requiresItems: boolean;
+  /**
+   * Method syntax on purpose: a descriptor for a specific credentials schema must still be
+   * assignable to `AdapterDescriptor` (for example in `paymentPlugin({ methodTypes })`).
+   */
+  testCredentials?(c: z.output<C>): boolean;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L40)
+
+### `AdapterFixture`
+
+```ts
+type AdapterFixture = {
+  name: string;
+  call: "request" | "verify" | "inquiry" | "parseCallback";
+  ctx: Partial<AdapterContext>;
+  /** Request handed to `parseCallback` fixtures. */
+  request?: { url: string; method?: string; headers?: Record<string, string>; body?: string };
+  http?: Array<{ method: string; url: string; response: { status: number; body: unknown } }>;
+  /** Mutually exclusive with `expectError`. */
+  expect?: Record<string, unknown>;
+  /** Passes only if the call rejects with a `PaymentError` of this code. Mutually exclusive with `expect`. */
+  expectError?: { code: string };
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/testing`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L11)
+
+### `AdapterImplementation`
+
+```ts
+type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {
+  request(ctx: AdapterContext<C>): Promise<RequestResult>;
+  verify(ctx: AdapterContext<C>): Promise<VerifyResult>;
+  inquiry?(ctx: AdapterContext<C>): Promise<VerifyResult>;
+  eligibility?(ctx: AdapterContext<C>): Promise<{ eligible: boolean; reason?: string }>;
+  deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<TaskResult>;
+  cancel?(ctx: AdapterContext<C>): Promise<TaskResult>;
+  update?(ctx: AdapterContext<C>): Promise<TaskResult>;
+  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<TaskResult>;
+  parseCallback(request: Request): Promise<ParsedCallback>;
+  redact(raw: unknown): unknown;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L98)
+
+### `AttemptAmounts`
+
+```ts
+type AttemptAmounts = {
+  baseAmount: Money;
+  adjustmentAmount: Money;
+  payableAmount: Money;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/refund.ts#L6)
+
+### `AttemptStatus`
+
+```ts
+type AttemptStatus =
+  | "created"
+  | "redirected"
+  | "verifying"
+  | "paid"
+  | "failed"
+  | "cancelled"
+  | "expired"
+  | "awaiting-review"
+  | "rejected";
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L1)
+
+### `CallbackResultStatus`
+
+```ts
+type CallbackResultStatus = "paid" | "failed" | "cancelled" | "pending" | "error";
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+The `status` query parameter of the result URL.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/callback.ts#L8)
+
+### `ComputePayableInput`
+
+```ts
+type ComputePayableInput = {
+  base: Money;
+  percent: number;
+  roundingStep: Money;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/pricing.ts#L3)
+
+### `ComputePayableResult`
+
+```ts
+type ComputePayableResult = {
+  base: Money;
+  adjustment: Money;
+  payable: Money;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/pricing.ts#L9)
+
+### `CreateInvoiceInput`
+
+```ts
+type CreateInvoiceInput = {
+  ref: { type: string; id: string };
+  owner: string;
+  amount: Money;
+  items?: InvoiceItem[];
+  expiresAt?: Date;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L24)
+
+### `CredentialsFieldProps`
+
+```ts
+type CredentialsFieldProps = JSONFieldClientProps & {
+  sealPublicKey: SealPublicKey;
+  /** Credentials JSON Schema per method type, built by the plugin from each descriptor. */
+  methodTypes: Record<string, CredentialsJsonSchema>;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/credentials-field.tsx#L20)
+
+### `Customer`
+
+```ts
+type Customer = { mobile: string; nationalCode?: string };
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L15)
+
+### `DeliveryInput`
+
+```ts
+type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L70)
+
+### `Invoice`
+
+```ts
+type Invoice = {
+  id: string;
+  ref: { type: string; id: string };
+  owner: string;
+  amount: Money;
+  items: InvoiceItem[];
+  status: InvoiceStatus;
+  expiresAt: Date | null;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L14)
+
+### `InvoiceItem`
+
+```ts
+type InvoiceItem = { id: string; title: string; quantity: number; unitPrice: Money };
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L68)
+
+### `InvoiceStatus`
+
+```ts
+type InvoiceStatus = "open" | "awaiting-review" | "paid" | "partially-refunded" | "refunded" | "cancelled";
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L12)
+
+### `ListMethodsInput`
+
+```ts
+type ListMethodsInput = { invoiceId: string; ownerId: string; customer?: Customer };
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+`ownerId` must come from the authenticated session, never from the request body.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L56)
+
+### `ListMethodsResult`
+
+```ts
+type ListMethodsResult = {
+  invoice: { id: string; amount: Money; status: InvoiceStatus; hasItems: boolean };
+  methods: ListedMethod[];
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L50)
+
+### `ListedMethod`
+
+```ts
+type ListedMethod = {
+  methodId: string;
+  type: string;
+  title: string;
+  logoUrl?: string | undefined;
+  adjustment: { percent: number; amount: Money };
+  payable: Money;
+  requiresItems: boolean;
+  eligibilityCheck: boolean;
+  mode: "sandbox" | "live";
+  /** False when the provider's eligibility check said no, failed or timed out. */
+  available: boolean;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L36)
+
+### `MarkDeliveredInput`
+
+```ts
+type MarkDeliveredInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L211)
+
+### `MockAdapterOptions`
+
+```ts
+type MockAdapterOptions = {
+  scenarios?: Record<string, MockScenario>;
+  /** Keyed by authority (`mock-<attemptId>`). Default `succeeded`. */
+  refundScenarios?: Record<string, MockRefundScenario>;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server/adapters`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L13)
+
+### `MockRefundScenario`
+
+```ts
+type MockRefundScenario = "succeeded" | "pending" | "failed";
+```
+
+**Exported from:** `@nexload-sdk/payment/server/adapters`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L11)
+
+### `MockScenario`
+
+```ts
+type MockScenario = "paid" | "failed" | "cancelled" | "pending" | "timeout" | "mismatch";
+```
+
+**Exported from:** `@nexload-sdk/payment/server/adapters`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L9)
+
+### `ParsedCallback`
+
+```ts
+type ParsedCallback = {
+  authority?: string;
+  outcomeHint: "success" | "cancelled" | "failed" | "unknown";
+  providerRef?: Record<string, unknown>;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L72)
+
+### `PaymentAdapter`
+
+```ts
+type PaymentAdapter<C extends z.ZodObject = z.ZodObject> = AdapterImplementation<C> & {
+  readonly descriptor: AdapterDescriptor<C>;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L111)
+
+### `PaymentCmsClient`
+
+```ts
+type PaymentCmsClient = InferOperationsClient<typeof paymentContract>;
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+The operations client API uses to reach CMS, authenticated with the service token (for example through `baseInit`).
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/runtime.ts#L12)
+
+### `PaymentErrorCode`
+
+```ts
+type PaymentErrorCode =
+  | "INVOICE_NOT_OPEN"
+  | "INVOICE_EXPIRED"
+  | "METHOD_UNAVAILABLE"
+  | "PRICE_CHANGED"
+  | "IDEMPOTENCY_CONFLICT"
+  | "REVIEW_PENDING"
+  | "NOT_OWNER"
+  | "ATTEMPT_NOT_FOUND"
+  | "INVALID_TRANSITION"
+  | "AUTHORITY_MISMATCH"
+  | "AMOUNT_MISMATCH"
+  | "GATEWAY_TIMEOUT"
+  | "GATEWAY_ERROR"
+  | "VERIFY_WINDOW_MISSED"
+  | "INVALID_CREDENTIALS"
+  | "TEST_CREDENTIALS_IN_LIVE"
+  | "SEAL_KEY_UNKNOWN"
+  | "SEAL_INVALID"
+  | "REFUND_EXCEEDS_PAID"
+  | "REFUND_NOT_SUPPORTED"
+  | "DELIVERY_NOT_PENDING"
+  | "ITEMS_SUM_MISMATCH";
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L1)
+
+### `PaymentEvent`
+
+```ts
+type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/options.ts#L14)
+
+### `PaymentEventHandlers`
+
+```ts
+type PaymentEventHandlers = Record<
+  PaymentEventName,
+  (event: PaymentEvent, req: PayloadRequest) => Promise<void> | void
+>;
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/options.ts#L16)
+
+### `PaymentEventName`
+
+```ts
+type PaymentEventName = (typeof paymentEventNames)[number];
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/collections/shared.ts#L20)
+
+### `PaymentPluginOptions`
+
+```ts
+type PaymentPluginOptions = {
+  /** Public half of the API's seal key pair. CMS seals credentials with it and can never open them. */
+  sealPublicKey: { keyId: string; publicKey: string };
+  /** Shared secret API sends as `Authorization: Bearer <serviceToken>` on every operation call. */
+  serviceToken: string;
+  /** Slug of the collection invoice owners live in. */
+  ownerCollection: string;
+  /** Decides who is a payment admin. Used by every admin access rule; there is no default. */
+  isAdmin: (req: PayloadRequest) => boolean;
+  methodTypes: readonly AdapterDescriptor[];
+  cardToCard?: { enabled: boolean };
+  /** Upload collection for card-to-card receipts. Without it, attempts have no `receipt` field. */
+  receiptUploadCollection?: string;
+  roundingStep?: Money;
+  attemptTtlMs?: number;
+  overdueDeliveryMs?: number;
+  events?: Partial<PaymentEventHandlers>;
+  logger?: Logger;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/payload`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/options.ts#L21)
+
+### `PaymentServer`
+
+```ts
+type PaymentServer = {
+  listMethods(input: ListMethodsInput): Promise<ListMethodsResult>;
+  start(input: StartInput): Promise<StartResult>;
+  handleCallback(attemptId: string, request: Request): Promise<Response>;
+  submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;
+  withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;
+  /** Starts the reconciler and task worker (spec 7.6). Run one per deployment. */
+  startWorker(options?: WorkerOptions): PaymentWorker;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L87)
+
+### `PaymentServerOptions`
+
+```ts
+type PaymentServerOptions = {
+  /** Operations client for `paymentContract`, sending the service token on every call. */
+  cms: PaymentCmsClient;
+  sealPrivateKeys: SealPrivateKey[];
+  /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */
+  callbackUrl: string;
+  /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */
+  resultUrl: string;
+  adapters: PaymentAdapter[];
+  logger: Logger;
+  fetch?: typeof fetch;
+  /** How long opened credentials stay in memory. Default 60 s. */
+  credentialsTtlMs?: number;
+  /** Deadline for a provider `request` or `verify`. Default 15 s. */
+  adapterTimeoutMs?: number;
+  /** Deadline for a provider eligibility check while listing. Default 5 s. */
+  eligibilityTimeoutMs?: number;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L17)
+
+### `PaymentWorker`
+
+```ts
+type PaymentWorker = {
+  /** Stops scheduling passes and resolves once a running pass has finished. */
+  stop(): Promise<void>;
+  /** Runs one reconcile pass and one task pass. Does nothing once the worker is stopped. */
+  tick(): Promise<void>;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L18)
+
+### `Redirect`
+
+```ts
+type Redirect =
+  | { method: "GET"; url: string }
+  | { method: "POST"; url: string; fields: Record<string, string> };
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L8)
+
+### `RefundBreakdown`
+
+```ts
+type RefundBreakdown = { base: Money; adjustment: Money; total: Money };
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/refund.ts#L12)
+
+### `RequestResult`
+
+```ts
+type RequestResult = {
+  authority: string;
+  redirect: Redirect;
+  providerRef?: Record<string, unknown>;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L92)
+
+### `RunAdapterContractOptions`
+
+```ts
+type RunAdapterContractOptions = {
+  adapter: PaymentAdapter;
+  credentials: unknown;
+  fixtures: AdapterFixture[];
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/testing`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L24)
+
+### `SealKeyPair`
+
+```ts
+type SealKeyPair = { keyId: string; publicKey: string; privateKey: string };
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L12)
+
+### `SealPrivateKey`
+
+```ts
+type SealPrivateKey = { keyId: string; privateKey: string };
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/credentials-cache.ts#L3)
+
+### `StartInput`
+
+```ts
+type StartInput = {
+  invoiceId: string;
+  methodId: string;
+  ownerId: string;
+  idempotencyKey: string;
+  expectedPayable: Money;
+  customer?: Customer;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+`ownerId` must come from the authenticated session, never from the request body.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L59)
+
+### `StartResult`
+
+```ts
+type StartResult =
+  | { kind: "redirect"; attemptId: string; redirect: Redirect }
+  | { kind: "card-to-card"; attemptId: string; card: { number: string; holderName: string; bankName: string }; payable: Money }
+  /** A repeated start of a card-to-card attempt the customer already submitted: no card details. */
+  | { kind: "awaiting-review"; attemptId: string; payable: Money };
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L68)
+
+### `SubmitCardToCardInput`
+
+```ts
+type SubmitCardToCardInput = {
+  attemptId: string;
+  ownerId: string;
+  trackingCode: string;
+  payerCardLast4: string;
+  paidAt: string;
+  receiptId?: string;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+`ownerId` must come from the authenticated session, never from the request body.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L75)
+
+### `TaskResult`
+
+```ts
+type TaskResult = {
+  status: "succeeded" | "pending" | "failed";
+  refNumber?: string;
+  failureCode?: PaymentErrorCode | string;
+  providerData?: unknown;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Outcome of a worker task (`deliver`, `cancel`, `update`, `refund`).
+
+* `succeeded`: provider completed the operation.
+* `pending`: provider accepted it but it is not final; poll again later.
+* `failed`: provider rejected it; do not retry.
+  A thrown error is transient: the worker retries.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L61)
+
+### `VerifyResult`
+
+```ts
+type VerifyResult =
+  | (VerifyResultFields & { status: "paid" | "already-verified"; verifiedAmount: Money })
+  | (VerifyResultFields & { status: "pending" | "failed" | "cancelled" | "retryable"; verifiedAmount?: Money });
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+A provider's verify or inquiry answer. A success (`paid`, `already-verified`) must carry the
+amount the provider holds: without it the payment cannot be checked against the attempt, and API
+treats the answer as `retryable` instead of recording it.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L27)
+
+### `VerifyStatus`
+
+```ts
+type VerifyStatus = "paid" | "already-verified" | "pending" | "failed" | "cancelled" | "retryable";
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L12)
+
+### `WithdrawCardToCardInput`
+
+```ts
+type WithdrawCardToCardInput = { attemptId: string; ownerId: string };
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+`ownerId` must come from the authenticated session, never from the request body.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L85)
+
+### `WorkerOptions`
+
+```ts
+type WorkerOptions = {
+  /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */
+  intervalMs?: number;
+  /** How long a claimed task stays this worker's before another worker may take it. Default 120 s. */
+  leaseMs?: number;
+};
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+Public type exported by @nexload-sdk/payment.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L11)
+
+## Entrypoints and Runtime Constraints
+
+* **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+* **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
+* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
+* **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
+* **Database:** SQL adapters only. MongoDB is not supported.
+* **Bin:** `nexload-payment-keygen` prints a seal key pair.
+* **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points.
+
+## Error Codes Hosts Usually Map
+
+| Code | Where | Meaning |
+| --- | --- | --- |
+| `PRICE_CHANGED` | `start` | Payable changed since `listMethods`; re-list and confirm. |
+| `IDEMPOTENCY_CONFLICT` | `start` | Same `idempotencyKey` reused for another method. |
+| `INVALID_TRANSITION` | `start`, card-to-card | Attempt or invoice is not in a state that allows the call; status in `details`. |
+| `INVOICE_NOT_OPEN` | `start`, `cancelInvoice` | Invoice is paid, cancelled or expired. |
+| `ITEMS_SUM_MISMATCH` | `createInvoice`, refunds (400) | Items do not add up to the amount. |
+| `REFUND_EXCEEDS_PAID` | refunds (409) | Refunded total would pass the paid amount. |
+| `REFUND_NOT_SUPPORTED` | refunds (400) | Adapter lacks the `cancel` / `update` capability for a provider refund. |
+| `DELIVERY_NOT_PENDING` | `markDelivered` | Invoice is not waiting for delivery. |
+
+## Logging Events Worth Alerting On
+
+Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and `payment.server` on API). Adapter errors are logged as `name` and `code` only.
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `payment.attempt.unresolved` | `error` | Attempt still unresolved 24 h past its verify deadline. |
+| `payment.attempt.method_missing` | `error` | Stuck attempt whose payment method was deleted. |
+| `payment.attempt.adapter_missing` | `error` | Stuck attempt whose type has no adapter registered on API. |
+| `payment.provider.verified_amount_missing` | `error` | Adapter reported success without `verifiedAmount`; treated as retryable. |
+| `payment.verification.amount_mismatched` | `error` | Provider verified a different amount than payable. |
+| `payment.attempt.paid_after_end` | `warn` | Provider success arrived after the attempt had ended; it was settled. |
+| `payment.callback.authority_mismatched` | `error` | Callback authority did not match the attempt (possible forgery); nothing changed. |
+| `payment.service_token.rejected` | `warn` | An operations call arrived with a wrong service token. |
+
+---
+
+# Production Guides & Recipes
+
+CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs and custom adapters.
+
+**Topic:** guides
+**Package:** `@nexload-sdk/payment` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/guides/
+The engine runs on two services. CMS (Payload) owns payment state and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate the seal keys first with `npx nexload-payment-keygen`; CMS gets the public key and key id, API gets the private key.
+
+## CMS setup
+
+```ts
+import { buildConfig } from "payload";
+import { mockDescriptor } from "@nexload-sdk/payment";
+import { paymentPlugin } from "@nexload-sdk/payment/payload";
+
+export default buildConfig({
+  // ...
+  plugins: [
+    paymentPlugin({
+      sealPublicKey: {
+        keyId: process.env.PAYMENT_SEAL_KEY_ID!,
+        publicKey: process.env.PAYMENT_SEAL_PUBLIC_KEY!,
+      },
+      serviceToken: process.env.PAYMENT_SERVICE_TOKEN!,
+      ownerCollection: "users",
+      isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
+      methodTypes: [mockDescriptor],
+      cardToCard: { enabled: true },
+      receiptUploadCollection: "media",
+      events: {
+        onInvoicePaid: async ({ invoiceId }, req) => {
+          // fulfil the order; must be idempotent
+        },
+      },
+    }),
+  ],
+});
+```
+
+Options:
+
+| Option | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `sealPublicKey` | yes | none | `{ keyId, publicKey }`. Throws `TypeError` when the key id does not match the key. |
+| `serviceToken` | yes | none | At least 32 characters. |
+| `ownerCollection` | yes | none | Slug of the collection that owns invoices. No guest checkout. |
+| `isAdmin` | yes | none | Decides who is a payment admin. |
+| `methodTypes` | yes | none | Adapter descriptors that admins can pick when creating a method. `card-to-card` is reserved; duplicate types throw. |
+| `cardToCard` | no | `{ enabled: false }` | Enables the card-to-card method type. |
+| `receiptUploadCollection` | no | none | Upload collection for card-to-card receipts. Without it attempts have no `receipt` field. |
+| `roundingStep` | no | `money(1, "IRT")` | Payable amounts round to a multiple of this. |
+| `attemptTtlMs` | no | 30 minutes | Gateway attempt time to live: a `created` attempt older than this expires. Card-to-card attempts do not expire by TTL. |
+| `overdueDeliveryMs` | no | 7 days | Age after which a pending delivery is listed as overdue. |
+| `events` | no | none | Host event handlers, see [Events](#events). |
+| `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `payment.payload`. |
+
+The plugin adds the collections `payment-methods`, `payment-invoices`, `payment-attempts`, `payment-verifications`, `payment-refunds`, `payment-tasks` and `payment-events`, the `paymentContract` operations under `/api/operations`, and admin actions for card review, refunds and task retry. It installs `afterCommitPlugin` from `@nexload-sdk/payload-hooks`; installing it twice is harmless.
+
+Database: SQL adapters only (Postgres in production, SQLite in tests). MongoDB is not supported. The engine makes conditional updates through the Drizzle database that Payload's SQL adapters expose.
+
+Migrations: if you run Postgres with migrations, generate one when you first install the plugin, since every `payment-*` collection is new, and again after each upgrade. With `receiptUploadCollection` the plugin also adds a hidden `paymentOwner` field to that collection and a unique `receipt` relation on attempts.
+
+### Credentials in the admin panel
+
+Admins enter provider credentials on a payment method. The browser checks them against the adapter's credentials schema, seals them with `sealPublicKey` and sends only the sealed blob; CMS stores it without ever seeing the plaintext. CMS checks the blob's structure and key id.
+
+Writing credentials through the Local API with an object value works too: CMS then validates them with the real zod schema and seals them server-side.
+
+For the admin panel path, the credentials schema is converted with `z.toJSONSchema(..., { io: "input" })` and rebuilt with `z.fromJSONSchema`. `.refine` and transforms do not survive that round trip, so keep credential schemas to flat primitives and enums. A schema that cannot be converted makes the plugin config build throw. Nested objects and nullable props are not editable in the panel. API parses the opened credentials with the real schema when it uses them.
+
+## API setup
+
+```ts
+import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
+import { logger } from "@nexload-sdk/logger";
+import { paymentContract } from "@nexload-sdk/payment";
+import { createPaymentServer } from "@nexload-sdk/payment/server";
+import { mockAdapter } from "@nexload-sdk/payment/server/adapters";
+
+const cms = createOperationsClient({
+  baseURL: process.env.CMS_URL!,
+  basePath: "/api/operations",
+  operations: paymentContract,
+  baseInit: { headers: { Authorization: `Bearer ${process.env.PAYMENT_SERVICE_TOKEN}` } },
+});
+
+export const payment = createPaymentServer({
+  cms,
+  sealPrivateKeys: [
+    { keyId: process.env.PAYMENT_SEAL_KEY_ID!, privateKey: process.env.PAYMENT_SEAL_PRIVATE_KEY! },
+  ],
+  callbackUrl: process.env.PAYMENT_CALLBACK_URL!,
+  resultUrl: process.env.PAYMENT_RESULT_URL!,
+  adapters: [mockAdapter()],
+  logger,
+});
+
+// One worker per deployment.
+export const worker = payment.startWorker();
+```
+
+`createPaymentServer` options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `cms` | required | Operations client for `paymentContract`, sending the service token. |
+| `sealPrivateKeys` | required | Private keys by key id. List old keys to keep old credentials readable during rotation. |
+| `callbackUrl`, `resultUrl` | required | Absolute URLs. |
+| `adapters` | required | Registered adapters. Registering one type twice throws. |
+| `logger` | required | A `@nexload-sdk/logger` logger. |
+| `fetch` | global `fetch` | Fetch handed to adapters. |
+| `credentialsTtlMs` | 60 s | How long opened credentials stay in memory. |
+| `adapterTimeoutMs` | 15 s | Deadline for provider `request` and `verify`. |
+| `eligibilityTimeoutMs` | 5 s | Deadline for a provider eligibility check while listing. |
+
+The server never gets `ownerId` from a request body. Pass the id of the authenticated session user.
+
+### Worker
+
+`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`, `refund`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `intervalMs` | the smallest `reconcileAfterMs` among registered adapters, floored at 30 s | Time between passes. |
+| `leaseMs` | 120 s | How long a claimed task stays this worker's. |
+
+Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries with a backoff of `2^tries x 30 s` from its last update, up to 5 tries. A backed-off task keeps its claim until the lease ends, so the first real retry comes after about 120 s. An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass. A stuck attempt whose method was deleted logs `payment.attempt.method_missing` (CMS), and one whose type has no adapter on the API server logs `payment.attempt.adapter_missing`; both are moved to the back of the queue so they do not block newer attempts, and both need an admin.
+
+## Create an invoice
+
+Call this on CMS, inside the transaction of the thing being sold:
+
+```ts
+import { money } from "@nexload-sdk/persian";
+import { createInvoice } from "@nexload-sdk/payment/payload";
+
+const invoice = await createInvoice(req, {
+  ref: { type: "order", id: String(order.id) },
+  owner: String(order.customer),
+  amount: money(250_000, "IRT"),
+  items: [{ id: "sku-1", title: "T-shirt", quantity: 1, unitPrice: money(250_000, "IRT") }],
+  expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+});
+```
+
+`items` and `expiresAt` are optional. When items are given their sum must equal `amount`, or the call throws `ITEMS_SUM_MISMATCH`. `cancelInvoice(req, id)` cancels an open invoice and throws `INVOICE_NOT_OPEN` otherwise.
+
+Money is always `Money` from `@nexload-sdk/persian`. A method with `adjustmentPercent` (two decimals, `-100 < x <= 100`, default `0`) changes the payable amount; the result rounds to `roundingStep`.
+
+## API routes
+
+The package gives you a `PaymentServer`; you mount the routes in your own framework. Authenticate the user, take `ownerId` from the session, and call:
+
+```ts
+// GET /payment/invoices/:invoiceId/methods
+const { invoice, methods } = await payment.listMethods({ invoiceId, ownerId });
+
+// POST /payment/invoices/:invoiceId/start
+const result = await payment.start({
+  invoiceId,
+  methodId: body.methodId,
+  ownerId,
+  idempotencyKey: body.idempotencyKey,
+  expectedPayable: methods.find((m) => m.methodId === body.methodId)!.payable,
+});
+// result.kind is "redirect" (gateway), "card-to-card", or "awaiting-review" (a repeated card-to-card start after submit)
+
+// GET and POST /payment/callback/:attemptId
+return payment.handleCallback(attemptId, request);
+
+// POST /payment/card-to-card/:attemptId/submit
+await payment.submitCardToCard({ attemptId, ownerId, trackingCode, payerCardLast4, paidAt, receiptId });
+
+// POST /payment/card-to-card/:attemptId/withdraw
+await payment.withdrawCardToCard({ attemptId, ownerId });
+```
+
+Route paths are yours to choose; mount the callback under the `callbackUrl` you configured, with the attempt id as the last segment. Providers return with GET or POST, so accept both.
+
+`start` refuses with `PRICE_CHANGED` when the payable amount changed since `listMethods` (compare against `expectedPayable`), and with `IDEMPOTENCY_CONFLICT` when the same `idempotencyKey` is reused for another method. `handleCallback` returns a `303` redirect to `resultUrl` with `attemptId` and `status` query parameters, where `status` is `paid`, `failed`, `cancelled`, `pending` or `error`.
+
+Datetimes in operation inputs use `z.iso.datetime()`: send UTC `Z` times, not offsets (`paidAt: "2026-12-12T10:00:00Z"`).
+
+Errors thrown by these calls are `PaymentError` with a `code` (`INVOICE_NOT_OPEN`, `PRICE_CHANGED`, `AMOUNT_MISMATCH`, `REFUND_EXCEEDS_PAID` and the rest of `PaymentErrorCode`) and a Persian `messageFa`. Narrow with `isPaymentError(error)` or `error instanceof PaymentError`; both work for errors thrown by any entry point (`.`, `./payload`, `./server`), even though each entry bundles its own copy of the class.
+
+## Web checkout
+
+When `result.kind` is `"redirect"`, send the browser to the provider. `GET` redirects are a plain `Location`; `POST` redirects need an auto-submitting form, which `buildRedirectForm` builds:
+
+```ts
+import { buildRedirectForm } from "@nexload-sdk/payment";
+
+if (result.kind === "redirect") {
+  if (result.redirect.method === "GET") return Response.redirect(result.redirect.url, 303);
+
+  return new Response(buildRedirectForm(result.redirect), {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}
+```
+
+`buildRedirectForm` returns an empty string for `GET`. It HTML-escapes every field and submits the form with an inline script, so a strict CSP needs a nonce or hash for it.
+
+## Card-to-card
+
+Enable it with `cardToCard: { enabled: true }`. An admin creates a `card-to-card` method with one or more cards and an optional `reviewDeadlineHours`. `start` returns `{ kind: "card-to-card", card, payable }`; the customer pays outside the system and then submits a tracking code. An admin approves or rejects the attempt in the admin panel.
+
+A repeated `start` with the same `idempotencyKey` returns the card again only while the attempt is `created`. After submit it returns `{ kind: "awaiting-review", attemptId, payable }` with no card details; once the attempt is rejected, withdrawn, cancelled or paid it refuses with `INVALID_TRANSITION` (the status is in `details`). Card-to-card attempts do not expire by `attemptTtlMs`, since the customer may be mid-transfer: they end only by submit, withdraw, review or invoice cancel.
+
+There is no receipt upload route. The host uploads the receipt to its own `receiptUploadCollection` and passes the document id as `receiptId`, with `ownerId` taken from the authenticated session and never from the request body.
+
+* Bind each uploaded receipt to the uploading session in your upload handling. An unclaimed receipt can otherwise be claimed by the first submitter.
+* At submit, CMS claims the receipt (`paymentOwner`). A linked receipt is readable only by its owner and admins: a single document returns 404 to strangers and the file returns 403.
+* The plugin only guards `read` on the receipt collection. Keep `update` and `delete` on it admin-only.
+* A receipt linked to a rejected or withdrawn attempt stays linked and cannot be reused.
+* Approval is refused if the invoice was already paid another way.
+
+## Events
+
+Handlers are passed as `events` on the plugin. Each receives `({ name, invoiceId, payload }, req)`.
+
+| Event | Fires when |
+| --- | --- |
+| `onInvoicePaid` | An invoice becomes paid. |
+| `onInvoicePaidLate` | A verified payment arrives after the invoice was no longer open. |
+| `onInvoiceRefunded` | An invoice is fully refunded. |
+| `onInvoicePartiallyRefunded` | An invoice is partially refunded. |
+| `onInvoiceDelivered` | A delivery task succeeded. |
+| `onAttemptFailed` | An attempt failed. |
+| `onCardToCardSubmitted` | A customer submitted card-to-card details. |
+| `onCardToCardRejected` | An admin rejected a card-to-card attempt. |
+| `onCardToCardReviewOverdue` | A submitted attempt passed its method's `reviewDeadlineHours`. Once per attempt. |
+| `onTaskFailed` | A provider task of any kind (`cancel`, `update`, `refund`, `deliver`) failed for good; the payload carries its `kind`. An admin can retry it from the panel. |
+
+Delivery is at-least-once, so handlers must be idempotent. A failing handler never rolls back payment state: the event stays undispatched with `lastError` (message only) and is retried by the redispatch job. An event with no registered handler is marked dispatched; adding a handler later does not replay old events.
+
+## Delivery
+
+For providers that settle only after the goods are delivered, report fulfilment from CMS:
+
+```ts
+import { markDelivered } from "@nexload-sdk/payment/payload";
+
+await markDelivered(req, invoiceId, {
+  deliveredAt: new Date(),
+  invoiceNumber: "INV-1001",
+  products: ["T-shirt"],
+});
+```
+
+This queues a `deliver` task for the API worker. It throws `DELIVERY_NOT_PENDING` when the invoice is not waiting for delivery, and `TypeError` on malformed input. The invoice list in the admin panel has a "Delivery overdue" filter for paid invoices older than `overdueDeliveryMs`.
+
+## Scheduling jobs
+
+The plugin registers two Payload tasks. It does not schedule them; the host does, with Payload's jobs queue (for example `jobs.autoRun` or a cron that queues the task and runs the queue).
+
+| Task slug | What it does |
+| --- | --- |
+| `payment-redispatch-events` | Re-dispatches events undispatched for more than 60 s, 50 per run, fewest tries first. |
+| `payment-card-review-overdue` | Writes `onCardToCardReviewOverdue` once per attempt past its review deadline. |
+
+```ts
+await payload.jobs.queue({ task: "payment-redispatch-events", input: {} });
+await payload.jobs.queue({ task: "payment-card-review-overdue", input: {} });
+await payload.jobs.run();
+```
+
+## Custom adapter
+
+An adapter has two parts: a descriptor that CMS can import (no network code), and an implementation that only API imports. `defineAdapter` joins them.
+
+```ts
+import { z } from "zod";
+import { money } from "@nexload-sdk/persian";
+import { defineAdapter, defineAdapterDescriptor } from "@nexload-sdk/payment";
+
+// Shared by CMS (methodTypes) and API.
+export const exampleDescriptor = defineAdapterDescriptor({
+  type: "example",
+  unit: "IRR",
+  credentials: z.object({ merchant: z.string().min(1) }),
+  capabilities: { inquiry: true },
+  timing: { verifyDeadlineMs: 600_000, reconcileAfterMs: 60_000 },
+  requiresItems: false,
+});
+
+// API only.
+export const exampleAdapter = defineAdapter(exampleDescriptor, {
+  async request(ctx) {
+    // call the provider with ctx.fetch and ctx.signal
+    return { authority: "A-1", redirect: { method: "GET", url: "https://gateway.example/pay/A-1" } };
+  },
+  async verify(ctx) {
+    return { status: "paid", verifiedAmount: money(1000, "IRR"), refNumber: "R-1" };
+  },
+  async inquiry(ctx) {
+    return { status: "pending" };
+  },
+  async parseCallback(request) {
+    const url = new URL(request.url);
+
+    return { authority: url.searchParams.get("authority") ?? undefined, outcomeHint: "unknown" };
+  },
+  redact: (raw) => raw,
+});
+```
+
+`defineAdapter` throws when a capability flag and its method disagree. Rules for adapter authors:
+
+* Convert to the provider's wire unit only inside the adapter. Everything else uses `Money`.
+* `verify` and `inquiry` must return `verifiedAmount` on `paid` and `already-verified`. A success without it is treated as retryable, never as a mismatch.
+* Return `authority` from `parseCallback` whenever the provider sends one. A callback without it skips the forgery check and triggers an early verify.
+* Provider task calls (`cancel`, `update`, `deliver`, `refund`) must be idempotent: a task whose report failed runs again.
+* Never put personal data in `providerRef`. It is stored on the attempt, which the invoice owner can read.
+* Adapter errors are logged as their `name` and `code` only, so a thrown message never reaches the log; put what an operator needs in a short upper-case `code`.
+* `settle` tasks are not supported and fail with `METHOD_UNAVAILABLE`; nothing queues them in this version.
+* `eligibility` runs before an attempt exists, so `attempt.id` is `""`.
+* Credential schemas must be representable as JSON Schema, see [Credentials in the admin panel](#credentials-in-the-admin-panel).
+
+Run the adapter contract suite against recorded fixtures:
+
+```ts
+import test from "node:test";
+import { runAdapterContract } from "@nexload-sdk/payment/testing";
+
+runAdapterContract(test, {
+  adapter: exampleAdapter,
+  credentials: { merchant: "m-1" },
+  fixtures: [
+    {
+      name: "verify paid",
+      call: "verify",
+      ctx: { attempt: { id: "a1", authority: "A-1" } },
+      http: [],
+      expect: { status: "paid" },
+    },
+  ],
+});
+```
+
+### Refunds
+
+An admin refunds an invoice from the admin panel. Provider refunds need the descriptor capability `cancel` for a full refund or `update` for a partial one; otherwise the call fails with `REFUND_NOT_SUPPORTED` (400). A provider partial update is also refused (`REFUND_NOT_SUPPORTED`, reason `prior-refund-without-items`) on an invoice with items if an earlier refund named no items. Retrying a failed provider refund recomputes the task from the current refunds, and fails with `REFUND_EXCEEDS_PAID` (409) if it no longer fits. A refund whose items do not add up fails with `ITEMS_SUM_MISMATCH` (400). A partial refund whose rounded adjustment share would bring the refunded total past the paid amount fails with `REFUND_EXCEEDS_PAID` (409); refund the remaining base in one closing refund instead, which takes exactly what is left.
+
+---
+
+# Overview & Quick Start
+
+Payment engine for Payload CMS: invoices, verified payments, refunds, events and card-to-card, with provider traffic in a separate API service.
+
+**Topic:** overview
+**Package:** `@nexload-sdk/payment` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/
+**Package:** `@nexload-sdk/payment`
+
+**Workspace version:** `0.0.0` (unreleased)
+
+Payment engine: core contracts, Payload plugin, API server and gateway adapters.
+
+[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payment)
+
+`@nexload-sdk/payment` is a payment engine split across two services. **CMS** (Payload) owns state: payment methods, invoices, attempts, verifications, refunds, tasks and events, and it makes no outbound network calls. **API** (any Node server) owns provider traffic and reaches CMS only through typed `paymentContract` operations, authenticated with a service token. Provider credentials are sealed with the API's public key, so CMS and its database can never read them.
+
+This release ships the core, the Payload plugin, the API server and worker, the card-to-card flow and a deterministic `mock` adapter. Real gateway adapters are not in the package yet; you can write your own (see [guides](./guides/#custom-adapter)).
+
+## Entries
+
+| Entry | Runtime | Purpose |
+| --- | --- | --- |
+| `@nexload-sdk/payment` | Universal, never imports `payload` | `paymentContract`, adapter definitions, `mockDescriptor`, `buildRedirectForm`, `PaymentError`, money and refund helpers, sealing |
+| `@nexload-sdk/payment/payload` | Payload server | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered` |
+| `@nexload-sdk/payment/payload/client` | Payload admin panel only | Admin components the plugin's collections reference |
+| `@nexload-sdk/payment/server` | Node, never imports `payload` | `createPaymentServer`, `openCredentials` |
+| `@nexload-sdk/payment/server/adapters` | Node | `mockAdapter` |
+| `@nexload-sdk/payment/testing` | Test code | `runAdapterContract` |
+
+## Installation
+
+```bash
+pnpm add @nexload-sdk/payment zod
+```
+
+ESM only, Node `>=20.9.0`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported.
+
+## Quick Start
+
+### 1. Keys
+
+```bash
+npx nexload-payment-keygen
+```
+
+It prints `PAYMENT_SEAL_PUBLIC_KEY`, `PAYMENT_SEAL_KEY_ID` and `PAYMENT_SEAL_PRIVATE_KEY`. Give CMS the public key and key id; give only API the private key. Both share `PAYMENT_SERVICE_TOKEN` (at least 32 characters).
+
+### 2. CMS (`payload.config.ts`)
+
+```ts
+import { buildConfig } from "payload";
+import { mockDescriptor } from "@nexload-sdk/payment";
+import { paymentPlugin } from "@nexload-sdk/payment/payload";
+
+export default buildConfig({
+  // ...
+  plugins: [
+    paymentPlugin({
+      sealPublicKey: { keyId: process.env.PAYMENT_SEAL_KEY_ID!, publicKey: process.env.PAYMENT_SEAL_PUBLIC_KEY! },
+      serviceToken: process.env.PAYMENT_SERVICE_TOKEN!,
+      ownerCollection: "users",
+      isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
+      methodTypes: [mockDescriptor],
+      events: {
+        onInvoicePaid: async ({ invoiceId }, req) => {
+          // fulfil the order; must be idempotent
+        },
+      },
+    }),
+  ],
+});
+```
+
+Create the invoice inside the transaction that creates the order:
+
+```ts
+import { money } from "@nexload-sdk/persian";
+import { createInvoice } from "@nexload-sdk/payment/payload";
+
+await createInvoice(req, { ref: { type: "order", id: String(order.id) }, owner: String(order.customer), amount: money(250_000, "IRT") });
+```
+
+### 3. API service
+
+```ts
+import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
+import { logger } from "@nexload-sdk/logger";
+import { paymentContract } from "@nexload-sdk/payment";
+import { createPaymentServer } from "@nexload-sdk/payment/server";
+import { mockAdapter } from "@nexload-sdk/payment/server/adapters";
+
+const cms = createOperationsClient({
+  baseURL: process.env.CMS_URL!,
+  basePath: "/api/operations",
+  operations: paymentContract,
+  baseInit: { headers: { Authorization: `Bearer ${process.env.PAYMENT_SERVICE_TOKEN}` } },
+});
+
+export const payment = createPaymentServer({
+  cms,
+  sealPrivateKeys: [{ keyId: process.env.PAYMENT_SEAL_KEY_ID!, privateKey: process.env.PAYMENT_SEAL_PRIVATE_KEY! }],
+  callbackUrl: process.env.PAYMENT_CALLBACK_URL!,
+  resultUrl: process.env.PAYMENT_RESULT_URL!,
+  adapters: [mockAdapter()],
+  logger,
+});
+
+export const worker = payment.startWorker(); // one per deployment
+```
+
+Mount your own routes that call `payment.listMethods`, `payment.start` and `payment.handleCallback` (GET and POST), with `ownerId` taken from the authenticated session.
+
+## What it does not do
+
+* **No HTTP routes on the API side:** you mount `listMethods`, `start`, the callback and card-to-card routes in your own framework.
+* **No receipt upload route:** card-to-card receipts go to your own upload collection; bind each upload to the uploading session.
+* **No job scheduling:** the plugin registers `payment-redispatch-events` and `payment-card-review-overdue`; the host schedules them.
+* **No real gateway adapters yet:** write one with `defineAdapterDescriptor` and `defineAdapter`.
+* **No MongoDB:** SQL adapters only.
+
+## Next steps
+
+[Production Guides & Recipes](./guides/)
+
+[API Reference & Compatibility](./api/)
+
+[Optimization](./optimization/)
+
+[Agent usage](./agents/)
+
+---
+
+# payment — Optimization
+
+Production choices for @nexload-sdk/payment.
+
+**Topic:** optimization
+**Package:** `@nexload-sdk/payment` v0.0.0
+**Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
+## One worker per deployment
+
+`payment.startWorker()` reconciles stuck attempts and runs provider tasks. Run exactly one per deployment. Task reports are checked against the claim time, so an overlapping worker during a rollout cannot report twice, but two permanent workers only add provider load. The interval defaults to the smallest adapter `reconcileAfterMs`, floored at 30 s.
+
+## Task retries and leases
+
+A failed provider task retries with a backoff of `2^tries × 30 s` from its last update, up to 5 tries, then fires `onTaskFailed`. A backed-off task keeps its claim until the lease (`leaseMs`, default 120 s) ends, so the first real retry comes after about two minutes. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
+
+## Credentials cache and timeouts
+
+Opened credentials stay in API memory for `credentialsTtlMs` (60 s) to avoid opening the sealed box on every call. Provider `request` and `verify` have a 15 s deadline (`adapterTimeoutMs`) and eligibility checks 5 s (`eligibilityTimeoutMs`); an adapter that ignores its `AbortSignal` still cannot hang a request. A timed-out verify leaves the attempt `verifying` for the worker instead of failing it.
+
+## Event redispatch cadence
+
+Schedule `payment-redispatch-events` every minute or two. It picks events undispatched for more than 60 s, 50 per run, fewest tries first, and a failing event waits 60 s before its next try, so a broken handler cannot starve healthy events. Keep handlers fast and idempotent; delivery is at-least-once.
+
+## Postgres in production
+
+Tests run on SQLite with transactions off; locking and the single-success guarantee rely on conditional updates and unique indexes, which Postgres enforces under real concurrency. Generate a migration on first install and after each upgrade.
+
+## Sources
+
+[Package guidance](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/README.md) · [Integration guide](https://github.com/gecut/nexload-sdk/blob/main/docs/packages/payment.md) · [Matching skills](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/cms/SKILL.md).

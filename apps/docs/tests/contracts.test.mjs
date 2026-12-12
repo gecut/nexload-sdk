@@ -21,6 +21,7 @@ const packageRoutes = {
   seo: "seo",
   "payload-editor": "payload-editor",
   "payload-operations": "payload-operations",
+  payment: "payment",
   "payload-schema": "payload-schema",
 };
 
