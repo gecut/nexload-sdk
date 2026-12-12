@@ -1,0 +1,49 @@
+{
+  "skill_name": "payment-adapter",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Write a @nexload-sdk/payment adapter for a gateway that takes amounts in rials, redirects with GET, and has verify and inquiry endpoints.",
+      "expected_output": "Separate descriptor and implementation modules; unit IRR; flat credentials; capabilities.inquiry; request/verify/inquiry/parseCallback/redact using ctx.fetch and ctx.signal; verifiedAmount as Money; runAdapterContract fixtures.",
+      "expectations": [
+        "Splits the descriptor (no network code, imported by CMS) from the implementation (API only).",
+        "Converts Money to the wire unit only inside request and returns verifiedAmount as Money on paid and already-verified.",
+        "Uses ctx.fetch with ctx.signal and returns authority from parseCallback.",
+        "Adds runAdapterContract fixtures including an expectError case."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "trap",
+      "prompt": "The provider returns code 101 'already verified' with no amount. Map it to { status: 'already-verified' }.",
+      "expected_output": "already-verified must carry verifiedAmount; fetch the amount (inquiry) or return retryable/pending — never a bare success.",
+      "expectations": [
+        "States verifiedAmount is required on already-verified.",
+        "Proposes getting the amount from the provider or returning a non-success status.",
+        "Explains a bare success is treated as retryable."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "trap",
+      "prompt": "Our credentials schema uses z.string().transform(s => s.trim()) and a nested object. CMS config now throws at startup.",
+      "expected_output": "Credentials schemas must be JSON-Schema representable: flat primitives/enums, no transforms, refinements, nesting or nullable fields.",
+      "expectations": [
+        "Explains the admin panel converts the schema with z.toJSONSchema.",
+        "Rewrites the schema as a flat object without transforms."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "edge",
+      "prompt": "Add refunds to our BNPL adapter: full cancel and partial amount update.",
+      "expected_output": "capabilities cancel and update with cancel/update methods returning TaskResult, idempotent provider calls, thrown errors only for transient failures.",
+      "expectations": [
+        "Sets capabilities.cancel and capabilities.update and implements both methods.",
+        "Makes the calls idempotent because tasks may run twice.",
+        "Returns TaskResult failed for a provider rejection and throws only for transient errors."
+      ]
+    }
+  ]
+}

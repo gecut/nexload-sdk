@@ -1,0 +1,34 @@
+[
+  {
+    "query": "Write a new payment gateway adapter for @nexload-sdk/payment",
+    "should_trigger": true
+  },
+  {
+    "query": "Map provider verify response codes to VerifyResult statuses",
+    "should_trigger": true
+  },
+  {
+    "query": "Record fixtures and run runAdapterContract for our Zibal adapter",
+    "should_trigger": true
+  },
+  {
+    "query": "defineAdapter throws capability mismatch",
+    "should_trigger": true
+  },
+  {
+    "query": "Use the mock payment adapter scenarios in tests",
+    "should_trigger": true
+  },
+  {
+    "query": "Schedule the card review overdue job",
+    "should_trigger": false
+  },
+  {
+    "query": "Mount the payment start route and handle PRICE_CHANGED",
+    "should_trigger": false
+  },
+  {
+    "query": "Convert IRT to IRR for a product price in the storefront",
+    "should_trigger": false
+  }
+]

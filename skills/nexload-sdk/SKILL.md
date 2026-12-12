@@ -37,6 +37,9 @@ Load the one skill that owns the task. Load a second skill only when the row say
 | `@nexload-sdk/payload-operations` | `payload-operations-core` | Contracts, codecs, declared errors |
 | | `payload-operations-client` | Clients, transport plugins, timeouts |
 | | `payload-operations-server` | `createPayloadEndpoints` and server handling |
+| `@nexload-sdk/payment` | `payment-cms` | Payload plugin, invoices, events, card-to-card, jobs |
+| | `payment-api` | Payment server, routes, callback, worker |
+| | `payment-adapter` | Gateway adapters, contract suite, mock adapter |
 | `@nexload-sdk/healthcheck` | `healthcheck-core` | Manager, scopes, aggregation, serialization |
 | | `healthcheck-custom-checks` | One custom check or collector |
 | | `healthcheck-diagnostics-security` | Exposure, redaction, route protection (compose with the route skill) |

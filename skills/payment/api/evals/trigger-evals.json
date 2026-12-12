@@ -1,0 +1,34 @@
+[
+  {
+    "query": "Create the payment API service with createPaymentServer and the operations client",
+    "should_trigger": true
+  },
+  {
+    "query": "Handle the bank gateway callback route for @nexload-sdk/payment",
+    "should_trigger": true
+  },
+  {
+    "query": "Payment stuck in verifying, how does the reconciler worker pick it up",
+    "should_trigger": true
+  },
+  {
+    "query": "Render a POST redirect to the gateway with buildRedirectForm",
+    "should_trigger": true
+  },
+  {
+    "query": "start() returns IDEMPOTENCY_CONFLICT",
+    "should_trigger": true
+  },
+  {
+    "query": "Configure paymentPlugin options in payload.config.ts",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a SnappPay adapter with eligibility and cancel",
+    "should_trigger": false
+  },
+  {
+    "query": "Add a healthcheck route to our Next.js app",
+    "should_trigger": false
+  }
+]

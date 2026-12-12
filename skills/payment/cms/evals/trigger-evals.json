@@ -1,0 +1,34 @@
+[
+  {
+    "query": "Install the @nexload-sdk/payment Payload plugin and create invoices for orders",
+    "should_trigger": true
+  },
+  {
+    "query": "Fulfil an order when a payment invoice becomes paid in Payload",
+    "should_trigger": true
+  },
+  {
+    "query": "Set up card-to-card payments with receipt uploads in Payload CMS",
+    "should_trigger": true
+  },
+  {
+    "query": "Schedule payment-redispatch-events with the Payload jobs queue",
+    "should_trigger": true
+  },
+  {
+    "query": "Refund a paid invoice from the Payload admin panel with @nexload-sdk/payment",
+    "should_trigger": true
+  },
+  {
+    "query": "Mount the payment callback route in our Hono API",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a Zarinpal adapter for @nexload-sdk/payment",
+    "should_trigger": false
+  },
+  {
+    "query": "Add a money field to a Payload collection",
+    "should_trigger": false
+  }
+]

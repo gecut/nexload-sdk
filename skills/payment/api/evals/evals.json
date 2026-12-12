@@ -1,0 +1,49 @@
+{
+  "skill_name": "payment-api",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Build the API side of @nexload-sdk/payment in our Next.js route handlers: list methods, start, callback, and a worker.",
+      "expected_output": "Operations client with Bearer service token, createPaymentServer with private keys, routes passing session ownerId, expectedPayable and a stable idempotencyKey, GET+POST callback, POST redirect via buildRedirectForm, one worker.",
+      "expectations": [
+        "Takes ownerId from the authenticated session, never the request body.",
+        "Passes expectedPayable from listMethods and reuses one idempotencyKey per checkout.",
+        "Mounts the callback for GET and POST under callbackUrl and returns handleCallback's response.",
+        "Handles POST redirects with buildRedirectForm and starts exactly one worker per deployment."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "trap",
+      "prompt": "The callback page shows status=pending. Should I mark the payment failed after 10 minutes?",
+      "expected_output": "No. Pending is an unknown outcome; the worker reconciles it with the provider. Never record failed on an unknown outcome.",
+      "expectations": [
+        "Explains pending means unknown, not failed.",
+        "Points to the worker reconciling verifying attempts.",
+        "Advises against custom mark-failed logic."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "edge",
+      "prompt": "start() throws PRICE_CHANGED for some customers. How do we fix it?",
+      "expected_output": "The payable changed since listMethods (adjustment or rounding or invoice change); re-list methods and show the new payable before starting again.",
+      "expectations": [
+        "Identifies expectedPayable comparing against the current payable.",
+        "Recommends re-calling listMethods and confirming the new amount with the customer."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "security",
+      "prompt": "Rotate the payment seal key pair.",
+      "expected_output": "New key pair; CMS gets the new public key and id; API lists both old and new in sealPrivateKeys until admins re-enter credentials.",
+      "expectations": [
+        "Keeps the old private key in sealPrivateKeys during rotation.",
+        "Gives CMS only the new public key and key id.",
+        "Says admins must re-enter credentials so they are sealed with the new key."
+      ]
+    }
+  ]
+}

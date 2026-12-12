@@ -31,6 +31,7 @@ Skip a step only when the feature does not need it, and say so in the handoff.
 5. **Custom endpoints**, only when CRUD is not enough, with `payload-operations-core`, then `payload-operations-server` and `payload-operations-client`.
 6. **Cache** with `payload-revalidate`: tag and path rules for every public read of the new collection, and a signed receiver in Next.js.
 7. **SEO**, for public pages, with `seo`: metadata, JSON-LD, sitemap source, redirects on slug change.
+   - **Payments**, when the feature sells something, with `payment-cms` (invoice in the order transaction, `onInvoicePaid`), `payment-api` (routes, callback, worker) and `payment-adapter` (only for a new gateway).
 8. **Logging** with `logger`: boundary events for endpoints, side effects and failures; no PII.
 9. **Health**, when the feature adds a dependency, with `healthcheck-payload` and the route skill for the runtime (`healthcheck-nextjs-routes` or `healthcheck-bun`).
 10. **Verify**: run each loaded skill's verification section, regenerate Payload types, create and review the migration, and run the project's build, lint and tests.
