@@ -1,10 +1,13 @@
 import type { PayloadRequest } from "payload";
 
+import type { Money } from "@nexload-sdk/persian";
+
 import type { StoredAttempt } from "../attempts/attempt-api.js";
 
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { claimLease } from "../db/transitions.js";
+import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
 import { type StoredTask, type TaskKind } from "../tasks/queue.js";
 import { relationId } from "./start-attempt.js";
@@ -18,6 +21,7 @@ export type ClaimedTask = {
   sealedCredentials: string | null;
   authority: string;
   providerRef?: Record<string, unknown>;
+  payable: Money;
   payload: unknown;
   tries: number;
   updatedAt: string;
@@ -44,7 +48,7 @@ export async function loadAttempts(req: PayloadRequest, ids: readonly (string | 
  * `claimTasks` (spec 7.6): picks up to `limit` tasks that are `queued`, or `claimed` with a lease
  * older than `leaseMs` (the worker that held it stopped), oldest first, and claims each with a
  * conditional update so two workers never hold one task. Each claimed task carries what the worker
- * needs to run the adapter: the attempt's type, authority and `providerRef`, and the method's mode
+ * needs to run the adapter: the attempt's type, authority, `providerRef` and payable amount, and the method's mode
  * and sealed credentials blob (never opened here). A task whose method was deleted is still
  * returned, with `sealedCredentials: null`, so the worker reports it failed.
  */
@@ -92,6 +96,7 @@ export async function claimTasks(req: PayloadRequest, input: { limit: number; le
       sealedCredentials: method?.sealedCredentials ?? null,
       authority: attempt.authority ?? "",
       ...(attempt.providerRef ? { providerRef: attempt.providerRef } : {}),
+      payable: readMoney(attempt.payableAmount),
       payload: task.payload ?? {},
       tries: task.tries,
       updatedAt: new Date(task.updatedAt).toISOString(),

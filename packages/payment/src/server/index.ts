@@ -15,3 +15,4 @@ export {
 } from "./create-server.js";
 export type { SealPrivateKey } from "./credentials-cache.js";
 export type { PaymentCmsClient } from "./runtime.js";
+export type { PaymentWorker, WorkerOptions } from "./worker.js";

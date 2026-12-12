@@ -59,7 +59,7 @@ export function mockAdapter(options: MockAdapterOptions = {}) {
     async verify(ctx) {
       const authority = ctx.attempt.authority ?? `mock-${ctx.attempt.id}`;
 
-      if (verified.has(authority)) return { status: "already-verified" };
+      if (verified.has(authority)) return { status: "already-verified", verifiedAmount: ctx.amount, refNumber: `ref-${authority}` };
 
       const result = outcome(ctx.attempt.id, ctx.amount, authority);
 
@@ -70,7 +70,7 @@ export function mockAdapter(options: MockAdapterOptions = {}) {
     async inquiry(ctx) {
       const authority = ctx.attempt.authority ?? `mock-${ctx.attempt.id}`;
 
-      if (verified.has(authority)) return { status: "already-verified" };
+      if (verified.has(authority)) return { status: "already-verified", verifiedAmount: ctx.amount, refNumber: `ref-${authority}` };
 
       return outcome(ctx.attempt.id, ctx.amount, authority);
     },

@@ -80,6 +80,7 @@ const taskSchema = z.object({
   sealedCredentials: sealed,
   authority: z.string(),
   providerRef: ProviderRefSchema.optional(),
+  payable: MoneySchema,
   payload: z.unknown(),
   tries: z.number().int().nonnegative(),
   updatedAt: z.iso.datetime(),

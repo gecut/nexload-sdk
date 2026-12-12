@@ -51,13 +51,14 @@ test("beginVerify output is a discriminated union on state", () => {
   assert.equal(ops.beginVerify.output.safeParse({ state: "final" }).success, false);
 });
 
-test("claimTasks task carries tries and updatedAt", () => {
+test("claimTasks task carries tries, updatedAt and the payable amount", () => {
   const task = {
     taskId: "t", kind: "settle", attemptId: "a", methodType: "mock", mode: "sandbox",
-    sealedCredentials: null, authority: "x", payload: {}, tries: 0, updatedAt: now,
+    sealedCredentials: null, authority: "x", payable: { amount: 1000, unit: "IRR" }, payload: {}, tries: 0, updatedAt: now,
   };
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [task] }).success, true);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, tries: undefined }] }).success, false);
+  assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, payable: undefined }] }).success, false);
 });
 
 test("root entry does not import payload", async () => {

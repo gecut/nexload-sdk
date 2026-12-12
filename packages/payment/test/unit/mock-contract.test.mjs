@@ -25,7 +25,7 @@ runAdapterContract(test, {
       name: "verify again is already-verified",
       call: "verify",
       ctx: { attempt: { id: "a1", authority: "mock-a1" }, amount: money(1000, "IRR") },
-      expect: { status: "already-verified" },
+      expect: { status: "already-verified", "verifiedAmount.amount": 1000 },
     },
     {
       name: "parseCallback",

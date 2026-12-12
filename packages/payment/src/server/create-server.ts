@@ -8,6 +8,7 @@ import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/err
 import { createCallbackHandler } from "./callback.js";
 import { createCredentialsCache, type SealPrivateKey } from "./credentials-cache.js";
 import { callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
+import { createWorker, type PaymentWorker, type WorkerOptions } from "./worker.js";
 
 const CARD_TO_CARD_TYPE = "card-to-card";
 
@@ -87,6 +88,8 @@ export type PaymentServer = {
   handleCallback(attemptId: string, request: Request): Promise<Response>;
   submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;
   withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;
+  /** Starts the reconciler and task worker (spec 7.6). Run one per deployment. */
+  startWorker(options?: WorkerOptions): PaymentWorker;
 };
 
 type StartedAttempt = {
@@ -116,7 +119,7 @@ function assertUrl(name: string, value: string): void {
 }
 
 /**
- * The API side of the payment engine (spec 4, 7.1 to 7.3). It reaches CMS only through the
+ * The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS only through the
  * `paymentContract` operations client, opens sealed credentials in memory and talks to providers
  * through the registered adapters.
  */
@@ -295,5 +298,6 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     handleCallback: createCallbackHandler(runtime),
     submitCardToCard: (input) => callCms(runtime.cms.submitCardToCard(input)),
     withdrawCardToCard: (input) => callCms(runtime.cms.withdrawCardToCard(input)),
+    startWorker: createWorker(runtime),
   };
 }

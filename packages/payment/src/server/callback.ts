@@ -2,7 +2,7 @@ import type { ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/ty
 import type { AttemptStatus } from "../core/status.js";
 
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, type ServerRuntime, withDeadline } from "./runtime.js";
+import { callCms, contextFor, credentialsFor, isTimeout, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
 
 /** The `status` query parameter of the result URL. */
 export type CallbackResultStatus = "paid" | "failed" | "cancelled" | "pending" | "error";
@@ -55,18 +55,6 @@ async function beginVerify(runtime: ServerRuntime, attemptId: string, peek: bool
     // Translate CMS refusals; the callback boundary logs once.
     throw isPaymentError(error) ? new CallbackRefused(error) : error;
   }
-}
-
-function toReport(adapter: PaymentAdapter, result: VerifyResult) {
-  return {
-    status: result.status,
-    ...(result.verifiedAmount === undefined ? {} : { verifiedAmount: result.verifiedAmount }),
-    ...(result.refNumber === undefined ? {} : { refNumber: result.refNumber }),
-    ...(result.cardMasked === undefined ? {} : { cardMasked: result.cardMasked }),
-    ...(result.failureCode === undefined ? {} : { failureCode: result.failureCode }),
-    ...(result.providerData === undefined ? {} : { providerData: adapter.redact(result.providerData) }),
-    ...(result.providerRef === undefined ? {} : { providerRef: result.providerRef }),
-  };
 }
 
 /**

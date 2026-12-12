@@ -2,7 +2,7 @@ import type { Logger } from "@nexload-sdk/logger";
 import type { InferOperationsClient } from "@nexload-sdk/payload-operations/client";
 import type { Money } from "@nexload-sdk/persian";
 
-import type { AdapterContext, InvoiceItem, ParsedCallback, PaymentAdapter } from "../adapter/types.js";
+import type { AdapterContext, InvoiceItem, ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/types.js";
 import type { paymentContract } from "../contract/index.js";
 import type { CredentialsCache } from "./credentials-cache.js";
 
@@ -117,5 +117,18 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
     fetch: runtime.fetch,
     signal,
     logger: runtime.log.child({ provider: adapter.descriptor.type }),
+  };
+}
+
+/** A provider verify or inquiry result as `recordVerification` takes it, with `providerData` redacted by the adapter. */
+export function toReport(adapter: PaymentAdapter, result: VerifyResult) {
+  return {
+    status: result.status,
+    ...(result.verifiedAmount === undefined ? {} : { verifiedAmount: result.verifiedAmount }),
+    ...(result.refNumber === undefined ? {} : { refNumber: result.refNumber }),
+    ...(result.cardMasked === undefined ? {} : { cardMasked: result.cardMasked }),
+    ...(result.failureCode === undefined ? {} : { failureCode: result.failureCode }),
+    ...(result.providerData === undefined ? {} : { providerData: adapter.redact(result.providerData) }),
+    ...(result.providerRef === undefined ? {} : { providerRef: result.providerRef }),
   };
 }
