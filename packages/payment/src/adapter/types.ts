@@ -1,0 +1,88 @@
+import type { z } from "zod";
+
+import type { Logger } from "@nexload-sdk/logger";
+import type { Money } from "@nexload-sdk/persian";
+
+import type { PaymentErrorCode } from "../core/errors.js";
+
+export type Redirect =
+  | { method: "GET"; url: string }
+  | { method: "POST"; url: string; fields: Record<string, string> };
+
+export type VerifyStatus = "paid" | "already-verified" | "pending" | "failed" | "cancelled" | "retryable";
+
+export type VerifyResult = {
+  status: VerifyStatus;
+  verifiedAmount?: Money;
+  refNumber?: string;
+  cardMasked?: string;
+  failureCode?: PaymentErrorCode | string;
+  providerData?: unknown;
+  providerRef?: Record<string, unknown>;
+};
+
+export type AdapterCapabilities = {
+  inquiry?: true;
+  eligibility?: true;
+  deliver?: true;
+  cancel?: true;
+  update?: true;
+  refund?: true;
+};
+
+export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
+  type: string;
+  unit: "IRR" | "IRT";
+  credentials: C;
+  capabilities: AdapterCapabilities;
+  timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
+  requiresItems: boolean;
+  testCredentials?: (c: z.output<C>) => boolean;
+};
+
+export type InvoiceItem = { id: string; title: string; quantity: number; unitPrice: Money };
+
+export type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
+
+export type ParsedCallback = {
+  authority?: string;
+  outcomeHint: "success" | "cancelled" | "failed" | "unknown";
+  providerRef?: Record<string, unknown>;
+};
+
+export type AdapterContext<C extends z.ZodObject = z.ZodObject> = {
+  credentials: z.output<C>;
+  mode: "sandbox" | "live";
+  attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };
+  amount: Money;
+  items?: InvoiceItem[];
+  customer?: { mobile: string; nationalCode?: string };
+  callbackUrl: string;
+  callback?: ParsedCallback;
+  fetch: typeof fetch;
+  signal: AbortSignal;
+  logger: Logger;
+};
+
+export type RequestResult = {
+  authority: string;
+  redirect: Redirect;
+  providerRef?: Record<string, unknown>;
+};
+
+export type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {
+  request(ctx: AdapterContext<C>): Promise<RequestResult>;
+  verify(ctx: AdapterContext<C>): Promise<VerifyResult>;
+  inquiry?(ctx: AdapterContext<C>): Promise<VerifyResult>;
+  eligibility?(ctx: AdapterContext<C>): Promise<{ eligible: boolean; reason?: string }>;
+  deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<void>;
+  cancel?(ctx: AdapterContext<C>): Promise<void>;
+  update?(ctx: AdapterContext<C>): Promise<void>;
+  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<{ refNumber?: string }>;
+  parseCallback(request: Request): Promise<ParsedCallback>;
+  redact(raw: unknown): unknown;
+};
+
+export type PaymentAdapter<C extends z.ZodObject = z.ZodObject> = AdapterImplementation<C> & {
+  readonly descriptor: AdapterDescriptor<C>;
+};
