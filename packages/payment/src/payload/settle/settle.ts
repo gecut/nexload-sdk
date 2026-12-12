@@ -10,6 +10,7 @@ import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
+import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
 import { transition, withTransaction } from "../db/transitions.js";
@@ -48,8 +49,10 @@ export type VerificationRow = {
 
 export type SettleResult = { attemptStatus: AttemptStatus; invoiceStatus: InvoiceStatus };
 
-/** Attempt statuses a confirmed payment can settle: gateway (callback or reconciler) and card-to-card review. */
-const SETTLEABLE: readonly AttemptStatus[] = ["redirected", "verifying", "awaiting-review"];
+/** Attempt statuses a confirmed payment settles: gateway (callback or reconciler) and card-to-card review. */
+const LIVE: readonly AttemptStatus[] = ["redirected", "verifying", "awaiting-review"];
+/** Ended gateway statuses a provider success still settles: the money moved, so it is never dropped. */
+const ENDED_GATEWAY: readonly AttemptStatus[] = ["failed", "cancelled", "expired"];
 /** Invoice statuses a confirmed payment pays. Anything else, or an expired invoice, is a late success (spec 7.5). */
 const PAYABLE_INVOICE: readonly InvoiceStatus[] = ["open", "awaiting-review"];
 
@@ -92,17 +95,35 @@ type Settled = SettleResult & { outcome: "paid" | "late" | "raced"; invoiceId: s
 
 async function settle(req: PayloadRequest, attempt: StoredAttempt, verification: SuccessfulVerification, options: SettleOptions): Promise<Settled> {
   const providerRef = { ...attempt.providerRef, ...verification.providerRef };
-  // Claiming the attempt first makes this request the only one that settles it: a concurrent
+  const attemptId = String(attempt.id);
+  const claim = (from: readonly AttemptStatus[]) =>
+    transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, from, {
+      status: "paid",
+      ...(verification.providerRef === undefined ? {} : { providerRef }),
+    });
+  // Claiming the attempt makes this request the only one that settles it: a concurrent
   // confirmation finds the status moved and writes nothing.
-  const claimed = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, SETTLEABLE, {
-    status: "paid",
-    ...(verification.providerRef === undefined ? {} : { providerRef }),
-  });
+  let claimed = await claim(LIVE);
 
   if (!claimed) {
-    const current = await loadAttempt(req, String(attempt.id));
+    const current = await loadAttempt(req, attemptId);
+    const ended = current.status !== "paid" && attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE && ENDED_GATEWAY.includes(current.status);
 
-    if (current.status !== "paid") throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), status: current.status });
+    if (ended) {
+      // Failed, cancelled or expired first (earlier report, concurrent failure, reconciler), yet the provider confirms.
+      options.logger.warn(
+        { event: "payment.attempt.paid_after_end", attemptId, status: current.status, provider: verification.provider },
+        "Provider confirmed a payment for an attempt that had already ended; settling it",
+      );
+      // Ended statuses only move to `paid`, so one retry from the status just read is enough.
+      claimed = await claim([current.status]);
+    }
+  }
+
+  if (!claimed) {
+    const current = await loadAttempt(req, attemptId);
+
+    if (current.status !== "paid") throw new PaymentError("INVALID_TRANSITION", { attemptId, status: current.status });
 
     const invoice = await loadInvoice(req, String(current.invoice));
 
@@ -158,7 +179,9 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
  * `paidAmount` (the attempt's payable amount) and `delivery.status`. When the invoice cannot take
  * the payment any more (cancelled, expired, already paid by another attempt) it is left unchanged
  * and `onInvoicePaidLate` is written instead of `onInvoicePaid`; a BNPL type also gets a `cancel`
- * task (spec 7.5). If another request settled the attempt first, returns the current statuses.
+ * task (spec 7.5). A gateway attempt that already failed, was cancelled or expired is still settled
+ * (warn-logged): the provider holds the money. If another request settled the attempt first,
+ * returns the current statuses.
  */
 export async function markPaid(
   req: PayloadRequest,

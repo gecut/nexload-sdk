@@ -11,6 +11,11 @@ test("attempt transitions", () => {
   assert.equal(canTransitionAttempt("awaiting-review", "rejected"), true);
   assert.equal(canTransitionAttempt("paid", "failed"), false);
   assert.equal(canTransitionAttempt("rejected", "paid"), false);
+  // A provider success after the attempt ended is still a payment (money moved).
+  assert.equal(canTransitionAttempt("failed", "paid"), true);
+  assert.equal(canTransitionAttempt("cancelled", "paid"), true);
+  assert.equal(canTransitionAttempt("expired", "paid"), true);
+  assert.equal(canTransitionAttempt("failed", "cancelled"), false);
 });
 
 test("invoice transitions", () => {

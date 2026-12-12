@@ -240,14 +240,72 @@ test("failed and cancelled results end the attempt and keep the invoice open", a
   assert.equal((await eventsFor(cancelled.invoiceId, "onAttemptFailed")).length, 0);
 });
 
-test("a success for an attempt that already ended is refused and logged", async () => {
-  const { attemptId } = await h.verifying();
+const successRows = (attemptId) => h.count("payment-verifications", { and: [{ attempt: { equals: attemptId } }, { successKey: { exists: true } }] });
 
-  await h.record(attemptId, { status: "cancelled" });
+test("a success after the attempt ended pays an invoice that is still open", async () => {
+  const endings = [
+    (attemptId) => h.record(attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" }),
+    (attemptId) => h.record(attemptId, { status: "cancelled" }),
+    (attemptId) => h.payload.update({ collection: "payment-attempts", id: attemptId, data: { status: "expired" } }),
+  ];
 
-  await assert.rejects(h.record(attemptId, paid()), operationCode("INVALID_TRANSITION"));
-  assert.equal(await h.count("payment-verifications", { and: [{ attempt: { equals: attemptId } }, { successKey: { exists: true } }] }), 0);
-  assert.equal(h.logs.some((entry) => entry.event === "payment.verification.unapplied" && entry.level === "error"), true);
+  for (const end of endings) {
+    const { attemptId, invoiceId, authority } = await h.verifying();
+
+    await end(attemptId);
+
+    assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId });
+
+    const success = await h.find("payment-verifications", { and: [{ attempt: { equals: attemptId } }, { successKey: { exists: true } }] });
+
+    assert.equal(success.length, 1);
+    assert.equal(success[0].successKey, `mock:${authority}`);
+    assert.equal(success[0].outcome, "succeeded");
+    assert.equal(String((await h.getInvoice(invoiceId)).paidAttempt), attemptId);
+    assert.equal((await eventsFor(invoiceId, "onInvoicePaid")).length, 1);
+    assert.equal((await eventsFor(invoiceId, "onInvoicePaidLate")).length, 0);
+    assert.equal(h.logs.some((entry) => entry.event === "payment.attempt.paid_after_end" && entry.attemptId === attemptId && entry.level === "warn"), true);
+
+    // Repeating the success changes nothing.
+    assert.equal((await h.record(attemptId, paid())).attemptStatus, "paid");
+    assert.equal(await successRows(attemptId), 1);
+  }
+});
+
+test("a success after the attempt failed, on an invoice another attempt paid → onInvoicePaidLate", async () => {
+  const first = await h.verifying();
+  const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "late-after-fail", isEnabled: true, mode: "sandbox" } });
+  const second = await h.client.payment.startAttempt(
+    { ownerId: String(h.owner.id), invoiceId: first.invoiceId, methodId: String(method.id), idempotencyKey: "k-late-after-fail", expectedPayable: money(1_000_000) },
+    auth,
+  );
+
+  await h.client.payment.attachAuthority({ attemptId: second.attemptId, authority: "AUTH-late-after-fail", redirect: { method: "GET", url: "https://mock.test/y" } }, auth);
+  await h.begin(second.attemptId);
+  await h.record(second.attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" });
+  await h.record(first.attemptId, paid());
+
+  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId });
+  assert.equal(await successRows(second.attemptId), 1);
+  assert.equal(String((await h.getInvoice(first.invoiceId)).paidAttempt), first.attemptId);
+  assert.equal((await eventsFor(first.invoiceId, "onInvoicePaid")).length, 1);
+  assert.equal((await eventsFor(first.invoiceId, "onInvoicePaidLate")).length, 1);
+});
+
+test("a success is refused only for an attempt that never reached the provider", async () => {
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "no-auth", isEnabled: true, mode: "sandbox" } });
+  const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-no-auth" }, owner: h.owner.id, amount: money(1_000) });
+  const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
+  const started = await h.client.payment.startAttempt(
+    { ownerId: String(h.owner.id), invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: "k-no-auth", expectedPayable: money(1_000) },
+    auth,
+  );
+
+  await h.fail(started.attemptId, "GATEWAY_TIMEOUT");
+
+  // No authority was ever issued, so no provider can have confirmed this attempt.
+  await assert.rejects(h.record(started.attemptId, paid(money(1_000))), operationCode("INVALID_TRANSITION"));
 });
 
 test("requiresItems mismatch queues cancel task", async () => {

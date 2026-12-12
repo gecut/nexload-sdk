@@ -31,27 +31,44 @@ test("two concurrent successes → one successKey row, one event", async () => {
   }
 });
 
-test("a concurrent success and failure leave one consistent outcome", async () => {
+test("a concurrent success and failure: the success is always recorded", async () => {
   for (let round = 0; round < 5; round += 1) {
     const { attemptId, invoiceId } = await c.verifying();
     const results = await Promise.allSettled([c.record(attemptId, paid()), c.record(attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" })]);
-    const attempt = await c.getAttempt(attemptId);
-    const invoice = await c.getInvoice(invoiceId);
 
-    assert.equal(await c.count("payment-verifications", { attempt: { equals: attemptId } }), 1);
-
-    if (attempt.status === "paid") {
-      // The success won; the failure report saw a settled attempt and changed nothing.
-      assert.equal(results.every((result) => result.status === "fulfilled"), true);
-      assert.equal(invoice.status, "paid");
-      assert.equal(await successRows(attemptId), 1);
-      assert.equal(await events(invoiceId, "onAttemptFailed"), 0);
-    } else {
-      // The failure won; the success is refused, never applied.
-      assert.equal(attempt.status, "failed");
-      assert.equal(invoice.status, "open");
-      assert.equal(await successRows(attemptId), 0);
-      assert.equal(await events(invoiceId, "onInvoicePaid"), 0);
-    }
+    for (const result of results) assert.equal(result.status, "fulfilled", String(result.reason));
+    assert.equal((await c.getAttempt(attemptId)).status, "paid");
+    assert.equal((await c.getInvoice(invoiceId)).status, "paid");
+    assert.equal(await successRows(attemptId), 1);
+    assert.equal(await events(invoiceId, "onInvoicePaid"), 1);
   }
+});
+
+test("race where the failure wins the first claim → success still recorded", async () => {
+  const { attemptId, invoiceId } = await c.verifying();
+  const hooks = c.payload.collections["payment-attempts"].config.hooks;
+  let armed = true;
+  // The success request reads the attempt as `verifying`; before it claims, the failure commits.
+  const failFirst = async ({ doc }) => {
+    if (armed && String(doc.id) === attemptId) {
+      armed = false;
+      await c.record(attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" });
+    }
+
+    return doc;
+  };
+
+  hooks.afterRead = [...(hooks.afterRead ?? []), failFirst];
+
+  try {
+    assert.deepEqual(await c.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId });
+  } finally {
+    hooks.afterRead = hooks.afterRead.filter((hook) => hook !== failFirst);
+  }
+
+  assert.equal(armed, false);
+  assert.equal(await events(invoiceId, "onAttemptFailed"), 1);
+  assert.equal(await successRows(attemptId), 1);
+  assert.equal(await events(invoiceId, "onInvoicePaid"), 1);
+  assert.equal(c.logs.some((entry) => entry.event === "payment.attempt.paid_after_end" && entry.attemptId === attemptId), true);
 });

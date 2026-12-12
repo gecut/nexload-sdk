@@ -17,9 +17,11 @@ const attemptTransitions: Record<AttemptStatus, readonly AttemptStatus[]> = {
   verifying: ["verifying", "paid", "failed", "cancelled", "expired"],
   "awaiting-review": ["paid", "rejected", "cancelled"],
   paid: [],
-  failed: [],
-  cancelled: [],
-  expired: [],
+  // A provider success after the attempt ended is still a payment: the money moved (spec 7.5).
+  failed: ["paid"],
+  cancelled: ["paid"],
+  expired: ["paid"],
+  // Card-to-card only; a rejected submission is never paid.
   rejected: [],
 };
 
