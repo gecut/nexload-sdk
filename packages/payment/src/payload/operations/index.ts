@@ -4,12 +4,15 @@ import type { CMSOperationHandlers } from "@nexload-sdk/payload-operations/serve
 
 import type { paymentContract } from "../../contract/index.js";
 
-import { isPaymentError, PaymentError } from "../../core/errors.js";
+import { isPaymentError } from "../../core/errors.js";
 import { attachAuthority, type AttachAuthorityInput } from "./attach-authority.js";
 import { beginVerify } from "./begin-verify.js";
+import { claimTasks } from "./claim-tasks.js";
 import { failAttempt } from "./fail-attempt.js";
 import { listMethods } from "./list-methods.js";
+import { listStuckAttempts } from "./list-stuck-attempts.js";
 import { recordVerification, type RecordVerificationInput } from "./record-verification.js";
+import { reportTask, type ReportTaskInput } from "./report-task.js";
 import { startAttempt, type StartAttemptInput, type StartAttemptOptions } from "./start-attempt.js";
 import { type CardToCardOptions, submitCardToCard, type SubmitCardToCardInput } from "./submit-card-to-card.js";
 import { withdrawCardToCard } from "./withdraw-card-to-card.js";
@@ -41,12 +44,8 @@ function withPaymentErrors<H extends AnyHandler>(handler: H): H {
   }) as H;
 }
 
-const notImplemented: AnyHandler = () => Promise.reject(new PaymentError("INVALID_TRANSITION"));
-
-/** Handlers for `paymentContract`. Operations land in later tasks; until then each refuses with `INVALID_TRANSITION`. */
+/** Handlers for `paymentContract`. */
 export function createOperationHandlers(options: StartAttemptOptions & CardToCardOptions): CMSOperationHandlers<PaymentOperations> {
-  const stub = withPaymentErrors(notImplemented);
-
   return {
     payment: {
       listMethods: withPaymentErrors(({ req, input }) => listMethods(req, input as { invoiceId: string; ownerId: string }, options)),
@@ -57,9 +56,9 @@ export function createOperationHandlers(options: StartAttemptOptions & CardToCar
       recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),
       submitCardToCard: withPaymentErrors(({ req, input }) => submitCardToCard(req, input as SubmitCardToCardInput, options)),
       withdrawCardToCard: withPaymentErrors(({ req, input }) => withdrawCardToCard(req, input as { attemptId: string; ownerId: string }, options)),
-      listStuckAttempts: stub,
-      claimTasks: stub,
-      reportTask: stub,
+      listStuckAttempts: withPaymentErrors(({ req, input }) => listStuckAttempts(req, input as { limit: number }, options)),
+      claimTasks: withPaymentErrors(({ req, input }) => claimTasks(req, input as { limit: number; leaseMs: number })),
+      reportTask: withPaymentErrors(({ req, input }) => reportTask(req, input as ReportTaskInput, options)),
     },
   } as unknown as CMSOperationHandlers<PaymentOperations>;
 }

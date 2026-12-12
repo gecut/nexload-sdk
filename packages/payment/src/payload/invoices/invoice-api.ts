@@ -6,7 +6,8 @@ import type { InvoiceItem } from "../../adapter/types.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
-import { transition } from "../db/transitions.js";
+import { claimField, transition, withTransaction } from "../db/transitions.js";
+import { queueTask } from "../tasks/queue.js";
 
 export type InvoiceStatus = "open" | "awaiting-review" | "paid" | "partially-refunded" | "refunded" | "cancelled";
 
@@ -30,7 +31,10 @@ export type CreateInvoiceInput = {
 
 export type StoredMoney = { amount?: number | null; unit?: string | null } | null | undefined;
 type StoredItem = { itemId: string; title: string; quantity: number; unitPrice: StoredMoney };
-type StoredInvoice = {
+export type DeliveryStatus = "not-required" | "pending" | "queued" | "delivered" | "failed";
+
+/** An invoice row as Payload returns it at depth 0 (or with a populated owner). */
+export type StoredInvoice = {
   id: string | number;
   ref: { type: string; refId: string };
   owner: string | number | { id: string | number };
@@ -38,6 +42,10 @@ type StoredInvoice = {
   items?: StoredItem[] | null;
   status: InvoiceStatus;
   expiresAt?: string | null;
+  paidAttempt?: string | number | null;
+  paidAmount?: StoredMoney;
+  refundedAmount?: StoredMoney;
+  delivery?: { status?: DeliveryStatus | null; deliveredAt?: string | null; invoiceNumber?: string | null } | null;
 };
 
 /** Reads a stored `Money` group; throws when the row holds something else. */
@@ -143,7 +151,8 @@ export async function cancelInvoice(req: PayloadRequest, id: string): Promise<In
   return toInvoice(doc);
 }
 
-async function findInvoice(req: PayloadRequest, invoiceId: string): Promise<Invoice | undefined> {
+/** The stored invoice row, or undefined when there is none. */
+export async function loadInvoiceRow(req: PayloadRequest, invoiceId: string | number): Promise<StoredInvoice | undefined> {
   const found = await req.payload.find({
     collection: INVOICES_SLUG as never,
     where: { id: { equals: invoiceId } },
@@ -153,7 +162,12 @@ async function findInvoice(req: PayloadRequest, invoiceId: string): Promise<Invo
     req,
     overrideAccess: true,
   });
-  const doc = found.docs[0] as unknown as StoredInvoice | undefined;
+
+  return found.docs[0] as unknown as StoredInvoice | undefined;
+}
+
+async function findInvoice(req: PayloadRequest, invoiceId: string): Promise<Invoice | undefined> {
+  const doc = await loadInvoiceRow(req, invoiceId);
 
   return doc ? toInvoice(doc) : undefined;
 }
@@ -192,4 +206,54 @@ export async function loadPayableInvoice(req: PayloadRequest, invoiceId: string,
   assertPayable(invoice);
 
   return invoice;
+}
+
+export type MarkDeliveredInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
+
+/** Delivery statuses `markDelivered` accepts: never delivered, or the last provider Delivery failed for good. */
+const DELIVERABLE: readonly DeliveryStatus[] = ["pending", "failed"];
+
+function assertDeliveryInput(input: MarkDeliveredInput): void {
+  if (!(input.deliveredAt instanceof Date) || Number.isNaN(input.deliveredAt.getTime())) throw new TypeError("markDelivered: deliveredAt must be a valid Date.");
+  if (typeof input.invoiceNumber !== "string" || input.invoiceNumber.trim().length === 0) throw new TypeError("markDelivered: invoiceNumber is required.");
+  if (!Array.isArray(input.products) || input.products.length === 0 || input.products.some((p) => typeof p !== "string" || p.trim().length === 0)) {
+    throw new TypeError("markDelivered: products must be a non-empty list of names.");
+  }
+}
+
+/**
+ * The host reports fulfilment of a paid invoice whose provider settles only after Delivery (spec
+ * 7.8): `delivery.status` moves `pending | failed → queued` as one conditional update, the delivery
+ * details are stored, and a `deliver` task is queued for API's worker, in one transaction. Any other
+ * delivery status (`not-required`, already `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the
+ * provider ignores new data on a second Delivery, so it is never sent twice. Malformed input is a
+ * `TypeError`.
+ */
+export async function markDelivered(req: PayloadRequest, invoiceId: string, input: MarkDeliveredInput): Promise<Invoice> {
+  assertDeliveryInput(input);
+
+  return withTransaction(req, async () => {
+    const row = await loadInvoiceRow(req, invoiceId);
+
+    if (!row) throw new TypeError(`markDelivered: invoice ${invoiceId} does not exist.`);
+
+    const claimed = row.paidAttempt !== null && row.paidAttempt !== undefined && (await claimField(req, INVOICES_SLUG, row.id, "delivery_status", DELIVERABLE, "queued"));
+
+    if (!claimed) throw new PaymentError("DELIVERY_NOT_PENDING", { invoiceId, deliveryStatus: row.delivery?.status ?? null });
+
+    const deliveredAt = input.deliveredAt.toISOString();
+    const invoiceNumber = input.invoiceNumber.trim();
+    const doc = await req.payload.update({
+      collection: INVOICES_SLUG as never,
+      id: row.id,
+      data: { delivery: { status: "queued", deliveredAt, invoiceNumber } } as never,
+      req,
+      overrideAccess: true,
+      depth: 0,
+    });
+
+    await queueTask(req, "deliver", row.paidAttempt as string | number, { deliveredAt, invoiceNumber, products: [...input.products] });
+
+    return toInvoice(doc as unknown as StoredInvoice);
+  });
 }

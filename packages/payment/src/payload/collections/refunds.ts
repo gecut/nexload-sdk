@@ -15,11 +15,16 @@ export function refundsCollection({ access, reviewerCollection }: CollectionCont
     fields: [
       { name: "invoice", type: "relationship", relationTo: "payment-invoices", required: true, index: true },
       { name: "attempt", type: "relationship", relationTo: "payment-attempts", required: true, index: true },
+      // What is returned to the payer: the base share plus its pro-rata share of the method adjustment.
       moneyField("amount", { required: true }),
+      // The base (pre-adjustment) share, so later refunds know how much of the base is left.
+      moneyField("baseAmount", { required: true }),
       { name: "reason", type: "textarea" },
       { name: "kind", type: "select", required: true, options: ["manual", "provider"] },
       { name: "status", type: "select", required: true, defaultValue: "recorded", index: true, options: ["recorded", "queued", "succeeded", "failed"] },
       { name: "recordedBy", type: "relationship", relationTo: reviewerCollection },
+      // Refunded invoice lines `{ id, quantity }`, when the admin named them.
+      jsonField("items"),
       jsonField("providerData"),
     ],
   };

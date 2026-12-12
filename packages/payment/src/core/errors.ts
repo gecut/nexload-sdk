@@ -18,6 +18,7 @@ export type PaymentErrorCode =
   | "SEAL_KEY_UNKNOWN"
   | "SEAL_INVALID"
   | "REFUND_EXCEEDS_PAID"
+  | "REFUND_NOT_SUPPORTED"
   | "DELIVERY_NOT_PENDING"
   | "ITEMS_SUM_MISMATCH";
 
@@ -41,6 +42,7 @@ export const paymentErrorMessagesFa: Record<PaymentErrorCode, string> = {
   SEAL_KEY_UNKNOWN: "کلید رمزنگاری اطلاعات درگاه شناخته نشد.",
   SEAL_INVALID: "اطلاعات رمزنگاری‌شده درگاه معتبر نیست.",
   REFUND_EXCEEDS_PAID: "مبلغ بازگشت وجه بیشتر از مبلغ پرداخت‌شده است.",
+  REFUND_NOT_SUPPORTED: "این روش پرداخت بازگشت وجه از طریق درگاه را پشتیبانی نمی‌کند.",
   DELIVERY_NOT_PENDING: "این فاکتور در انتظار تحویل نیست.",
   ITEMS_SUM_MISMATCH: "جمع اقلام فاکتور با مبلغ کل مطابقت ندارد.",
 };

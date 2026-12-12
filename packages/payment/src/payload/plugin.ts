@@ -1,4 +1,4 @@
-import type { Config, Plugin } from "payload";
+import type { Config, Endpoint, Plugin } from "payload";
 
 import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
@@ -7,15 +7,15 @@ import type { CollectionContext } from "./collections/shared.js";
 
 import { paymentContract } from "../contract/index.js";
 import { createAccess, hasServiceToken } from "./access.js";
-import { cardToCardReviewEndpoints } from "./admin-endpoints.js";
+import { cardToCardReviewEndpoints, refundEndpoints, taskRetryEndpoints } from "./admin-endpoints.js";
 import { reviewOverdueTask } from "./card-to-card/jobs.js";
 import { guardReceiptCollection } from "./card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG, attemptsCollection } from "./collections/attempts.js";
 import { eventsCollection } from "./collections/events.js";
-import { invoicesCollection } from "./collections/invoices.js";
+import { INVOICES_SLUG, invoicesCollection } from "./collections/invoices.js";
 import { methodsCollection } from "./collections/methods.js";
 import { refundsCollection } from "./collections/refunds.js";
-import { tasksCollection } from "./collections/tasks.js";
+import { TASKS_SLUG, tasksCollection } from "./collections/tasks.js";
 import { verificationsCollection } from "./collections/verifications.js";
 import { redispatchEventsTask } from "./events/jobs.js";
 import { EVENT_RUNTIME_KEY } from "./events/runtime.js";
@@ -42,12 +42,18 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       receiptUploadCollection: options.receiptUploadCollection,
       sealPublicKey: options.sealPublicKey,
     };
-    const reviewEndpoints = cardToCardReviewEndpoints({
+    const adminOptions = {
       isAdmin: options.isAdmin,
       reviewerCollection: context.reviewerCollection,
       methodTypes: options.methodTypes,
       logger: log,
-    });
+    };
+    // Admin action endpoints, mounted on the collection they act on.
+    const adminEndpoints: Record<string, Endpoint[]> = {
+      [ATTEMPTS_SLUG]: cardToCardReviewEndpoints(adminOptions),
+      [INVOICES_SLUG]: refundEndpoints(adminOptions),
+      [TASKS_SLUG]: taskRetryEndpoints(adminOptions),
+    };
     const hostCollections = (config.collections ?? []).map((collection) =>
       collection.slug === options.receiptUploadCollection
         ? guardReceiptCollection(collection, { isAdmin: options.isAdmin, ownerCollection: options.ownerCollection })
@@ -64,7 +70,9 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
     ].map((collection) => {
       const built = collection(context);
 
-      return built.slug === ATTEMPTS_SLUG ? { ...built, endpoints: [...(built.endpoints || []), ...reviewEndpoints] } : built;
+      const extra = adminEndpoints[built.slug];
+
+      return extra ? { ...built, endpoints: [...(built.endpoints || []), ...extra] } : built;
     });
     const endpoints = createPayloadEndpoints({
       operations: paymentContract,

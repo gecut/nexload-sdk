@@ -1,5 +1,5 @@
 export { transition } from "./db/transitions.js";
-export { cancelInvoice, createInvoice, type CreateInvoiceInput, type Invoice } from "./invoices/invoice-api.js";
+export { cancelInvoice, createInvoice, type CreateInvoiceInput, type Invoice, markDelivered, type MarkDeliveredInput } from "./invoices/invoice-api.js";
 export {
   type PaymentEvent,
   type PaymentEventHandlers,

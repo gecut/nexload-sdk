@@ -11,11 +11,11 @@ import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { TASKS_SLUG } from "../collections/tasks.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
 import { transition, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, readMoney } from "../invoices/invoice-api.js";
+import { queueTask } from "../tasks/queue.js";
 
 /** What settling needs from the resolved plugin options. */
 export type SettleOptions = {
@@ -69,13 +69,7 @@ export async function insertVerification(req: PayloadRequest, attemptId: string 
 
 /** Queues a provider `cancel` so a BNPL loan is not left active for a payment we will not keep. */
 export async function queueCancelTask(req: PayloadRequest, attemptId: string | number, reason: string): Promise<void> {
-  await req.payload.create({
-    collection: TASKS_SLUG as never,
-    data: { kind: "cancel", attempt: attemptId, status: "queued", payload: { reason } } as never,
-    req,
-    overrideAccess: true,
-    depth: 0,
-  });
+  await queueTask(req, "cancel", attemptId, { reason });
 }
 
 function isLate(invoice: Invoice, now: Date): boolean {

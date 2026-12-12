@@ -42,6 +42,7 @@ const errorDefinitions: Record<PaymentErrorCode, ErrorDefinition> = {
   SEAL_KEY_UNKNOWN: { message: "Seal key is unknown.", status: 422 },
   SEAL_INVALID: { message: "Sealed credentials are invalid.", status: 422 },
   REFUND_EXCEEDS_PAID: { message: "Refund exceeds the paid amount.", status: 409 },
+  REFUND_NOT_SUPPORTED: { message: "Payment method cannot refund through the provider.", status: 400 },
   DELIVERY_NOT_PENDING: { message: "Invoice is not awaiting delivery.", status: 409 },
   ITEMS_SUM_MISMATCH: { message: "Item totals do not match the invoice amount.", status: 422 },
 };

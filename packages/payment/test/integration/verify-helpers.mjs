@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createLocalReq } from "payload";
+import { createLocalReq, createPayloadRequest } from "payload";
 
 import { isPaymentError, mockDescriptor } from "../../dist/index.js";
 import { createInvoice } from "../../dist/payload/index.js";
@@ -38,12 +38,12 @@ export async function setup(options = {}) {
     count: (collection, where) => payload.count({ collection, where }).then((r) => r.totalDocs),
 
     /** Creates an invoice and a method, starts an attempt and attaches an authority: the attempt is `redirected`. */
-    async redirected({ type = "mock", amount = money(1_000_000), items, providerRef } = {}) {
+    async redirected({ type = "mock", amount = money(1_000_000), payable = amount, items, providerRef, methodData = {} } = {}) {
       seq += 1;
-      const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox" } });
+      const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox", ...methodData } });
       const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: `o-${seq}` }, owner: owner.id, amount, ...(items ? { items } : {}) });
       const started = await client.payment.startAttempt(
-        { ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: `k-${seq}`, expectedPayable: amount },
+        { ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: `k-${seq}`, expectedPayable: payable },
         auth,
       );
       const authority = `AUTH-${seq}`;
@@ -53,7 +53,7 @@ export async function setup(options = {}) {
         auth,
       );
 
-      return { attemptId: started.attemptId, invoiceId: invoice.id, authority, type };
+      return { attemptId: started.attemptId, invoiceId: invoice.id, methodId: String(method.id), authority, type };
     },
 
     /** As `redirected`, then `beginVerify`: the attempt is `verifying`. */
@@ -63,6 +63,38 @@ export async function setup(options = {}) {
       await h.begin(attempt.attemptId);
 
       return attempt;
+    },
+
+    /** Calls a collection endpoint `POST /api/<collection>/:id/<action>` as Payload's REST router would, as `user` (or anonymous). */
+    async adminPost(collection, action, id, user, body = {}) {
+      const endpoint = payload.collections[collection].config.endpoints.find((e) => e.method === "post" && e.path === `/:id/${action}`);
+
+      assert.ok(endpoint, `no ${action} endpoint on ${collection}`);
+
+      const headers = { "Content-Type": "application/json" };
+
+      if (user) {
+        const { token } = await payload.login({ collection: "users", data: { email: user.email, password: "secret-password-123" } });
+
+        headers.Authorization = `JWT ${token}`;
+      }
+
+      const request = new Request(`http://localhost:3000/api/${collection}/${id}/${action}`, { method: "POST", headers, body: JSON.stringify(body) });
+      const req = await createPayloadRequest({ config: payload.config, request });
+
+      req.routeParams = { id: String(id) };
+
+      const response = await endpoint.handler(req);
+
+      return { status: response.status, body: await response.json() };
+    },
+
+    /** Sets raw columns on a row, bypassing hooks (for example to backdate `updatedAt`). */
+    async setColumns(collection, id, values) {
+      const db = payload.db;
+      const table = db.tables[db.tableNameMap.get(collection.replaceAll("-", "_"))];
+
+      await db.drizzle.update(table).set(values).where(db.operators.equals(table.id, id));
     },
 
     async destroy() {

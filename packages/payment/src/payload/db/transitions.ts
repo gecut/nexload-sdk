@@ -21,6 +21,8 @@ type DrizzleAdapter = {
     equals(column: unknown, value: unknown): Condition;
     in(column: unknown, values: unknown[]): Condition;
     isNull(column: unknown): Condition;
+    less_than(column: unknown, value: unknown): Condition;
+    or(...conditions: Condition[]): Condition;
   };
 };
 
@@ -50,17 +52,80 @@ async function resolveTarget(req: PayloadRequest, collection: string): Promise<T
   return { adapter, db, table };
 }
 
+/** The table column for `field`; throws for a field the collection does not store as one column. */
+function columnOf(target: Target, collection: string, field: string): unknown {
+  const column = target.table[field];
+
+  if (column === undefined) throw new TypeError(`transition: no column "${field}" on "${collection}".`);
+
+  return column;
+}
+
 /**
- * Atomically sets `status` where `id` matches and the current status is one of `from`.
- * Returns whether a row changed. Runs on the request's transaction when there is one.
+ * Atomically sets the column `field` to `to` where `id` matches and the column currently holds one
+ * of `from`. Returns whether a row changed. Runs on the request's transaction when there is one.
+ * `field` is the drizzle column key: a group field's `status` is `<group>_status`.
  */
-async function claimStatus(req: PayloadRequest, collection: string, id: string | number, from: readonly string[], to: string): Promise<boolean> {
+export async function claimField(
+  req: PayloadRequest,
+  collection: string,
+  id: string | number,
+  field: string,
+  from: readonly string[],
+  to: string,
+): Promise<boolean> {
+  const target = await resolveTarget(req, collection);
+  const { adapter, db, table } = target;
+  const column = columnOf(target, collection, field);
+  const { and, equals, in: inList } = adapter.operators;
+  const rows = await db
+    .update(table)
+    .set({ [field]: to })
+    .where(and(equals(table.id, id), inList(column, [...from])))
+    .returning({ id: table.id });
+
+  return rows.length > 0;
+}
+
+function claimStatus(req: PayloadRequest, collection: string, id: string | number, from: readonly string[], to: string): Promise<boolean> {
+  return claimField(req, collection, id, "status", from, to);
+}
+
+/**
+ * Holds a row for the rest of the request's transaction: a conditional write (it touches
+ * `updatedAt`) where `id` matches and the status is one of `statuses`. A concurrent holder waits
+ * until this transaction ends, then re-checks the status, so reads after the hold see every change
+ * committed before it. Returns whether the row was held (false: missing or in another status).
+ */
+export async function holdRow(req: PayloadRequest, collection: string, id: string | number, statuses: readonly string[]): Promise<boolean> {
   const { adapter, db, table } = await resolveTarget(req, collection);
   const { and, equals, in: inList } = adapter.operators;
   const rows = await db
     .update(table)
-    .set({ status: to })
-    .where(and(equals(table.id, id), inList(table.status, [...from])))
+    .set({ updatedAt: new Date().toISOString() })
+    .where(and(equals(table.id, id), inList(table.status, [...statuses])))
+    .returning({ id: table.id });
+
+  return rows.length > 0;
+}
+
+/**
+ * Claims a leased row: sets `status = 'claimed'` and `claimedAt = now` where `id` matches and the
+ * row is `queued`, or `claimed` with `claimedAt` before `leaseCutoff` (the holder's lease ran out).
+ * Returns whether this caller won the claim. `updatedAt` is left as it is.
+ */
+export async function claimLease(req: PayloadRequest, collection: string, id: string | number, now: Date, leaseCutoff: Date): Promise<boolean> {
+  const { adapter, db, table } = await resolveTarget(req, collection);
+  const { and, equals, less_than: lessThan, or } = adapter.operators;
+  const rows = await db
+    .update(table)
+    .set({ status: "claimed", claimedAt: now.toISOString() })
+    .where(
+      and(
+        equals(table.id, id),
+        or(equals(table.status, "queued"), and(equals(table.status, "claimed"), lessThan(table.claimedAt, leaseCutoff.toISOString()))),
+      ),
+    )
     .returning({ id: table.id });
 
   return rows.length > 0;
@@ -80,11 +145,9 @@ export async function claimUnset(
   value: string,
   statuses?: readonly string[],
 ): Promise<boolean> {
-  const { adapter, db, table } = await resolveTarget(req, collection);
-  const column = table[field];
-
-  if (column === undefined) throw new TypeError(`claimUnset: no column "${field}" on "${collection}".`);
-
+  const target = await resolveTarget(req, collection);
+  const { adapter, db, table } = target;
+  const column = columnOf(target, collection, field);
   const { and, equals, in: inList, isNull } = adapter.operators;
   const conditions = [equals(table.id, id), isNull(column), ...(statuses === undefined ? [] : [inList(table.status, [...statuses])])];
   const rows = await db
