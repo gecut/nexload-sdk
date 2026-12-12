@@ -3,12 +3,18 @@ import type { PayloadRequest } from "payload";
 import { convertMoney, type Money } from "@nexload-sdk/persian";
 
 import type { AdapterDescriptor } from "../../adapter/types.js";
-import type { ResolvedPaymentOptions } from "../options.js";
 
 import { computePayable } from "../../core/pricing.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { type Invoice, loadPayableInvoice } from "../invoice-api.js";
+import { type Invoice, loadPayableInvoice } from "../invoices/invoice-api.js";
+
+/** What listing needs from the resolved plugin options. */
+export type ListMethodsOptions = {
+  methodTypes: readonly AdapterDescriptor[];
+  roundingStep: Money;
+  cardToCardEnabled: boolean;
+};
 
 export type MethodOption = {
   methodId: string;
@@ -41,15 +47,22 @@ function storedMoney(value: StoredMethod["minAmount"]): Money | undefined {
   return { amount: value.amount, unit: value.unit };
 }
 
-/** The blob normal reads strip, read straight from the database. Only for types that need it. */
-async function readSealedCredentials(req: PayloadRequest, id: string | number): Promise<string | null> {
-  const raw = (await req.payload.db.findOne({
-    collection: METHODS_SLUG as never,
-    where: { id: { equals: id } },
-    req,
-  })) as { sealedCredentials?: string | null } | null;
+/** The blobs normal reads strip, read straight from the database in one query. */
+async function readSealedCredentials(req: PayloadRequest, ids: readonly (string | number)[]): Promise<Map<string, string | null>> {
+  const blobs = new Map<string, string | null>();
 
-  return raw?.sealedCredentials ?? null;
+  if (ids.length === 0) return blobs;
+
+  const raw = (await req.payload.db.find({
+    collection: METHODS_SLUG as never,
+    where: { id: { in: [...ids] } },
+    pagination: false,
+    req,
+  })) as { docs: { id: string | number; sealedCredentials?: string | null }[] };
+
+  for (const doc of raw.docs) blobs.set(String(doc.id), doc.sealedCredentials ?? null);
+
+  return blobs;
 }
 
 function withinBounds(method: StoredMethod, payable: Money): boolean {
@@ -67,7 +80,7 @@ function withinBounds(method: StoredMethod, payable: Money): boolean {
 export async function eligibleMethods(
   req: PayloadRequest,
   invoice: Invoice,
-  options: Pick<ResolvedPaymentOptions, "methodTypes" | "roundingStep" | "cardToCardEnabled">,
+  options: ListMethodsOptions,
 ): Promise<MethodOption[]> {
   const found = await req.payload.find({
     collection: METHODS_SLUG as never,
@@ -82,6 +95,7 @@ export async function eligibleMethods(
   const descriptors = new Map<string, AdapterDescriptor>(options.methodTypes.map((descriptor) => [descriptor.type, descriptor]));
   const hasItems = invoice.items.length > 0;
   const result: MethodOption[] = [];
+  const needsBlob: (string | number)[] = [];
 
   for (const method of found.docs as unknown as StoredMethod[]) {
     const isCardToCard = method.type === CARD_TO_CARD_TYPE;
@@ -120,17 +134,20 @@ export async function eligibleMethods(
       requiresItems,
       eligibilityCheck,
       mode: method.mode,
-      sealedCredentials: eligibilityCheck ? await readSealedCredentials(req, method.id) : null,
+      sealedCredentials: null,
     });
+    if (eligibilityCheck) needsBlob.push(method.id);
   }
 
-  return result;
+  const blobs = await readSealedCredentials(req, needsBlob);
+
+  return result.map((option) => (option.eligibilityCheck ? { ...option, sealedCredentials: blobs.get(option.methodId) ?? null } : option));
 }
 
 export async function listMethods(
   req: PayloadRequest,
   input: { invoiceId: string; ownerId: string },
-  options: Pick<ResolvedPaymentOptions, "methodTypes" | "roundingStep" | "cardToCardEnabled">,
+  options: ListMethodsOptions,
 ) {
   const invoice = await loadPayableInvoice(req, input.invoiceId, input.ownerId);
 

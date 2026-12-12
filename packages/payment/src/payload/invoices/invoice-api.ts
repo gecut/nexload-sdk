@@ -2,11 +2,11 @@ import type { PayloadRequest } from "payload";
 
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
-import type { InvoiceItem } from "../adapter/types.js";
+import type { InvoiceItem } from "../../adapter/types.js";
 
-import { PaymentError } from "../core/errors.js";
-import { INVOICES_SLUG } from "./collections/invoices.js";
-import { transition } from "./transitions.js";
+import { PaymentError } from "../../core/errors.js";
+import { INVOICES_SLUG } from "../collections/invoices.js";
+import { transition } from "../db/transitions.js";
 
 export type InvoiceStatus = "open" | "awaiting-review" | "paid" | "partially-refunded" | "refunded" | "cancelled";
 
@@ -68,15 +68,33 @@ export function toInvoice(doc: StoredInvoice): Invoice {
   };
 }
 
-/** Throws `ITEMS_SUM_MISMATCH` unless the line totals add up to `amount` exactly, in `amount`'s unit. */
+/**
+ * Throws `ITEMS_SUM_MISMATCH` unless every line is well formed (integer quantity >= 1, integer
+ * price >= 0) and the line totals add up to `amount` exactly, in `amount`'s unit. Bad input is
+ * the host's data, not a programmer error, so it is reported like a sum mismatch.
+ */
 export function assertItemsSum(amount: Money, items: readonly InvoiceItem[]): void {
   let sum = 0;
 
-  try {
-    for (const item of items) sum += item.quantity * convertMoney(item.unitPrice, amount.unit).amount;
-  } catch {
-    // A unit price that does not convert exactly can never add up to an integer total.
-    throw new PaymentError("ITEMS_SUM_MISMATCH", { expected: amount.amount });
+  for (const item of items) {
+    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+      throw new PaymentError("ITEMS_SUM_MISMATCH", { itemId: item.id, reason: "quantity" });
+    }
+    if (!Number.isSafeInteger(item.unitPrice.amount) || item.unitPrice.amount < 0) {
+      throw new PaymentError("ITEMS_SUM_MISMATCH", { itemId: item.id, reason: "unitPrice" });
+    }
+
+    let unitPrice: Money;
+
+    try {
+      unitPrice = convertMoney(item.unitPrice, amount.unit);
+    } catch (error) {
+      // `convertMoney` throws RangeError for a price that does not convert to a whole number.
+      if (!(error instanceof RangeError)) throw error;
+      throw new PaymentError("ITEMS_SUM_MISMATCH", { itemId: item.id, reason: "unitPrice" }, { cause: error });
+    }
+
+    sum += item.quantity * unitPrice.amount;
   }
 
   if (sum !== amount.amount) throw new PaymentError("ITEMS_SUM_MISMATCH", { expected: amount.amount, actual: sum });

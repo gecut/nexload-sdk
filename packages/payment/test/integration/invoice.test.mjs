@@ -186,3 +186,39 @@ test("method whose payable would be <= 0 is omitted", async () => {
 
   assert.deepEqual(r.methods.map((m) => m.title), ["Keeps"]);
 });
+
+test("malformed items are rejected even when totals cancel out", async () => {
+  const line = (id, quantity, amount) => ({ id, title: id, quantity, unitPrice: money(amount) });
+  const bad = [
+    [line("a", 1, 500), line("b", -1, 500)],
+    [line("a", 0, 500), line("b", 1, 0)],
+    [line("a", 1.5, 200), line("b", 1, 700)],
+    [line("a", 1, 500.5), line("b", 1, 499.5)],
+    [line("a", 1, -500), line("b", 1, 1500)],
+  ];
+
+  for (const list of bad) await assert.rejects(newInvoice({ amount: money(1000), items: list }), paymentCode("ITEMS_SUM_MISMATCH"));
+});
+
+test("fractional unit conversion is a mismatch; other errors are not swallowed", async () => {
+  // 15 IRR -> IRT is 1.5, not whole.
+  await assert.rejects(
+    newInvoice({ amount: money(10, "IRT"), items: [{ id: "a", title: "a", quantity: 1, unitPrice: money(15, "IRR") }] }),
+    paymentCode("ITEMS_SUM_MISMATCH"),
+  );
+  await assert.rejects(
+    newInvoice({ amount: money(10), items: [{ id: "a", title: "a", quantity: 1, unitPrice: null }] }),
+    (error) => !paymentCode("ITEMS_SUM_MISMATCH")(error),
+  );
+});
+
+test("listing reads each eligibility method's blob once, for several methods", async () => {
+  await resetMethods();
+
+  const a = await createMethod({ title: "A", type: "bnpl-test", sortOrder: 0, credentialsInput: { token: "a" } });
+  const b = await createMethod({ title: "B", type: "bnpl-test", sortOrder: 1, credentialsInput: { token: "b" } });
+  const invoice = await newInvoice({ amount: money(1000), items });
+  const r = await list({ invoiceId: invoice.id, ownerId });
+
+  assert.deepEqual(r.methods.map((m) => m.sealedCredentials), [(await rawMethod(a.id)).sealedCredentials, (await rawMethod(b.id)).sealedCredentials]);
+});
