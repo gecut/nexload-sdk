@@ -390,6 +390,43 @@ test("a repeated card-to-card start sends card details only while the attempt is
   assert.equal((await getAttempt(attemptId)).status, "cancelled", "a replay changes nothing");
 });
 
+test("start does not send the customer to CMS, which ignores it", async () => {
+  const real = createServiceClient(payload, serviceToken);
+  const sent = [];
+  const watched = {
+    payment: {
+      ...real.payment,
+      startAttempt: (input, ...rest) => {
+        sent.push(input);
+
+        return real.payment.startAttempt(input, ...rest);
+      },
+    },
+  };
+  const watchedServer = createPaymentServer({
+    cms: watched,
+    sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+    callbackUrl: CALLBACK_URL,
+    resultUrl: RESULT_URL,
+    adapters: [mockAdapter({ scenarios })],
+    logger: log.logger,
+  });
+  const method = await createMethod();
+  const invoice = await newInvoice();
+  const result = await watchedServer.start({
+    invoiceId: invoice.id,
+    methodId: String(method.id),
+    ownerId,
+    idempotencyKey: `cust-${(seq += 1)}`,
+    expectedPayable: money(1_000_000),
+    customer: { mobile: "09120000000" },
+  });
+
+  assert.equal(result.kind, "redirect");
+  assert.equal(sent.length, 1);
+  assert.equal("customer" in sent[0], false);
+});
+
 test("listMethods marks a timed-out eligibility check unavailable and strips credentials", async () => {
   await payload.delete({ collection: "payment-methods", where: { id: { exists: true } } });
   await createMethod({ title: "A mock" });

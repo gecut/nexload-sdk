@@ -273,7 +273,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
         ownerId: input.ownerId,
         idempotencyKey: input.idempotencyKey,
         expectedPayable: input.expectedPayable,
-        ...(input.customer ? { customer: input.customer } : {}),
+        // `customer` is not sent: only the provider adapter needs it, and CMS ignores it.
       }),
     );
     const { attemptId } = started;
