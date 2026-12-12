@@ -137,6 +137,65 @@ test("start with the same idempotency key returns the stored redirect", async ()
   assert.deepEqual(second.redirect, first.redirect);
 });
 
+/** Starts a gateway attempt with a known idempotency key, so a test can repeat the start. */
+async function startWithKey(idempotencyKey) {
+  const method = await createMethod();
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey, expectedPayable: money(1_000_000) };
+
+  return { input, first: await server.start(input) };
+}
+
+test("a repeated start of a failed attempt returns no stale redirect", async () => {
+  const { input, first } = await startWithKey("replay-failed");
+
+  await createServiceClient(payload, serviceToken).payment.failAttempt({ attemptId: first.attemptId, code: "GATEWAY_ERROR" });
+  await assert.rejects(server.start(input), (error) => {
+    paymentCode("INVALID_TRANSITION")(error);
+    assert.equal(error.details.status, "failed");
+
+    return true;
+  });
+});
+
+test("a repeated start of a paid attempt returns no stale redirect", async () => {
+  const { input, first } = await startWithKey("replay-paid");
+
+  assertResult(await callback(first.attemptId, { status: "success", authority: `mock-${first.attemptId}` }), first.attemptId, "paid");
+  await assert.rejects(server.start(input), (error) => {
+    paymentCode("INVALID_TRANSITION")(error);
+    assert.equal(error.details.status, "paid");
+
+    return true;
+  });
+});
+
+test("a CMS failure while recording a provider success answers pending and leaves the attempt verifying", async () => {
+  const client = createServiceClient(payload, serviceToken);
+  const failing = new Proxy(client.payment, {
+    get: (target, name) =>
+      name === "recordVerification"
+        ? async () => {
+            throw new Error("CMS unreachable");
+          }
+        : target[name],
+  });
+  const flaky = createPaymentServer({
+    cms: { payment: failing },
+    sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+    callbackUrl: CALLBACK_URL,
+    resultUrl: RESULT_URL,
+    adapters: [mockAdapter()],
+    logger: log.logger,
+  });
+  const { attemptId } = await redirected();
+  const response = await flaky.handleCallback(attemptId, new Request(`${CALLBACK_URL}/${attemptId}?status=success&authority=mock-${attemptId}`));
+
+  assertResult(response, attemptId, "pending");
+  assert.equal((await getAttempt(attemptId)).status, "verifying");
+  assert.equal(await countVerifications(attemptId), 0);
+});
+
 test("callback after start redirects 303 with status=paid and no-store", async () => {
   const { attemptId } = await redirected();
   const response = await callback(attemptId, { status: "success", authority: `mock-${attemptId}` });

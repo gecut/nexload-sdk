@@ -210,8 +210,11 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
       }
     } catch (error) {
       // Handled by failing the attempt; the refusal goes back to the caller.
-      await failAttempt(attemptId, isPaymentError(error) ? error.code : "INVALID_CREDENTIALS");
-      throw error;
+      // A non-payment error (for example a decrypt failure) may quote secret material: neither its message nor cause leaves.
+      const refusal = isPaymentError(error) ? error : new PaymentError("INVALID_CREDENTIALS", { attemptId });
+
+      await failAttempt(attemptId, refusal.code);
+      throw refusal;
     }
 
     const startedAt = Date.now();
@@ -271,12 +274,16 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     const { attemptId } = started;
 
     if (started.methodType === CARD_TO_CARD_TYPE) {
-      if (!started.card) throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-card" });
+      if (!started.card) {
+        await failAttempt(attemptId, "METHOD_UNAVAILABLE");
+        throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-card" });
+      }
 
       return { kind: "card-to-card", attemptId, card: started.card, payable: started.payable };
     }
-    // A repeated start of an attempt that already has its redirect returns it without a new provider call.
-    if (started.redirect) return { kind: "redirect", attemptId, redirect: started.redirect };
+    // A repeated start of an attempt still at the provider returns its redirect without a new provider call.
+    // Any later status (paid, failed, verifying, ...) must never send the customer back with a stale authority.
+    if (started.status === "redirected" && started.redirect) return { kind: "redirect", attemptId, redirect: started.redirect };
     if (started.status !== "created") throw new PaymentError("INVALID_TRANSITION", { attemptId, status: started.status });
 
     return requestRedirect(started, input.customer);
