@@ -370,3 +370,18 @@ test("submit refuses a receipt that is missing, another owner's, or already link
   await assert.rejects(submit(claim(strangerAttempt.attemptId, { ownerId: String(stranger.id), receiptId: "999999" })), operationCode("INVALID_TRANSITION"));
   assert.equal((await getAttempt(strangerAttempt.attemptId)).status, "created");
 });
+
+test("the database refuses one receipt on two attempts, and attempts without a receipt stay allowed", async () => {
+  const receipt = await uploadReceipt();
+  const first = await submitted();
+  const second = await submitted();
+  const db = payload.db;
+  const table = db.tables[db.tableNameMap.get("payment_attempts")];
+  const link = (attemptId) => db.drizzle.update(table).set({ receipt: receipt.id }).where(db.operators.equals(table.id, attemptId));
+
+  // Bypasses claimReceipt, as two concurrent submits that both passed its check would.
+  await link(first.attemptId);
+  await assert.rejects(link(second.attemptId), (error) => /UNIQUE/i.test(String(error.cause?.message ?? error.message)));
+  assert.equal((await getAttempt(second.attemptId)).receipt ?? null, null);
+  assert.ok((await find("payment-attempts", { receipt: { exists: false } })).length >= 2, "many attempts keep no receipt");
+});

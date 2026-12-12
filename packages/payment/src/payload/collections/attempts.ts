@@ -56,7 +56,11 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
     readOnlyDate("overdueNotifiedAt"),
     ...(receiptUploadCollection === undefined
       ? []
-      : [{ name: "receipt", type: "upload", relationTo: receiptUploadCollection } satisfies Field]),
+      : [
+          // Unique, so two concurrent submits cannot link one receipt to two attempts. Unset stays
+          // allowed on many rows: SQLite and PostgreSQL unique indexes treat NULLs as distinct.
+          { name: "receipt", type: "upload", relationTo: receiptUploadCollection, unique: true } satisfies Field,
+        ]),
     { name: "reviewedBy", type: "relationship", relationTo: reviewerCollection },
     readOnlyDate("reviewedAt"),
     { name: "rejectReason", type: "textarea" },
