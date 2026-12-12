@@ -48,6 +48,39 @@ test("beginVerify refuses an attempt with no authority and a missing attempt", a
   await assert.rejects(h.begin("999999"), operationCode("ATTEMPT_NOT_FOUND"));
 });
 
+test("beginVerify on an ended attempt with an authority returns verify and leaves its status", async () => {
+  for (const status of ["expired", "failed", "cancelled"]) {
+    const { attemptId, invoiceId, authority } = await h.redirected();
+
+    // For example the TTL ran out while the customer was still at the gateway.
+    await h.payload.update({ collection: "payment-attempts", id: attemptId, data: { status } });
+
+    const r = await h.begin(attemptId);
+
+    assert.equal(r.state, "verify", status);
+    assert.equal(r.authority, authority);
+    assert.deepEqual(r.payable, money(1_000_000));
+    assert.equal((await h.getAttempt(attemptId)).status, status);
+
+    // The late callback's verify succeeded: the invoice is still open, so it is paid.
+    assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId });
+  }
+});
+
+test("beginVerify on an ended attempt without an authority returns final", async () => {
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "ended-no-auth", isEnabled: true, mode: "sandbox" } });
+  const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-ended-no-auth" }, owner: h.owner.id, amount: money(1_000) });
+  const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
+  const started = await h.client.payment.startAttempt(
+    { ownerId: String(h.owner.id), invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: "k-ended-no-auth", expectedPayable: money(1_000) },
+    auth,
+  );
+
+  await h.payload.update({ collection: "payment-attempts", id: started.attemptId, data: { status: "expired" } });
+
+  assert.deepEqual(await h.begin(started.attemptId), { state: "final", status: "expired", invoiceId: invoice.id });
+});
+
 test("full cycle writes one verification and one onInvoicePaid event", async () => {
   const { attemptId, invoiceId, authority } = await h.verifying();
   const r = await h.record(attemptId, paid());

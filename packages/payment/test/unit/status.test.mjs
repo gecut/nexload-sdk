@@ -8,6 +8,10 @@ test("attempt transitions", () => {
   assert.equal(canTransitionAttempt("redirected", "verifying"), true);
   assert.equal(canTransitionAttempt("verifying", "verifying"), true); // pending re-check
   assert.equal(canTransitionAttempt("verifying", "paid"), true);
+  // The reconciler records results straight from `redirected`.
+  assert.equal(canTransitionAttempt("redirected", "paid"), true);
+  assert.equal(canTransitionAttempt("redirected", "failed"), true);
+  assert.equal(canTransitionAttempt("redirected", "cancelled"), true);
   assert.equal(canTransitionAttempt("awaiting-review", "rejected"), true);
   assert.equal(canTransitionAttempt("paid", "failed"), false);
   assert.equal(canTransitionAttempt("rejected", "paid"), false);

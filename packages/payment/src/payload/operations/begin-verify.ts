@@ -7,6 +7,7 @@ import type { AttemptStatus } from "../../core/status.js";
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { transition } from "../db/transitions.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRow, relationId } from "./start-attempt.js";
@@ -23,8 +24,18 @@ export type BeginVerifyResult =
     }
   | { state: "final"; status: AttemptStatus; invoiceId: string };
 
-/** Statuses no verification changes; a callback for one of them only reports where the attempt ended. */
-const FINAL: readonly AttemptStatus[] = ["paid", "failed", "cancelled", "expired", "rejected"];
+/** Ended gateway statuses a provider success can still settle, so their callbacks still verify. */
+const ENDED: readonly AttemptStatus[] = ["failed", "cancelled", "expired"];
+
+/**
+ * Whether a callback only reports where the attempt ended: `paid`, `rejected`, any card-to-card
+ * attempt (no provider to verify with), and an ended attempt that never got an authority.
+ */
+function isFinal(attempt: StoredAttempt): boolean {
+  if (attempt.status === "paid" || attempt.status === "rejected" || attempt.methodSnapshot.type === CARD_TO_CARD_TYPE) return true;
+
+  return ENDED.includes(attempt.status) && !attempt.authority;
+}
 
 /**
  * Moves `redirected → verifying`. An attempt already `verifying` is left as it is, so a repeated
@@ -41,15 +52,18 @@ async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Prom
 
 /**
  * `beginVerify` (spec 7.2 step 7). A final attempt returns `final` with its status (idempotent
- * callback). Otherwise the attempt must have an authority and be `redirected` or `verifying`; it
- * becomes `verifying` and the result carries what API needs to call the adapter's `verify`. A
- * disabled method still verifies: the customer has already paid.
+ * callback). Otherwise the attempt must have an authority: `redirected` becomes `verifying`;
+ * `verifying` and ended (`failed`, `cancelled`, `expired`) attempts keep their status. The result
+ * carries what API needs to call the adapter's `verify`, so a late callback (for example after the
+ * TTL expired the attempt) still reaches the provider and a success is never dropped. A disabled
+ * method still verifies: the customer has already paid.
  */
 export async function beginVerify(req: PayloadRequest, input: { attemptId: string }): Promise<BeginVerifyResult> {
   const attempt = await enterVerifying(req, await loadAttempt(req, input.attemptId));
 
-  if (FINAL.includes(attempt.status)) return { state: "final", status: attempt.status, invoiceId: String(attempt.invoice) };
-  if (attempt.status !== "verifying" || !attempt.authority) {
+  if (isFinal(attempt)) return { state: "final", status: attempt.status, invoiceId: String(attempt.invoice) };
+  // An ended attempt keeps its status: only a success from verify changes it (to `paid`).
+  if ((attempt.status !== "verifying" && !ENDED.includes(attempt.status)) || !attempt.authority) {
     throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, status: attempt.status });
   }
 

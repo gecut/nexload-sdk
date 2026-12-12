@@ -13,7 +13,8 @@ export type InvoiceStatus = "open" | "awaiting-review" | "paid" | "partially-ref
 
 const attemptTransitions: Record<AttemptStatus, readonly AttemptStatus[]> = {
   created: ["redirected", "failed", "expired", "awaiting-review", "cancelled"],
-  redirected: ["verifying", "cancelled", "expired", "failed"],
+  // `paid` too: the reconciler records results straight from `redirected`.
+  redirected: ["verifying", "paid", "cancelled", "expired", "failed"],
   verifying: ["verifying", "paid", "failed", "cancelled", "expired"],
   "awaiting-review": ["paid", "rejected", "cancelled"],
   paid: [],
