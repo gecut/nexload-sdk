@@ -8,7 +8,7 @@ import type { AttemptStatus } from "../../core/status.js";
 
 import { type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
-import { transition } from "../db/transitions.js";
+import { holdRow, transition } from "../db/transitions.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
 import { relationId } from "./start-attempt.js";
@@ -69,10 +69,11 @@ async function expireCreated(req: PayloadRequest, now: Date, limit: number): Pro
  * their own adapter's `timing.reconcileAfterMs`, oldest first, up to `limit`. `pastVerifyDeadline`
  * says the provider's verify window (`verifyDeadlineMs`) has elapsed too. Each row carries the
  * method's mode and raw sealed credentials blob, read in one query. Types the plugin no longer
- * registers are skipped, and so are attempts whose method was deleted (nothing to call the provider
- * with).
+ * registers are skipped. An attempt whose method was deleted (nothing to call the provider with) is
+ * not returned: its `updatedAt` is touched so the oldest-first scan reaches newer attempts next pass,
+ * and it is logged as an error for an admin.
  *
- * First it expires `created` attempts past `expiresAt` directly; those are never returned.
+ * First it expires gateway `created` attempts past `expiresAt` directly; those are never returned.
  */
 export async function listStuckAttempts(
   req: PayloadRequest,
@@ -115,6 +116,12 @@ export async function listStuckAttempts(
 
     if (!method) {
       methodMissing += 1;
+      // Touch it, or it keeps its oldest-first slot and starves newer stuck attempts.
+      await holdRow(req, ATTEMPTS_SLUG, attempt.id, WAITING);
+      options.logger.error(
+        { event: "payment.attempt.method_missing", attemptId: String(attempt.id), provider: attempt.methodSnapshot.type, outcome: "failure" },
+        "Stuck attempt has no method to reconcile with; it needs an admin",
+      );
       continue;
     }
 
@@ -132,11 +139,9 @@ export async function listStuckAttempts(
     });
   }
 
-  const summary = { event: "payment.reconcile.scanned", expired, stuck: attempts.length, methodMissing };
-
-  // Without a method there are no credentials: such attempts stay stuck until an admin acts.
-  if (methodMissing > 0) options.logger.warn(summary, "Stuck attempts listed; some have no method to reconcile with");
-  else if (expired > 0) options.logger.info(summary, "Stuck attempts listed");
+  if (methodMissing > 0 || expired > 0) {
+    options.logger.info({ event: "payment.reconcile.scanned", expired, stuck: attempts.length, methodMissing }, "Stuck attempts listed");
+  }
 
   return { attempts };
 }

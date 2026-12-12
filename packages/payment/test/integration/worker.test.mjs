@@ -27,8 +27,10 @@ const deliverType = { ...mockDescriptor, type: "mock-deliver", capabilities: { i
 const bnplType = { ...mockDescriptor, type: "mock-bnpl", capabilities: { inquiry: true, cancel: true }, requiresItems: true };
 /** Reports success without the verified amount, as a broken real adapter might. */
 const bareType = { ...mockDescriptor, type: "mock-bare", capabilities: { inquiry: true } };
+/** Registered in CMS only: the API server has no adapter for it. */
+const orphanType = { ...mockDescriptor, type: "mock-orphan", capabilities: { inquiry: true } };
 
-const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType] });
+const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType, orphanType] });
 
 test.after(() => h.destroy());
 
@@ -407,6 +409,48 @@ test("51 unresolved attempts do not keep a newer stuck attempt from being reconc
   assert.ok(rows.every((row) => row.status === "verifying"), "unresolved attempts keep their status");
   assert.equal(await h.count("payment-verifications", { attempt: { in: unresolved } }), 0);
   assert.ok(rows.every((row) => Date.parse(row.updatedAt) > Date.now() - 60_000), "each unresolved attempt was touched");
+});
+
+test("51 attempts whose method was deleted and 51 with no API adapter do not keep a newer stuck attempt from being reconciled", async () => {
+  const methodMissing = [];
+  const adapterMissing = [];
+
+  for (let i = 0; i < 51; i += 1) {
+    const orphan = await h.verifying({ methodData: { credentialsInput } });
+
+    await h.setColumns("payment-attempts", orphan.attemptId, { method: null, updatedAt: ago(300_000) });
+    methodMissing.push(orphan.attemptId);
+
+    const unserved = await h.verifying({ type: "mock-orphan", methodData: { credentialsInput } });
+
+    await backdate(unserved.attemptId, 300_000);
+    adapterMissing.push(unserved.attemptId);
+  }
+
+  const newer = await abandonedVerifying();
+  const before = log.entries.length;
+  const cmsBefore = h.logs.length;
+
+  await worker.tick();
+  await worker.tick();
+  await worker.tick();
+
+  assert.equal((await h.getAttempt(newer.attemptId)).status, "paid");
+
+  const stuck = await h.find("payment-attempts", { id: { in: [...methodMissing, ...adapterMissing] } });
+
+  assert.equal(stuck.length, 102);
+  assert.ok(stuck.every((row) => row.status === "verifying"), "skipped attempts keep their status");
+  assert.ok(stuck.every((row) => Date.parse(row.updatedAt) > Date.now() - 60_000), "each skipped attempt was touched");
+  assert.equal(await h.count("payment-verifications", { attempt: { in: [...methodMissing, ...adapterMissing] } }), 0);
+
+  const adapterAlert = log.entries.slice(before).find((e) => e.event === "payment.attempt.adapter_missing" && adapterMissing.includes(e.attemptId));
+  const methodAlert = h.logs.slice(cmsBefore).find((e) => e.event === "payment.attempt.method_missing" && methodMissing.includes(e.attemptId));
+
+  assert.equal(adapterAlert?.level, "error");
+  assert.equal(adapterAlert.provider, "mock-orphan");
+  assert.equal(methodAlert?.level, "error");
+  assert.equal(JSON.stringify([adapterAlert, methodAlert]).includes(MERCHANT), false);
 });
 
 test("an attempt unresolved over 24 h past its verify deadline is logged as an error each pass", async () => {

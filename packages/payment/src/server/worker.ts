@@ -50,7 +50,7 @@ function backoffElapsed(task: Pick<ClaimedTask, "tries" | "updatedAt">, now: num
   return now >= Date.parse(task.updatedAt) + 2 ** task.tries * BACKOFF_BASE_MS;
 }
 
-type ReconcileOutcome = "recorded" | "window-missed" | "unresolved" | "skipped";
+type ReconcileOutcome = "recorded" | "window-missed" | "unresolved" | "adapter-missing" | "skipped";
 
 /** How long past its verify deadline an unresolved attempt goes before every pass logs it as an error. */
 const UNRESOLVED_ALERT_MS = 24 * 60 * 60 * 1000;
@@ -110,7 +110,18 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
   const { attemptId, methodType: provider } = stuck;
   const adapter = runtime.adapters.get(provider);
 
-  if (!adapter || stuck.authority === undefined) return "skipped";
+  if (!adapter) {
+    // Recorded `retryable`, which touches `updatedAt`, so this attempt does not keep its
+    // oldest-first slot and starve newer stuck attempts while the API lacks the adapter.
+    await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: "METHOD_UNAVAILABLE" } }));
+    runtime.log.error(
+      { event: "payment.attempt.adapter_missing", attemptId, provider, outcome: "failure" },
+      "No adapter is registered for the stuck attempt's method type; it cannot be reconciled",
+    );
+
+    return "adapter-missing";
+  }
+  if (stuck.authority === undefined) return "skipped";
 
   if (stuck.status === "redirected") {
     const begun = await callCms(runtime.cms.beginVerify({ attemptId }));
