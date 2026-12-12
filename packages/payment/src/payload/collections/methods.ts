@@ -1,7 +1,8 @@
 import type { CollectionAfterReadHook, CollectionBeforeChangeHook, CollectionConfig } from "payload";
 
 import { PaymentError } from "../../core/errors.js";
-import { sealCredentials } from "../../seal/seal.js";
+import { isSealedFor, sealCredentials } from "../../seal/seal.js";
+import { credentialsFieldComponent } from "../admin/components.js";
 import { ADMIN_GROUP, moneyField } from "./fields.js";
 import { CARD_TO_CARD_TYPE, type CollectionContext } from "./shared.js";
 
@@ -27,10 +28,15 @@ function isEmptyInput(value: unknown): boolean {
 }
 
 /**
- * Validates `credentialsInput` with the selected type's descriptor schema, seals it with the
- * configured public key and drops the plaintext. An empty input keeps the stored blob unless the
- * type changes, which clears it. Only this
- * hook writes `sealedCredentials` and `hasCredentials`.
+ * Stores `credentialsInput` sealed and drops the input. Two shapes are accepted:
+ * - a string: a blob the admin panel already sealed in the browser (`CredentialsField`), so CMS
+ *   never sees the plaintext. Only its structure and key id can be checked here; API validates the
+ *   opened credentials against the descriptor schema when it uses them.
+ * - an object (Local API): validated with the selected type's descriptor schema, then sealed with
+ *   the configured public key.
+ *
+ * An empty input keeps the stored blob unless the type changes, which clears it. Only this hook
+ * writes `sealedCredentials` and `hasCredentials`.
  */
 function sealCredentialsHook(options: CollectionContext): CollectionBeforeChangeHook {
   return ({ data, operation, originalDoc }) => {
@@ -55,6 +61,16 @@ function sealCredentialsHook(options: CollectionContext): CollectionBeforeChange
 
     // Card-to-card and unknown types have no provider credentials to seal.
     if (!descriptor) throw new PaymentError("INVALID_CREDENTIALS", { type });
+
+    if (typeof input === "string") {
+      // No input in the details: a malformed blob may be plaintext pasted by mistake.
+      if (!isSealedFor(input, options.sealPublicKey.keyId)) throw new PaymentError("INVALID_CREDENTIALS", { type, reason: "malformed-seal" });
+
+      data.sealedCredentials = input;
+      data.hasCredentials = true;
+
+      return data;
+    }
 
     const parsed = descriptor.credentials.safeParse(input);
 
@@ -115,9 +131,19 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
       {
         name: "credentialsInput",
         type: "json",
+        // Virtual and stripped after read, so there is never a value to read. No field read access
+        // rule: the admin panel does not render a field its user cannot read.
         virtual: true,
-        access: { read: () => false },
-        admin: { condition: (data) => !isCardToCard(data), description: "Write-only. Leave empty to keep the stored credentials." },
+        // Inline feedback in the admin form; the beforeChange hook is what refuses the save.
+        validate: (value: unknown) =>
+          typeof value !== "string" || value === "" || isSealedFor(value, options.sealPublicKey.keyId)
+            ? true
+            : "Fill in every required credential, or clear them all to keep the stored ones.",
+        admin: {
+          condition: (data) => !isCardToCard(data),
+          description: "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",
+          components: { Field: credentialsFieldComponent(options.methodTypes, options.sealPublicKey) },
+        },
       },
       {
         name: "sealedCredentials",

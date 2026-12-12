@@ -41,6 +41,7 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       cardToCardEnabled: options.cardToCardEnabled,
       receiptUploadCollection: options.receiptUploadCollection,
       sealPublicKey: options.sealPublicKey,
+      overdueDeliveryMs: options.overdueDeliveryMs,
     };
     const adminOptions = {
       isAdmin: options.isAdmin,

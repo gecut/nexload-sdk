@@ -3,6 +3,7 @@ import type { CollectionBeforeChangeHook, CollectionConfig, Field } from "payloa
 import type { CollectionContext } from "./shared.js";
 
 import { AttemptStatusSchema } from "../../contract/schemas.js";
+import { cardReviewActionsField, savedFiltersComponent } from "../admin/components.js";
 import { ADMIN_GROUP, jsonField, moneyField, readOnlyDate } from "./fields.js";
 
 export const ATTEMPTS_SLUG = "payment-attempts";
@@ -59,11 +60,16 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
     { name: "reviewedBy", type: "relationship", relationTo: reviewerCollection },
     readOnlyDate("reviewedAt"),
     { name: "rejectReason", type: "textarea" },
+    cardReviewActionsField(),
   ];
 
   return {
     slug: ATTEMPTS_SLUG,
-    admin: { group: ADMIN_GROUP, defaultColumns: ["id", "invoice", "methodSnapshot", "payableAmount", "status", "createdAt"] },
+    admin: {
+      group: ADMIN_GROUP,
+      defaultColumns: ["id", "invoice", "methodSnapshot", "payableAmount", "status", "createdAt"],
+      components: { beforeListTable: [savedFiltersComponent([{ label: "Awaiting review", kind: "awaiting-review" }])] },
+    },
     access: { read: access.adminOrOwner("invoice.owner"), create: access.nobody, update: access.nobody, delete: access.nobody },
     hooks: { beforeChange: [setDerivedKeys] },
     fields: [

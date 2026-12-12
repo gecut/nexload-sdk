@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { createLocalReq } from "payload";
 
-import { isPaymentError } from "../../dist/index.js";
+import { generateSealKeyPair, isPaymentError, sealCredentials } from "../../dist/index.js";
 import { transition } from "../../dist/payload/index.js";
 import { openCredentials } from "../../dist/server/index.js";
 
@@ -119,6 +119,37 @@ test("empty credentialsInput keeps existing blob", async () => {
 
   assert.notEqual(replaced.sealedCredentials, before);
   assert.deepEqual(openCredentials(replaced.sealedCredentials, [keys]), { merchant: "second" });
+});
+
+test("a blob sealed in the browser is stored as is; CMS never sees the plaintext", async () => {
+  const blob = sealCredentials({ merchant: "browser-m" }, { keyId: keys.keyId, publicKey: keys.publicKey });
+  const m = await payload.create({
+    collection: "payment-methods",
+    overrideAccess: false,
+    user: admin,
+    data: { type: "mock", title: "Sealed in browser", mode: "sandbox", credentialsInput: blob },
+  });
+  const raw = await rawMethod(m.id);
+
+  assert.equal(raw.sealedCredentials, blob);
+  assert.equal(raw.hasCredentials, true);
+  assert.deepEqual(openCredentials(raw.sealedCredentials, [keys]), { merchant: "browser-m" });
+});
+
+test("a pre-sealed input must be a well-formed blob for the configured key", async () => {
+  const other = generateSealKeyPair();
+  const foreign = sealCredentials({ merchant: "m" }, other);
+  const parts = sealCredentials({ merchant: "m" }, keys).split(".");
+  const truncatedNonce = [...parts.slice(0, 3), parts[3].slice(0, 8), parts[4]].join(".");
+
+  for (const credentialsInput of ["not-a-blob", foreign, truncatedNonce, `${parts.join(".")}.extra`]) {
+    await assert.rejects(createMethod({ credentialsInput }), paymentCode("INVALID_CREDENTIALS"));
+  }
+  // Card-to-card has no provider credentials to seal.
+  await assert.rejects(
+    createMethod({ type: "card-to-card", credentialsInput: parts.join(".") }),
+    paymentCode("INVALID_CREDENTIALS"),
+  );
 });
 
 test("changing the method type clears the stored blob", async () => {

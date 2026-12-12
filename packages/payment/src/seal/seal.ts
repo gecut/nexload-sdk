@@ -52,3 +52,37 @@ export function sealCredentials(plain: unknown, key: { keyId: string; publicKey:
     toBase64Url(ciphertext),
   ].join(".");
 }
+
+const EPHEMERAL_KEY_BYTES = 32;
+const NONCE_BYTES = 24;
+/** Poly1305 tag plus the shortest JSON value. */
+const MIN_CIPHERTEXT_BYTES = 17;
+
+function decodedLength(text: string): number | undefined {
+  try {
+    return fromBase64Url(text).length;
+  } catch {
+    // Not base64url: the caller treats the blob as malformed.
+    return undefined;
+  }
+}
+
+/**
+ * Structural check of a sealed blob for `keyId`: version, key id and part sizes. It cannot tell
+ * whether the ciphertext opens; only the private key holder (API) can.
+ */
+export function isSealedFor(blob: string, keyId: string): boolean {
+  const parts = blob.split(".");
+
+  if (parts.length !== 5 || parts[0] !== SEAL_VERSION || parts[1] !== keyId) return false;
+
+  const [, , ephemeralText, nonceText, ciphertextText] = parts as [string, string, string, string, string];
+  const ciphertextLength = decodedLength(ciphertextText);
+
+  return (
+    decodedLength(ephemeralText) === EPHEMERAL_KEY_BYTES &&
+    decodedLength(nonceText) === NONCE_BYTES &&
+    ciphertextLength !== undefined &&
+    ciphertextLength >= MIN_CIPHERTEXT_BYTES
+  );
+}

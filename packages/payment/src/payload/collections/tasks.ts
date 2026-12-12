@@ -3,6 +3,7 @@ import type { CollectionConfig } from "payload";
 import type { CollectionContext } from "./shared.js";
 
 import { TaskKindSchema } from "../../contract/schemas.js";
+import { taskRetryActionField } from "../admin/components.js";
 import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
 
 export const TASKS_SLUG = "payment-tasks";
@@ -22,6 +23,7 @@ export function tasksCollection({ access }: CollectionContext): CollectionConfig
       { name: "tries", type: "number", required: true, defaultValue: 0, min: 0, admin: { readOnly: true } },
       { name: "lastError", type: "text", admin: { readOnly: true } },
       jsonField("result"),
+      taskRetryActionField(),
     ],
   };
 }

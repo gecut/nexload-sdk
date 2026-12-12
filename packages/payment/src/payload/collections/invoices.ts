@@ -3,16 +3,21 @@ import type { CollectionConfig } from "payload";
 import type { CollectionContext } from "./shared.js";
 
 import { InvoiceStatusSchema } from "../../contract/schemas.js";
+import { refundActionField, savedFiltersComponent } from "../admin/components.js";
 import { ADMIN_GROUP, moneyField, readOnlyDate } from "./fields.js";
 
 export const INVOICES_SLUG = "payment-invoices";
 
 export const deliveryStatuses = ["not-required", "pending", "queued", "delivered", "failed"] as const;
 
-export function invoicesCollection({ access, ownerCollection }: CollectionContext): CollectionConfig {
+export function invoicesCollection({ access, ownerCollection, overdueDeliveryMs }: CollectionContext): CollectionConfig {
   return {
     slug: INVOICES_SLUG,
-    admin: { group: ADMIN_GROUP, defaultColumns: ["id", "owner", "amount", "status", "createdAt"] },
+    admin: {
+      group: ADMIN_GROUP,
+      defaultColumns: ["id", "owner", "amount", "status", "createdAt"],
+      components: { beforeListTable: [savedFiltersComponent([{ label: "Delivery overdue", kind: "delivery-overdue", overdueDeliveryMs }])] },
+    },
     // Writes go through payment operations and admin review actions, never the collection API.
     access: { read: access.adminOrOwner("owner"), create: access.nobody, update: access.nobody, delete: access.nobody },
     fields: [
@@ -54,6 +59,7 @@ export function invoicesCollection({ access, ownerCollection }: CollectionContex
           { name: "invoiceNumber", type: "text" },
         ],
       },
+      refundActionField(),
     ],
   };
 }
