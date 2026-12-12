@@ -1,5 +1,7 @@
 import type { PayloadRequest } from "payload";
 
+import type { AdapterDescriptor } from "../../adapter/types.js";
+
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
@@ -10,12 +12,13 @@ import { refundIdOf, type StoredTask, type TaskStatus } from "../tasks/queue.js"
 
 /**
  * Admin retry of a task that failed for good (spec 7.8 step 3): task `failed → queued` with
- * `tries` reset, and what it works for back to waiting: a provider refund `failed → queued` (refused
- * with `REFUND_EXCEEDS_PAID` if refunds recorded since leave no room), a Delivery
+ * `tries` reset, and what it works for back to waiting: a provider refund `failed → queued`, its
+ * task kind and payload rebuilt from the invoice as it stands now (refused with
+ * `REFUND_EXCEEDS_PAID` if refunds recorded since leave no room), a Delivery
  * `delivery.status failed → queued`. One transaction. A task in any other status is
  * `INVALID_TRANSITION`.
  */
-export function retryTask(req: PayloadRequest, taskId: string): Promise<{ status: TaskStatus }> {
+export function retryTask(req: PayloadRequest, taskId: string, options: { methodTypes: readonly AdapterDescriptor[] }): Promise<{ status: TaskStatus }> {
   return withTransaction(req, async () => {
     const task = await transition<TaskStatus, StoredTask>(req, TASKS_SLUG, taskId, "failed", {
       status: "queued",
@@ -28,7 +31,12 @@ export function retryTask(req: PayloadRequest, taskId: string): Promise<{ status
 
     const refundId = refundIdOf(task);
 
-    if (refundId !== undefined) await requeueProviderRefund(req, refundId);
+    if (refundId !== undefined) {
+      // Rebuilt from the invoice as it stands now: refunds recorded since the failure change what the provider must be told.
+      const plan = await requeueProviderRefund(req, refundId, options.methodTypes);
+
+      await req.payload.update({ collection: TASKS_SLUG as never, id: task.id, data: plan as never, req, overrideAccess: true, depth: 0 });
+    }
     if (task.kind === "deliver") {
       const attempt = await loadAttempt(req, String(task.attempt));
 

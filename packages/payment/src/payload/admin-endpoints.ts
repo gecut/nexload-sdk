@@ -201,16 +201,17 @@ export function refundEndpoints(options: RefundEndpointOptions): Endpoint[] {
 /**
  * Admin retry endpoint on `payment-tasks` (spec 7.8 step 3): `POST /:id/retry` re-queues a task
  * that failed for good. Payment admins only; others get 403. 404 for an unknown task, 409 when it
- * is not `failed`.
+ * is not `failed` or its refund no longer fits (`REFUND_EXCEEDS_PAID`), 400 when its refund can no
+ * longer go through the provider (`REFUND_NOT_SUPPORTED`).
  */
-export function taskRetryEndpoints(options: { isAdmin: (req: PayloadRequest) => boolean; logger: Logger }): Endpoint[] {
+export function taskRetryEndpoints(options: { isAdmin: (req: PayloadRequest) => boolean; logger: Logger; methodTypes: ReviewOptions["methodTypes"] }): Endpoint[] {
   const log = options.logger;
 
   return [
     adminAction({ action: "retry", event: "payment.task.retry", idField: "taskId", label: "Task retry" }, options, async (req, taskId) => {
       if (!(await loadTask(req, taskId))) return json(404, { code: "TASK_NOT_FOUND" });
 
-      const result = await retryTask(req, taskId);
+      const result = await retryTask(req, taskId, options);
 
       log.info({ event: "payment.task.retried", taskId }, "Payment task queued again by an admin");
 

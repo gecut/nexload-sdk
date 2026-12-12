@@ -6,8 +6,8 @@ import type { AdapterDescriptor, InvoiceItem } from "../../adapter/types.js";
 import type { InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { refundBreakdown } from "../../core/refund.js";
-import { loadAttempt } from "../attempts/attempt-api.js";
+import { type AttemptAmounts, refundBreakdown } from "../../core/refund.js";
+import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { REFUNDS_SLUG } from "../collections/refunds.js";
 import { holdRow, transition, withTransaction } from "../db/transitions.js";
@@ -55,6 +55,7 @@ type StoredRefund = {
   baseAmount: { amount?: number | null; unit?: string | null };
   kind: "manual" | "provider";
   status: RefundStatus;
+  reason?: string | null;
   items?: RefundLine[] | null;
 };
 
@@ -140,6 +141,73 @@ function subtractLines(remaining: readonly InvoiceItem[], lines: readonly Refund
   return remaining.map((item) => ({ ...item, quantity: item.quantity - (wanted.get(item.id) ?? 0) })).filter((item) => item.quantity > 0);
 }
 
+function attemptAmounts(attempt: StoredAttempt): AttemptAmounts {
+  return {
+    baseAmount: readMoney(attempt.baseAmount),
+    adjustmentAmount: readMoney(attempt.adjustmentAmount),
+    payableAmount: readMoney(attempt.payableAmount),
+  };
+}
+
+/** The provider task a provider refund needs, and the refund's total. `payload` lacks `refundId`. */
+export type ProviderRefundPlan = { kind: "cancel" | "update"; amount: Money; payload: Record<string, unknown> };
+
+/**
+ * Builds a provider refund's task from the invoice as it stands, so creating a refund and retrying
+ * a failed one send the provider the same, current numbers. `prior` is every other refund still
+ * holding part of the payment.
+ *
+ * - Closes the base: `cancel` with `{ reason, amount }`; the total closes exactly at `paidAmount`.
+ * - Otherwise: `update` with `{ reason, refund, amount: new total, items: remaining items }`. The
+ *   remaining items always add up to the remaining base, the provider's fee line being recomputed
+ *   by the adapter. So an update is refused with `REFUND_NOT_SUPPORTED` when a prior refund on an
+ *   itemized invoice named no items: which lines it returned is unknown, and guessing could send
+ *   the provider items that do not match the new total. Such an invoice can still be cancelled
+ *   (full refund) or refunded manually.
+ *
+ * Throws `REFUND_NOT_SUPPORTED` without the `cancel` / `update` capability, `ITEMS_SUM_MISMATCH`
+ * for missing or bad lines, `REFUND_EXCEEDS_PAID` when it no longer fits.
+ */
+function planProviderRefund(input: {
+  attempt: StoredAttempt;
+  invoice: StoredInvoice;
+  prior: readonly StoredRefund[];
+  base: Money;
+  lines: readonly RefundLine[] | undefined;
+  reason: string;
+  methodTypes: readonly AdapterDescriptor[];
+}): ProviderRefundPlan {
+  const { attempt, prior, base, lines, reason } = input;
+  const amounts = attemptAmounts(attempt);
+  const unit = amounts.baseAmount.unit;
+  const soFar = refundedSoFar(prior, unit);
+  const full = soFar.base.amount + base.amount === amounts.baseAmount.amount;
+  const methodType = attempt.methodSnapshot.type;
+  const capability = full ? "cancel" : "update";
+  const descriptor = input.methodTypes.find((candidate) => candidate.type === methodType);
+
+  if (descriptor?.capabilities[capability] !== true) throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability });
+
+  // Checked before the item rules, so a refund that cannot fit says so whatever its lines.
+  const breakdown = refundBreakdown(amounts, soFar, base);
+  const invoiceItems = toInvoice(input.invoice).items;
+
+  if (!full) {
+    if (lines === undefined) throw new PaymentError("ITEMS_SUM_MISMATCH", { reason: "items-required" });
+    if (invoiceItems.length > 0 && prior.some((refund) => !refund.items || refund.items.length === 0)) {
+      throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability, reason: "prior-refund-without-items" });
+    }
+  }
+
+  const left = lines === undefined ? [] : subtractLines(remainingItems(invoiceItems, prior), lines, base);
+
+  if (full) return { kind: "cancel", amount: breakdown.total, payload: { reason, amount: breakdown.total } };
+
+  const total = money(amounts.payableAmount.amount - soFar.total.amount - breakdown.total.amount, unit);
+
+  return { kind: "update", amount: breakdown.total, payload: { reason, refund: breakdown.total, amount: total, items: left } };
+}
+
 /**
  * Adds `amount` to the invoice's `refundedAmount` and sets its status to `refunded` once that
  * reaches `paidAmount` (else `partially-refunded`), then writes `onInvoiceRefunded` or
@@ -180,8 +248,9 @@ export async function applyRefund(
  * - `manual`: a `recorded` refund row, `refundedAmount` and status updated, event written.
  * - `provider`: a `queued` refund row plus a provider task: `cancel` when this refund closes the
  *   base, otherwise `update` with the remaining items and the new total. The invoice changes only
- *   when the task succeeds. Needs the method type's `cancel` (full) or `update` (partial)
- *   capability, else `REFUND_NOT_SUPPORTED`.
+ *   when the task succeeds. Built by `planProviderRefund`, which refuses with
+ *   `REFUND_NOT_SUPPORTED` without the `cancel` (full) or `update` (partial) capability, or for an
+ *   update after an earlier refund that named no items.
  *
  * Throws `INVALID_TRANSITION` unless the invoice was paid (`paid`, `partially-refunded`, or
  * `refunded`, which answers `REFUND_EXCEEDS_PAID`), `REFUND_EXCEEDS_PAID`, `ITEMS_SUM_MISMATCH` for bad lines, and `RefundAmountError` for an amount
@@ -198,41 +267,31 @@ export function refundInvoice(req: PayloadRequest, invoiceId: string, input: Ref
     if (row.paidAttempt === null || row.paidAttempt === undefined) throw new PaymentError("INVALID_TRANSITION", { invoiceId, reason: "no-paid-attempt" });
 
     const attempt = await loadAttempt(req, String(row.paidAttempt));
-    const amounts = {
-      baseAmount: readMoney(attempt.baseAmount),
-      adjustmentAmount: readMoney(attempt.adjustmentAmount),
-      payableAmount: readMoney(attempt.payableAmount),
-    };
-    const unit = amounts.baseAmount.unit;
-    const base = inUnit(input.baseAmount, unit);
+    const amounts = attemptAmounts(attempt);
+    const base = inUnit(input.baseAmount, amounts.baseAmount.unit);
 
     if (!(base.amount > 0)) throw new RefundAmountError();
 
-    const refunds = await holdingRefunds(req, row.id);
-    const soFar = refundedSoFar(refunds, unit);
-    const full = soFar.base.amount + base.amount === amounts.baseAmount.amount;
+    const prior = await holdingRefunds(req, row.id);
+    let amount: Money;
+    let plan: ProviderRefundPlan | undefined;
 
     if (input.mode === "provider") {
-      const descriptor = options.methodTypes.find((candidate) => candidate.type === attempt.methodSnapshot.type);
-      const capability = full ? "cancel" : "update";
-
-      if (descriptor?.capabilities[capability] !== true) {
-        throw new PaymentError("REFUND_NOT_SUPPORTED", { invoiceId, methodType: attempt.methodSnapshot.type, capability });
-      }
-      if (!full && input.items === undefined) throw new PaymentError("ITEMS_SUM_MISMATCH", { reason: "items-required" });
+      plan = planProviderRefund({ attempt, invoice: row, prior, base, lines: input.items, reason: input.reason, methodTypes: options.methodTypes });
+      amount = plan.amount;
+    } else {
+      if (input.items !== undefined) subtractLines(remainingItems(toInvoice(row).items, prior), input.items, base);
+      amount = refundBreakdown(amounts, refundedSoFar(prior, base.unit), base).total;
     }
 
-    const remaining = remainingItems(toInvoice(row).items, refunds);
-    const left = input.items === undefined ? remaining : subtractLines(remaining, input.items, base);
-    const breakdown = refundBreakdown(amounts, soFar, base);
-    const status: RefundStatus = input.mode === "manual" ? "recorded" : "queued";
+    const status: RefundStatus = plan ? "queued" : "recorded";
     const recordedBy = req.user && req.user.collection === options.reviewerCollection ? { recordedBy: req.user.id } : {};
     const created = (await req.payload.create({
       collection: REFUNDS_SLUG as never,
       data: {
         invoice: row.id,
         attempt: attempt.id,
-        amount: breakdown.total,
+        amount,
         baseAmount: base,
         reason: input.reason,
         kind: input.mode,
@@ -246,21 +305,15 @@ export function refundInvoice(req: PayloadRequest, invoiceId: string, input: Ref
     })) as unknown as { id: string | number };
     const refundId = String(created.id);
 
-    if (input.mode === "manual") {
-      const invoiceStatus = await applyRefund(req, { id: created.id, invoice: row.id, amount: breakdown.total, kind: "manual" });
+    if (!plan) {
+      const invoiceStatus = await applyRefund(req, { id: created.id, invoice: row.id, amount, kind: "manual" });
 
-      return { refundId, status, amount: breakdown.total, invoiceStatus };
+      return { refundId, status, amount, invoiceStatus };
     }
 
-    if (full) {
-      await queueTask(req, "cancel", attempt.id, { refundId, reason: input.reason, amount: breakdown.total });
-    } else {
-      const total = money(amounts.payableAmount.amount - soFar.total.amount - breakdown.total.amount, unit);
+    await queueTask(req, plan.kind, attempt.id, { refundId, ...plan.payload });
 
-      await queueTask(req, "update", attempt.id, { refundId, reason: input.reason, refund: breakdown.total, amount: total, items: left });
-    }
-
-    return { refundId, status, amount: breakdown.total, invoiceStatus: row.status };
+    return { refundId, status, amount, invoiceStatus: row.status };
   });
 }
 
@@ -294,25 +347,41 @@ export async function failProviderRefund(req: PayloadRequest, refundId: string, 
 }
 
 /**
- * An admin retries a failed provider refund's task: refund `failed → queued`, unless refunds
- * recorded since would make it exceed the paid base (`REFUND_EXCEEDS_PAID`). Holds the invoice row on
- * the caller's transaction first.
+ * An admin retries a failed provider refund's task. Holds the invoice row on the caller's
+ * transaction, rebuilds the task from the invoice as it stands now (`planProviderRefund`: refunds
+ * recorded since the failure change the new total, the remaining items, and turn an update that
+ * now closes the base into `cancel`), moves the refund `failed → queued` with its recomputed total,
+ * and returns the task kind and payload to queue. Throws `REFUND_EXCEEDS_PAID` when it no longer
+ * fits, and whatever else `planProviderRefund` refuses.
  */
-export async function requeueProviderRefund(req: PayloadRequest, refundId: string): Promise<void> {
+export async function requeueProviderRefund(
+  req: PayloadRequest,
+  refundId: string,
+  methodTypes: readonly AdapterDescriptor[],
+): Promise<{ kind: ProviderRefundPlan["kind"]; payload: Record<string, unknown> }> {
   const refund = await loadRefund(req, refundId);
 
-  if (!refund) return;
-  if (!(await holdRow(req, INVOICES_SLUG, refund.invoice, REFUNDABLE))) {
-    throw new PaymentError("INVALID_TRANSITION", { invoiceId: String(refund.invoice), reason: "invoice-not-refundable" });
+  if (!refund || refund.status !== "failed") throw new PaymentError("INVALID_TRANSITION", { refundId, reason: "refund-not-failed" });
+  if (!(await holdRow(req, INVOICES_SLUG, refund.invoice, PAID_ONCE))) {
+    throw new PaymentError("INVALID_TRANSITION", { invoiceId: String(refund.invoice), reason: "invoice-not-paid" });
   }
 
   const attempt = await loadAttempt(req, String(refund.attempt));
-  const baseAmount = readMoney(attempt.baseAmount);
-  const soFar = refundedSoFar(await holdingRefunds(req, refund.invoice), baseAmount.unit);
+  const invoice = (await loadInvoiceRow(req, refund.invoice)) as StoredInvoice;
+  const prior = (await holdingRefunds(req, refund.invoice)).filter((other) => String(other.id) !== refundId);
+  const plan = planProviderRefund({
+    attempt,
+    invoice,
+    prior,
+    base: inUnit(readMoney(refund.baseAmount), readMoney(attempt.baseAmount).unit),
+    lines: refund.items ?? undefined,
+    reason: refund.reason ?? "",
+    methodTypes,
+  });
 
-  if (soFar.base.amount + inUnit(readMoney(refund.baseAmount), baseAmount.unit).amount > baseAmount.amount) {
-    throw new PaymentError("REFUND_EXCEEDS_PAID", { refundId });
+  if (!(await transition<RefundStatus>(req, REFUNDS_SLUG, refundId, "failed", { status: "queued", amount: plan.amount }))) {
+    throw new PaymentError("INVALID_TRANSITION", { refundId, reason: "refund-not-failed" });
   }
 
-  await transition<RefundStatus>(req, REFUNDS_SLUG, refundId, "failed", { status: "queued" });
+  return { kind: plan.kind, payload: { refundId, ...plan.payload } };
 }
