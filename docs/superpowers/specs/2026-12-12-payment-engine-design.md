@@ -33,7 +33,9 @@ on or off is an admin action, not a deploy.
 1. Admin-managed payment methods: enable/disable, per-method percentage adjustment, min/max amount, sandbox/live mode,
    credentials, display name, logo, sort order.
 2. Customer-facing method list per invoice, showing only eligible methods and the exact payable amount of each.
-3. Providers in v1: card-to-card (manual review), Zibal, Zarinpal, SnappPay, Digipay, plus a deterministic `mock`.
+3. Providers in v1: card-to-card (manual review), Zibal, Zarinpal, SnappPay, Digipay, Behpardakht Mellat, plus a
+   deterministic `mock`. Each provider adapter is written from its reference in
+   [`docs/research/payment-gateways/`](../../research/payment-gateways/README.md).
 4. A generic **invoice** as the unit of payment. It can be for an order, a subscription, a wallet top-up or anything
    else; line items are optional.
 5. Host apps react to typed events (`onInvoicePaid`, `onInvoiceRefunded`, ...). The package never changes host state
@@ -45,6 +47,8 @@ on or off is an admin action, not a deploy.
 
 - Automatic refunds through Zibal or Zarinpal APIs. Refunds for these and card-to-card are recorded manually by the
   admin. The adapter contract still reserves an optional `refund` capability so adding it later breaks nothing.
+  Zibal does expose a refund API (`POST /v1/account/refund`, Bearer token, needs corporate banking); it is the first
+  candidate for a provider refund after v1.
 - Deposits / split payments as a built-in concept. The host creates two invoices (deposit and remainder).
 - Wallets, stored cards, recurring billing, multi-currency beyond IRR/IRT.
 - Display formatting (owned by `@nexload-sdk/persian` and the host UI).
@@ -97,7 +101,7 @@ matching `@nexload-sdk/seo`.
 | `@nexload-sdk/payment` | anywhere | adapter contract `defineAdapter`, `paymentContract` (the `payload-operations` contract shared by API and CMS), pricing (percentage + rounding), status machine, error taxonomy, types |
 | `@nexload-sdk/payment/payload` | CMS | `paymentPlugin`, collections, admin views, `createInvoice`, operation handlers, event dispatch. No outbound HTTP. |
 | `@nexload-sdk/payment/server` | API | `createPaymentServer` (orchestration, unsealing, callback handling, worker) |
-| `@nexload-sdk/payment/server/adapters` | API | `zibal`, `zarinpal`, `snapppay`, `digipay`, `mock` |
+| `@nexload-sdk/payment/server/adapters` | API | `zibal`, `zarinpal`, `snapppay`, `digipay`, `behpardakht`, `mock` |
 
 Card-to-card has no server adapter: it is handled entirely in CMS, with API only proxying the customer's submission.
 
@@ -137,6 +141,9 @@ The payable intent, created by the host.
 - `status`: `open | awaiting-review | paid | partially-refunded | refunded | cancelled`.
 - `paidAttempt`, `paidAt`, `paidAmount: Money` (the adjusted amount actually charged), `refundedAmount: Money`.
 - `expiresAt`: optional, set by host. After it, `start` is refused; a late provider success is still recorded (7.5).
+- `delivery`: `{ status: not-required | pending | queued | delivered | failed, deliveredAt?, invoiceNumber? }`. Set to
+  `pending` when the paid attempt's adapter has the `deliver` capability and the provider requires it for that
+  purchase (Digipay credit and BNPL); otherwise `not-required` (7.8).
 
 ### 6.3 `payment-attempts`
 
@@ -146,6 +153,10 @@ One per method selection. Several per invoice (retry, change method).
 - `baseAmount`, `adjustmentAmount`, `payableAmount`: `Money`. Frozen at creation; later changes to the method's
   percentage do not affect it.
 - `idempotencyKey` (unique per invoice), `authority` (provider track id / token, unique per provider, sparse).
+- `redirect`: the provider's redirect, stored as returned by the adapter (`{ method: 'GET', url }` or
+  `{ method: 'POST', url, fields }`, section 10), so a repeated `start` with the same `idempotencyKey` can return it.
+- `providerRef`: JSON, adapter-owned values later steps need (for example Digipay's callback purchase `type` and
+  `trackingCode`, which Delivery and Refund require). Redacted like `providerData`.
 - `status`: `created | redirected | verifying | paid | failed | cancelled | expired | awaiting-review | rejected`.
 - `failureCode`, `expiresAt` (attempt TTL, default 30 min, configurable).
 - Card-to-card fields: `destinationCard` (snapshot), `trackingCode`, `payerCardLast4`, `paidAtClaimed`,
@@ -174,8 +185,8 @@ Append-only. One row per provider verify/inquiry result.
 
 ### 6.6 `payment-tasks`
 
-Outbound work CMS needs but cannot do itself (provider cancel / update / settle / refund). API's worker claims and
-executes them.
+Outbound work CMS needs but cannot do itself (provider `settle`, `deliver`, `cancel`, `update`, `refund`). API's
+worker claims and executes them.
 
 - `kind`, `attempt`, `payload` (JSON), `status: queued | claimed | succeeded | failed`, `claimedAt`, `tries`,
   `lastError`, `result`.
@@ -225,15 +236,23 @@ than failing the whole list.
    freezes amounts, inserts the attempt (`created`), returns `attemptId`, payable amount, method type, mode and sealed
    credentials. Same `idempotencyKey` returns the same attempt.
 3. API unseals credentials, calls the adapter's `request` with `callbackUrl = PAYMENT_CALLBACK_URL/<attemptId>`.
-4. `api → cms.attachAuthority(attemptId, authority, redirectUrl)` → `redirected`. If this call fails after the
+4. `api → cms.attachAuthority(attemptId, authority, redirect)` → `redirected`. If this call fails after the
    provider issued a token, the attempt stays `created`; the customer never got a redirect, so no money moved; the
    reconciler expires it.
-5. API returns `{ kind: 'redirect', url }`; web navigates.
-6. Provider redirects browser to `api /payment/callback/:attemptId`.
+5. API returns `{ kind: 'redirect', redirect }`. For `GET`, web navigates to `redirect.url`. For `POST` (Behpardakht
+   posts `RefId` to its `startpay` page), web renders a hidden form with `redirect.fields` and submits it. The
+   package exports a small framework-free helper that builds that form, so hosts do not hand-roll it.
+6. Provider returns the browser to `api /payment/callback/:attemptId`, by GET or POST depending on the provider
+   (SnappPay, Behpardakht and Digipay success post a form). The callback route accepts both.
 7. `api → cms.beginVerify(attemptId)`: locks attempt; if already `paid` returns the stored result (idempotent
    callback); else moves to `verifying` and returns expected payable amount and sealed credentials.
-8. API calls adapter `verify` (provider verify is itself idempotent: Zibal `201`, Zarinpal `101`). For SnappPay /
-   Digipay, `verify` includes the provider's mandatory settle/confirm step per their contract.
+8. API calls adapter `verify` synchronously on the callback, never deferred to the worker: some providers reverse
+   the payment if verify is late (Digipay after 3 minutes, Behpardakht after 15 to 20). Provider verify is
+   idempotent where documented (Zibal `201`, Zarinpal `101`). Where the provider requires an immediate settle
+   after verify (SnappPay `settle`, Behpardakht `bpSettleRequest`), the adapter's `verify` performs it and returns
+   `paid` only once settle succeeded. If verify succeeded but settle did not, `verify` returns `pending`; the
+   attempt stays `verifying` and the reconciler's `inquiry` drives it to the end (SnappPay status `VERIFY` →
+   retry settle). Deferred obligations such as Digipay Delivery are not part of verify (7.8).
 9. `api → cms.recordVerification(attemptId, result)`: one transaction inserts the verification, checks
    `verifiedAmount` equals `payableAmount` (after unit conversion), sets attempt and invoice status, writes
    `payment-events`, and registers dispatch via `runAfterCommit`.
@@ -268,7 +287,7 @@ handler (in CMS) with `runAfterCommit`. A Payload job (internal, no network) re-
 handler never rolls back payment state; the event stays undispatched and visible to the admin.
 
 Events: `onInvoicePaid`, `onInvoicePaidLate`, `onInvoiceRefunded`, `onInvoicePartiallyRefunded`,
-`onAttemptFailed`, `onCardToCardSubmitted`, `onCardToCardRejected`, `onCardToCardReviewOverdue`, `onTaskFailed`.
+`onInvoiceDelivered`, `onAttemptFailed`, `onCardToCardSubmitted`, `onCardToCardRejected`, `onCardToCardReviewOverdue`, `onTaskFailed`.
 
 ### 7.5 Late success
 
@@ -280,10 +299,19 @@ refund. For BNPL, a late success also queues a cancel task.
 
 `payments.startWorker({ intervalMs })` runs two loops:
 
-- **Reconcile:** asks CMS for attempts stuck in `redirected` / `verifying` past a threshold, calls adapter `inquiry`
-  (or `verify` where the provider has no inquiry), records the result as in 7.2 step 9, or expires the attempt.
-- **Tasks:** claims `payment-tasks`, runs the adapter capability (`cancel`, `update`, `refund`), reports the result;
-  retries with backoff up to a max, then `failed` + `onTaskFailed`.
+- **Reconcile:** asks CMS for attempts stuck in `redirected` / `verifying` past their adapter's threshold, calls
+  adapter `inquiry` (or `verify` where the provider has no inquiry), records the result as in 7.2 step 9, or
+  expires the attempt.
+- **Tasks:** claims `payment-tasks`, runs the adapter capability (`settle`, `deliver`, `cancel`, `update`,
+  `refund`), reports the result; retries with backoff up to a max, then `failed` + `onTaskFailed`.
+
+Timing is **per adapter**, not global. Each descriptor declares `timing: { verifyDeadlineMs, reconcileAfterMs }`
+(section 10): `verifyDeadlineMs` is how long after the customer pays the provider still accepts verify,
+`reconcileAfterMs` is how long an attempt may sit in `redirected` / `verifying` before the reconciler inquires.
+The reconcile loop runs at `intervalMs` (default: the smallest `reconcileAfterMs` among registered adapters,
+floored at 30 s) and selects each attempt by its own adapter's threshold. An attempt past `verifyDeadlineMs` whose
+provider has no inquiry is expired with `VERIFY_WINDOW_MISSED` and logged at high severity, because the provider
+has reversed it.
 
 Only one worker instance should run per deployment in v1; task claiming is lease-safe, so a second instance is
 wasteful, not harmful.
@@ -293,7 +321,24 @@ wasteful, not harmful.
 - Manual (Zibal, Zarinpal, card-to-card): admin enters amount and reason → `payment-refunds` `recorded`, invoice
   `refundedAmount` and status updated, event.
 - BNPL: admin chooses full cancel or partial (remove or change items) → `payment-tasks` queued → worker calls the
-  provider's cancel/update → refund `succeeded` or `failed`.
+  provider's cancel/update → refund `succeeded` or `failed`. Digipay has no cancel/update endpoint; its adapter
+  implements both through its Refund API (asynchronous; the task polls refund inquiry until final).
+
+### 7.8 Delivery (deferred settle)
+
+Some providers settle with the merchant only after the goods or service reach the customer. In v1 this is Digipay
+Delivery, mandatory for credit (callback `type=5`) and BNPL (`type=13`), and not part of payment verification.
+
+1. When such an invoice is paid, `delivery.status` is `pending` and stays so until the host acts.
+2. The host, at fulfilment, calls `markDelivered(req, invoiceId, { deliveredAt, invoiceNumber, products })` in CMS
+   (`products`: delivered item names, in Persian). CMS validates, sets `queued`, and inserts a `deliver` task.
+3. The worker runs the adapter's `deliver` with the attempt's `providerRef`. Success: `delivered`, event
+   `onInvoiceDelivered`. Final failure: `failed`, `onTaskFailed`; the admin can retry from the panel.
+
+Provider Delivery is idempotent but not editable (Digipay ignores new data on a second call), so CMS refuses
+`markDelivered` once the status is `queued` or `delivered`. The provider documents no delivery deadline; the admin
+panel lists invoices with `delivery.status = pending` older than a configurable age (default 7 days) so they are
+not forgotten.
 
 ## 8. Credentials: sealed boxes
 
@@ -332,21 +377,30 @@ defineAdapter({
   type: string,
   unit: "IRR" | "IRT",                 // provider wire unit
   credentials: ZodObject,              // drives the admin form and validation
-  capabilities: { inquiry?, eligibility?, cancel?, update?, refund? },
-  request(ctx): Promise<{ authority, redirectUrl }>,
-  verify(ctx): Promise<VerifyResult>,  // includes settle/confirm where the provider requires it
-  inquiry?(ctx), eligibility?(ctx), cancel?(ctx), update?(ctx), refund?(ctx),
-  parseCallback(request: Request): { authority?, outcomeHint },
+  capabilities: { inquiry?, eligibility?, deliver?, cancel?, update?, refund? },
+  timing: { verifyDeadlineMs, reconcileAfterMs },  // per provider, see 7.6
+  request(ctx): Promise<{ authority, redirect: Redirect, providerRef? }>,
+  verify(ctx): Promise<VerifyResult>,  // includes immediate settle where the provider requires it (7.2 step 8)
+  inquiry?(ctx), eligibility?(ctx), deliver?(ctx), cancel?(ctx), update?(ctx), refund?(ctx),
+  parseCallback(request: Request): Promise<{ authority?, outcomeHint, providerRef? }>,  // GET query or POST body
   redact(raw: unknown): unknown,       // strip secrets/PII before providerData leaves API
 });
+
+type Redirect =
+  | { method: "GET"; url: string }
+  | { method: "POST"; url: string; fields: Record<string, string> };
 ```
+
+`VerifyResult.status` is one of `paid | already-verified | pending | failed | cancelled | retryable`, the same
+vocabulary every gateway reference maps its codes to (section 8 of each reference). `deliver` exists only for
+deferred settlement (7.8); immediate settle lives inside `verify`.
 
 Adapters own: unit conversion, timeouts (`AbortSignal.timeout`, default 15 s), provider error-code mapping to the
 package's error taxonomy with Persian messages, OAuth token caching for SnappPay / Digipay.
 
 **Descriptor / implementation split** *(builder call)*. Each adapter is two parts:
 
-- A **descriptor**, exported from the root entry: `{ type, unit, credentials, capabilities, requiresItems }`
+- A **descriptor**, exported from the root entry: `{ type, unit, credentials, capabilities, timing, requiresItems }`
   (`requiresItems: true` for BNPL). CMS needs it to build the admin form, validate and seal credentials, and filter
   eligible methods. `paymentPlugin({ methodTypes })` takes an array of descriptors.
 - An **implementation** in `./server/adapters` (`request`, `verify`, ...), built from its descriptor. API registers
@@ -364,7 +418,10 @@ snapshots and are redacted in logs.
 Illustrative, approved by the owner as the target shape; exact names may change during planning.
 
 - CMS: `paymentPlugin({ sealPublicKey, serviceToken, ownerCollection, methodTypes, cardToCard, receiptUploadCollection,
-  events })`, `createInvoice(req, { ref, owner, amount, items?, expiresAt? })`, `cancelInvoice(req, id)`.
+  events })`, `createInvoice(req, { ref, owner, amount, items?, expiresAt? })`, `cancelInvoice(req, id)`,
+  `markDelivered(req, invoiceId, { deliveredAt, invoiceNumber, products })`.
+- Web helper (root entry, framework-free): `buildRedirectForm(redirect)` returns the HTML form for a `POST`
+  redirect.
 - API: `createPaymentServer({ cms, sealPrivateKeys, callbackUrl, resultUrl, adapters, logger })` returning
   `listMethods`, `start`, `submitCardToCard`, `handleCallback`, `startWorker`.
 - Web: no package code; uses the host's API routes.
@@ -385,6 +442,9 @@ worker, web checkout, custom adapter) belongs in the package README.
 | Host event handler throws | Payment state kept; event re-dispatched by job; visible to admin |
 | BNPL task fails repeatedly | Task `failed`, `onTaskFailed`, admin retries manually |
 | Method disabled while customer is at provider | Attempt still verified (money moved); disabling affects new attempts only |
+| Verify succeeds, immediate settle fails (SnappPay, Behpardakht) | Attempt stays `verifying`; reconciler inquires and retries settle |
+| Callback arrives after the provider's verify window | Provider has reversed; attempt `failed` with `VERIFY_WINDOW_MISSED`, high-severity log |
+| Host never calls `markDelivered` | `delivery.status` stays `pending`; admin panel lists overdue deliveries |
 
 ## 13. Testing
 
@@ -401,7 +461,9 @@ worker, web checkout, custom adapter) belongs in the package README.
 - Exact operation names and zod schemas in `paymentContract`.
 - Admin UI layout of the methods list and card-to-card review queue (Payload custom views).
 - Choice of sealed-box library (must run on Node and Bun).
-- SnappPay / Digipay endpoint details, token flows and settle/update semantics: confirm against the providers'
-  current merchant documentation before writing the adapters; the contract above is designed to absorb them.
+- Endpoint details, token flows, codes and settle/update semantics come from the gateway references in
+  [`docs/research/payment-gateways/`](../../research/payment-gateways/README.md). Each reference's section 11 lists
+  facts still to confirm against a live sandbox before its adapter ships; Behpardakht has the most (its current
+  v1.39 manual was unreadable), so its `timing` values start conservative (verify deadline 15 minutes).
 - Worker scheduling mechanics in API (interval loop vs host queue).
 - Migration guides for existing projects (choobinooo, faralist) are follow-up docs, not part of v1.
