@@ -44,7 +44,11 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
   capabilities: AdapterCapabilities;
   timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
   requiresItems: boolean;
-  testCredentials?: (c: z.output<C>) => boolean;
+  /**
+   * Method syntax on purpose: a descriptor for a specific credentials schema must still be
+   * assignable to `AdapterDescriptor` (for example in `paymentPlugin({ methodTypes })`).
+   */
+  testCredentials?(c: z.output<C>): boolean;
 };
 
 /**
