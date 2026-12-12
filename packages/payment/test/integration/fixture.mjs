@@ -1,0 +1,94 @@
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+
+import { sqliteAdapter } from "@payloadcms/db-sqlite";
+import { buildConfig, createPayloadRequest, getPayload } from "payload";
+
+import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
+import { createTestLogger } from "@nexload-sdk/logger/testing";
+
+import { generateSealKeyPair, mockDescriptor, paymentContract } from "../../dist/index.js";
+import { paymentPlugin } from "../../dist/payload/index.js";
+
+const OPERATIONS_BASE_PATH = "/api/operations";
+
+/**
+ * Boots Payload on SQLite in `dir` with the payment plugin, an `users` auth collection
+ * (admins carry `roles: ["admin"]`), one owner and one admin, and an operations client
+ * that calls the plugin's endpoints in process. `transactions: false` runs SQLite without
+ * transactions, on one connection, so concurrent writes interleave instead of failing busy.
+ */
+export async function createPaymentTestPayload({ dir, events, methodTypes = [mockDescriptor], plugins = [], transactions = true }) {
+  const keys = generateSealKeyPair();
+  const serviceToken = randomBytes(32).toString("base64url");
+  const log = createTestLogger({ level: "debug" });
+
+  const config = await buildConfig({
+    secret: "x".repeat(32),
+    db: sqliteAdapter({
+      client: { url: `file:${path.join(dir, "db.sqlite")}` },
+      // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.
+      ...(transactions ? { transactionOptions: {} } : {}),
+    }),
+    collections: [
+      {
+        slug: "users",
+        auth: true,
+        fields: [
+          { name: "roles", type: "select", hasMany: true, options: ["admin", "customer"] },
+        ],
+      },
+    ],
+    plugins: [
+      ...plugins,
+      paymentPlugin({
+        sealPublicKey: { keyId: keys.keyId, publicKey: keys.publicKey },
+        serviceToken,
+        ownerCollection: "users",
+        isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
+        methodTypes,
+        cardToCard: { enabled: true },
+        events,
+        logger: log.logger,
+      }),
+    ],
+  });
+
+  const payload = await getPayload({ config, key: `payment-${randomBytes(6).toString("hex")}` });
+
+  const owner = await createUser(payload, "owner@example.com", ["customer"]);
+  const admin = await createUser(payload, "admin@example.com", ["admin"]);
+
+  const client = createOperationsClient({
+    baseURL: "http://localhost:3000",
+    basePath: OPERATIONS_BASE_PATH,
+    operations: paymentContract,
+    fetch: (url, init) => callEndpoint(payload, url, init),
+  });
+
+  return { payload, keys, serviceToken, owner, admin, client, logs: log.entries };
+}
+
+async function createUser(payload, email, roles) {
+  const doc = await payload.create({
+    collection: "users",
+    data: { email, password: "secret-password-123", roles },
+  });
+
+  return { ...doc, collection: "users" };
+}
+
+/** Routes a fetch call to the matching Payload endpoint (mounted under `/api`). */
+async function callEndpoint(payload, url, init) {
+  const request = new Request(url, init);
+  const pathname = new URL(request.url).pathname.replace(/^\/api/, "");
+  const endpoint = payload.config.endpoints.find(
+    (candidate) => candidate.method === request.method.toLowerCase() && candidate.path === pathname,
+  );
+
+  if (!endpoint) return new Response("Not Found", { status: 404 });
+
+  const req = await createPayloadRequest({ config: payload.config, request });
+
+  return endpoint.handler(req);
+}

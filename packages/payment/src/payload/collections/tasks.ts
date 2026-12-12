@@ -1,0 +1,27 @@
+import type { CollectionConfig } from "payload";
+
+import type { createAccess } from "../access.js";
+
+import { TaskKindSchema } from "../../contract/schemas.js";
+import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
+
+export const TASKS_SLUG = "payment-tasks";
+
+/** Outbound provider work CMS cannot do itself; API's worker claims it with a lease on `claimedAt`. */
+export function tasksCollection(access: ReturnType<typeof createAccess>): CollectionConfig {
+  return {
+    slug: TASKS_SLUG,
+    admin: { group: ADMIN_GROUP, defaultColumns: ["id", "kind", "attempt", "status", "tries", "updatedAt"] },
+    access: { read: access.admin, create: access.nobody, update: access.nobody, delete: access.nobody },
+    fields: [
+      { name: "kind", type: "select", required: true, options: [...TaskKindSchema.options] },
+      { name: "attempt", type: "relationship", relationTo: "payment-attempts", required: true, index: true },
+      jsonField("payload"),
+      { name: "status", type: "select", required: true, defaultValue: "queued", index: true, options: ["queued", "claimed", "succeeded", "failed"] },
+      readOnlyDate("claimedAt", { index: true }),
+      { name: "tries", type: "number", required: true, defaultValue: 0, min: 0, admin: { readOnly: true } },
+      { name: "lastError", type: "text", admin: { readOnly: true } },
+      jsonField("result"),
+    ],
+  };
+}

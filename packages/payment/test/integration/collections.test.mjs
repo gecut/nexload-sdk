@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { createLocalReq } from "payload";
+
+import { isPaymentError } from "../../dist/index.js";
+import { transition } from "../../dist/payload/index.js";
+import { openCredentials } from "../../dist/server/index.js";
+
+import { createPaymentTestPayload } from "./fixture.mjs";
+
+const dir = await mkdtemp(path.join(tmpdir(), "payment-collections-"));
+const { payload, keys, serviceToken, owner, admin, client, logs } = await createPaymentTestPayload({ dir });
+
+test.after(async () => {
+  await payload.destroy();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const money = (amount, unit = "IRR") => ({ amount, unit });
+const paymentCode = (code) => (error) => isPaymentError(error) && error.code === code;
+const rawMethod = (id) => payload.db.findOne({ collection: "payment-methods", where: { id: { equals: id } } });
+
+let seq = 0;
+
+function createMethod(data = {}) {
+  return payload.create({
+    collection: "payment-methods",
+    data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...data },
+  });
+}
+
+function createInvoice(data = {}) {
+  seq += 1;
+
+  return payload.create({
+    collection: "payment-invoices",
+    data: { ref: { type: "order", id: `order-${seq}` }, owner: owner.id, amount: money(10_000), ...data },
+  });
+}
+
+async function createAttempt(data = {}) {
+  const invoice = data.invoice ?? (await createInvoice()).id;
+  const method = data.method ?? (await createMethod()).id;
+
+  return payload.create({
+    collection: "payment-attempts",
+    data: {
+      methodSnapshot: { type: "mock", title: "Mock", adjustmentPercent: 0 },
+      baseAmount: money(10_000),
+      adjustmentAmount: money(0),
+      payableAmount: money(10_000),
+      idempotencyKey: `key-${(seq += 1)}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      ...data,
+      invoice,
+      method,
+    },
+  });
+}
+
+test("credentials are sealed and never readable", async () => {
+  const m = await createMethod({ credentialsInput: { merchant: "secret-m" } });
+  const asAdmin = await payload.findByID({ collection: "payment-methods", id: m.id, overrideAccess: false, user: admin });
+  const viaShowHidden = await payload.findByID({ collection: "payment-methods", id: m.id, showHiddenFields: true });
+
+  for (const doc of [m, asAdmin, viaShowHidden]) {
+    assert.equal(doc.sealedCredentials, undefined);
+    assert.equal(doc.credentialsInput, undefined);
+    assert.equal(JSON.stringify(doc).includes("secret-m"), false);
+  }
+
+  assert.equal(asAdmin.hasCredentials, true);
+
+  const raw = await rawMethod(m.id);
+
+  assert.equal(raw.credentialsInput, undefined);
+  assert.deepEqual(openCredentials(raw.sealedCredentials, [keys]), { merchant: "secret-m" });
+});
+
+test("non-admins cannot read methods", async () => {
+  const m = await createMethod();
+
+  await assert.rejects(
+    payload.findByID({ collection: "payment-methods", id: m.id, overrideAccess: false, user: owner }),
+    { name: "Forbidden" },
+  );
+});
+
+test("invalid credentials rejected", async () => {
+  await assert.rejects(createMethod({ credentialsInput: {} }), paymentCode("INVALID_CREDENTIALS"));
+  await assert.rejects(createMethod({ credentialsInput: { merchant: 42 } }), (error) => {
+    assert.equal(paymentCode("INVALID_CREDENTIALS")(error), true);
+    assert.equal(JSON.stringify({ message: error.message, details: error.details }).includes("42"), false);
+
+    return true;
+  });
+});
+
+test("empty credentialsInput keeps existing blob", async () => {
+  const m = await createMethod({ credentialsInput: { merchant: "first" } });
+  const before = (await rawMethod(m.id)).sealedCredentials;
+
+  await payload.update({ collection: "payment-methods", id: m.id, data: { title: "Renamed" } });
+  await payload.update({ collection: "payment-methods", id: m.id, data: { credentialsInput: null } });
+
+  const after = await rawMethod(m.id);
+
+  assert.equal(after.title, "Renamed");
+  assert.equal(after.sealedCredentials, before);
+  assert.equal(after.hasCredentials, true);
+
+  await payload.update({ collection: "payment-methods", id: m.id, data: { credentialsInput: { merchant: "second" } } });
+
+  const replaced = await rawMethod(m.id);
+
+  assert.notEqual(replaced.sealedCredentials, before);
+  assert.deepEqual(openCredentials(replaced.sealedCredentials, [keys]), { merchant: "second" });
+});
+
+test("changing the method type clears the stored blob", async () => {
+  const m = await createMethod({ credentialsInput: { merchant: "first" } });
+
+  await payload.update({ collection: "payment-methods", id: m.id, data: { type: "card-to-card" } });
+
+  const raw = await rawMethod(m.id);
+
+  assert.equal(raw.sealedCredentials ?? null, null);
+  assert.equal(raw.hasCredentials, false);
+});
+
+test("sealedCredentials and hasCredentials cannot be written by admins directly", async () => {
+  const m = await payload.create({
+    collection: "payment-methods",
+    overrideAccess: false,
+    user: admin,
+    data: { type: "mock", title: "Forged", mode: "sandbox", sealedCredentials: "forged", hasCredentials: true },
+  });
+  const raw = await rawMethod(m.id);
+
+  assert.equal(raw.sealedCredentials ?? null, null);
+  assert.equal(raw.hasCredentials, false);
+});
+
+test("method type options are the registered types plus card-to-card", async () => {
+  const c2c = await createMethod({ type: "card-to-card", title: "Card", cards: [{ number: "6037991234567890", holderName: "Ali", bankName: "Melli", isEnabled: true }] });
+
+  assert.equal(c2c.type, "card-to-card");
+  assert.equal(c2c.cards.length, 1);
+  await assert.rejects(createMethod({ type: "zibal" }), { name: "ValidationError" });
+});
+
+test("adjustmentPercent bounds", async () => {
+  for (const adjustmentPercent of [-100, 100.5, -120, 1.234]) {
+    await assert.rejects(createMethod({ adjustmentPercent }), { name: "ValidationError" }, String(adjustmentPercent));
+  }
+
+  for (const adjustmentPercent of [-99.99, 100, 0, 2.5]) {
+    const m = await createMethod({ adjustmentPercent });
+
+    assert.equal(m.adjustmentPercent, adjustmentPercent);
+  }
+
+  assert.equal((await createMethod()).adjustmentPercent, 0);
+});
+
+test("operations reject a missing or wrong service token", async () => {
+  const input = { attemptId: "1", authority: "A", redirect: { method: "GET", url: "https://pay.example/1" } };
+  const rejectsWith = (status, code) => (error) => {
+    assert.equal(error.status, status);
+    assert.equal(error.code, code);
+
+    return true;
+  };
+
+  await assert.rejects(client.payment.attachAuthority(input), rejectsWith(401, "UNAUTHORIZED"));
+  await assert.rejects(
+    client.payment.attachAuthority(input, { headers: { Authorization: "Bearer wrong-token" } }),
+    rejectsWith(401, "UNAUTHORIZED"),
+  );
+  await assert.rejects(
+    client.payment.attachAuthority(input, { headers: { Authorization: `Bearer ${serviceToken}x` } }),
+    rejectsWith(401, "UNAUTHORIZED"),
+  );
+
+  const { token } = await payload.login({
+    collection: "users",
+    data: { email: "admin@example.com", password: "secret-password-123" },
+  });
+
+  await assert.rejects(
+    client.payment.attachAuthority(input, { headers: { Authorization: `JWT ${token}` } }),
+    rejectsWith(403, "FORBIDDEN"),
+  );
+
+  // The right token reaches the handler, which is still a stub.
+  await assert.rejects(
+    client.payment.attachAuthority(input, { headers: { Authorization: `Bearer ${serviceToken}` } }),
+    rejectsWith(409, "INVALID_TRANSITION"),
+  );
+
+  assert.equal(JSON.stringify(logs).includes(serviceToken), false);
+  assert.ok(logs.some((entry) => entry.event === "payment.service_token.rejected"));
+});
+
+test("all contract operations are mounted", () => {
+  const paths = payload.config.endpoints.filter((e) => e.method === "post").map((e) => e.path);
+
+  for (const name of [
+    "listMethods", "startAttempt", "attachAuthority", "failAttempt", "beginVerify", "recordVerification",
+    "submitCardToCard", "withdrawCardToCard", "listStuckAttempts", "claimTasks", "reportTask",
+  ]) {
+    assert.ok(paths.includes(`/operations/payment/${name}`), name);
+  }
+});
+
+test("transition returns null when status already moved", async () => {
+  const attempt = await createAttempt();
+  const req = await createLocalReq({}, payload);
+
+  assert.equal(attempt.status, "created");
+
+  const first = await transition(req, "payment-attempts", attempt.id, "created", { status: "redirected", authority: "AUTH-1" });
+
+  assert.equal(first.status, "redirected");
+  assert.equal(first.authority, "AUTH-1");
+
+  const second = await transition(req, "payment-attempts", attempt.id, "created", { status: "failed", failureCode: "X" });
+
+  assert.equal(second, null);
+
+  const third = await transition(req, "payment-attempts", attempt.id, ["created", "redirected"], { status: "verifying" });
+
+  assert.equal(third.status, "verifying");
+
+  const stored = await payload.findByID({ collection: "payment-attempts", id: attempt.id });
+
+  assert.equal(stored.status, "verifying");
+  assert.equal(stored.authority, "AUTH-1");
+  assert.equal(stored.failureCode ?? null, null);
+});
+
+test("idempotencyScope is unique per invoice", async () => {
+  const invoice = (await createInvoice()).id;
+  const method = (await createMethod()).id;
+  const first = await createAttempt({ invoice, method, idempotencyKey: "same" });
+
+  assert.equal(first.idempotencyScope, `${invoice}:same`);
+  await assert.rejects(createAttempt({ invoice, method, idempotencyKey: "same" }), { name: "ValidationError" });
+
+  const otherInvoice = (await createInvoice()).id;
+
+  await createAttempt({ invoice: otherInvoice, method, idempotencyKey: "same" });
+});
+
+test("verification successKey is unique", async () => {
+  const attempt = (await createAttempt()).id;
+  const row = (successKey) =>
+    payload.create({
+      collection: "payment-verifications",
+      data: { attempt, provider: "mock", authority: "A", outcome: successKey ? "succeeded" : "failed", receivedAt: new Date().toISOString(), successKey },
+    });
+
+  await row("mock:A");
+  await row(null);
+  await row(null);
+  await assert.rejects(row("mock:A"), { name: "ValidationError" });
+});
+
+test("owners read only their own invoices; admins read all", async () => {
+  const mine = await createInvoice();
+  const stranger = { ...(await payload.create({ collection: "users", data: { email: "x@example.com", password: "secret-password-123", roles: ["customer"] } })), collection: "users" };
+
+  const asOwner = await payload.find({ collection: "payment-invoices", overrideAccess: false, user: owner, where: { id: { equals: mine.id } } });
+  const asStranger = await payload.find({ collection: "payment-invoices", overrideAccess: false, user: stranger, where: { id: { equals: mine.id } } });
+  const asAdmin = await payload.find({ collection: "payment-invoices", overrideAccess: false, user: admin, where: { id: { equals: mine.id } } });
+
+  assert.equal(asOwner.totalDocs, 1);
+  assert.equal(asStranger.totalDocs, 0);
+  assert.equal(asAdmin.totalDocs, 1);
+
+  await assert.rejects(
+    payload.update({ collection: "payment-invoices", id: mine.id, overrideAccess: false, user: admin, data: { status: "paid" } }),
+    { name: "Forbidden" },
+  );
+  await assert.rejects(
+    payload.create({ collection: "payment-verifications", overrideAccess: false, user: admin, data: {} }),
+    { name: "Forbidden" },
+  );
+});
+
+test("invoice defaults", async () => {
+  const invoice = await createInvoice();
+
+  assert.equal(invoice.status, "open");
+  assert.equal(invoice.delivery.status, "not-required");
+  assert.deepEqual({ amount: invoice.amount.amount, unit: invoice.amount.unit }, money(10_000));
+  await assert.rejects(createInvoice({ owner: undefined }), { name: "ValidationError" });
+});

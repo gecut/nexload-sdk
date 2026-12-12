@@ -1,0 +1,88 @@
+import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from "payload";
+
+type Condition = unknown;
+
+type DrizzleDb = {
+  update(table: unknown): {
+    set(values: Record<string, unknown>): {
+      where(condition: Condition): { returning(fields: Record<string, unknown>): Promise<unknown[]> };
+    };
+  };
+};
+
+/** The parts of Payload's SQL (drizzle) adapters `transition` relies on. Shared by db-postgres and db-sqlite. */
+type DrizzleAdapter = {
+  drizzle: DrizzleDb;
+  sessions?: Record<string | number, { db?: DrizzleDb } | undefined>;
+  tables: Record<string, Record<string, unknown>>;
+  tableNameMap: Map<string, string>;
+  operators: {
+    and(...conditions: Condition[]): Condition;
+    equals(column: unknown, value: unknown): Condition;
+    in(column: unknown, values: unknown[]): Condition;
+  };
+};
+
+function drizzleAdapter(req: PayloadRequest): DrizzleAdapter {
+  const db = req.payload.db as unknown as Partial<DrizzleAdapter>;
+
+  if (!db.drizzle || !db.tables || !db.tableNameMap || !db.operators) {
+    throw new TypeError("@nexload-sdk/payment requires a SQL database adapter (@payloadcms/db-postgres or @payloadcms/db-sqlite).");
+  }
+
+  return db as DrizzleAdapter;
+}
+
+/**
+ * Atomically sets `status` where `id` matches and the current status is one of `from`.
+ * Returns whether a row changed. Runs on the request's transaction when there is one.
+ */
+async function claimStatus(req: PayloadRequest, collection: string, id: string | number, from: readonly string[], to: string): Promise<boolean> {
+  const adapter = drizzleAdapter(req);
+  const tableName = adapter.tableNameMap.get(collection.replaceAll("-", "_"));
+  const table = tableName === undefined ? undefined : adapter.tables[tableName];
+
+  if (!table) throw new TypeError(`transition: no table for collection "${collection}".`);
+
+  const transactionId = req.transactionID === undefined ? undefined : await req.transactionID;
+  const db = (transactionId === undefined ? undefined : adapter.sessions?.[transactionId]?.db) ?? adapter.drizzle;
+  const { and, equals, in: inList } = adapter.operators;
+  const rows = await db
+    .update(table)
+    .set({ status: to })
+    .where(and(equals(table.id, id), inList(table.status, [...from])))
+    .returning({ id: table.id });
+
+  return rows.length > 0;
+}
+
+/**
+ * Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,
+ * as one conditional update. Returns the updated document, or `null` when the status had already
+ * moved (another request won the race). Joins the request's transaction or opens its own.
+ */
+export async function transition<S extends string, TDoc = Record<string, unknown>>(
+  req: PayloadRequest,
+  collection: string,
+  id: string | number,
+  from: S | readonly S[],
+  data: { status: S } & Record<string, unknown>,
+): Promise<TDoc | null> {
+  const fromList: readonly S[] = typeof from === "string" ? [from] : from;
+  const ownsTransaction = await initTransaction(req);
+
+  try {
+    const claimed = await claimStatus(req, collection, id, fromList, data.status);
+    const doc = claimed
+      ? await req.payload.update({ collection: collection as never, id, data, req, overrideAccess: true, depth: 0 })
+      : null;
+
+    if (ownsTransaction) await commitTransaction(req);
+
+    return doc as TDoc | null;
+  } catch (error) {
+    // Roll back the status claim; the caller handles and logs the error.
+    if (ownsTransaction) await killTransaction(req);
+    throw error;
+  }
+}

@@ -1,10 +1,9 @@
 import { createBundler } from "@nexload-sdk/bundler";
 
-// Entry points that exist today. Later tasks append to this list as they add
-// src/payload/index.ts, src/payload/client/index.ts, src/server/index.ts,
-// src/server/adapters/index.ts, src/testing/index.ts and src/cli/keygen.ts.
+// Entry points that exist today. A later task appends src/payload/client/index.ts.
 const entries = [
   "src/index.ts",
+  "src/payload/index.ts",
   "src/server/index.ts",
   "src/server/adapters/index.ts",
   "src/testing/index.ts",
