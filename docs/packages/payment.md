@@ -36,13 +36,16 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 ## Jobs and worker
 
 - Host schedules the Payload tasks `payment-redispatch-events` and `payment-card-review-overdue`.
-- API runs one `startWorker()` per deployment: reconcile pass plus provider task pass. Task retries back off `2^tries x 30 s`, max 5 tries, lease 120 s.
+- API runs one `startWorker()` per deployment: reconcile pass (`redirected` and `verifying` attempts) plus provider task pass. Task retries back off `2^tries x 30 s`, max 5 tries, lease 120 s.
+- Gateway `created` attempts expire after `attemptTtlMs`. Card-to-card attempts never expire by TTL; they end by submit, withdraw, review or invoice cancel.
+- Attempts the reconciler cannot serve (method deleted, no API adapter) are touched and logged at error (`payment.attempt.method_missing`, `payment.attempt.adapter_missing`), so they never block newer ones.
 
 ## Change checklist
 
 - New adapter: `defineAdapterDescriptor` + `defineAdapter`, pass `runAdapterContract` with recorded fixtures. Descriptor goes to CMS `methodTypes`, implementation to API `adapters`.
 - New contract operation: add to `src/contract`, handler in `src/payload/operations`, call from `src/server`. Datetimes use `z.iso.datetime()` (UTC `Z`).
-- New stored field: needs a migration on Postgres hosts. Recent ones: attempts `submittedAt`, `overdueNotifiedAt`; refunds `baseAmount`, `items`; hidden `paymentOwner` on the receipt collection.
+- Migrations on Postgres hosts: first install needs one for every `payment-*` collection (all are new), and each new stored field needs another. With receipts: hidden `paymentOwner` on the receipt collection and a unique `receipt` on attempts.
+- `providerRef` is readable by the invoice owner (owners read attempts): never store personal data in it.
 - Peer floor: `zod >=4.2.0` (admin panel uses `z.fromJSONSchema`).
 
 ## Verification

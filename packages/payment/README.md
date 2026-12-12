@@ -131,7 +131,7 @@ The plugin adds the collections `payment-methods`, `payment-invoices`, `payment-
 
 Database: SQL adapters only (Postgres in production, SQLite in tests). MongoDB is not supported. The engine makes conditional updates through the Drizzle database that Payload's SQL adapters expose.
 
-Migrations: if you run Postgres with migrations, generate one after upgrading. The fields added late are attempts `submittedAt` and `overdueNotifiedAt`, refunds `baseAmount` and `items`, and a hidden `paymentOwner` on the receipt collection.
+Migrations: if you run Postgres with migrations, generate one when you first install the plugin, since every `payment-*` collection is new, and again after each upgrade. With `receiptUploadCollection` the plugin also adds a hidden `paymentOwner` field to that collection and a unique `receipt` relation on attempts.
 
 ### Credentials in the admin panel
 
@@ -190,14 +190,14 @@ The server never gets `ownerId` from a request body. Pass the id of the authenti
 
 ### Worker
 
-`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`, `refund`).
+`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`, `refund`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `intervalMs` | the smallest `reconcileAfterMs` among registered adapters, floored at 30 s | Time between passes. |
 | `leaseMs` | 120 s | How long a claimed task stays this worker's. |
 
-Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries with a backoff of `2^tries x 30 s` from its last update, up to 5 tries. A backed-off task keeps its claim until the lease ends, so the first real retry comes after about 120 s. An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass.
+Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries with a backoff of `2^tries x 30 s` from its last update, up to 5 tries. A backed-off task keeps its claim until the lease ends, so the first real retry comes after about 120 s. An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass. A stuck attempt whose method was deleted logs `payment.attempt.method_missing` (CMS), and one whose type has no adapter on the API server logs `payment.attempt.adapter_missing`; both are moved to the back of the queue so they do not block newer attempts, and both need an admin.
 
 ## Create an invoice
 
@@ -303,7 +303,7 @@ Handlers are passed as `events` on the plugin. Each receives `({ name, invoiceId
 | `onCardToCardSubmitted` | A customer submitted card-to-card details. |
 | `onCardToCardRejected` | An admin rejected a card-to-card attempt. |
 | `onCardToCardReviewOverdue` | A submitted attempt passed its method's `reviewDeadlineHours`. Once per attempt. |
-| `onTaskFailed` | A provider refund or delivery task failed for good. An admin can retry it from the panel. |
+| `onTaskFailed` | A provider task of any kind (`cancel`, `update`, `refund`, `deliver`) failed for good; the payload carries its `kind`. An admin can retry it from the panel. |
 
 Delivery is at-least-once, so handlers must be idempotent. A failing handler never rolls back payment state: the event stays undispatched with `lastError` (message only) and is retried by the redispatch job. An event with no registered handler is marked dispatched; adding a handler later does not replay old events.
 
@@ -384,6 +384,8 @@ export const exampleAdapter = defineAdapter(exampleDescriptor, {
 - `verify` and `inquiry` must return `verifiedAmount` on `paid` and `already-verified`. A success without it is treated as retryable, never as a mismatch.
 - Return `authority` from `parseCallback` whenever the provider sends one. A callback without it skips the forgery check and triggers an early verify.
 - Provider task calls (`cancel`, `update`, `deliver`, `refund`) must be idempotent: a task whose report failed runs again.
+- Never put personal data in `providerRef`. It is stored on the attempt, which the invoice owner can read.
+- Adapter errors are logged as their `name` and `code` only, so a thrown message never reaches the log; put what an operator needs in a short upper-case `code`.
 - `settle` tasks are not supported and fail with `METHOD_UNAVAILABLE`; nothing queues them in this version.
 - `eligibility` runs before an attempt exists, so `attempt.id` is `""`.
 - Credential schemas must be representable as JSON Schema, see [Credentials in the admin panel](#credentials-in-the-admin-panel).
@@ -411,7 +413,7 @@ runAdapterContract(test, {
 
 ### Refunds
 
-An admin refunds an invoice from the admin panel. Provider refunds need the descriptor capability `cancel` for a full refund or `update` for a partial one; otherwise the call fails with `REFUND_NOT_SUPPORTED` (400). A provider partial update is also refused (`REFUND_NOT_SUPPORTED`, reason `prior-refund-without-items`) on an invoice with items if an earlier refund named no items. Retrying a failed provider refund recomputes the task from the current refunds, and fails with `REFUND_EXCEEDS_PAID` (409) if it no longer fits. A refund whose items do not add up fails with `ITEMS_SUM_MISMATCH`.
+An admin refunds an invoice from the admin panel. Provider refunds need the descriptor capability `cancel` for a full refund or `update` for a partial one; otherwise the call fails with `REFUND_NOT_SUPPORTED` (400). A provider partial update is also refused (`REFUND_NOT_SUPPORTED`, reason `prior-refund-without-items`) on an invoice with items if an earlier refund named no items. Retrying a failed provider refund recomputes the task from the current refunds, and fails with `REFUND_EXCEEDS_PAID` (409) if it no longer fits. A refund whose items do not add up fails with `ITEMS_SUM_MISMATCH` (400). A partial refund whose rounded adjustment share would bring the refunded total past the paid amount fails with `REFUND_EXCEEDS_PAID` (409); refund the remaining base in one closing refund instead, which takes exactly what is left.
 
 ## Entry points
 

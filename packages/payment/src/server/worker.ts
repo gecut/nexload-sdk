@@ -200,7 +200,8 @@ function taskCall(adapter: PaymentAdapter, task: ClaimedTask): TaskCall | string
     case "cancel": {
       const cancel = adapter.cancel?.bind(adapter);
 
-      // A cancel queued by CMS itself (amount mismatch, late success) carries no amount: the whole payment.
+      // A cancel queued by CMS itself (amount mismatch, late success) carries the amount the provider
+      // verified; one without an amount cancels the whole payment.
       return cancel ? { amount: amount ?? task.payable, run: cancel } : "METHOD_UNAVAILABLE";
     }
     case "update": {

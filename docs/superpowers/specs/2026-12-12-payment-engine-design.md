@@ -310,8 +310,8 @@ Timing is **per adapter**, not global. Each descriptor declares `timing: { verif
 `reconcileAfterMs` is how long an attempt may sit in `redirected` / `verifying` before the reconciler inquires.
 The reconcile loop runs at `intervalMs` (default: the smallest `reconcileAfterMs` among registered adapters,
 floored at 30 s) and selects each attempt by its own adapter's threshold. An attempt past `verifyDeadlineMs` whose
-provider has no inquiry is expired with `VERIFY_WINDOW_MISSED` and logged at high severity, because the provider
-has reversed it.
+provider has no inquiry is marked `failed` with `VERIFY_WINDOW_MISSED` and logged at high severity, because the
+provider has reversed it.
 
 Only one worker instance should run per deployment in v1; task claiming is lease-safe, so a second instance is
 wasteful, not harmful.
