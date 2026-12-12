@@ -7,7 +7,7 @@ import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { transition, withTransaction } from "../db/transitions.js";
+import { holdRow, transition, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { markPaid, type SettleOptions, type SettleResult } from "../settle/settle.js";
@@ -41,8 +41,9 @@ async function loadReviewable(req: PayloadRequest, attemptId: string): Promise<S
  * verifiedAmount: payableAmount }` and `successKey = "card-to-card:<attemptId>"`.
  *
  * Refused with `INVALID_TRANSITION` unless the invoice is still `awaiting-review` for this attempt
- * (spec 7.3 step 5), so an invoice another path already paid is never confirmed twice. The check is a
- * conditional write on the invoice row in the same transaction as `markPaid`: it holds the row, so a
+ * (spec 7.3 step 5), so an invoice another path already paid is never confirmed twice. The attempt
+ * row is held first (still `awaiting-review`), then the check is a conditional write on the invoice
+ * row in the same transaction as `markPaid`: it holds the row, so a
  * concurrent gateway settlement waits and then finds the invoice paid (a late success), never the
  * other way round.
  *
@@ -52,6 +53,13 @@ async function loadReviewable(req: PayloadRequest, attemptId: string): Promise<S
 export async function approveCardToCard(req: PayloadRequest, attemptId: string, options: ReviewOptions): Promise<SettleResult> {
   return withTransaction(req, async () => {
     const attempt = await loadReviewable(req, attemptId);
+
+    // Attempt row first, then invoice: the same lock order as reject, withdraw and settlement, so
+    // two of them on one attempt wait for each other instead of deadlocking.
+    if (!(await holdRow(req, ATTEMPTS_SLUG, attempt.id, ["awaiting-review"]))) {
+      throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: "attempt-not-awaiting-review" });
+    }
+
     const held = await transition<InvoiceStatus>(req, INVOICES_SLUG, attempt.invoice, "awaiting-review", { status: "awaiting-review" });
 
     if (!held) throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: "invoice-not-awaiting-review" });
