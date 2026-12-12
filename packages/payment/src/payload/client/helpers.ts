@@ -1,39 +1,120 @@
 /**
  * Pure logic behind the admin components: no React, no Payload runtime. Safe in the browser.
  */
+import { z } from "zod";
+
 import { sealCredentials } from "../../seal/seal.js";
 
-/** One credential key of a method type, as `CredentialsField` renders it. */
-export type CredentialInputField = { name: string; required: boolean };
+/**
+ * A method type's credentials schema as JSON Schema (`z.toJSONSchema(descriptor.credentials,
+ * { io: "input" })`), built by the plugin. zod schemas cannot cross to the client; this can.
+ */
+export type CredentialsJsonSchema = {
+  type?: unknown;
+  properties?: Record<string, CredentialPropertySchema>;
+  required?: string[];
+  [key: string]: unknown;
+};
+
+type CredentialPropertySchema = { type?: unknown; enum?: unknown[]; [key: string]: unknown };
+
+/** How `CredentialsField` renders one credential key, from its JSON Schema type. */
+export type CredentialInputKind = "boolean" | "enum" | "number" | "secret";
+
+export type CredentialInputField = { name: string; required: boolean; kind: CredentialInputKind; options?: string[] };
 
 export type SealPublicKey = { keyId: string; publicKey: string };
 
+/** One schema issue, with the credential key it belongs to (`""` for the whole object). */
+export type CredentialIssue = { path: string; message: string };
+
 export type SealedInput =
   | { status: "empty" }
-  | { status: "incomplete"; missing: string[] }
+  | { status: "invalid"; issues: CredentialIssue[] }
   | { status: "sealed"; blob: string };
 
+function inputKind(property: CredentialPropertySchema): Pick<CredentialInputField, "kind" | "options"> {
+  if (Array.isArray(property.enum) && property.enum.every((option) => typeof option === "string")) {
+    return { kind: "enum", options: property.enum as string[] };
+  }
+  if (property.type === "boolean") return { kind: "boolean" };
+  if (property.type === "number" || property.type === "integer") return { kind: "number" };
+
+  return { kind: "secret" };
+}
+
+/** The inputs to render: one per top-level schema property, in schema order. */
+export function credentialInputs(schema: CredentialsJsonSchema): CredentialInputField[] {
+  const required = new Set(schema.required ?? []);
+
+  return Object.entries(schema.properties ?? {}).map(([name, property]) => ({ name, required: required.has(name), ...inputKind(property) }));
+}
+
 /**
- * Seals the typed credentials with the public key. Only the descriptor's keys are kept and blank
- * values are dropped. Nothing typed is `empty` (keep the stored credentials); a required key left
- * blank is `incomplete`. The result never carries the plaintext.
+ * The value an input holds, typed for its kind. Only `""` is blank (returned as `undefined`); text
+ * is never trimmed. A number input with text that is not a number keeps the text, so the schema
+ * reports it.
  */
-export function sealCredentialInputs(values: Record<string, string>, fields: readonly CredentialInputField[], key: SealPublicKey): SealedInput {
-  const filled: Record<string, string> = {};
+export function readInputValue(kind: CredentialInputKind, raw: boolean | string): unknown {
+  if (kind === "boolean") return raw === true;
+  if (raw === "") return undefined;
+  if (kind === "number" && typeof raw === "string") {
+    const parsed = Number(raw);
 
-  for (const field of fields) {
-    const value = values[field.name]?.trim() ?? "";
+    return Number.isNaN(parsed) ? raw : parsed;
+  }
 
-    if (value.length > 0) filled[field.name] = value;
+  return raw;
+}
+
+const rebuilt = new WeakMap<CredentialsJsonSchema, z.ZodType>();
+
+function zodSchemaOf(schema: CredentialsJsonSchema): z.ZodType {
+  let built = rebuilt.get(schema);
+
+  if (!built) {
+    built = z.fromJSONSchema(schema as Parameters<typeof z.fromJSONSchema>[0]);
+    rebuilt.set(schema, built);
+  }
+
+  return built;
+}
+
+/**
+ * Checks the typed credentials against the method type's full schema (rebuilt from its JSON
+ * Schema) and seals exactly what the schema returns. Only the schema's keys are kept and
+ * `undefined` values (blank inputs, untouched checkboxes) are dropped. Nothing typed is `empty` (keep the stored credentials); a schema
+ * failure is `invalid` with each issue's key and is never sealed. The result never carries the
+ * plaintext.
+ */
+export function sealCredentialInputs(values: Record<string, unknown>, schema: CredentialsJsonSchema, key: SealPublicKey): SealedInput {
+  const inputs = credentialInputs(schema);
+  const filled: Record<string, unknown> = {};
+
+  for (const input of inputs) {
+    const value = values[input.name];
+
+    if (value !== undefined) filled[input.name] = value;
   }
 
   if (Object.keys(filled).length === 0) return { status: "empty" };
 
-  const missing = fields.filter((field) => field.required && filled[field.name] === undefined).map((field) => field.name);
+  const parsed = zodSchemaOf(schema).safeParse(filled);
 
-  if (missing.length > 0) return { status: "incomplete", missing };
+  if (!parsed.success) {
+    return { status: "invalid", issues: parsed.error.issues.map((issue) => ({ path: issue.path.map(String).join("."), message: issue.message })) };
+  }
 
-  return { status: "sealed", blob: sealCredentials(filled, key) };
+  return { status: "sealed", blob: sealCredentials(parsed.data, key) };
+}
+
+/**
+ * Whether the saved document holds credentials for the type now selected in the form. Read from
+ * the saved document, so a save (also one that changed the type) shows at once; credentials sealed
+ * for another type are cleared on save, so they do not count.
+ */
+export function hasStoredCredentials(saved: Record<string, unknown> | undefined, formType: unknown): boolean {
+  return saved?.hasCredentials === true && saved.type === formType;
 }
 
 /** `set` shows "set" with a Replace button; `editing` shows the inputs. */
@@ -42,7 +123,8 @@ export function credentialsState({ hasCredentials, replacing }: { hasCredentials
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  FORBIDDEN: "Only payment admins can do this.",
+  FORBIDDEN: "Only payment admins can do this. If your session expired, log in again.",
+  SESSION_EXPIRED: "Your session expired. Log in again, then retry.",
   INVALID_TRANSITION: "This record is no longer in a state that allows this action. Reload the page.",
   ATTEMPT_NOT_FOUND: "This payment attempt no longer exists.",
   INVOICE_NOT_FOUND: "This invoice no longer exists.",
@@ -156,13 +238,14 @@ export function savedFilterHref(filter: SavedFilter, now: number): string {
 }
 
 /**
- * Value `CredentialsField` submits while a required credential is blank. It is not a sealed blob,
- * so the field's validation shows an error and CMS refuses to save it.
+ * Value `CredentialsField` submits while the typed credentials fail the schema. It is not a sealed
+ * blob, so the field's validation shows an error and CMS refuses to save it.
  */
-export const INCOMPLETE_CREDENTIALS = "incomplete";
+export const INVALID_CREDENTIALS_INPUT = "invalid";
 
-/** The `code` of an admin endpoint's JSON error body, if it has one. */
-export function readErrorCode(body: unknown): string | undefined {
+/** The error code of a refused admin call: `SESSION_EXPIRED` for 401, else the JSON body's `code`. */
+export function readErrorCode(status: number, body: unknown): string | undefined {
+  if (status === 401) return "SESSION_EXPIRED";
   if (typeof body !== "object" || body === null) return undefined;
 
   const { code } = body as { code?: unknown };

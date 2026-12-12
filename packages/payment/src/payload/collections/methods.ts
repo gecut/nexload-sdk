@@ -138,7 +138,7 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
         validate: (value: unknown) =>
           typeof value !== "string" || value === "" || isSealedFor(value, options.sealPublicKey.keyId)
             ? true
-            : "Fill in every required credential, or clear them all to keep the stored ones.",
+            : "Fix the credential errors, or clear every credential to keep the stored ones.",
         admin: {
           condition: (data) => !isCardToCard(data),
           description: "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",

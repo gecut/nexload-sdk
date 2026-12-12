@@ -39,7 +39,7 @@ function useAdminAction(collection: string) {
       // A non-JSON error page has no code; it is shown as an unexpected failure.
       const payload: unknown = await response.json().catch(() => undefined);
 
-      toast.error(adminErrorMessage(readErrorCode(payload)));
+      toast.error(adminErrorMessage(readErrorCode(response.status, payload)));
     } catch {
       // fetch rejects only when the request never completed. The server logs every answered call.
       toast.error(adminErrorMessage("NETWORK_ERROR"));

@@ -1,7 +1,9 @@
 import type { CustomComponent, Field } from "payload";
 
+import { z } from "zod";
+
 import type { AdapterDescriptor } from "../../adapter/types.js";
-import type { CredentialInputField, SavedFilter } from "../client/helpers.js";
+import type { CredentialsJsonSchema, SavedFilter } from "../client/helpers.js";
 
 import { CARD_TO_CARD_TYPE } from "./shared.js";
 
@@ -10,17 +12,27 @@ const CLIENT_ENTRY = "@nexload-sdk/payment/payload/client";
 
 const componentPath = (name: string) => `${CLIENT_ENTRY}#${name}`;
 
-/** The descriptor's top-level credential keys and whether each is required, for the browser form. */
-function credentialInputs(descriptor: AdapterDescriptor): CredentialInputField[] {
-  return Object.entries(descriptor.credentials.shape).map(([name, schema]) => ({
-    name,
-    required: !(schema as { safeParse: (value: unknown) => { success: boolean } }).safeParse(undefined).success,
-  }));
+/**
+ * The descriptor's credentials schema as JSON Schema, which the browser rebuilds with
+ * `z.fromJSONSchema` to check the typed credentials before sealing them. A schema JSON Schema
+ * cannot express (a date, bigint or custom type) fails the plugin config build: the admin panel
+ * could not check it. Refinements are not carried over; API still parses the opened credentials
+ * with the real schema.
+ */
+function credentialsJsonSchema(descriptor: AdapterDescriptor): CredentialsJsonSchema {
+  try {
+    return z.toJSONSchema(descriptor.credentials, { io: "input" }) as CredentialsJsonSchema;
+  } catch (error) {
+    throw new TypeError(
+      `paymentPlugin: the credentials schema of method type "${descriptor.type}" cannot be represented as JSON Schema, so the admin panel cannot check it: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
 }
 
 /**
- * `CredentialsField` with what it needs to seal in the browser: the public key (never the private
- * one) and each method type's credential keys. The zod schemas themselves cannot cross to the client.
+ * `CredentialsField` with what it needs to check and seal in the browser: the public key (never
+ * the private one) and each method type's credentials JSON Schema.
  */
 export function credentialsFieldComponent(
   methodTypes: readonly AdapterDescriptor[],
@@ -30,7 +42,7 @@ export function credentialsFieldComponent(
     path: componentPath("CredentialsField"),
     clientProps: {
       sealPublicKey: { keyId: sealPublicKey.keyId, publicKey: sealPublicKey.publicKey },
-      methodTypes: Object.fromEntries(methodTypes.map((descriptor) => [descriptor.type, credentialInputs(descriptor)])),
+      methodTypes: Object.fromEntries(methodTypes.map((descriptor) => [descriptor.type, credentialsJsonSchema(descriptor)])),
     },
   };
 }
