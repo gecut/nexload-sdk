@@ -11,6 +11,12 @@ export type AttemptAmounts = {
 
 export type RefundBreakdown = { base: Money; adjustment: Money; total: Money };
 
+/**
+ * Splits a refund of `baseRefund` into its base and pro-rata adjustment parts. The refund that
+ * brings the refunded base to the full base amount closes the payment: its total is whatever of
+ * `payableAmount` is left. Throws `REFUND_EXCEEDS_PAID` when the base or the total would pass what
+ * was paid.
+ */
 export function refundBreakdown(
   amounts: AttemptAmounts,
   refundedSoFar: { base: Money; total: Money },
@@ -31,6 +37,8 @@ export function refundBreakdown(
   const baseAmount = BigInt(amounts.baseAmount.amount);
   const refundBase = BigInt(baseRefund.amount);
   const refundedBase = BigInt(refundedSoFar.base.amount);
+  const payable = BigInt(amounts.payableAmount.amount);
+  const refundedTotal = BigInt(refundedSoFar.total.amount);
 
   if (refundedBase + refundBase > baseAmount) throw new PaymentError("REFUND_EXCEEDS_PAID");
 
@@ -38,12 +46,16 @@ export function refundBreakdown(
   let adjustment: bigint;
 
   if (refundedBase + refundBase === baseAmount) {
-    total = BigInt(amounts.payableAmount.amount) - BigInt(refundedSoFar.total.amount);
+    total = payable - refundedTotal;
     adjustment = total - refundBase;
   } else {
     adjustment = divRoundHalfAway(BigInt(amounts.adjustmentAmount.amount) * refundBase, baseAmount);
     total = refundBase + adjustment;
   }
+
+  // Each partial share is rounded on its own, so the shares can add up past payable; refuse the one
+  // that would. The closing refund takes what is left, which this keeps from going negative.
+  if (total < 0n || refundedTotal + total > payable) throw new PaymentError("REFUND_EXCEEDS_PAID");
 
   return {
     base: baseRefund,
