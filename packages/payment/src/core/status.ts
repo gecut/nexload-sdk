@@ -1,0 +1,41 @@
+export type AttemptStatus =
+  | "created"
+  | "redirected"
+  | "verifying"
+  | "paid"
+  | "failed"
+  | "cancelled"
+  | "expired"
+  | "awaiting-review"
+  | "rejected";
+
+export type InvoiceStatus = "open" | "awaiting-review" | "paid" | "partially-refunded" | "refunded" | "cancelled";
+
+const attemptTransitions: Record<AttemptStatus, readonly AttemptStatus[]> = {
+  created: ["redirected", "failed", "expired", "awaiting-review", "cancelled"],
+  redirected: ["verifying", "cancelled", "expired", "failed"],
+  verifying: ["verifying", "paid", "failed", "cancelled", "expired"],
+  "awaiting-review": ["paid", "rejected", "cancelled"],
+  paid: [],
+  failed: [],
+  cancelled: [],
+  expired: [],
+  rejected: [],
+};
+
+const invoiceTransitions: Record<InvoiceStatus, readonly InvoiceStatus[]> = {
+  open: ["awaiting-review", "paid", "cancelled"],
+  "awaiting-review": ["open", "paid"],
+  paid: ["partially-refunded", "refunded"],
+  "partially-refunded": ["partially-refunded", "refunded"],
+  refunded: [],
+  cancelled: [],
+};
+
+export function canTransitionAttempt(from: AttemptStatus, to: AttemptStatus): boolean {
+  return attemptTransitions[from].includes(to);
+}
+
+export function canTransitionInvoice(from: InvoiceStatus, to: InvoiceStatus): boolean {
+  return invoiceTransitions[from].includes(to);
+}
