@@ -10,7 +10,7 @@ const h = await setup({
   events: {
     onInvoicePaid: (event) => {
       calls.push(event);
-      if (failing) throw new Error("host handler exploded");
+      if (failing || event.payload?.poison) throw new Error("host handler exploded");
     },
   },
 });
@@ -29,9 +29,13 @@ async function runRedispatchJob() {
   await h.payload.jobs.run({ silent: true });
 }
 
-/** Events are redispatched only once older than 60 s: age one by backdating its creation. */
-const backdate = (id) =>
-  h.payload.update({ collection: "payment-events", id, data: { createdAt: new Date(Date.now() - 120_000).toISOString() }, depth: 0 });
+/** Events are redispatched only once their last change is over 60 s old: age one by backdating it. */
+const backdate = (id) => {
+  const old = new Date(Date.now() - 120_000).toISOString();
+
+  // The db adapter writes `updatedAt` as given; the Local API would stamp it with now.
+  return h.payload.db.updateOne({ collection: "payment-events", id, data: { createdAt: old, updatedAt: old }, returning: false });
+};
 
 test("handler is called once after commit and the event is marked dispatched", async () => {
   calls.length = 0;
@@ -103,7 +107,43 @@ test("the job records a failing redelivery and keeps the event for the next run"
   assert.equal(after.dispatchedAt ?? null, null);
   assert.equal(after.tries, 2);
 
+  // The failed attempt bumped `updatedAt`: the event backs off until it is 60 s old again.
+  await runRedispatchJob();
+  assert.equal((await eventFor(invoiceId)).tries, 2);
+
+  await backdate(event.id);
   failing = false;
   await runRedispatchJob();
+  assert.ok((await eventFor(invoiceId)).dispatchedAt);
+});
+
+test("events that keep failing back off and cannot starve a healthy one", async () => {
+  calls.length = 0;
+  failing = false;
+
+  for (let i = 0; i < 51; i += 1) {
+    const poison = await h.payload.create({ collection: "payment-events", data: { name: "onInvoicePaid", payload: { poison: true }, tries: 1 }, depth: 0 });
+
+    await backdate(poison.id);
+  }
+
+  const { attemptId, invoiceId } = await h.verifying();
+
+  failing = true;
+  await h.record(attemptId, paid());
+  failing = false;
+
+  const healthy = await eventFor(invoiceId);
+
+  // Newer than every poison row, and fewer tries: only the tries ordering lets it into the batch of 50.
+  await h.payload.db.updateOne({
+    collection: "payment-events",
+    id: healthy.id,
+    data: { tries: 0, updatedAt: new Date(Date.now() - 120_000).toISOString() },
+    returning: false,
+  });
+
+  await runRedispatchJob();
+
   assert.ok((await eventFor(invoiceId)).dispatchedAt);
 });

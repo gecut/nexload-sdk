@@ -9,7 +9,11 @@ export const REDISPATCH_TASK_SLUG = "payment-redispatch-events";
 const MIN_AGE_MS = 60_000;
 const BATCH_SIZE = 50;
 
-/** Internal job (no network): re-dispatches events still undispatched after 60 s, 50 per run. The host schedules it. */
+/**
+ * Internal job (no network): re-dispatches events still undispatched whose last change (creation or
+ * failed attempt) is over 60 s old, 50 per run. Fewest tries first, so events that keep failing back off
+ * and cannot starve fresh ones. The host schedules it.
+ */
 export function redispatchEventsTask(): TaskConfig {
   return {
     slug: REDISPATCH_TASK_SLUG,
@@ -20,8 +24,8 @@ export function redispatchEventsTask(): TaskConfig {
       const cutoff = new Date(Date.now() - MIN_AGE_MS).toISOString();
       const pending = await payload.find({
         collection: EVENTS_SLUG as never,
-        where: { and: [{ dispatchedAt: { exists: false } }, { createdAt: { less_than: cutoff } }] },
-        sort: "createdAt",
+        where: { and: [{ dispatchedAt: { exists: false } }, { updatedAt: { less_than: cutoff } }] },
+        sort: ["tries", "createdAt"],
         limit: BATCH_SIZE,
         pagination: false,
         depth: 0,
@@ -33,10 +37,12 @@ export function redispatchEventsTask(): TaskConfig {
         if (await dispatchEvent(payload, event.id, runtime)) dispatched += 1;
       }
 
-      runtime.logger.info(
-        { event: "payment.event.redispatch.completed", scanned: pending.docs.length, dispatched, failed: pending.docs.length - dispatched },
-        "Payment event redispatch finished",
-      );
+      if (pending.docs.length > 0) {
+        runtime.logger.info(
+          { event: "payment.event.redispatch.completed", scanned: pending.docs.length, dispatched, failed: pending.docs.length - dispatched },
+          "Payment event redispatch finished",
+        );
+      }
 
       return { output: {} };
     },
