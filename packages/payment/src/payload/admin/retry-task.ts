@@ -6,7 +6,7 @@ import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { claimField, transition, withTransaction } from "../db/transitions.js";
 import { requeueProviderRefund } from "../refunds/refund-api.js";
-import { refundIdOf, type StoredTask, type TaskStatus } from "./queue.js";
+import { refundIdOf, type StoredTask, type TaskStatus } from "../tasks/queue.js";
 
 /**
  * Admin retry of a task that failed for good (spec 7.8 step 3): task `failed → queued` with
