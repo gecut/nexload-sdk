@@ -26,6 +26,8 @@ export type StoredAttempt = {
   failureCode?: string | null;
   expiresAt: string;
   destinationCard?: StoredCard | null;
+  trackingCode?: string | null;
+  submittedAt?: string | null;
 };
 
 async function findOne(req: PayloadRequest, where: Record<string, unknown>): Promise<StoredAttempt | undefined> {

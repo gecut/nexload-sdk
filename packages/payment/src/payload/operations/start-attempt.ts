@@ -74,7 +74,7 @@ function toCard(card: StoredCard | null | undefined): Card | undefined {
 }
 
 /** Relationship values must match the database's id type; operation inputs carry ids as strings. */
-function storedId(req: PayloadRequest, id: string): string | number {
+export function storedId(req: PayloadRequest, id: string): string | number {
   return req.payload.db.defaultIDType === "number" ? Number(id) : id;
 }
 

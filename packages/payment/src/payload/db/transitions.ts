@@ -20,6 +20,7 @@ type DrizzleAdapter = {
     and(...conditions: Condition[]): Condition;
     equals(column: unknown, value: unknown): Condition;
     in(column: unknown, values: unknown[]): Condition;
+    isNull(column: unknown): Condition;
   };
 };
 
@@ -33,11 +34,10 @@ function drizzleAdapter(req: PayloadRequest): DrizzleAdapter {
   return db as DrizzleAdapter;
 }
 
-/**
- * Atomically sets `status` where `id` matches and the current status is one of `from`.
- * Returns whether a row changed. Runs on the request's transaction when there is one.
- */
-async function claimStatus(req: PayloadRequest, collection: string, id: string | number, from: readonly string[], to: string): Promise<boolean> {
+type Target = { adapter: DrizzleAdapter; db: DrizzleDb; table: Record<string, unknown> };
+
+/** The collection's table and the database handle of the request's transaction (or the pool when there is none). */
+async function resolveTarget(req: PayloadRequest, collection: string): Promise<Target> {
   const adapter = drizzleAdapter(req);
   const tableName = adapter.tableNameMap.get(collection.replaceAll("-", "_"));
   const table = tableName === undefined ? undefined : adapter.tables[tableName];
@@ -46,11 +46,50 @@ async function claimStatus(req: PayloadRequest, collection: string, id: string |
 
   const transactionId = req.transactionID === undefined ? undefined : await req.transactionID;
   const db = (transactionId === undefined ? undefined : adapter.sessions?.[transactionId]?.db) ?? adapter.drizzle;
+
+  return { adapter, db, table };
+}
+
+/**
+ * Atomically sets `status` where `id` matches and the current status is one of `from`.
+ * Returns whether a row changed. Runs on the request's transaction when there is one.
+ */
+async function claimStatus(req: PayloadRequest, collection: string, id: string | number, from: readonly string[], to: string): Promise<boolean> {
+  const { adapter, db, table } = await resolveTarget(req, collection);
   const { and, equals, in: inList } = adapter.operators;
   const rows = await db
     .update(table)
     .set({ status: to })
     .where(and(equals(table.id, id), inList(table.status, [...from])))
+    .returning({ id: table.id });
+
+  return rows.length > 0;
+}
+
+/**
+ * Sets the top-level date column `field` to `value` where `id` matches, the field is still empty
+ * and the status is one of `statuses`, as one conditional update. Returns whether a row changed, so
+ * exactly one caller wins a once-only marker (for example a notification sent once). Runs on the
+ * request's transaction when there is one.
+ */
+export async function claimUnsetDate(
+  req: PayloadRequest,
+  collection: string,
+  id: string | number,
+  field: string,
+  value: Date,
+  statuses: readonly string[],
+): Promise<boolean> {
+  const { adapter, db, table } = await resolveTarget(req, collection);
+  const column = table[field];
+
+  if (column === undefined) throw new TypeError(`claimUnsetDate: no column "${field}" on "${collection}".`);
+
+  const { and, equals, in: inList, isNull } = adapter.operators;
+  const rows = await db
+    .update(table)
+    .set({ [field]: value.toISOString() })
+    .where(and(equals(table.id, id), isNull(column), inList(table.status, [...statuses])))
     .returning({ id: table.id });
 
   return rows.length > 0;

@@ -7,7 +7,10 @@ import type { CollectionContext } from "./collections/shared.js";
 
 import { paymentContract } from "../contract/index.js";
 import { createAccess, hasServiceToken } from "./access.js";
-import { attemptsCollection } from "./collections/attempts.js";
+import { cardToCardReviewEndpoints } from "./admin-endpoints.js";
+import { reviewOverdueTask } from "./card-to-card/jobs.js";
+import { guardReceiptCollection } from "./card-to-card/receipt-access.js";
+import { ATTEMPTS_SLUG, attemptsCollection } from "./collections/attempts.js";
 import { eventsCollection } from "./collections/events.js";
 import { invoicesCollection } from "./collections/invoices.js";
 import { methodsCollection } from "./collections/methods.js";
@@ -39,6 +42,30 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       receiptUploadCollection: options.receiptUploadCollection,
       sealPublicKey: options.sealPublicKey,
     };
+    const reviewEndpoints = cardToCardReviewEndpoints({
+      isAdmin: options.isAdmin,
+      reviewerCollection: context.reviewerCollection,
+      methodTypes: options.methodTypes,
+      logger: log,
+    });
+    const hostCollections = (config.collections ?? []).map((collection) =>
+      collection.slug === options.receiptUploadCollection
+        ? guardReceiptCollection(collection, { isAdmin: options.isAdmin, ownerCollection: options.ownerCollection })
+        : collection,
+    );
+    const paymentCollections = [
+      methodsCollection,
+      invoicesCollection,
+      attemptsCollection,
+      verificationsCollection,
+      refundsCollection,
+      tasksCollection,
+      eventsCollection,
+    ].map((collection) => {
+      const built = collection(context);
+
+      return built.slug === ATTEMPTS_SLUG ? { ...built, endpoints: [...(built.endpoints || []), ...reviewEndpoints] } : built;
+    });
     const endpoints = createPayloadEndpoints({
       operations: paymentContract,
       access: {
@@ -57,21 +84,10 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
     // that also adds `afterCommitPlugin()` is fine.
     return afterCommitPlugin({ logger: log })({
       ...config,
-      collections: [
-        ...(config.collections ?? []),
-        ...[
-          methodsCollection,
-          invoicesCollection,
-          attemptsCollection,
-          verificationsCollection,
-          refundsCollection,
-          tasksCollection,
-          eventsCollection,
-        ].map((collection) => collection(context)),
-      ],
+      collections: [...hostCollections, ...paymentCollections],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
       custom: { ...config.custom, [EVENT_RUNTIME_KEY]: { handlers: options.events, logger: log } },
-      jobs: { ...config.jobs, tasks: [...(config.jobs?.tasks ?? []), redispatchEventsTask()] },
+      jobs: { ...config.jobs, tasks: [...(config.jobs?.tasks ?? []), redispatchEventsTask(), reviewOverdueTask(log)] },
     });
   };
 }

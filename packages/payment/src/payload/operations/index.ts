@@ -11,6 +11,8 @@ import { failAttempt } from "./fail-attempt.js";
 import { listMethods } from "./list-methods.js";
 import { recordVerification, type RecordVerificationInput } from "./record-verification.js";
 import { startAttempt, type StartAttemptInput, type StartAttemptOptions } from "./start-attempt.js";
+import { type CardToCardOptions, submitCardToCard, type SubmitCardToCardInput } from "./submit-card-to-card.js";
+import { withdrawCardToCard } from "./withdraw-card-to-card.js";
 
 type PaymentOperations = typeof paymentContract;
 type AnyHandler = (context: {
@@ -42,7 +44,7 @@ function withPaymentErrors<H extends AnyHandler>(handler: H): H {
 const notImplemented: AnyHandler = () => Promise.reject(new PaymentError("INVALID_TRANSITION"));
 
 /** Handlers for `paymentContract`. Operations land in later tasks; until then each refuses with `INVALID_TRANSITION`. */
-export function createOperationHandlers(options: StartAttemptOptions): CMSOperationHandlers<PaymentOperations> {
+export function createOperationHandlers(options: StartAttemptOptions & CardToCardOptions): CMSOperationHandlers<PaymentOperations> {
   const stub = withPaymentErrors(notImplemented);
 
   return {
@@ -53,8 +55,8 @@ export function createOperationHandlers(options: StartAttemptOptions): CMSOperat
       failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
       beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string })),
       recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),
-      submitCardToCard: stub,
-      withdrawCardToCard: stub,
+      submitCardToCard: withPaymentErrors(({ req, input }) => submitCardToCard(req, input as SubmitCardToCardInput, options)),
+      withdrawCardToCard: withPaymentErrors(({ req, input }) => withdrawCardToCard(req, input as { attemptId: string; ownerId: string }, options)),
       listStuckAttempts: stub,
       claimTasks: stub,
       reportTask: stub,

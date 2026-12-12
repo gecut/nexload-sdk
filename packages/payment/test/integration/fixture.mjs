@@ -15,10 +15,19 @@ const OPERATIONS_BASE_PATH = "/api/operations";
 /**
  * Boots Payload on SQLite in `dir` with the payment plugin, an `users` auth collection
  * (admins carry `roles: ["admin"]`), one owner and one admin, and an operations client
- * that calls the plugin's endpoints in process. `transactions: false` runs SQLite without
+ * that calls the plugin's endpoints in process. `collections` adds host collections;
+ * `pluginOptions` overrides payment plugin options. `transactions: false` runs SQLite without
  * transactions, on one connection, so concurrent writes interleave instead of failing busy.
  */
-export async function createPaymentTestPayload({ dir, events, methodTypes = [mockDescriptor], plugins = [], transactions = true }) {
+export async function createPaymentTestPayload({
+  dir,
+  events,
+  methodTypes = [mockDescriptor],
+  plugins = [],
+  transactions = true,
+  collections = [],
+  pluginOptions = {},
+}) {
   const keys = generateSealKeyPair();
   const serviceToken = randomBytes(32).toString("base64url");
   const log = createTestLogger({ level: "debug" });
@@ -38,6 +47,7 @@ export async function createPaymentTestPayload({ dir, events, methodTypes = [moc
           { name: "roles", type: "select", hasMany: true, options: ["admin", "customer"] },
         ],
       },
+      ...collections,
     ],
     plugins: [
       ...plugins,
@@ -50,6 +60,7 @@ export async function createPaymentTestPayload({ dir, events, methodTypes = [moc
         cardToCard: { enabled: true },
         events,
         logger: log.logger,
+        ...pluginOptions,
       }),
     ],
   });
@@ -69,7 +80,7 @@ export async function createPaymentTestPayload({ dir, events, methodTypes = [moc
   return { payload, keys, serviceToken, owner, admin, client, logs: log.entries };
 }
 
-async function createUser(payload, email, roles) {
+export async function createUser(payload, email, roles) {
   const doc = await payload.create({
     collection: "users",
     data: { email, password: "secret-password-123", roles },

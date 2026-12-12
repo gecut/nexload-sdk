@@ -49,6 +49,10 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
     { name: "trackingCode", type: "text" },
     { name: "payerCardLast4", type: "text" },
     readOnlyDate("paidAtClaimed"),
+    // When the customer submitted the claim; the review deadline counts from it.
+    readOnlyDate("submittedAt"),
+    // Set once when `onCardToCardReviewOverdue` is written, so the alert fires once per attempt.
+    readOnlyDate("overdueNotifiedAt"),
     ...(receiptUploadCollection === undefined
       ? []
       : [{ name: "receipt", type: "upload", relationTo: receiptUploadCollection } satisfies Field]),
