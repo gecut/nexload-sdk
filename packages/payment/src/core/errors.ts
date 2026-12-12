@@ -47,7 +47,25 @@ export const paymentErrorMessagesFa: Record<PaymentErrorCode, string> = {
   ITEMS_SUM_MISMATCH: "جمع اقلام فاکتور با مبلغ کل مطابقت ندارد.",
 };
 
+/**
+ * Duck type for a payment error: an `Error` named `PaymentError` whose `code` is a known code.
+ * Entry points are bundled separately, so each holds its own PaymentError class; a plain prototype
+ * check would miss an error thrown by another entry.
+ */
+function looksLikePaymentError(value: unknown): boolean {
+  if (!(value instanceof Error) || value.name !== "PaymentError") return false;
+
+  const code = (value as { code?: unknown }).code;
+
+  return typeof code === "string" && Object.hasOwn(paymentErrorMessagesFa, code);
+}
+
 export class PaymentError extends Error {
+  /** `instanceof PaymentError` holds across entry points too (see `isPaymentError`). */
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return looksLikePaymentError(value);
+  }
+
   readonly code: PaymentErrorCode;
   readonly messageFa: string;
   readonly details?: Record<string, unknown>;
@@ -62,6 +80,5 @@ export class PaymentError extends Error {
 }
 
 export function isPaymentError(value: unknown): value is PaymentError {
-  // Entry points are bundled separately, so each holds its own PaymentError class; instanceof alone would miss cross-entry errors.
-  return value instanceof PaymentError || (value instanceof Error && value.name === "PaymentError" && typeof (value as { code?: unknown }).code === "string");
+  return looksLikePaymentError(value);
 }

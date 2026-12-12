@@ -254,7 +254,7 @@ Route paths are yours to choose; mount the callback under the `callbackUrl` you 
 
 Datetimes in operation inputs use `z.iso.datetime()`: send UTC `Z` times, not offsets (`paidAt: "2026-12-12T10:00:00Z"`).
 
-Errors thrown by these calls are `PaymentError` with a `code` (`INVOICE_NOT_OPEN`, `PRICE_CHANGED`, `AMOUNT_MISMATCH`, `REFUND_EXCEEDS_PAID` and the rest of `PaymentErrorCode`) and a Persian `messageFa`. Use `isPaymentError` to narrow.
+Errors thrown by these calls are `PaymentError` with a `code` (`INVOICE_NOT_OPEN`, `PRICE_CHANGED`, `AMOUNT_MISMATCH`, `REFUND_EXCEEDS_PAID` and the rest of `PaymentErrorCode`) and a Persian `messageFa`. Narrow with `isPaymentError(error)` or `error instanceof PaymentError`; both work for errors thrown by any entry point (`.`, `./payload`, `./server`), even though each entry bundles its own copy of the class.
 
 ## Web checkout
 
