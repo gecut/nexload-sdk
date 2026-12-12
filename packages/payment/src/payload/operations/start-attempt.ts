@@ -99,11 +99,14 @@ async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invo
   if (!sameMoney(input.expectedPayable, payable)) {
     throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "amount" });
   }
+  const isCardToCard = attempt.methodSnapshot.type === CARD_TO_CARD_TYPE;
+
   // A `created` attempt has not reached the provider yet; replaying it lets API start a payment,
   // so it must pass the same checks as a new one. Later statuses only report where the attempt is.
+  // Card-to-card attempts do not expire by TTL: the customer may be mid-transfer.
   if (attempt.status === "created") {
     await assertPaymentPathOpen(req, invoice);
-    if (isAttemptExpired(attempt)) throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
+    if (!isCardToCard && isAttemptExpired(attempt)) throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
   }
 
   // The method was deleted since: API cannot continue a provider flow without its mode and credentials.
@@ -111,8 +114,8 @@ async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invo
 
   if (!method) throw new PaymentError("METHOD_UNAVAILABLE", { attemptId: String(attempt.id) });
 
-  const isCardToCard = attempt.methodSnapshot.type === CARD_TO_CARD_TYPE;
-  const card = isCardToCard ? toCard(attempt.destinationCard) : undefined;
+  // Card details go out only while the customer can still pay to them.
+  const card = isCardToCard && attempt.status === "created" ? toCard(attempt.destinationCard) : undefined;
 
   return {
     attemptId: String(attempt.id),

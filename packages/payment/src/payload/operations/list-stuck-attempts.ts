@@ -8,6 +8,7 @@ import type { AttemptStatus } from "../../core/status.js";
 
 import { type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { holdRow, transition } from "../db/transitions.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
@@ -49,12 +50,23 @@ async function findAttempts(req: PayloadRequest, where: Record<string, unknown>,
 }
 
 /**
- * Expires up to `limit` `created` attempts past their `expiresAt` (the customer never reached the
- * provider), each with a conditional transition so a concurrent start or attach wins cleanly.
- * Returns how many this call expired.
+ * Expires up to `limit` gateway `created` attempts past their `expiresAt` (the customer never
+ * reached the provider), each with a conditional transition so a concurrent start or attach wins
+ * cleanly. Returns how many this call expired. Card-to-card attempts never expire by TTL: the
+ * customer may be mid-transfer, so they end only by submit, withdraw, review or invoice cancel.
  */
 async function expireCreated(req: PayloadRequest, now: Date, limit: number): Promise<number> {
-  const stale = await findAttempts(req, { and: [{ status: { equals: "created" } }, { expiresAt: { less_than: now.toISOString() } }] }, limit);
+  const stale = await findAttempts(
+    req,
+    {
+      and: [
+        { status: { equals: "created" } },
+        { "methodSnapshot.type": { not_equals: CARD_TO_CARD_TYPE } },
+        { expiresAt: { less_than: now.toISOString() } },
+      ],
+    },
+    limit,
+  );
   let expired = 0;
 
   for (const attempt of stale) {

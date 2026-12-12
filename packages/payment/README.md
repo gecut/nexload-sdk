@@ -122,7 +122,7 @@ Options:
 | `cardToCard` | no | `{ enabled: false }` | Enables the card-to-card method type. |
 | `receiptUploadCollection` | no | none | Upload collection for card-to-card receipts. Without it attempts have no `receipt` field. |
 | `roundingStep` | no | `money(1, "IRT")` | Payable amounts round to a multiple of this. |
-| `attemptTtlMs` | no | 30 minutes | Attempt time to live. |
+| `attemptTtlMs` | no | 30 minutes | Gateway attempt time to live: a `created` attempt older than this expires. Card-to-card attempts do not expire by TTL. |
 | `overdueDeliveryMs` | no | 7 days | Age after which a pending delivery is listed as overdue. |
 | `events` | no | none | Host event handlers, see [Events](#events). |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `payment.payload`. |
@@ -236,7 +236,7 @@ const result = await payment.start({
   idempotencyKey: body.idempotencyKey,
   expectedPayable: methods.find((m) => m.methodId === body.methodId)!.payable,
 });
-// result.kind is "redirect" (gateway) or "card-to-card"
+// result.kind is "redirect" (gateway), "card-to-card", or "awaiting-review" (a repeated card-to-card start after submit)
 
 // GET and POST /payment/callback/:attemptId
 return payment.handleCallback(attemptId, request);
@@ -277,6 +277,8 @@ if (result.kind === "redirect") {
 ## Card-to-card
 
 Enable it with `cardToCard: { enabled: true }`. An admin creates a `card-to-card` method with one or more cards and an optional `reviewDeadlineHours`. `start` returns `{ kind: "card-to-card", card, payable }`; the customer pays outside the system and then submits a tracking code. An admin approves or rejects the attempt in the admin panel.
+
+A repeated `start` with the same `idempotencyKey` returns the card again only while the attempt is `created`. After submit it returns `{ kind: "awaiting-review", attemptId, payable }` with no card details; once the attempt is rejected, withdrawn, cancelled or paid it refuses with `INVALID_TRANSITION` (the status is in `details`). Card-to-card attempts do not expire by `attemptTtlMs`, since the customer may be mid-transfer: they end only by submit, withdraw, review or invoice cancel.
 
 There is no receipt upload route. The host uploads the receipt to its own `receiptUploadCollection` and passes the document id as `receiptId`, with `ownerId` taken from the authenticated session and never from the request body.
 

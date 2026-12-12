@@ -67,7 +67,9 @@ export type StartInput = {
 
 export type StartResult =
   | { kind: "redirect"; attemptId: string; redirect: Redirect }
-  | { kind: "card-to-card"; attemptId: string; card: { number: string; holderName: string; bankName: string }; payable: Money };
+  | { kind: "card-to-card"; attemptId: string; card: { number: string; holderName: string; bankName: string }; payable: Money }
+  /** A repeated start of a card-to-card attempt the customer already submitted: no card details. */
+  | { kind: "awaiting-review"; attemptId: string; payable: Money };
 
 /** `ownerId` must come from the authenticated session, never from the request body. */
 export type SubmitCardToCardInput = {
@@ -277,6 +279,10 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     const { attemptId } = started;
 
     if (started.methodType === CARD_TO_CARD_TYPE) {
+      // Card details go out only while the attempt is `created`; a submitted one reports its status,
+      // and any other status (rejected, cancelled, paid, ...) is refused.
+      if (started.status === "awaiting-review") return { kind: "awaiting-review", attemptId, payable: started.payable };
+      if (started.status !== "created") throw new PaymentError("INVALID_TRANSITION", { attemptId, status: started.status });
       if (!started.card) {
         await failAttempt(attemptId, "METHOD_UNAVAILABLE");
         throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-card" });

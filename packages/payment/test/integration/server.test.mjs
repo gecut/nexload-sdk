@@ -327,6 +327,69 @@ test("card-to-card pass-through refuses another owner with NOT_OWNER", async () 
   );
 });
 
+const cardMethod = (title) =>
+  payload.create({
+    collection: "payment-methods",
+    data: { type: "card-to-card", title, isEnabled: true, mode: "live", cards: [{ number: "6037993333333333", holderName: "Sara", bankName: "Saman", isEnabled: true }] },
+  });
+const setAttemptColumns = async (id, values) => {
+  const db = payload.db;
+  const table = db.tables[db.tableNameMap.get("payment_attempts")];
+
+  await db.drizzle.update(table).set(values).where(db.operators.equals(table.id, id));
+};
+const claimFor = (attemptId, trackingCode = `T-${attemptId}`) => ({ attemptId, ownerId, trackingCode, payerCardLast4: "1234", paidAt: new Date().toISOString() });
+
+test("a card-to-card attempt older than the attempt TTL survives a worker tick and can still be submitted", async () => {
+  const method = await cardMethod("Card TTL");
+  const invoice = await newInvoice();
+  const key = `c2c-ttl-${(seq += 1)}`;
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey: key, expectedPayable: money(1_000_000) };
+  const result = await server.start(input);
+  const longAgo = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
+
+  await setAttemptColumns(result.attemptId, { expiresAt: longAgo, createdAt: longAgo, updatedAt: longAgo });
+
+  const worker = server.startWorker({ intervalMs: 3_600_000 });
+
+  await worker.tick();
+  await worker.stop();
+  assert.equal((await getAttempt(result.attemptId)).status, "created");
+
+  // The customer may come back to the card details while transferring.
+  const replayed = await server.start(input);
+
+  assert.equal(replayed.kind, "card-to-card");
+  assert.equal(replayed.card.number, "6037993333333333");
+  assert.equal((await server.submitCardToCard(claimFor(result.attemptId))).status, "awaiting-review");
+});
+
+test("a repeated card-to-card start sends card details only while the attempt is created", async () => {
+  const method = await cardMethod("Card replay");
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey: `c2c-replay-${(seq += 1)}`, expectedPayable: money(1_000_000) };
+  const cms = createServiceClient(payload, serviceToken);
+  const { attemptId } = await server.start(input);
+
+  await server.submitCardToCard(claimFor(attemptId));
+
+  const pending = await server.start(input);
+
+  assert.deepEqual(pending, { kind: "awaiting-review", attemptId, payable: money(1_000_000) });
+  assert.equal((await cms.payment.startAttempt(input)).card, undefined, "CMS sends no card for an attempt past created");
+
+  await server.withdrawCardToCard({ attemptId, ownerId });
+
+  const cancelled = await server.start(input).catch((error) => error);
+
+  assert.equal(isPaymentError(cancelled), true);
+  assert.equal(cancelled.code, "INVALID_TRANSITION");
+  assert.equal(cancelled.details.status, "cancelled");
+  assert.equal(JSON.stringify(cancelled).includes("6037993333333333"), false);
+  assert.equal((await cms.payment.startAttempt(input)).card, undefined);
+  assert.equal((await getAttempt(attemptId)).status, "cancelled", "a replay changes nothing");
+});
+
 test("listMethods marks a timed-out eligibility check unavailable and strips credentials", async () => {
   await payload.delete({ collection: "payment-methods", where: { id: { exists: true } } });
   await createMethod({ title: "A mock" });
