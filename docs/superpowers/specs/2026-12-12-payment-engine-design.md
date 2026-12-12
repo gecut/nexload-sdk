@@ -343,9 +343,16 @@ not forgotten.
 ## 8. Credentials: sealed boxes
 
 - API holds an X25519 key pair (`PAYMENT_SEAL_PRIVATE_KEY`); CMS holds only the public key.
-- On save in the admin panel, CMS validates the credentials against the adapter's zod schema, then seals them
-  (libsodium-style sealed box: anonymous sender, public-key encryption) and stores the blob. The plaintext exists in
-  CMS memory only during that request and is never persisted or logged.
+- *Revised during implementation.* Two write paths exist:
+  - Admin panel: the browser checks the credentials against the adapter's credentials schema (converted with
+    `z.toJSONSchema(..., { io: "input" })` and rebuilt with `z.fromJSONSchema`), then seals them with the CMS public key
+    (libsodium-style sealed box: anonymous sender, public-key encryption). CMS receives and stores only the blob and
+    never sees the plaintext; it checks the blob's structure and key id.
+  - Local API with an object value: CMS validates with the real zod schema and seals server-side. The plaintext exists
+    in CMS memory only during that request and is never persisted or logged.
+  - `.refine` and transforms do not survive JSON Schema, so credential schemas should be flat primitives or enums; a
+    schema that cannot be converted makes the plugin config build throw. API parses the opened credentials with the real
+    schema at use.
 - API unseals on use and caches plaintext in memory for a short TTL.
 - Effect: a CMS database or backup leak exposes no provider secret; CMS itself cannot read them.
 - Key rotation: the blob carries a key id. API accepts a list of private keys; the admin re-enters credentials after

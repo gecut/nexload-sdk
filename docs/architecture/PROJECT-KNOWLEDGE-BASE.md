@@ -21,6 +21,7 @@ This document is the compact, cross-domain map for an LLM or coding agent workin
 | --- | --- | --- | --- |
 | **Healthcheck Suite** | Framework-agnostic service health, runtime probes, and observability serializers. | `packages/healthcheck/*` | `@nexload-sdk/healthcheck`, `-node`, `-bun`, `-next`, `-prometheus`, `-otel`, `-payload` |
 | **Payload CMS Suite** | Type-safe field factories, Lexical editor presets, custom operations, canonical schemas, logging hooks, cache revalidation, and SEO publishing. | `packages/payload-*`, `packages/seo` | `@nexload-sdk/payload-schema`, `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-editor`, `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-hooks`, `@nexload-sdk/payload-preset`, `@nexload-sdk/payload-revalidate`, `@nexload-sdk/seo` |
+| **Payment Engine** | Invoices, attempts, verified payments, refunds, events and card-to-card; Payload plugin (CMS state) plus API server (provider traffic) with sealed credentials. Details: `docs/packages/payment.md`. | `packages/payment` | `@nexload-sdk/payment` |
 | **Core Primitives** | Structured logging and Persian/Iranian utilities. Environment validation is left to `@t3-oss/env-core` (`@nexload-sdk/env` is deprecated). | `packages/logger` | `@nexload-sdk/logger`, `@nexload-sdk/persian` |
 | **Shared Tooling** | Workspace build pipeline, ESLint configurations, and TypeScript presets. | `tools/*` | `@nexload-sdk/bundler`, `@nexload-sdk/eslint-config`, `@nexload-sdk/typescript-config` |
 | **Agent Skills** | The 6+1 Cognitive Graph reasoning framework and repo engineering standards. | `skills/*`, `.agents/skills/*` | `nexload-reasoning`, `nexload-way`, `nexload-package`, `nexload-cto-review`, domain skills |
@@ -62,6 +63,7 @@ packages/
 │   ├── prometheus/   -> @nexload-sdk/healthcheck-prometheus (Prometheus / OpenMetrics text serializer)
 │   ├── otel/         -> @nexload-sdk/healthcheck-otel    (OpenTelemetry resource & metric mapper)
 │   └── payload/      -> @nexload-sdk/healthcheck-payload (Payload CMS local query probe)
+├── payment/          -> @nexload-sdk/payment             (Payment engine: Payload plugin, API server, adapters, card-to-card)
 ├── persian/          -> @nexload-sdk/persian             (Persian and Iranian utilities)
 ├── logger/           -> @nexload-sdk/logger              (Configure-once structured logging)
 ├── payload-editor/   -> @nexload-sdk/payload-editor      (Payload Lexical presets and feature builder)

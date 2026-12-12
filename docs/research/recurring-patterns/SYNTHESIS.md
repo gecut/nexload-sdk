@@ -49,7 +49,7 @@ Write specs (RFCs) for #1 Payment and #2 SMS queue first. They are your two seed
 have the strongest evidence, and share #9 (outbox). #3 OTP and #4 Persian utils come next.
 
 ## Follow-up documents
-- Payment spec draft (parked; still env-based, needs the client-editable global config + installment gateways):
+- Payment spec draft (superseded by `docs/superpowers/specs/2026-12-12-payment-engine-design.md`; the package `@nexload-sdk/payment` is implemented, see `docs/packages/payment.md`):
   `docs/superpowers/specs/2026-11-22-payment-module-design.md`
 - SMS spec draft (parked): `docs/superpowers/specs/2026-11-22-sms-module-design.md`
 - Payload preset design (approved approach C, revision 2 on 2026-11-24) and plan (ready to execute after Step 0; decisions D1–D15 in the plan):

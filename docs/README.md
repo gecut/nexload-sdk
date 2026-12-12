@@ -42,7 +42,7 @@ A module that a client must be able to switch on or tune ships its own global (o
 | `@nexload-sdk/persian` | Done | `docs/superpowers/specs/2026-11-23-persian-package-design.md` |
 | `@nexload-sdk/logger` v5 (base for every module) | Done | `packages/logger/README.md` |
 | `@nexload-sdk/payload-preset` + `auditPlugin` in `payload-hooks` | Ready to execute | `docs/superpowers/plans/2026-11-23-payload-preset.md` |
-| Payment gateway module | Parked: spec must move gateway config into a client-editable global and cover installment gateways | `docs/superpowers/specs/2026-11-22-payment-module-design.md` |
+| `@nexload-sdk/payment` (core, Payload plugin, API server, card-to-card, `mock` adapter) | Done. Gateway adapters (zibal, zarinpal, snapppay, digipay, behpardakht) are follow-up plans | `docs/packages/payment.md`, `docs/superpowers/specs/2026-12-12-payment-engine-design.md` |
 | SMS transport + delivery queue | Parked | `docs/superpowers/specs/2026-11-22-sms-module-design.md` |
 | Phone OTP, orders and inventory, discounts, outbox | Candidates, not designed | `docs/research/recurring-patterns/SYNTHESIS.md` |
 
@@ -63,6 +63,7 @@ docs/
 │   ├── OVERVIEW.md                        # Complete package matrix, dependency graphs, and statuses
 │   ├── HEALTHCHECK-SUITE.md               # 7 Healthcheck packages (core, node, bun, next, prometheus, otel, payload)
 │   ├── PAYLOAD-SUITE.md                   # 5 Payload CMS packages (schema, operations, editor, fields, hooks)
+│   ├── payment.md                         # Payment engine (@nexload-sdk/payment): boundaries, invariants, jobs
 │   ├── CORE-PRIMITIVES.md                 # Foundational primitives (env, logger)
 │   └── SHARED-TOOLS.md                    # Internal build and quality tools (bundler, eslint, tsconfig)
 ├── skills/                                # Cognitive agent skills and engineering standards
@@ -108,6 +109,7 @@ Depending on your assigned task, follow the recommended reading path:
 2. Read the specific suite document:
    - [`docs/packages/HEALTHCHECK-SUITE.md`](./packages/HEALTHCHECK-SUITE.md)
    - [`docs/packages/PAYLOAD-SUITE.md`](./packages/PAYLOAD-SUITE.md)
+   - [`docs/packages/payment.md`](./packages/payment.md)
    - [`docs/packages/CORE-PRIMITIVES.md`](./packages/CORE-PRIMITIVES.md)
    - [`docs/packages/SHARED-TOOLS.md`](./packages/SHARED-TOOLS.md)
 3. Read [`docs/workflows/BUILD-AND-RELEASE.md`](./workflows/BUILD-AND-RELEASE.md) for bundling (`esbuild.config.mjs`) and changeset requirements.
