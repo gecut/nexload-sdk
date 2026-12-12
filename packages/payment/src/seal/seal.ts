@@ -11,8 +11,9 @@ const HKDF_INFO = utf8ToBytes("nexload-payment-seal-v1");
 
 export type SealKeyPair = { keyId: string; publicKey: string; privateKey: string };
 
-export function deriveKeyId(publicKey: string): string {
-  return toBase64Url(sha256(utf8ToBytes(publicKey)).slice(0, 8));
+/** First 8 bytes of SHA-256 over the raw 32-byte public key, base64url. */
+export function deriveKeyId(publicKey: Uint8Array): string {
+  return toBase64Url(sha256(publicKey).slice(0, 8));
 }
 
 export function deriveSealKey(
@@ -25,13 +26,17 @@ export function deriveSealKey(
 
 export function generateSealKeyPair(): SealKeyPair {
   const { secretKey, publicKey } = x25519.keygen();
-  const publicKeyText = toBase64Url(publicKey);
-
-  return { keyId: deriveKeyId(publicKeyText), publicKey: publicKeyText, privateKey: toBase64Url(secretKey) };
+  
+  return { keyId: deriveKeyId(publicKey), publicKey: toBase64Url(publicKey), privateKey: toBase64Url(secretKey) };
 }
 
 export function sealCredentials(plain: unknown, key: { keyId: string; publicKey: string }): string {
   const recipientPublicKey = fromBase64Url(key.publicKey);
+
+  if (key.keyId !== deriveKeyId(recipientPublicKey)) {
+    throw new TypeError("sealCredentials: keyId does not match publicKey");
+  }
+
   const ephemeral = x25519.keygen();
   const shared = x25519.getSharedSecret(ephemeral.secretKey, recipientPublicKey);
   const symmetricKey = deriveSealKey(shared, ephemeral.publicKey, recipientPublicKey);
