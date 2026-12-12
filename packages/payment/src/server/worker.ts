@@ -6,7 +6,7 @@ import type { AdapterContext, InvoiceItem, PaymentAdapter, TaskResult, VerifyRes
 
 import { InvoiceItemSchema, MoneySchema } from "../contract/schemas.js";
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { adapterErrorFields, callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
 
 export type WorkerOptions = {
   /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */
@@ -148,7 +148,7 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
   } catch (error) {
     // Handled: the outcome is unknown, so the attempt keeps its status for the next pass.
     runtime.log.warn(
-      { event: "payment.provider.inquiry_failed", err: error, attemptId, provider, durationMs: Date.now() - startedAt, outcome: "retry" },
+      { event: "payment.provider.inquiry_failed", error: adapterErrorFields(error), attemptId, provider, durationMs: Date.now() - startedAt, outcome: "retry" },
       "Provider inquiry failed; attempt left for the next reconcile pass",
     );
 
@@ -299,7 +299,7 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
 
     // Handled: the task is queued again with backoff.
     runtime.log.warn(
-      { event: "payment.provider.task_failed", err: error, ...fields, code, durationMs: Date.now() - startedAt, outcome: "retry" },
+      { event: "payment.provider.task_failed", error: adapterErrorFields(error), ...fields, code, durationMs: Date.now() - startedAt, outcome: "retry" },
       "Provider task failed; it will be retried",
     );
 

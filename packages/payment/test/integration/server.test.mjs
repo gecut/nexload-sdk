@@ -34,15 +34,26 @@ const eligibleDescriptor = defineAdapterDescriptor({
 /** A type whose provider request never answers, to prove start gives up and fails the attempt. */
 const hangingDescriptor = defineAdapterDescriptor({ ...mockDescriptor, type: "mock-hang", capabilities: {} });
 
+/** A type whose adapter calls throw an error quoting a secret, when `boom` says so. */
+const boomDescriptor = defineAdapterDescriptor({ ...mockDescriptor, type: "mock-boom", capabilities: { eligibility: true } });
+const boom = { request: false, verify: false };
+
 const never = () => new Promise(() => {});
 const base = mockAdapter();
 const baseImpl = { request: base.request, verify: base.verify, parseCallback: base.parseCallback, redact: base.redact };
 const slowAdapter = defineAdapter(slowDescriptor, { ...baseImpl, eligibility: never });
 const eligibleAdapter = defineAdapter(eligibleDescriptor, { ...baseImpl, eligibility: async () => ({ eligible: true }) });
 const hangingAdapter = defineAdapter(hangingDescriptor, { ...baseImpl, request: never });
+const leak = () => Object.assign(new Error(`provider said: bad merchant ${MERCHANT}`), { code: "E_PROVIDER", body: { merchant: MERCHANT } });
+const boomAdapter = defineAdapter(boomDescriptor, {
+  ...baseImpl,
+  request: (ctx) => (boom.request ? Promise.reject(leak()) : base.request(ctx)),
+  verify: (ctx) => (boom.verify ? Promise.reject(leak()) : base.verify(ctx)),
+  eligibility: () => Promise.reject(leak()),
+});
 
 const dir = await mkdtemp(path.join(tmpdir(), "payment-server-"));
-const env = await createPaymentTestPayload({ dir, methodTypes: [mockDescriptor, slowDescriptor, eligibleDescriptor, hangingDescriptor] });
+const env = await createPaymentTestPayload({ dir, methodTypes: [mockDescriptor, slowDescriptor, eligibleDescriptor, hangingDescriptor, boomDescriptor] });
 const { payload, owner, keys, serviceToken } = env;
 const log = createTestLogger({ level: "debug" });
 const scenarios = {};
@@ -51,7 +62,7 @@ const server = createPaymentServer({
   sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
   callbackUrl: CALLBACK_URL,
   resultUrl: RESULT_URL,
-  adapters: [mockAdapter({ scenarios }), slowAdapter, eligibleAdapter, hangingAdapter],
+  adapters: [mockAdapter({ scenarios }), slowAdapter, eligibleAdapter, hangingAdapter, boomAdapter],
   logger: log.logger,
   eligibilityTimeoutMs: 200,
   adapterTimeoutMs: 200,
@@ -448,6 +459,41 @@ test("listMethods refuses another owner with NOT_OWNER", async () => {
   const invoice = await newInvoice();
 
   await assert.rejects(server.listMethods({ invoiceId: invoice.id, ownerId: "someone-else" }), paymentCode("NOT_OWNER"));
+});
+
+test("adapter errors are logged as name and code only, never their message or payload", async () => {
+  const before = log.entries.length;
+  const method = await createMethod({ type: "mock-boom", title: "Boom" });
+
+  // Eligibility check.
+  const invoice = await newInvoice();
+
+  await server.listMethods({ invoiceId: invoice.id, ownerId });
+
+  // Provider request.
+  boom.request = true;
+  await assert.rejects(start(invoice.id, method.id), paymentCode("GATEWAY_ERROR"));
+  boom.request = false;
+
+  // Provider verify on callback.
+  const other = await newInvoice();
+  const { attemptId } = await start(other.id, method.id);
+
+  boom.verify = true;
+  assertResult(await callback(attemptId, { status: "success", authority: `mock-${attemptId}` }), attemptId, "pending");
+  boom.verify = false;
+
+  const entries = log.entries.slice(before);
+  const events = ["payment.eligibility.check_failed", "payment.provider.request_failed", "payment.provider.verify_failed"];
+
+  for (const event of events) {
+    const entry = entries.find((candidate) => candidate.event === event);
+
+    assert.ok(entry, `${event} is logged`);
+    assert.equal("err" in entry, false, `${event} carries no raw error`);
+    assert.deepEqual(entry.error, { name: "Error", code: "E_PROVIDER" }, event);
+  }
+  assert.equal(JSON.stringify(entries).includes(MERCHANT), false);
 });
 
 test("no log entry carries credentials", () => {

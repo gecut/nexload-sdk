@@ -2,7 +2,7 @@ import type { ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/ty
 import type { AttemptStatus } from "../core/status.js";
 
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { adapterErrorFields, callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
 
 /** The `status` query parameter of the result URL. */
 export type CallbackResultStatus = "paid" | "failed" | "cancelled" | "pending" | "error";
@@ -94,7 +94,7 @@ async function verifyAndRecord(
   } catch (error) {
     // Handled: the money may have moved, so the attempt is left for the reconciler's inquiry.
     runtime.log.warn(
-      { event: "payment.provider.verify_failed", err: error, attemptId, provider, durationMs: Date.now() - startedAt, outcome: "retry" },
+      { event: "payment.provider.verify_failed", error: adapterErrorFields(error), attemptId, provider, durationMs: Date.now() - startedAt, outcome: "retry" },
       "Provider verify failed; attempt left verifying for the reconciler",
     );
     await callCms(

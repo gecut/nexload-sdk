@@ -29,8 +29,10 @@ const bnplType = { ...mockDescriptor, type: "mock-bnpl", capabilities: { inquiry
 const bareType = { ...mockDescriptor, type: "mock-bare", capabilities: { inquiry: true } };
 /** Registered in CMS only: the API server has no adapter for it. */
 const orphanType = { ...mockDescriptor, type: "mock-orphan", capabilities: { inquiry: true } };
+/** Its inquiry throws an error quoting a secret. */
+const boomType = { ...mockDescriptor, type: "mock-boom", capabilities: { inquiry: true } };
 
-const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType, orphanType] });
+const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType, orphanType, boomType] });
 
 test.after(() => h.destroy());
 
@@ -57,7 +59,7 @@ const cancelAdapter = defineAdapter(cancelType, {
 
     const next = cancelPlan.shift() ?? "succeeded";
 
-    if (next === "throw") throw new Error("provider unreachable");
+    if (next === "throw") throw Object.assign(new Error(`provider unreachable for ${MERCHANT}`), { code: "ECONNRESET" });
 
     return next === "failed" ? { status: "failed", failureCode: "mock-cancel-refused" } : { status: next, refNumber: "c-1", providerData: { merchant: MERCHANT } };
   },
@@ -86,6 +88,10 @@ const bnplAdapter = defineAdapter(bnplType, {
 });
 const bare = async () => ({ status: "already-verified", refNumber: "bare-1" });
 const bareAdapter = defineAdapter(bareType, { ...impl, verify: bare, inquiry: bare });
+const boomInquiry = async () => {
+  throw new Error(`inquiry refused merchant ${MERCHANT}`);
+};
+const boomAdapter = defineAdapter(boomType, { ...impl, verify: mock.verify, inquiry: boomInquiry });
 
 const log = createTestLogger({ level: "debug" });
 
@@ -95,7 +101,7 @@ function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
     sealPrivateKeys: [{ keyId: h.keys.keyId, privateKey: h.keys.privateKey }],
     callbackUrl: "https://api.example.test/payment/callback",
     resultUrl: "https://shop.example.test/payment/result",
-    adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter, bnplAdapter, bareAdapter],
+    adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter, bnplAdapter, bareAdapter, boomAdapter],
     logger: log.logger,
     adapterTimeoutMs: 200,
   });
@@ -470,6 +476,28 @@ test("an attempt unresolved over 24 h past its verify deadline is logged as an e
   assert.ok(alert.ageMs > 24 * 3_600_000);
   assert.equal(JSON.stringify(alert).includes(MERCHANT), false);
   assert.equal((await h.getAttempt(attemptId)).status, "verifying");
+});
+
+test("a thrown inquiry or task is logged as the error's name and code only", async () => {
+  const before = log.entries.length;
+
+  await abandonedVerifying("mock-boom");
+
+  const attempt = await paidInvoice("mock-cancel");
+
+  cancelPlan.push("throw");
+  assert.equal((await refund(attempt.invoiceId, { baseAmount: money(1_000_000), reason: "boom", mode: "provider" })).status, 200);
+  await worker.tick();
+
+  const entries = log.entries.slice(before);
+  const inquiry = entries.find((e) => e.event === "payment.provider.inquiry_failed" && e.provider === "mock-boom");
+  const task = entries.find((e) => e.event === "payment.provider.task_failed" && e.provider === "mock-cancel");
+
+  assert.ok(inquiry && task);
+  assert.equal("err" in inquiry || "err" in task, false);
+  assert.deepEqual(inquiry.error, { name: "Error" });
+  assert.deepEqual(task.error, { name: "Error", code: "ECONNRESET" });
+  assert.equal(JSON.stringify(entries).includes(MERCHANT), false);
 });
 
 test("stop() resolves and no pass runs after it", async () => {

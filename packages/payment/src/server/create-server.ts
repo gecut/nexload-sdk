@@ -7,7 +7,7 @@ import type { AttemptStatus, InvoiceStatus } from "../core/status.js";
 import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/errors.js";
 import { createCallbackHandler } from "./callback.js";
 import { createCredentialsCache, type SealPrivateKey } from "./credentials-cache.js";
-import { callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
+import { adapterErrorFields, callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
 import { createWorker, type PaymentWorker, type WorkerOptions } from "./worker.js";
 
 const CARD_TO_CARD_TYPE = "card-to-card";
@@ -170,7 +170,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
       runtime.log.warn(
         {
           event: "payment.eligibility.check_failed",
-          err: error,
+          error: adapterErrorFields(error),
           invoiceId: input.invoiceId,
           methodId: method.methodId,
           provider: method.type,
@@ -241,7 +241,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
 
       // Handled: no redirect was issued, so no money moved; the attempt fails and the customer may retry.
       runtime.log.warn(
-        { event: "payment.provider.request_failed", err: error, attemptId, provider, code, durationMs: Date.now() - startedAt, outcome: "failure" },
+        { event: "payment.provider.request_failed", error: adapterErrorFields(error), attemptId, provider, code, durationMs: Date.now() - startedAt, outcome: "failure" },
         "Provider payment request failed",
       );
       await failAttempt(attemptId, code);

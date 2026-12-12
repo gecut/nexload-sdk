@@ -40,6 +40,19 @@ export function toPaymentError(error: unknown): unknown {
   return error;
 }
 
+/**
+ * The only parts of an adapter error that may be logged: its name and, when it is a short
+ * upper-case code, its `code`. An adapter error's message, cause or attached payload can quote
+ * credentials or provider data, so the raw error never reaches the log.
+ */
+export function adapterErrorFields(error: unknown): { name: string; code?: string } {
+  if (!(error instanceof Error)) return { name: typeof error };
+
+  const code = (error as { code?: unknown }).code;
+
+  return { name: error.name, ...(typeof code === "string" && /^[A-Z][A-Z0-9_]{1,99}$/.test(code) ? { code } : {}) };
+}
+
 /** Awaits a CMS operation, translating its defined errors to `PaymentError`. */
 export async function callCms<T>(operation: Promise<T>): Promise<T> {
   try {
