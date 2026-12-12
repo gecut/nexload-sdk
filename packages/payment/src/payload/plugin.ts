@@ -14,6 +14,8 @@ import { methodsCollection } from "./collections/methods.js";
 import { refundsCollection } from "./collections/refunds.js";
 import { tasksCollection } from "./collections/tasks.js";
 import { verificationsCollection } from "./collections/verifications.js";
+import { redispatchEventsTask } from "./events/jobs.js";
+import { EVENT_RUNTIME_KEY } from "./events/runtime.js";
 import { createOperationHandlers } from "./operations/index.js";
 import { type PaymentPluginOptions, resolvePaymentOptions } from "./options.js";
 
@@ -68,6 +70,8 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
         ].map((collection) => collection(context)),
       ],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
+      custom: { ...config.custom, [EVENT_RUNTIME_KEY]: { handlers: options.events, logger: log } },
+      jobs: { ...config.jobs, tasks: [...(config.jobs?.tasks ?? []), redispatchEventsTask()] },
     });
   };
 }
