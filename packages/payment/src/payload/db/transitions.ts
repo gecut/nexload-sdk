@@ -67,29 +67,30 @@ async function claimStatus(req: PayloadRequest, collection: string, id: string |
 }
 
 /**
- * Sets the top-level date column `field` to `value` where `id` matches, the field is still empty
- * and the status is one of `statuses`, as one conditional update. Returns whether a row changed, so
- * exactly one caller wins a once-only marker (for example a notification sent once). Runs on the
- * request's transaction when there is one.
+ * Sets the top-level column `field` to `value` where `id` matches and the field is still empty (and,
+ * when `statuses` is given, the status is one of them), as one conditional update. Returns whether a
+ * row changed, so exactly one caller wins a once-only marker or ownership claim. Runs on the
+ * request's transaction when there is one. Dates are passed as ISO strings.
  */
-export async function claimUnsetDate(
+export async function claimUnset(
   req: PayloadRequest,
   collection: string,
   id: string | number,
   field: string,
-  value: Date,
-  statuses: readonly string[],
+  value: string,
+  statuses?: readonly string[],
 ): Promise<boolean> {
   const { adapter, db, table } = await resolveTarget(req, collection);
   const column = table[field];
 
-  if (column === undefined) throw new TypeError(`claimUnsetDate: no column "${field}" on "${collection}".`);
+  if (column === undefined) throw new TypeError(`claimUnset: no column "${field}" on "${collection}".`);
 
   const { and, equals, in: inList, isNull } = adapter.operators;
+  const conditions = [equals(table.id, id), isNull(column), ...(statuses === undefined ? [] : [inList(table.status, [...statuses])])];
   const rows = await db
     .update(table)
-    .set({ [field]: value.toISOString() })
-    .where(and(equals(table.id, id), isNull(column), inList(table.status, [...statuses])))
+    .set({ [field]: value })
+    .where(and(...conditions))
     .returning({ id: table.id });
 
   return rows.length > 0;

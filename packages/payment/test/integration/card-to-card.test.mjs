@@ -277,37 +277,96 @@ test("overdue job emits onCardToCardReviewOverdue once per attempt past reviewDe
   assert.equal((await eventsFor(reviewed.invoiceId, "onCardToCardReviewOverdue")).length, 0);
 });
 
-const uploadReceipt = (name) =>
-  payload.create({ collection: "receipts", data: {}, file: { data: Buffer.from(`receipt ${name}`), mimetype: "text/plain", name: `${name}.txt`, size: 9 + name.length } });
+let receiptSeq = 0;
+
+const uploadReceipt = () => {
+  const name = `receipt-${(receiptSeq += 1)}`;
+
+  return payload.create({ collection: "receipts", data: {}, file: { data: Buffer.from(name), mimetype: "text/plain", name: `${name}.txt`, size: name.length } });
+};
 
 const readReceipt = (id, user) => payload.findByID({ collection: "receipts", id, depth: 0, overrideAccess: false, user });
+const listReceipts = async (user) =>
+  (await payload.find({ collection: "receipts", depth: 0, overrideAccess: false, user, limit: 0, pagination: false })).docs.map((doc) => String(doc.id));
+/** Static file requests run the collection's read rule with the filename, then look the file up under it (Payload's checkFileAccess). */
+const readFile = async (doc, user) => {
+  const access = await payload.collections.receipts.config.access.read({ req: await createLocalReq({ user }, payload), data: { filename: doc.filename }, isReadingStaticFile: true });
 
-test("a receipt linked to an attempt is readable only by the attempt's owner and admins", async () => {
-  const receipt = await uploadReceipt(`linked-${seq}`);
-  const unlinked = await uploadReceipt(`unlinked-${seq}`);
+  if (typeof access !== "object") return access;
+
+  return (await payload.db.findOne({ collection: "receipts", where: { and: [{ filename: { equals: doc.filename } }, access] } })) !== null;
+};
+
+test("a linked receipt is readable only by its owner and admins; unlinked ones keep the host rule", async () => {
+  const receipt = await uploadReceipt();
+  const unlinked = await uploadReceipt();
   const { attemptId } = await started();
 
   await submit(claim(attemptId, { receiptId: String(receipt.id) }));
   assert.equal(String((await getAttempt(attemptId)).receipt), String(receipt.id));
+  assert.equal((await payload.findByID({ collection: "receipts", id: receipt.id, depth: 0 })).paymentOwner, ownerId);
 
   assert.equal((await readReceipt(receipt.id, owner)).id, receipt.id);
   assert.equal((await readReceipt(receipt.id, admin)).id, receipt.id);
-  await assert.rejects(readReceipt(receipt.id, stranger), (error) => error.status === 403);
-
-  // Unlinked uploads keep the host's own rule.
+  // Access is a pure constraint, so Payload answers a single document it filters out with 404 (existence
+  // is not revealed); a static file it filters out is 403 (checkFileAccess throws Forbidden).
+  await assert.rejects(readReceipt(receipt.id, stranger), (error) => error.status === 404);
   assert.equal((await readReceipt(unlinked.id, stranger)).id, unlinked.id);
-
-  const listed = await payload.find({ collection: "receipts", depth: 0, overrideAccess: false, user: stranger, limit: 0, pagination: false });
-  const ids = listed.docs.map((doc) => String(doc.id));
-
-  assert.equal(ids.includes(String(receipt.id)), false);
-  assert.equal(ids.includes(String(unlinked.id)), true);
-
-  // Static file requests run the same rule, by filename.
-  const readFile = async (doc, user) =>
-    payload.collections.receipts.config.access.read({ req: await createLocalReq({ user }, payload), data: { filename: doc.filename }, isReadingStaticFile: true });
 
   assert.equal(await readFile(receipt, stranger), false);
   assert.equal(await readFile(receipt, owner), true);
   assert.equal(await readFile(unlinked, stranger), true);
+
+  const strangerList = await listReceipts(stranger);
+
+  assert.equal(strangerList.includes(String(receipt.id)), false);
+  assert.equal(strangerList.includes(String(unlinked.id)), true);
+
+  const adminList = await listReceipts(admin);
+
+  assert.equal(adminList.includes(String(receipt.id)), true);
+  assert.equal(adminList.includes(String(unlinked.id)), true);
+  // The owner marker itself is admin-only.
+  assert.equal((await readReceipt(receipt.id, owner)).paymentOwner, undefined);
+});
+
+test("submit refuses a receipt that is missing, another owner's, or already linked", async () => {
+  const receipt = await uploadReceipt();
+  const first = await started();
+
+  await submit(claim(first.attemptId, { receiptId: String(receipt.id) }));
+
+  // Same receipt on another attempt of the same owner: already linked.
+  const again = await started();
+
+  await assert.rejects(submit(claim(again.attemptId, { receiptId: String(receipt.id) })), operationCode("INVALID_TRANSITION"));
+  assert.equal((await getAttempt(again.attemptId)).status, "created");
+  assert.equal((await getInvoice(again.invoiceId)).status, "open");
+
+  // Another owner tries to link it to read it.
+  const strangerInvoice = await createInvoice(await createLocalReq({}, payload), { ref: { type: "order", id: "stranger-1" }, owner: stranger.id, amount });
+  const method = await cardMethod();
+  const strangerAttempt = await client.payment.startAttempt(
+    { ownerId: String(stranger.id), invoiceId: strangerInvoice.id, methodId: String(method.id), idempotencyKey: "stranger-1", expectedPayable: amount },
+    auth,
+  );
+
+  await assert.rejects(
+    submit(claim(strangerAttempt.attemptId, { ownerId: String(stranger.id), receiptId: String(receipt.id) })),
+    operationCode("INVALID_TRANSITION"),
+  );
+  await assert.rejects(readReceipt(receipt.id, stranger), (error) => error.status === 404);
+
+  // A receipt claimed by another owner but not yet linked (claim rolled back elsewhere) is refused too.
+  const claimed = await uploadReceipt();
+
+  await payload.db.updateOne({ collection: "receipts", id: claimed.id, data: { paymentOwner: ownerId }, returning: false });
+  await assert.rejects(
+    submit(claim(strangerAttempt.attemptId, { ownerId: String(stranger.id), receiptId: String(claimed.id) })),
+    operationCode("INVALID_TRANSITION"),
+  );
+
+  // A receipt that does not exist.
+  await assert.rejects(submit(claim(strangerAttempt.attemptId, { ownerId: String(stranger.id), receiptId: "999999" })), operationCode("INVALID_TRANSITION"));
+  assert.equal((await getAttempt(strangerAttempt.attemptId)).status, "created");
 });

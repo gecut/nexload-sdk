@@ -1,6 +1,11 @@
-import type { Access, AccessArgs, AccessResult, CollectionConfig, PayloadRequest, Where } from "payload";
+import type { Access, AccessArgs, AccessResult, CollectionConfig, Field, PayloadRequest, Where } from "payload";
 
+import { PaymentError } from "../../core/errors.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { claimUnset } from "../db/transitions.js";
+
+/** Hidden field the plugin adds to the host receipt collection: the invoice owner a receipt was submitted by. */
+export const RECEIPT_OWNER_FIELD = "paymentOwner";
 
 export type ReceiptAccessOptions = {
   isAdmin: (req: PayloadRequest) => boolean;
@@ -10,40 +15,80 @@ export type ReceiptAccessOptions = {
 /** Payload's default rule when a collection sets no `read` access: any signed-in user. */
 const defaultRead: Access = ({ req }) => Boolean(req.user);
 
-type Link = { receipt?: unknown };
+/** The host's rule as a constraint for unclaimed receipts: `true` allows all, `false` none. */
+function hostConstraint(result: AccessResult): Where | undefined | false {
+  if (result === true) return undefined;
+  if (result === false) return false;
 
-function idOf(value: unknown): string | undefined {
-  if (typeof value === "string" || typeof value === "number") return String(value);
-  if (value !== null && typeof value === "object" && "id" in value) return String((value as { id: string | number }).id);
-
-  return undefined;
+  return result;
 }
 
-function ownerIdOf(req: PayloadRequest, ownerCollection: string): string | number | undefined {
-  return req.user && req.user.collection === ownerCollection ? req.user.id : undefined;
+/**
+ * Wraps the host receipt collection (spec 7.3, receipt paragraph). Adds the hidden `paymentOwner`
+ * text field (admin read only; text so it needs no foreign key and matches any id type on SQLite and
+ * PostgreSQL), set by `submitCardToCard` when it links the receipt. `read` becomes, for anyone but a
+ * payment admin, a pure `Where`: receipts claimed by the caller, or unclaimed receipts the host's own
+ * rule allows. A claimed receipt is therefore 403 for a single document or file and left out of
+ * lists for everyone but its owner and admins. Admins keep the host's rule. No queries run inside
+ * access.
+ */
+export function guardReceiptCollection(collection: CollectionConfig, options: ReceiptAccessOptions): CollectionConfig {
+  const hostRead = collection.access?.read ?? defaultRead;
+  const ownerField: Field = {
+    name: RECEIPT_OWNER_FIELD,
+    type: "text",
+    index: true,
+    access: { read: ({ req }) => options.isAdmin(req), create: () => false, update: () => false },
+    admin: { hidden: true, readOnly: true },
+  };
+
+  const read: Access = async (args: AccessArgs) => {
+    const { req } = args;
+
+    if (options.isAdmin(req)) return hostRead(args);
+
+    const host = hostConstraint(await hostRead(args));
+    const unclaimed: Where[] =
+      host === false ? [] : [{ and: [{ [RECEIPT_OWNER_FIELD]: { exists: false } }, ...(host === undefined ? [] : [host])] }];
+    const own: Where[] =
+      req.user && req.user.collection === options.ownerCollection ? [{ [RECEIPT_OWNER_FIELD]: { equals: String(req.user.id) } }] : [];
+    const branches = [...own, ...unclaimed];
+
+    if (branches.length === 0) return false;
+
+    return branches.length === 1 ? (branches[0] as Where) : { or: branches };
+  };
+
+  return { ...collection, fields: [...collection.fields, ownerField], access: { ...collection.access, read } };
 }
 
-/** Receipt ids referenced by attempts matching `where`. */
-async function linkedReceipts(req: PayloadRequest, where: Where): Promise<string[]> {
-  const found = await req.payload.find({
+/**
+ * Claims a receipt for `ownerId` before an attempt links it, on the request's transaction. Refused
+ * with `INVALID_TRANSITION` when the receipt does not exist, belongs to another owner, or is already
+ * linked to another attempt. The claim is a conditional write, so two owners racing for one unclaimed
+ * receipt cannot both win.
+ */
+export async function claimReceipt(
+  req: PayloadRequest,
+  collection: string,
+  receiptId: string | number,
+  ownerId: string,
+  attemptId: string,
+): Promise<void> {
+  const refuse = (reason: string): never => {
+    throw new PaymentError("INVALID_TRANSITION", { attemptId, receiptId, reason });
+  };
+  const read = () =>
+    req.payload.findByID({ collection: collection as never, id: receiptId, depth: 0, overrideAccess: true, disableErrors: true, req }) as Promise<
+      Record<string, unknown> | null
+    >;
+  const receipt = typeof receiptId === "number" && !Number.isSafeInteger(receiptId) ? null : await read();
+
+  if (!receipt) refuse("receipt-not-found");
+
+  const linked = await req.payload.find({
     collection: ATTEMPTS_SLUG as never,
-    where: { and: [{ receipt: { exists: true } }, where] },
-    limit: 0,
-    pagination: false,
-    depth: 0,
-    overrideAccess: true,
-    req,
-  });
-
-  return [...new Set((found.docs as Link[]).flatMap((doc) => idOf(doc.receipt) ?? []))];
-}
-
-/** The receipt a static-file request names, matching the original file or any image size. */
-async function receiptIdByFilename(req: PayloadRequest, collection: CollectionConfig, filename: string): Promise<string | undefined> {
-  const sizes = typeof collection.upload === "object" ? (collection.upload.imageSizes ?? []) : [];
-  const found = await req.payload.find({
-    collection: collection.slug as never,
-    where: { or: [{ filename: { equals: filename } }, ...sizes.map(({ name }) => ({ [`sizes.${name}.filename`]: { equals: filename } }))] },
+    where: { and: [{ receipt: { equals: receiptId } }, { id: { not_equals: attemptId } }] },
     limit: 1,
     pagination: false,
     depth: 0,
@@ -51,54 +96,9 @@ async function receiptIdByFilename(req: PayloadRequest, collection: CollectionCo
     req,
   });
 
-  return idOf(found.docs[0]);
-}
+  if (linked.docs.length > 0) refuse("receipt-already-linked");
+  if (await claimUnset(req, collection, receiptId, RECEIPT_OWNER_FIELD, ownerId)) return;
 
-function anyOf(branches: AccessResult[]): AccessResult {
-  if (branches.includes(true)) return true;
-
-  const wheres = branches.filter((branch): branch is Where => typeof branch === "object");
-
-  if (wheres.length === 0) return false;
-
-  return wheres.length === 1 ? (wheres[0] as Where) : { or: wheres };
-}
-
-/**
- * Wraps the host receipt collection's `read` access (spec 7.3, receipt paragraph). A receipt linked
- * to a card-to-card attempt is readable only by that attempt's invoice owner and payment admins;
- * others get 403 on a single document or file, and lists leave it out. Receipts no attempt links to
- * keep the host's own rule (Payload's default when the host set none).
- */
-export function guardReceiptCollection(collection: CollectionConfig, options: ReceiptAccessOptions): CollectionConfig {
-  const hostRead = collection.access?.read ?? defaultRead;
-
-  const read: Access = async (args: AccessArgs) => {
-    const { req } = args;
-    const filename = args.isReadingStaticFile ? (args.data as { filename?: unknown } | undefined)?.filename : undefined;
-    const receiptId =
-      args.id === undefined ? (typeof filename === "string" ? await receiptIdByFilename(req, collection, filename) : undefined) : String(args.id);
-    const isAdmin = options.isAdmin(req);
-    const ownerId = ownerIdOf(req, options.ownerCollection);
-
-    if (receiptId !== undefined) {
-      if ((await linkedReceipts(req, { receipt: { equals: receiptId } })).length === 0) return hostRead(args);
-      if (isAdmin) return true;
-      if (ownerId === undefined) return false;
-
-      return (await linkedReceipts(req, { and: [{ receipt: { equals: receiptId } }, { "invoice.owner": { equals: ownerId } }] })).length > 0;
-    }
-
-    // A list: the host's rule minus receipts the caller may not see, plus the linked ones they may.
-    const base = await hostRead(args);
-    const all = await linkedReceipts(req, {});
-    const own = isAdmin ? all : ownerId === undefined ? [] : await linkedReceipts(req, { "invoice.owner": { equals: ownerId } });
-    const hidden = all.filter((id) => !own.includes(id));
-    const visibleBase: AccessResult =
-      base === false || hidden.length === 0 ? base : { and: [...(base === true ? [] : [base]), { id: { not_in: hidden } }] };
-
-    return anyOf([visibleBase, ...(own.length > 0 ? [{ id: { in: own } }] : [])]);
-  };
-
-  return { ...collection, access: { ...collection.access, read } };
+  // Already claimed: fine only when it is this owner's.
+  if ((await read())?.[RECEIPT_OWNER_FIELD] !== ownerId) refuse("receipt-not-owned");
 }

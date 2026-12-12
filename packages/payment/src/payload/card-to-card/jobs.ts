@@ -7,7 +7,7 @@ import type { StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { claimUnsetDate, withTransaction } from "../db/transitions.js";
+import { claimUnset, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 
 export const REVIEW_OVERDUE_TASK_SLUG = "payment-card-review-overdue";
@@ -41,7 +41,7 @@ async function deadlines(req: PayloadRequest, methodIds: (string | number)[]): P
 /** Marks the attempt notified and writes the event, once: the conditional marker lets one run win. */
 async function notifyOverdue(req: PayloadRequest, attempt: Pending, hours: number, now: Date): Promise<boolean> {
   return withTransaction(req, async () => {
-    const claimed = await claimUnsetDate(req, ATTEMPTS_SLUG, attempt.id, "overdueNotifiedAt", now, ["awaiting-review"]);
+    const claimed = await claimUnset(req, ATTEMPTS_SLUG, attempt.id, "overdueNotifiedAt", now.toISOString(), ["awaiting-review"]);
 
     if (claimed) {
       await writeEvent(req, "onCardToCardReviewOverdue", attempt.invoice, {

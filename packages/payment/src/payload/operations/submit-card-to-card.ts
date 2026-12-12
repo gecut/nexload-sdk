@@ -6,6 +6,7 @@ import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { claimReceipt } from "../card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -62,6 +63,8 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
       throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, reason: "receipts-not-configured" });
     }
 
+    const receiptId = input.receiptId === undefined ? undefined : storedId(req, input.receiptId);
+
     const held = await transition<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "open", { status: "awaiting-review" });
 
     if (!held) {
@@ -70,13 +73,18 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
       throw new PaymentError(current.status === "awaiting-review" ? "REVIEW_PENDING" : "INVALID_TRANSITION", { invoiceId: invoice.id, status: current.status });
     }
 
+    // The receipt must exist, be unlinked and not belong to another owner; it is claimed for this one.
+    if (receiptId !== undefined && options.receiptUploadCollection !== undefined) {
+      await claimReceipt(req, options.receiptUploadCollection, receiptId, invoice.owner, String(attempt.id));
+    }
+
     const moved = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "created", {
       status: "awaiting-review",
       trackingCode: input.trackingCode,
       payerCardLast4: input.payerCardLast4,
       paidAtClaimed: input.paidAt,
       submittedAt: new Date().toISOString(),
-      ...(input.receiptId === undefined ? {} : { receipt: storedId(req, input.receiptId) }),
+      ...(receiptId === undefined ? {} : { receipt: receiptId }),
     });
 
     // Moved since it was read (expired, cancelled): the invoice claim above rolls back with this throw.
