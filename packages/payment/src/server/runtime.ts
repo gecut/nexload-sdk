@@ -1,0 +1,121 @@
+import type { Logger } from "@nexload-sdk/logger";
+import type { InferOperationsClient } from "@nexload-sdk/payload-operations/client";
+import type { Money } from "@nexload-sdk/persian";
+
+import type { AdapterContext, InvoiceItem, ParsedCallback, PaymentAdapter } from "../adapter/types.js";
+import type { paymentContract } from "../contract/index.js";
+import type { CredentialsCache } from "./credentials-cache.js";
+
+import { isPaymentError, PaymentError, type PaymentErrorCode, paymentErrorMessagesFa } from "../core/errors.js";
+
+/** The operations client API uses to reach CMS, authenticated with the service token (for example through `baseInit`). */
+export type PaymentCmsClient = InferOperationsClient<typeof paymentContract>;
+
+/** What the server's operations share, resolved once by `createPaymentServer`. */
+export type ServerRuntime = {
+  cms: PaymentCmsClient["payment"];
+  adapters: ReadonlyMap<string, PaymentAdapter>;
+  credentials: CredentialsCache;
+  callbackUrl: string;
+  resultUrl: string;
+  log: Logger;
+  fetch: typeof fetch;
+  adapterTimeoutMs: number;
+  eligibilityTimeoutMs: number;
+};
+
+/**
+ * A defined CMS operation error carries a payment error code; it becomes a `PaymentError` so hosts
+ * handle one error type. Anything else (network, undefined server errors) is returned unchanged.
+ */
+export function toPaymentError(error: unknown): unknown {
+  if (isPaymentError(error) || !(error instanceof Error)) return error;
+
+  const { code, defined } = error as { code?: unknown; defined?: unknown };
+
+  if (defined === true && typeof code === "string" && Object.hasOwn(paymentErrorMessagesFa, code)) {
+    return new PaymentError(code as PaymentErrorCode, undefined, { cause: error });
+  }
+
+  return error;
+}
+
+/** Awaits a CMS operation, translating its defined errors to `PaymentError`. */
+export async function callCms<T>(operation: Promise<T>): Promise<T> {
+  try {
+    return await operation;
+  } catch (error) {
+    // Translate and rethrow; the caller decides whether and how to log.
+    throw toPaymentError(error);
+  }
+}
+
+/**
+ * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `GATEWAY_TIMEOUT` at that
+ * moment, even if the adapter ignores the signal.
+ */
+export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const signal = AbortSignal.timeout(ms);
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new PaymentError("GATEWAY_TIMEOUT", { timeoutMs: ms }));
+
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve()
+      .then(() => run(signal))
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+export function isTimeout(error: unknown): boolean {
+  if (isPaymentError(error)) return error.code === "GATEWAY_TIMEOUT";
+
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+/**
+ * Opens and validates a method's credentials. The schema error is dropped on purpose: its issues
+ * can quote the plaintext values.
+ */
+export function credentialsFor(runtime: ServerRuntime, adapter: PaymentAdapter, sealed: string | null): Record<string, unknown> {
+  if (sealed === null) throw new PaymentError("INVALID_CREDENTIALS", { reason: "missing" });
+
+  const parsed = adapter.descriptor.credentials.safeParse(runtime.credentials.open(sealed));
+
+  if (!parsed.success) throw new PaymentError("INVALID_CREDENTIALS", { reason: "schema" });
+
+  return parsed.data as Record<string, unknown>;
+}
+
+export function callbackUrlFor(runtime: ServerRuntime, attemptId: string): string {
+  return `${runtime.callbackUrl.replace(/\/+$/, "")}/${encodeURIComponent(attemptId)}`;
+}
+
+export type ContextInput = {
+  credentials: Record<string, unknown>;
+  mode: "sandbox" | "live";
+  attempt: AdapterContext["attempt"];
+  amount: Money;
+  items?: InvoiceItem[] | undefined;
+  customer?: { mobile: string; nationalCode?: string | undefined } | undefined;
+  callback?: ParsedCallback | undefined;
+};
+
+export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, input: ContextInput, signal: AbortSignal): AdapterContext {
+  return {
+    credentials: input.credentials,
+    mode: input.mode,
+    attempt: input.attempt,
+    amount: input.amount,
+    ...(input.items ? { items: input.items } : {}),
+    ...(input.customer
+      ? { customer: { mobile: input.customer.mobile, ...(input.customer.nationalCode === undefined ? {} : { nationalCode: input.customer.nationalCode }) } }
+      : {}),
+    ...(input.callback ? { callback: input.callback } : {}),
+    callbackUrl: callbackUrlFor(runtime, input.attempt.id),
+    fetch: runtime.fetch,
+    signal,
+    logger: runtime.log.child({ provider: adapter.descriptor.type }),
+  };
+}

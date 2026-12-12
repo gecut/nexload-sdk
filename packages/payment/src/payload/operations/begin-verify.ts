@@ -57,13 +57,18 @@ async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Prom
  * carries what API needs to call the adapter's `verify`, so a late callback (for example after the
  * TTL expired the attempt) still reaches the provider and a success is never dropped. A disabled
  * method still verifies: the customer has already paid.
+ *
+ * With `peek` nothing moves: a `redirected` attempt is reported as it would verify. API peeks first
+ * to compare the callback's authority with the stored one, so a forged callback changes no state.
  */
-export async function beginVerify(req: PayloadRequest, input: { attemptId: string }): Promise<BeginVerifyResult> {
-  const attempt = await enterVerifying(req, await loadAttempt(req, input.attemptId));
+export async function beginVerify(req: PayloadRequest, input: { attemptId: string; peek?: boolean }): Promise<BeginVerifyResult> {
+  const loaded = await loadAttempt(req, input.attemptId);
+  const attempt = input.peek === true ? loaded : await enterVerifying(req, loaded);
+  const verifiable = attempt.status === "verifying" || ENDED.includes(attempt.status) || (input.peek === true && attempt.status === "redirected");
 
   if (isFinal(attempt)) return { state: "final", status: attempt.status, invoiceId: String(attempt.invoice) };
   // An ended attempt keeps its status: only a success from verify changes it (to `paid`).
-  if ((attempt.status !== "verifying" && !ENDED.includes(attempt.status)) || !attempt.authority) {
+  if (!verifiable || !attempt.authority) {
     throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, status: attempt.status });
   }
 

@@ -80,6 +80,17 @@ export async function createPaymentTestPayload({
   return { payload, keys, serviceToken, owner, admin, client, logs: log.entries };
 }
 
+/** An operations client authenticated with the service token on every call, as API holds it. */
+export function createServiceClient(payload, serviceToken) {
+  return createOperationsClient({
+    baseURL: "http://localhost:3000",
+    basePath: OPERATIONS_BASE_PATH,
+    operations: paymentContract,
+    baseInit: { headers: { Authorization: `Bearer ${serviceToken}` } },
+    fetch: (url, init) => callEndpoint(payload, url, init),
+  });
+}
+
 export async function createUser(payload, email, roles) {
   const doc = await payload.create({
     collection: "users",

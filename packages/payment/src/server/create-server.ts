@@ -1,0 +1,292 @@
+import type { Logger } from "@nexload-sdk/logger";
+import type { Money } from "@nexload-sdk/persian";
+
+import type { InvoiceItem, PaymentAdapter, Redirect, RequestResult } from "../adapter/types.js";
+import type { AttemptStatus, InvoiceStatus } from "../core/status.js";
+
+import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/errors.js";
+import { createCallbackHandler } from "./callback.js";
+import { createCredentialsCache, type SealPrivateKey } from "./credentials-cache.js";
+import { callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
+
+const CARD_TO_CARD_TYPE = "card-to-card";
+
+export type Customer = { mobile: string; nationalCode?: string };
+
+export type PaymentServerOptions = {
+  /** Operations client for `paymentContract`, sending the service token on every call. */
+  cms: PaymentCmsClient;
+  sealPrivateKeys: SealPrivateKey[];
+  /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */
+  callbackUrl: string;
+  /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */
+  resultUrl: string;
+  adapters: PaymentAdapter[];
+  logger: Logger;
+  fetch?: typeof fetch;
+  /** How long opened credentials stay in memory. Default 60 s. */
+  credentialsTtlMs?: number;
+  /** Deadline for a provider `request` or `verify`. Default 15 s. */
+  adapterTimeoutMs?: number;
+  /** Deadline for a provider eligibility check while listing. Default 5 s. */
+  eligibilityTimeoutMs?: number;
+};
+
+export type ListedMethod = {
+  methodId: string;
+  type: string;
+  title: string;
+  logoUrl?: string | undefined;
+  adjustment: { percent: number; amount: Money };
+  payable: Money;
+  requiresItems: boolean;
+  eligibilityCheck: boolean;
+  mode: "sandbox" | "live";
+  /** False when the provider's eligibility check said no, failed or timed out. */
+  available: boolean;
+};
+
+export type ListMethodsResult = {
+  invoice: { id: string; amount: Money; status: InvoiceStatus; hasItems: boolean };
+  methods: ListedMethod[];
+};
+
+/** `ownerId` must come from the authenticated session, never from the request body. */
+export type ListMethodsInput = { invoiceId: string; ownerId: string; customer?: Customer };
+
+/** `ownerId` must come from the authenticated session, never from the request body. */
+export type StartInput = {
+  invoiceId: string;
+  methodId: string;
+  ownerId: string;
+  idempotencyKey: string;
+  expectedPayable: Money;
+  customer?: Customer;
+};
+
+export type StartResult =
+  | { kind: "redirect"; attemptId: string; redirect: Redirect }
+  | { kind: "card-to-card"; attemptId: string; card: { number: string; holderName: string; bankName: string }; payable: Money };
+
+/** `ownerId` must come from the authenticated session, never from the request body. */
+export type SubmitCardToCardInput = {
+  attemptId: string;
+  ownerId: string;
+  trackingCode: string;
+  payerCardLast4: string;
+  paidAt: string;
+  receiptId?: string;
+};
+
+/** `ownerId` must come from the authenticated session, never from the request body. */
+export type WithdrawCardToCardInput = { attemptId: string; ownerId: string };
+
+export type PaymentServer = {
+  listMethods(input: ListMethodsInput): Promise<ListMethodsResult>;
+  start(input: StartInput): Promise<StartResult>;
+  handleCallback(attemptId: string, request: Request): Promise<Response>;
+  submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;
+  withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;
+};
+
+type StartedAttempt = {
+  attemptId: string;
+  payable: Money;
+  methodType: string;
+  mode: "sandbox" | "live";
+  sealedCredentials: string | null;
+  items?: InvoiceItem[] | undefined;
+};
+
+function adapterRegistry(adapters: readonly PaymentAdapter[]): Map<string, PaymentAdapter> {
+  const registry = new Map<string, PaymentAdapter>();
+
+  for (const adapter of adapters) {
+    const { type } = adapter.descriptor;
+
+    if (registry.has(type)) throw new Error(`createPaymentServer: adapter type "${type}" is registered twice`);
+    registry.set(type, adapter);
+  }
+
+  return registry;
+}
+
+function assertUrl(name: string, value: string): void {
+  if (!URL.canParse(value)) throw new TypeError(`createPaymentServer: ${name} must be an absolute URL`);
+}
+
+/**
+ * The API side of the payment engine (spec 4, 7.1 to 7.3). It reaches CMS only through the
+ * `paymentContract` operations client, opens sealed credentials in memory and talks to providers
+ * through the registered adapters.
+ */
+export function createPaymentServer(options: PaymentServerOptions): PaymentServer {
+  assertUrl("callbackUrl", options.callbackUrl);
+  assertUrl("resultUrl", options.resultUrl);
+
+  const runtime: ServerRuntime = {
+    cms: options.cms.payment,
+    adapters: adapterRegistry(options.adapters),
+    credentials: createCredentialsCache(options.sealPrivateKeys, options.credentialsTtlMs ?? 60_000),
+    callbackUrl: options.callbackUrl,
+    resultUrl: options.resultUrl,
+    log: options.logger.child({ module: "payment.server" }),
+    fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+    adapterTimeoutMs: options.adapterTimeoutMs ?? 15_000,
+    eligibilityTimeoutMs: options.eligibilityTimeoutMs ?? 5_000,
+  };
+
+  /** Fails an attempt API cannot continue. A CMS failure here is logged and swallowed: the reconciler expires a `created` attempt. */
+  async function failAttempt(attemptId: string, code: string): Promise<void> {
+    try {
+      await runtime.cms.failAttempt({ attemptId, code });
+    } catch (error) {
+      runtime.log.error({ event: "payment.attempt.fail_unrecorded", err: error, attemptId, code }, "Could not record the attempt failure");
+    }
+  }
+
+  async function isEligible(method: Omit<ListedMethod, "available">, sealed: string | null, input: ListMethodsInput): Promise<boolean> {
+    const adapter = runtime.adapters.get(method.type);
+    const startedAt = Date.now();
+
+    try {
+      if (!adapter?.eligibility) throw new PaymentError("METHOD_UNAVAILABLE", { methodId: method.methodId, reason: "no-eligibility-adapter" });
+
+      const credentials = credentialsFor(runtime, adapter, sealed);
+      const check = adapter.eligibility.bind(adapter);
+      // No attempt exists while listing; the adapter gets the invoice's payable amount for this method.
+      const result = await withDeadline(runtime.eligibilityTimeoutMs, (signal) =>
+        check(contextFor(runtime, adapter, { credentials, mode: method.mode, attempt: { id: "" }, amount: method.payable, customer: input.customer }, signal)),
+      );
+
+      return result.eligible;
+    } catch (error) {
+      // Handled: the method is shown as unavailable instead of failing the whole list (spec 7.1).
+      runtime.log.warn(
+        {
+          event: "payment.eligibility.check_failed",
+          err: error,
+          invoiceId: input.invoiceId,
+          methodId: method.methodId,
+          provider: method.type,
+          durationMs: Date.now() - startedAt,
+          outcome: "failure",
+        },
+        "Eligibility check failed; method shown as unavailable",
+      );
+
+      return false;
+    }
+  }
+
+  async function listMethods(input: ListMethodsInput): Promise<ListMethodsResult> {
+    const listed = await callCms(runtime.cms.listMethods({ invoiceId: input.invoiceId, ownerId: input.ownerId }));
+    const methods = await Promise.all(
+      listed.methods.map(async ({ sealedCredentials, ...method }) => ({
+        ...method,
+        available: method.eligibilityCheck ? await isEligible(method, sealedCredentials, input) : true,
+      })),
+    );
+
+    return { invoice: listed.invoice, methods };
+  }
+
+  /** Opens the credentials, asks the provider for a payment and attaches its authority (spec 7.2 steps 3 to 5). */
+  async function requestRedirect(started: StartedAttempt, customer: Customer | undefined): Promise<StartResult> {
+    const { attemptId, methodType: provider } = started;
+    const adapter = runtime.adapters.get(provider);
+
+    if (!adapter) {
+      await failAttempt(attemptId, "METHOD_UNAVAILABLE");
+      throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-adapter" });
+    }
+
+    let credentials: Record<string, unknown>;
+
+    try {
+      credentials = credentialsFor(runtime, adapter, started.sealedCredentials);
+      if (started.mode === "live" && adapter.descriptor.testCredentials?.(credentials) === true) {
+        throw new PaymentError("TEST_CREDENTIALS_IN_LIVE", { attemptId });
+      }
+    } catch (error) {
+      // Handled by failing the attempt; the refusal goes back to the caller.
+      await failAttempt(attemptId, isPaymentError(error) ? error.code : "INVALID_CREDENTIALS");
+      throw error;
+    }
+
+    const startedAt = Date.now();
+    let requested: RequestResult;
+
+    try {
+      requested = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
+        adapter.request(
+          contextFor(
+            runtime,
+            adapter,
+            { credentials, mode: started.mode, attempt: { id: attemptId }, amount: started.payable, items: started.items, customer },
+            signal,
+          ),
+        ),
+      );
+    } catch (error) {
+      const code: PaymentErrorCode = isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR";
+
+      // Handled: no redirect was issued, so no money moved; the attempt fails and the customer may retry.
+      runtime.log.warn(
+        { event: "payment.provider.request_failed", err: error, attemptId, provider, code, durationMs: Date.now() - startedAt, outcome: "failure" },
+        "Provider payment request failed",
+      );
+      await failAttempt(attemptId, code);
+      throw new PaymentError(code, { attemptId }, { cause: error });
+    }
+
+    // If this fails the attempt stays `created`; the customer never gets the redirect and the reconciler expires it.
+    await callCms(
+      runtime.cms.attachAuthority({
+        attemptId,
+        authority: requested.authority,
+        redirect: requested.redirect,
+        ...(requested.providerRef === undefined ? {} : { providerRef: requested.providerRef }),
+      }),
+    );
+    runtime.log.info(
+      { event: "payment.attempt.redirected", attemptId, provider, durationMs: Date.now() - startedAt, outcome: "success" },
+      "Payment attempt redirected to the provider",
+    );
+
+    return { kind: "redirect", attemptId, redirect: requested.redirect };
+  }
+
+  async function start(input: StartInput): Promise<StartResult> {
+    const started = await callCms(
+      runtime.cms.startAttempt({
+        invoiceId: input.invoiceId,
+        methodId: input.methodId,
+        ownerId: input.ownerId,
+        idempotencyKey: input.idempotencyKey,
+        expectedPayable: input.expectedPayable,
+        ...(input.customer ? { customer: input.customer } : {}),
+      }),
+    );
+    const { attemptId } = started;
+
+    if (started.methodType === CARD_TO_CARD_TYPE) {
+      if (!started.card) throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-card" });
+
+      return { kind: "card-to-card", attemptId, card: started.card, payable: started.payable };
+    }
+    // A repeated start of an attempt that already has its redirect returns it without a new provider call.
+    if (started.redirect) return { kind: "redirect", attemptId, redirect: started.redirect };
+    if (started.status !== "created") throw new PaymentError("INVALID_TRANSITION", { attemptId, status: started.status });
+
+    return requestRedirect(started, input.customer);
+  }
+
+  return {
+    listMethods,
+    start,
+    handleCallback: createCallbackHandler(runtime),
+    submitCardToCard: (input) => callCms(runtime.cms.submitCardToCard(input)),
+    withdrawCardToCard: (input) => callCms(runtime.cms.withdrawCardToCard(input)),
+  };
+}

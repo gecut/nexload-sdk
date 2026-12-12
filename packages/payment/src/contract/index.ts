@@ -160,7 +160,9 @@ export const paymentContract = defineCMSOperations({
       errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION"),
     }),
     beginVerify: operation({
-      input: z.object({ attemptId: z.string() }),
+      // `peek: true` reads what a verify would use without moving the attempt, so API can check the
+      // callback's authority against the stored one before anything changes.
+      input: z.object({ attemptId: z.string(), peek: z.boolean().optional() }),
       output: z.discriminatedUnion("state", [
         z.object({
           state: z.literal("verify"),

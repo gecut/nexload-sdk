@@ -52,7 +52,7 @@ export function createOperationHandlers(options: StartAttemptOptions & CardToCar
       startAttempt: withPaymentErrors(({ req, input }) => startAttempt(req, input as StartAttemptInput, options)),
       attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput)),
       failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
-      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string })),
+      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string; peek?: boolean })),
       recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),
       submitCardToCard: withPaymentErrors(({ req, input }) => submitCardToCard(req, input as SubmitCardToCardInput, options)),
       withdrawCardToCard: withPaymentErrors(({ req, input }) => withdrawCardToCard(req, input as { attemptId: string; ownerId: string }, options)),

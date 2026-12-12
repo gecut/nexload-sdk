@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { createLocalReq } from "payload";
+
+import { createTestLogger } from "@nexload-sdk/logger/testing";
+
+import { defineAdapter, defineAdapterDescriptor, isPaymentError, mockDescriptor } from "../../dist/index.js";
+import { createInvoice } from "../../dist/payload/index.js";
+import { createPaymentServer } from "../../dist/server/index.js";
+import { mockAdapter } from "../../dist/server/adapters/index.js";
+
+import { createPaymentTestPayload, createServiceClient } from "./fixture.mjs";
+
+const CALLBACK_URL = "https://api.example.test/payment/callback";
+const MERCHANT = "merchant-secret-7731";
+const RESULT_URL = "https://shop.example.test/payment/result";
+
+/** A BNPL-like type whose eligibility check never answers, to prove the list does not wait for it. */
+const slowDescriptor = defineAdapterDescriptor({
+  ...mockDescriptor,
+  type: "mock-slow",
+  capabilities: { eligibility: true },
+});
+/** A type whose eligibility check answers `eligible: true`. */
+const eligibleDescriptor = defineAdapterDescriptor({
+  ...mockDescriptor,
+  type: "mock-eligible",
+  capabilities: { eligibility: true },
+});
+/** A type whose provider request never answers, to prove start gives up and fails the attempt. */
+const hangingDescriptor = defineAdapterDescriptor({ ...mockDescriptor, type: "mock-hang", capabilities: {} });
+
+const never = () => new Promise(() => {});
+const base = mockAdapter();
+const baseImpl = { request: base.request, verify: base.verify, parseCallback: base.parseCallback, redact: base.redact };
+const slowAdapter = defineAdapter(slowDescriptor, { ...baseImpl, eligibility: never });
+const eligibleAdapter = defineAdapter(eligibleDescriptor, { ...baseImpl, eligibility: async () => ({ eligible: true }) });
+const hangingAdapter = defineAdapter(hangingDescriptor, { ...baseImpl, request: never });
+
+const dir = await mkdtemp(path.join(tmpdir(), "payment-server-"));
+const env = await createPaymentTestPayload({ dir, methodTypes: [mockDescriptor, slowDescriptor, eligibleDescriptor, hangingDescriptor] });
+const { payload, owner, keys, serviceToken } = env;
+const log = createTestLogger({ level: "debug" });
+const scenarios = {};
+const server = createPaymentServer({
+  cms: createServiceClient(payload, serviceToken),
+  sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+  callbackUrl: CALLBACK_URL,
+  resultUrl: RESULT_URL,
+  adapters: [mockAdapter({ scenarios }), slowAdapter, eligibleAdapter, hangingAdapter],
+  logger: log.logger,
+  eligibilityTimeoutMs: 200,
+  adapterTimeoutMs: 200,
+});
+
+test.after(async () => {
+  await payload.destroy();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const money = (amount, unit = "IRR") => ({ amount, unit });
+const ownerId = String(owner.id);
+const getAttempt = (id) => payload.findByID({ collection: "payment-attempts", id, depth: 0 });
+const countVerifications = (attemptId) => payload.count({ collection: "payment-verifications", where: { attempt: { equals: attemptId } } }).then((r) => r.totalDocs);
+const paymentCode = (code) => (error) => {
+  assert.equal(isPaymentError(error), true, `expected PaymentError ${code}, got ${error?.name} ${error?.code}`);
+  assert.equal(error.code, code);
+
+  return true;
+};
+
+let seq = 0;
+
+const newInvoice = async (input = {}) =>
+  createInvoice(await createLocalReq({}, payload), {
+    ref: { type: "order", id: `o-${(seq += 1)}` },
+    owner: owner.id,
+    amount: money(1_000_000),
+    ...input,
+  });
+
+const createMethod = (data = {}) =>
+  payload.create({
+    collection: "payment-methods",
+    data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: MERCHANT }, ...data },
+  });
+
+const start = (invoiceId, methodId, input = {}) =>
+  server.start({ invoiceId, methodId: String(methodId), ownerId, idempotencyKey: `k-${(seq += 1)}`, expectedPayable: money(1_000_000), ...input });
+
+const callback = (attemptId, query) => server.handleCallback(attemptId, new Request(`${CALLBACK_URL}/${attemptId}?${new URLSearchParams(query)}`));
+
+function assertResult(response, attemptId, status) {
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+
+  const location = new URL(response.headers.get("Location"));
+
+  assert.equal(`${location.origin}${location.pathname}`, RESULT_URL);
+  assert.equal(location.searchParams.get("attemptId"), attemptId);
+  assert.equal(location.searchParams.get("status"), status);
+}
+
+/** Starts a gateway attempt on a fresh invoice: the attempt is `redirected`. */
+async function redirected(methodData) {
+  const method = await createMethod(methodData);
+  const invoice = await newInvoice();
+  const result = await start(invoice.id, method.id);
+
+  return { ...result, invoiceId: invoice.id, methodId: String(method.id) };
+}
+
+test("start returns the provider GET redirect and moves the attempt to redirected", async () => {
+  const result = await redirected();
+
+  assert.equal(result.kind, "redirect");
+  assert.deepEqual(result.redirect, { method: "GET", url: `https://mock.invalid/pay/mock-${result.attemptId}` });
+
+  const attempt = await getAttempt(result.attemptId);
+
+  assert.equal(attempt.status, "redirected");
+  assert.equal(attempt.authority, `mock-${result.attemptId}`);
+});
+
+test("start with the same idempotency key returns the stored redirect", async () => {
+  const method = await createMethod();
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey: "same-key", expectedPayable: money(1_000_000) };
+  const first = await server.start(input);
+  const second = await server.start(input);
+
+  assert.equal(second.attemptId, first.attemptId);
+  assert.deepEqual(second.redirect, first.redirect);
+});
+
+test("callback after start redirects 303 with status=paid and no-store", async () => {
+  const { attemptId } = await redirected();
+  const response = await callback(attemptId, { status: "success", authority: `mock-${attemptId}` });
+
+  assertResult(response, attemptId, "paid");
+  assert.equal((await getAttempt(attemptId)).status, "paid");
+});
+
+test("a second callback reports paid and leaves one verification row", async () => {
+  const { attemptId } = await redirected();
+
+  assertResult(await callback(attemptId, { status: "success", authority: `mock-${attemptId}` }), attemptId, "paid");
+  assertResult(await callback(attemptId, { status: "success", authority: `mock-${attemptId}` }), attemptId, "paid");
+  assert.equal(await countVerifications(attemptId), 1);
+});
+
+test("a forged authority redirects status=error and changes nothing", async () => {
+  const { attemptId } = await redirected();
+  const before = log.entries.length;
+  const response = await callback(attemptId, { status: "success", authority: "mock-someone-else" });
+
+  assertResult(response, attemptId, "error");
+  assert.equal((await getAttempt(attemptId)).status, "redirected");
+  assert.equal(await countVerifications(attemptId), 0);
+
+  const mismatch = log.entries.slice(before).find((entry) => entry.event === "payment.callback.authority_mismatched");
+
+  assert.ok(mismatch, "authority mismatch is logged");
+  assert.equal(mismatch.level, "error");
+  assert.equal(JSON.stringify(mismatch).includes("mock-someone-else"), false, "the forged authority is not logged");
+});
+
+test("live mode refuses test credentials and fails the attempt", async () => {
+  const method = await createMethod({ mode: "live", credentialsInput: { merchant: "test" } });
+  const invoice = await newInvoice();
+
+  await assert.rejects(start(invoice.id, method.id), paymentCode("TEST_CREDENTIALS_IN_LIVE"));
+
+  const [attempt] = (await payload.find({ collection: "payment-attempts", where: { invoice: { equals: invoice.id } }, depth: 0 })).docs;
+
+  assert.equal(attempt.status, "failed");
+  assert.equal(attempt.failureCode, "TEST_CREDENTIALS_IN_LIVE");
+});
+
+test("a provider request that never answers fails the attempt with GATEWAY_TIMEOUT", async () => {
+  const method = await createMethod({ type: "mock-hang", title: "Hang" });
+  const invoice = await newInvoice();
+
+  await assert.rejects(start(invoice.id, method.id), paymentCode("GATEWAY_TIMEOUT"));
+
+  const [attempt] = (await payload.find({ collection: "payment-attempts", where: { invoice: { equals: invoice.id } }, depth: 0 })).docs;
+
+  assert.equal(attempt.status, "failed");
+  assert.equal(attempt.failureCode, "GATEWAY_TIMEOUT");
+});
+
+test("a verify timeout redirects status=pending and leaves the attempt verifying", async () => {
+  const { attemptId } = await redirected();
+
+  scenarios[attemptId] = "timeout";
+
+  assertResult(await callback(attemptId, { status: "success", authority: `mock-${attemptId}` }), attemptId, "pending");
+  assert.equal((await getAttempt(attemptId)).status, "verifying");
+  assert.equal(await countVerifications(attemptId), 0);
+});
+
+test("a cancelled payment redirects status=cancelled", async () => {
+  const { attemptId } = await redirected();
+
+  scenarios[attemptId] = "cancelled";
+
+  assertResult(await callback(attemptId, { status: "cancelled", authority: `mock-${attemptId}` }), attemptId, "cancelled");
+  assert.equal((await getAttempt(attemptId)).status, "cancelled");
+});
+
+test("a late callback for an attempt that already failed still verifies and settles it", async () => {
+  const { attemptId } = await redirected();
+
+  await createServiceClient(payload, serviceToken).payment.failAttempt({ attemptId, code: "GATEWAY_ERROR" });
+  assertResult(await callback(attemptId, { status: "success", authority: `mock-${attemptId}` }), attemptId, "paid");
+  assert.equal((await getAttempt(attemptId)).status, "paid");
+});
+
+test("an unknown attempt redirects status=error", async () => {
+  assertResult(await callback("999999", { status: "success" }), "999999", "error");
+});
+
+test("card-to-card start returns the card and payable amount", async () => {
+  const method = await payload.create({
+    collection: "payment-methods",
+    data: {
+      type: "card-to-card",
+      title: "Card",
+      isEnabled: true,
+      mode: "live",
+      cards: [{ number: "6037992222222222", holderName: "Ali", bankName: "Mellat", isEnabled: true }],
+    },
+  });
+  const invoice = await newInvoice();
+  const result = await start(invoice.id, method.id);
+
+  assert.equal(result.kind, "card-to-card");
+  assert.deepEqual(result.card, { number: "6037992222222222", holderName: "Ali", bankName: "Mellat" });
+  assert.deepEqual(result.payable, money(1_000_000));
+
+  const submitted = await server.submitCardToCard({
+    attemptId: result.attemptId,
+    ownerId,
+    trackingCode: "T-1",
+    payerCardLast4: "1234",
+    paidAt: new Date().toISOString(),
+  });
+
+  assert.equal(submitted.status, "awaiting-review");
+  assert.equal((await server.withdrawCardToCard({ attemptId: result.attemptId, ownerId })).status, "cancelled");
+});
+
+test("card-to-card pass-through refuses another owner with NOT_OWNER", async () => {
+  const method = await payload.create({
+    collection: "payment-methods",
+    data: { type: "card-to-card", title: "Card 2", isEnabled: true, mode: "live", cards: [{ number: "6037992222222222", holderName: "Ali", bankName: "Mellat" }] },
+  });
+  const invoice = await newInvoice();
+  const result = await start(invoice.id, method.id);
+
+  await assert.rejects(
+    server.submitCardToCard({ attemptId: result.attemptId, ownerId: "someone-else", trackingCode: "T", payerCardLast4: "1234", paidAt: new Date().toISOString() }),
+    paymentCode("NOT_OWNER"),
+  );
+});
+
+test("listMethods marks a timed-out eligibility check unavailable and strips credentials", async () => {
+  await payload.delete({ collection: "payment-methods", where: { id: { exists: true } } });
+  await createMethod({ title: "A mock" });
+  await createMethod({ type: "mock-slow", title: "B slow" });
+  await createMethod({ type: "mock-eligible", title: "C eligible" });
+
+  const invoice = await newInvoice();
+  const listed = await server.listMethods({ invoiceId: invoice.id, ownerId, customer: { mobile: "09120000000" } });
+  const byTitle = Object.fromEntries(listed.methods.map((m) => [m.title, m]));
+
+  assert.equal(byTitle["A mock"].available, true);
+  assert.equal(byTitle["B slow"].available, false);
+  assert.equal(byTitle["C eligible"].available, true);
+  for (const method of listed.methods) assert.equal("sealedCredentials" in method, false);
+  assert.equal(listed.invoice.id, invoice.id);
+});
+
+test("listMethods refuses another owner with NOT_OWNER", async () => {
+  const invoice = await newInvoice();
+
+  await assert.rejects(server.listMethods({ invoiceId: invoice.id, ownerId: "someone-else" }), paymentCode("NOT_OWNER"));
+});
+
+test("no log entry carries credentials", () => {
+  const all = JSON.stringify(log.entries);
+
+  assert.equal(all.includes(MERCHANT), false);
+  assert.equal(all.includes('"merchant"'), false);
+});
