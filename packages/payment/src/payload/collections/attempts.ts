@@ -14,12 +14,23 @@ function relationId(value: unknown): string | number | undefined {
   return undefined;
 }
 
-/** `idempotencyScope = "<invoiceId>:<idempotencyKey>"` with a unique index makes the key unique per invoice. */
-const setIdempotencyScope: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
+/**
+ * Derived unique keys:
+ * - `idempotencyScope = "<invoiceId>:<idempotencyKey>"` makes the idempotency key unique per invoice.
+ * - `authorityKey = "<methodSnapshot.type>:<authority>"` makes the authority unique per provider; it stays null
+ *   until an authority is set, so attempts without one never collide.
+ */
+const setDerivedKeys: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
   const invoice = relationId(data.invoice ?? originalDoc?.invoice);
   const key = (data.idempotencyKey ?? originalDoc?.idempotencyKey) as string | undefined;
 
   if (invoice !== undefined && typeof key === "string") data.idempotencyScope = `${invoice}:${key}`;
+
+  const type = ((data.methodSnapshot as { type?: unknown } | undefined)?.type ??
+    (originalDoc?.methodSnapshot as { type?: unknown } | undefined)?.type) as string | undefined;
+  const authority = ("authority" in data ? data.authority : originalDoc?.authority) as string | null | undefined;
+
+  data.authorityKey = typeof authority === "string" && authority.length > 0 && typeof type === "string" ? `${type}:${authority}` : null;
 
   return data;
 };
@@ -50,7 +61,7 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
     slug: ATTEMPTS_SLUG,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "invoice", "methodSnapshot", "payableAmount", "status", "createdAt"] },
     access: { read: access.adminOrOwner("invoice.owner"), create: access.nobody, update: access.nobody, delete: access.nobody },
-    hooks: { beforeChange: [setIdempotencyScope] },
+    hooks: { beforeChange: [setDerivedKeys] },
     fields: [
       { name: "invoice", type: "relationship", relationTo: "payment-invoices", required: true, index: true },
       // Optional so a deleted method leaves the attempt intact; methodSnapshot keeps the history.
@@ -70,6 +81,13 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
       { name: "idempotencyKey", type: "text", required: true },
       { name: "idempotencyScope", type: "text", required: true, unique: true, admin: { readOnly: true } },
       { name: "authority", type: "text", index: true },
+      {
+        name: "authorityKey",
+        type: "text",
+        unique: true,
+        access: { create: () => false, update: () => false },
+        admin: { hidden: true, readOnly: true },
+      },
       jsonField("redirect"),
       jsonField("providerRef"),
       { name: "status", type: "select", required: true, defaultValue: "created", index: true, options: [...AttemptStatusSchema.options] },

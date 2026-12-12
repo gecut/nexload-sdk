@@ -256,6 +256,32 @@ test("idempotencyScope is unique per invoice", async () => {
   await createAttempt({ invoice: otherInvoice, method, idempotencyKey: "same" });
 });
 
+test("authority is unique per provider type; null authorities never collide", async () => {
+  const snapshot = (type) => ({ type, title: type, adjustmentPercent: 0 });
+  const first = await createAttempt({ authority: "AUTH-X" });
+
+  assert.equal(first.authorityKey, "mock:AUTH-X");
+  await assert.rejects(createAttempt({ authority: "AUTH-X" }), { name: "ValidationError" });
+
+  // Setting a taken authority later through an update is refused too.
+  const late = await createAttempt();
+
+  await assert.rejects(
+    payload.update({ collection: "payment-attempts", id: late.id, data: { authority: "AUTH-X" } }),
+    { name: "ValidationError" },
+  );
+
+  const other = await createAttempt({ authority: "AUTH-X", methodSnapshot: snapshot("zibal") });
+
+  assert.equal(other.authorityKey, "zibal:AUTH-X");
+
+  for (let i = 0; i < 3; i++) assert.equal((await createAttempt()).authorityKey ?? null, null);
+
+  const updated = await payload.update({ collection: "payment-attempts", id: late.id, data: { authority: "AUTH-Y" } });
+
+  assert.equal(updated.authorityKey, "mock:AUTH-Y");
+});
+
 test("verification successKey is unique", async () => {
   const attempt = (await createAttempt()).id;
   const row = (successKey) =>
