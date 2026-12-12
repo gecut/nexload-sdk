@@ -2,7 +2,7 @@ import type { ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/ty
 import type { AttemptStatus } from "../core/status.js";
 
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
 
 /** The `status` query parameter of the result URL. */
 export type CallbackResultStatus = "paid" | "failed" | "cancelled" | "pending" | "error";
@@ -100,6 +100,16 @@ async function verifyAndRecord(
     await callCms(
       runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR" } }),
     );
+
+    return "pending";
+  }
+
+  if (lacksVerifiedAmount(result)) {
+    runtime.log.error(
+      { event: "payment.provider.verified_amount_missing", attemptId, provider, status: result.status, outcome: "retry" },
+      "Provider reported success without the verified amount; attempt left verifying for the reconciler",
+    );
+    await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: "VERIFIED_AMOUNT_MISSING" } }));
 
     return "pending";
   }

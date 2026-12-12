@@ -100,8 +100,10 @@ test("claim holds a lease: a second claim inside the lease gets nothing, after t
 test("reportTask succeeded on deliver: task succeeded, delivery delivered, onInvoiceDelivered", async () => {
   const { task, invoiceId } = await deliverTask();
 
-  assert.ok((await claim()).some((t) => t.taskId === String(task.id)));
-  assert.equal((await report(String(task.id), "succeeded", { result: { ok: true } })).status, "succeeded");
+  const claimed = (await claim()).find((t) => t.taskId === String(task.id));
+
+  assert.ok(claimed);
+  assert.equal((await report(String(task.id), "succeeded", { claimedAt: claimed.claimedAt, result: { ok: true } })).status, "succeeded");
 
   const stored = (await h.find("payment-tasks", { id: { equals: task.id } }))[0];
 
@@ -111,7 +113,7 @@ test("reportTask succeeded on deliver: task succeeded, delivery delivered, onInv
   assert.equal((await eventsFor(invoiceId, "onInvoiceDelivered")).length, 1);
 
   // A repeated report changes nothing and returns the current status.
-  assert.equal((await report(String(task.id), "failed")).status, "succeeded");
+  assert.equal((await report(String(task.id), "failed", { claimedAt: claimed.claimedAt })).status, "succeeded");
 });
 
 test("reportTask retry five times fails the task: delivery failed, onTaskFailed; admin retry re-queues it", async () => {
@@ -124,7 +126,7 @@ test("reportTask retry five times fails the task: delivery failed, onTaskFailed;
 
     assert.ok(claimed, `claim ${i + 1}`);
     assert.equal(claimed.tries, i);
-    statuses.push((await report(taskId, "retry", { error: "timeout" })).status);
+    statuses.push((await report(taskId, "retry", { claimedAt: claimed.claimedAt, error: "timeout" })).status);
   }
 
   assert.deepEqual(statuses, ["queued", "queued", "queued", "queued", "failed"]);
@@ -161,7 +163,7 @@ test("a report for a task that is no longer claimed returns its status unchanged
   const { task } = await deliverTask();
   const taskId = String(task.id);
 
-  assert.equal((await report(taskId, "succeeded")).status, "queued");
+  assert.equal((await report(taskId, "succeeded", { claimedAt: new Date().toISOString() })).status, "queued");
   assert.equal((await h.find("payment-tasks", { id: { equals: task.id } }))[0].status, "queued");
 });
 
@@ -215,4 +217,32 @@ test("listStuckAttempts expires created attempts past expiresAt and does not ret
   assert.equal(ids.includes(started.attemptId), false);
   assert.equal((await h.getAttempt(started.attemptId)).status, "expired");
   assert.equal((await h.getAttempt(live.attemptId)).status, "created");
+});
+
+test("a stale report from an expired lease is ignored after another worker re-claims the task", async () => {
+  const { task } = await deliverTask();
+  const taskId = String(task.id);
+  const first = (await claim()).find((t) => t.taskId === taskId);
+
+  // The first worker's lease runs out; a second worker claims the task.
+  await h.setColumns("payment-tasks", task.id, { claimedAt: new Date(Date.now() - 120_000).toISOString() });
+
+  const second = (await claim(60_000)).find((t) => t.taskId === taskId);
+
+  assert.ok(second, "re-claimed");
+  assert.notEqual(second.claimedAt, first.claimedAt);
+
+  // The first worker reports late: nothing changes.
+  assert.equal((await report(taskId, "failed", { claimedAt: first.claimedAt, error: "late" })).status, "claimed");
+
+  let stored = (await h.find("payment-tasks", { id: { equals: task.id } }))[0];
+
+  assert.equal(stored.status, "claimed");
+  assert.equal(stored.tries, 0);
+  assert.equal(stored.lastError ?? null, null);
+
+  // The current holder's report counts.
+  assert.equal((await report(taskId, "succeeded", { claimedAt: second.claimedAt })).status, "succeeded");
+  stored = (await h.find("payment-tasks", { id: { equals: task.id } }))[0];
+  assert.equal(stored.status, "succeeded");
 });

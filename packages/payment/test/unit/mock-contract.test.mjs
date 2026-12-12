@@ -115,6 +115,20 @@ test("contract suite fails expectError fixture on wrong code", async () => {
   assert.match(f.err.message, /got GATEWAY_TIMEOUT/);
 });
 
+test("contract suite fails a success verify without verifiedAmount", async () => {
+  const results = [];
+  const fakeTest = (name, fn) => results.push(Promise.resolve().then(fn).then(() => ({ name, err: null }), (err) => ({ name, err })));
+  const base = mockAdapter();
+  const bare = { ...base, descriptor: base.descriptor, verify: async () => ({ status: "already-verified" }) };
+  runAdapterContract(fakeTest, {
+    adapter: bare,
+    credentials: { merchant: "m1" },
+    fixtures: [{ name: "bare", call: "verify", ctx: { attempt: { id: "b1", authority: "mock-b1" } }, expect: { status: "already-verified" } }],
+  });
+  const f = (await Promise.all(results)).find((r) => r.name.endsWith("bare"));
+  assert.match(f.err.message, /must carry verifiedAmount/);
+});
+
 test("mock refund scenarios", async () => {
   const adapter = mockAdapter({ refundScenarios: { "mock-p": "pending", "mock-f": "failed" } });
   const refund = (id) => adapter.refund({ ...ctxFor(id), refund: { amount: money(10, "IRR") } });

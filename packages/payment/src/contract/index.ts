@@ -84,6 +84,7 @@ const taskSchema = z.object({
   payload: z.unknown(),
   tries: z.number().int().nonnegative(),
   updatedAt: z.iso.datetime(),
+  claimedAt: z.iso.datetime(),
 });
 
 const stuckAttemptSchema = z.object({
@@ -96,6 +97,7 @@ const stuckAttemptSchema = z.object({
   mode: ModeSchema,
   sealedCredentials: sealed,
   pastVerifyDeadline: z.boolean(),
+  createdAt: z.iso.datetime(),
 });
 
 export const paymentContract = defineCMSOperations({
@@ -215,6 +217,8 @@ export const paymentContract = defineCMSOperations({
     reportTask: operation({
       input: z.object({
         taskId: z.string(),
+        // The lease the report comes from, as `claimTasks` returned it.
+        claimedAt: z.iso.datetime(),
         outcome: z.enum(["succeeded", "failed", "retry"]),
         result: z.unknown().optional(),
         error: z.string().optional(),

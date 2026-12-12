@@ -6,7 +6,7 @@ import { PaymentError } from "../../core/errors.js";
 import { loadAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
-import { claimField, transition, withTransaction } from "../db/transitions.js";
+import { claimField, endLease, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 import { completeProviderRefund, failProviderRefund } from "../refunds/refund-api.js";
 import { loadTask, refundIdOf, type StoredTask, type TaskStatus } from "../tasks/queue.js";
@@ -18,6 +18,8 @@ const MAX_ERROR_LENGTH = 500;
 
 export type ReportTaskInput = {
   taskId: string;
+  /** The lease the report comes from, as `claimTasks` returned it. */
+  claimedAt: string;
   outcome: "succeeded" | "failed" | "retry";
   result?: unknown;
   error?: string;
@@ -67,31 +69,35 @@ async function onFailed(req: PayloadRequest, task: StoredTask, error: string | n
   });
 }
 
-function move(req: PayloadRequest, task: StoredTask, data: { status: TaskStatus } & Record<string, unknown>): Promise<StoredTask | null> {
-  return transition<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, "claimed", data);
+function move(req: PayloadRequest, task: StoredTask, claimedAt: string, data: { status: TaskStatus } & Record<string, unknown>): Promise<StoredTask | null> {
+  return endLease<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, claimedAt, data);
+}
+
+function sameInstant(a: string | null | undefined, b: string): boolean {
+  return typeof a === "string" && Date.parse(a) === Date.parse(b);
 }
 
 async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Reported> {
   const task = await loadTask(req, input.taskId);
 
   if (!task) throw new PaymentError("INVALID_TRANSITION", { taskId: input.taskId, reason: "task-not-found" });
-  // Reported after the lease ran out and the task moved on (another worker, admin retry): keep what is there.
-  if (task.status !== "claimed") return { status: task.status, applied: false };
+  // Reported after the lease ran out and the task moved on (another worker's claim, admin retry): keep what is there.
+  if (task.status !== "claimed" || !sameInstant(task.claimedAt, input.claimedAt)) return { status: task.status, applied: false };
 
   const result = input.result === undefined ? {} : { result: input.result };
   const error = input.error === undefined ? null : input.error.slice(0, MAX_ERROR_LENGTH);
   let moved: StoredTask | null;
 
   if (input.outcome === "succeeded") {
-    moved = await move(req, task, { status: "succeeded", lastError: null, ...result });
+    moved = await move(req, task, input.claimedAt, { status: "succeeded", lastError: null, ...result });
     if (moved) await onSucceeded(req, moved, input.result);
   } else {
     const tries = task.tries + 1;
 
     if (input.outcome === "retry" && tries < MAX_TASK_TRIES) {
-      moved = await move(req, task, { status: "queued", tries, claimedAt: null, lastError: error });
+      moved = await move(req, task, input.claimedAt, { status: "queued", tries, claimedAt: null, lastError: error });
     } else {
-      moved = await move(req, task, { status: "failed", tries, lastError: error, ...result });
+      moved = await move(req, task, input.claimedAt, { status: "failed", tries, lastError: error, ...result });
       if (moved) await onFailed(req, moved, error, input.result);
     }
   }
@@ -110,8 +116,10 @@ async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Repor
  * - `failed`, or a retry that reaches `MAX_TASK_TRIES`: task `failed`; its refund or delivery
  *   becomes `failed`, and `onTaskFailed` is written. An admin can retry it from the panel.
  *
- * Accepted only while the task is `claimed`. Otherwise (a late report after the lease moved on, or
- * a repeat) nothing changes and the current status is returned. An unknown task is
+ * Accepted only while the task is still `claimed` under the lease named by `claimedAt`, checked in
+ * the same conditional update that moves it. Otherwise (a late report after the lease ran out and
+ * another worker claimed the task, an admin retry, or a repeat) nothing changes and the current
+ * status is returned. An unknown task is
  * `INVALID_TRANSITION`.
  */
 export async function reportTask(req: PayloadRequest, input: ReportTaskInput, options: ReportTaskOptions): Promise<{ status: TaskStatus }> {

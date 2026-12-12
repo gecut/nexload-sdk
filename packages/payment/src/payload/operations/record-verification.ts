@@ -9,7 +9,7 @@ import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
-import { transition, withTransaction } from "../db/transitions.js";
+import { holdRow, transition, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 import { loadInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { insertVerification, markPaid, queueCancelTask, type SettleOptions } from "../settle/settle.js";
@@ -128,7 +128,7 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
     if (await endAttempt(req, attempt, report, { status: "failed", failureCode: "AMOUNT_MISMATCH" })) {
       const requiresItems = options.methodTypes.find((candidate) => candidate.type === type)?.requiresItems === true;
 
-      if (requiresItems) await queueCancelTask(req, attempt.id, "AMOUNT_MISMATCH");
+      if (requiresItems) await queueCancelTask(req, attempt.id, "AMOUNT_MISMATCH", report.verifiedAmount);
     }
     // Logged even when the attempt had already ended: the provider holds an amount nobody agreed to.
     options.logger.error(
@@ -139,8 +139,11 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
     await endAttempt(req, attempt, report, { status: "failed", failureCode: report.failureCode ?? "GATEWAY_ERROR" });
   } else if (report.status === "cancelled") {
     await endAttempt(req, attempt, report, { status: "cancelled" });
+  } else if (report.status === "retryable") {
+    // Unresolved: only `updatedAt` moves, so the reconciler's oldest-first scan reaches newer attempts.
+    await holdRow(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE);
   }
-  // `pending` and `retryable` leave the attempt for the reconciler.
+  // `pending` and `retryable` leave the attempt's status for the reconciler.
 
   return currentStatuses(req, input.attemptId);
 }
@@ -156,8 +159,9 @@ async function hasSuccess(req: PayloadRequest, successKey: string): Promise<bool
  * `verifiedAmount` against the attempt's `payableAmount` after unit conversion, moves the attempt
  * and invoice, and writes events. `paid`/`already-verified` with the right amount settle the
  * attempt (`markPaid`); a different or missing amount fails it with `AMOUNT_MISMATCH` (and queues a
- * `cancel` for BNPL); `failed` and `cancelled` end it; `pending` and `retryable` leave it
- * `verifying`. A success for an attempt that already failed, was cancelled or expired still settles
+ * `cancel` for the verified amount, for BNPL); `failed` and `cancelled` end it; `pending` and
+ * `retryable` leave it `verifying`, and `retryable` also moves its `updatedAt` so the reconciler
+ * scans newer attempts first. A success for an attempt that already failed, was cancelled or expired still settles
  * it (the provider holds the money); a report for a paid attempt returns the current statuses.
  */
 export async function recordVerification(

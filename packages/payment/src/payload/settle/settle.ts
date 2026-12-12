@@ -68,8 +68,9 @@ export async function insertVerification(req: PayloadRequest, attemptId: string 
 }
 
 /** Queues a provider `cancel` so a BNPL loan is not left active for a payment we will not keep. */
-export async function queueCancelTask(req: PayloadRequest, attemptId: string | number, reason: string): Promise<void> {
-  await queueTask(req, "cancel", attemptId, { reason });
+export async function queueCancelTask(req: PayloadRequest, attemptId: string | number, reason: string, amount: Money | undefined): Promise<void> {
+  // The amount the provider holds, so the cancel asks for exactly what was charged.
+  await queueTask(req, "cancel", attemptId, { reason, ...(amount === undefined ? {} : { amount }) });
 }
 
 function isLate(invoice: Invoice, now: Date): boolean {
@@ -162,7 +163,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
   const current = await loadInvoice(req, invoice.id);
 
   await writeEvent(req, "onInvoicePaidLate", attempt.invoice, { ...eventPayload, invoiceStatus: current.status });
-  if (descriptor?.requiresItems === true) await queueCancelTask(req, attempt.id, "PAID_LATE");
+  if (descriptor?.requiresItems === true) await queueCancelTask(req, attempt.id, "PAID_LATE", row.verifiedAmount);
 
   return { attemptStatus: "paid", invoiceStatus: current.status, outcome: "late", invoiceId: invoice.id };
 }

@@ -6,7 +6,7 @@ import type { AdapterContext, InvoiceItem, PaymentAdapter, TaskResult, VerifyRes
 
 import { InvoiceItemSchema, MoneySchema } from "../contract/schemas.js";
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
 
 export type WorkerOptions = {
   /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */
@@ -30,6 +30,7 @@ type ReportOutcome = "succeeded" | "failed" | "retry";
 const MIN_INTERVAL_MS = 30_000;
 const DEFAULT_LEASE_MS = 120_000;
 const RECONCILE_BATCH = 50;
+/** Upper bound on tasks claimed per pass; the lease caps it lower (see `taskBatch`). */
 const TASK_BATCH = 20;
 /** A task that has run `tries` times waits `2^tries × 30 s` after its last report before it runs again. */
 const BACKOFF_BASE_MS = 30_000;
@@ -51,12 +52,59 @@ function backoffElapsed(task: Pick<ClaimedTask, "tries" | "updatedAt">, now: num
 
 type ReconcileOutcome = "recorded" | "window-missed" | "unresolved" | "skipped";
 
+/** How long past its verify deadline an unresolved attempt goes before every pass logs it as an error. */
+const UNRESOLVED_ALERT_MS = 24 * 60 * 60 * 1000;
+
+/** Asks the provider through `inquiry`, or `verify` when the adapter has none. Throws on failure or timeout. */
+function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt): Promise<VerifyResult> {
+  const credentials = credentialsFor(runtime, adapter, stuck.sealedCredentials);
+  const ask = (adapter.inquiry ?? adapter.verify).bind(adapter);
+
+  return withDeadline(runtime.adapterTimeoutMs, (signal) =>
+    ask(
+      contextFor(
+        runtime,
+        adapter,
+        {
+          credentials,
+          mode: stuck.mode,
+          attempt: { id: stuck.attemptId, authority: stuck.authority as string, ...(stuck.providerRef ? { providerRef: stuck.providerRef } : {}) },
+          amount: stuck.payable,
+        },
+        signal,
+      ),
+    ),
+  );
+}
+
+/**
+ * The provider gave no final answer (it threw, timed out, said pending, or reported success without
+ * the amount). `retryable` changes no status and writes no verification row; it only moves the
+ * attempt's `updatedAt`, so the oldest-first scan reaches newer attempts next pass.
+ */
+async function leaveUnresolved(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt, failureCode: string): Promise<ReconcileOutcome> {
+  await callCms(runtime.cms.recordVerification({ attemptId: stuck.attemptId, result: { status: "retryable", failureCode } }));
+
+  const ageMs = Date.now() - Date.parse(stuck.createdAt);
+
+  if (ageMs > adapter.descriptor.timing.verifyDeadlineMs + UNRESOLVED_ALERT_MS) {
+    runtime.log.error(
+      { event: "payment.attempt.unresolved", attemptId: stuck.attemptId, provider: stuck.methodType, ageMs, outcome: "failure" },
+      "Attempt still unresolved more than 24 h past its verify deadline; it needs an admin",
+    );
+  }
+
+  return "unresolved";
+}
+
 /**
  * Reconciles one stuck attempt (spec 7.6). A `redirected` attempt goes through `beginVerify` first,
- * so the only verify path is `verifying → …`. Without inquiry and past the provider's verify window
- * the attempt fails with `VERIFY_WINDOW_MISSED`. Otherwise the provider is asked through `inquiry`
- * (or `verify`) and the answer recorded. A provider call that throws or times out is an unknown
- * outcome: nothing is recorded and the next pass asks again. CMS failures propagate.
+ * so the only verify path is `verifying → …`. A `redirected` attempt without inquiry and past the
+ * provider's verify window fails with `VERIFY_WINDOW_MISSED` without a provider call: the customer
+ * never came back, and the provider has reversed. Otherwise the provider is asked through
+ * `inquiry` (or `verify`; a `verifying` attempt is always asked once more, since verify may already
+ * have succeeded) and a final answer recorded. Anything else is recorded `retryable` and asked
+ * again next pass. CMS failures propagate.
  */
 async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Promise<ReconcileOutcome> {
   const { attemptId, methodType: provider } = stuck;
@@ -69,52 +117,46 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
 
     // Another request ended it meanwhile.
     if (begun.state === "final") return "skipped";
+
+    if (!adapter.inquiry && stuck.pastVerifyDeadline) {
+      await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "failed", failureCode: "VERIFY_WINDOW_MISSED" } }));
+      runtime.log.error(
+        { event: "payment.attempt.verify_window_missed", attemptId, provider, outcome: "failure" },
+        "Provider verify window passed without a verify; attempt failed, the provider has reversed the payment",
+      );
+
+      return "window-missed";
+    }
   }
 
-  if (!adapter.inquiry && stuck.pastVerifyDeadline) {
-    await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "failed", failureCode: "VERIFY_WINDOW_MISSED" } }));
-    runtime.log.error(
-      { event: "payment.attempt.verify_window_missed", attemptId, provider, outcome: "failure" },
-      "Provider verify window passed without a verify; attempt failed, the provider has reversed the payment",
-    );
-
-    return "window-missed";
-  }
-
-  const credentials = credentialsFor(runtime, adapter, stuck.sealedCredentials);
-  const ask = (adapter.inquiry ?? adapter.verify).bind(adapter);
   const startedAt = Date.now();
   let result: VerifyResult;
 
   try {
-    result = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
-      ask(
-        contextFor(
-          runtime,
-          adapter,
-          {
-            credentials,
-            mode: stuck.mode,
-            attempt: { id: attemptId, authority: stuck.authority as string, ...(stuck.providerRef ? { providerRef: stuck.providerRef } : {}) },
-            amount: stuck.payable,
-          },
-          signal,
-        ),
-      ),
-    );
+    result = await askProvider(runtime, adapter, stuck);
   } catch (error) {
-    // Handled: the outcome is unknown, so the attempt stays as it is for the next pass.
+    // Handled: the outcome is unknown, so the attempt keeps its status for the next pass.
     runtime.log.warn(
       { event: "payment.provider.inquiry_failed", err: error, attemptId, provider, durationMs: Date.now() - startedAt, outcome: "retry" },
       "Provider inquiry failed; attempt left for the next reconcile pass",
     );
 
-    return "unresolved";
+    return leaveUnresolved(runtime, adapter, stuck, isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR");
   }
+
+  if (lacksVerifiedAmount(result)) {
+    runtime.log.error(
+      { event: "payment.provider.verified_amount_missing", attemptId, provider, status: result.status, outcome: "retry" },
+      "Provider reported success without the verified amount; attempt left for the next reconcile pass",
+    );
+
+    return leaveUnresolved(runtime, adapter, stuck, "VERIFIED_AMOUNT_MISSING");
+  }
+  if (result.status === "pending" || result.status === "retryable") return leaveUnresolved(runtime, adapter, stuck, result.failureCode ?? "PENDING");
 
   await callCms(runtime.cms.recordVerification({ attemptId, result: toReport(adapter, result) }));
 
-  return result.status === "pending" || result.status === "retryable" ? "unresolved" : "recorded";
+  return "recorded";
 }
 
 type TaskCall = { amount: Money; items?: InvoiceItem[]; run: (ctx: AdapterContext) => Promise<TaskResult> };
@@ -282,11 +324,19 @@ async function reconcilePass(runtime: ServerRuntime): Promise<PassCounts> {
 }
 
 /**
+ * Tasks per claim: as many as can each take a full provider timeout and still all be reported
+ * inside the lease, with one call to spare, so another worker never reclaims a task this pass holds.
+ */
+function taskBatch(runtime: ServerRuntime, leaseMs: number): number {
+  return Math.min(TASK_BATCH, Math.max(1, Math.floor(leaseMs / runtime.adapterTimeoutMs) - 1));
+}
+
+/**
  * One task pass: claims tasks under a lease, runs those past their backoff and reports each. A
  * task still backing off stays claimed until its lease runs out, then is claimed again.
  */
 async function taskPass(runtime: ServerRuntime, leaseMs: number): Promise<PassCounts> {
-  const { tasks } = await callCms(runtime.cms.claimTasks({ limit: TASK_BATCH, leaseMs }));
+  const { tasks } = await callCms(runtime.cms.claimTasks({ limit: taskBatch(runtime, leaseMs), leaseMs }));
   const counts: PassCounts = { claimed: tasks.length };
 
   for (const task of tasks) {
@@ -298,7 +348,7 @@ async function taskPass(runtime: ServerRuntime, leaseMs: number): Promise<PassCo
     const report = await runTask(runtime, task);
 
     try {
-      await callCms(runtime.cms.reportTask({ taskId: task.taskId, ...report }));
+      await callCms(runtime.cms.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, ...report }));
       bump(counts, report.outcome);
     } catch (error) {
       // Handled: the lease runs out and the task runs again, so provider task calls must be idempotent.

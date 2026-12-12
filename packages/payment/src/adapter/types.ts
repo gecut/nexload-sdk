@@ -11,15 +11,22 @@ export type Redirect =
 
 export type VerifyStatus = "paid" | "already-verified" | "pending" | "failed" | "cancelled" | "retryable";
 
-export type VerifyResult = {
-  status: VerifyStatus;
-  verifiedAmount?: Money;
+type VerifyResultFields = {
   refNumber?: string;
   cardMasked?: string;
   failureCode?: PaymentErrorCode | string;
   providerData?: unknown;
   providerRef?: Record<string, unknown>;
 };
+
+/**
+ * A provider's verify or inquiry answer. A success (`paid`, `already-verified`) must carry the
+ * amount the provider holds: without it the payment cannot be checked against the attempt, and API
+ * treats the answer as `retryable` instead of recording it.
+ */
+export type VerifyResult =
+  | (VerifyResultFields & { status: "paid" | "already-verified"; verifiedAmount: Money })
+  | (VerifyResultFields & { status: "pending" | "failed" | "cancelled" | "retryable"; verifiedAmount?: Money });
 
 export type AdapterCapabilities = {
   inquiry?: true;

@@ -25,6 +25,8 @@ export type ClaimedTask = {
   payload: unknown;
   tries: number;
   updatedAt: string;
+  /** The lease this claim holds; `reportTask` must send it back. */
+  claimedAt: string;
 };
 
 /** Attempts by id, in one query. */
@@ -49,7 +51,8 @@ export async function loadAttempts(req: PayloadRequest, ids: readonly (string | 
  * older than `leaseMs` (the worker that held it stopped), oldest first, and claims each with a
  * conditional update so two workers never hold one task. Each claimed task carries what the worker
  * needs to run the adapter: the attempt's type, authority, `providerRef` and payable amount, and the method's mode
- * and sealed credentials blob (never opened here). A task whose method was deleted is still
+ * and sealed credentials blob (never opened here), and the `claimedAt` of its lease, which
+ * `reportTask` checks so only the current lease holder's report counts. A task whose method was deleted is still
  * returned, with `sealedCredentials: null`, so the worker reports it failed.
  */
 export async function claimTasks(req: PayloadRequest, input: { limit: number; leaseMs: number }): Promise<{ tasks: ClaimedTask[] }> {
@@ -100,6 +103,7 @@ export async function claimTasks(req: PayloadRequest, input: { limit: number; le
       payload: task.payload ?? {},
       tries: task.tries,
       updatedAt: new Date(task.updatedAt).toISOString(),
+      claimedAt: now.toISOString(),
     });
   }
 

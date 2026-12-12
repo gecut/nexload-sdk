@@ -23,8 +23,12 @@ const credentialsInput = { merchant: MERCHANT };
 const noInquiry = { ...mockDescriptor, type: "mock-noinq", capabilities: {} };
 const cancelType = { ...mockDescriptor, type: "mock-cancel", capabilities: { inquiry: true, cancel: true } };
 const deliverType = { ...mockDescriptor, type: "mock-deliver", capabilities: { inquiry: true, deliver: true } };
+/** BNPL: a mismatch queues a provider cancel. */
+const bnplType = { ...mockDescriptor, type: "mock-bnpl", capabilities: { inquiry: true, cancel: true }, requiresItems: true };
+/** Reports success without the verified amount, as a broken real adapter might. */
+const bareType = { ...mockDescriptor, type: "mock-bare", capabilities: { inquiry: true } };
 
-const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType] });
+const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType] });
 
 test.after(() => h.destroy());
 
@@ -67,6 +71,20 @@ const deliverAdapter = defineAdapter(deliverType, {
   },
 });
 
+const bnplCancels = [];
+const bnplAdapter = defineAdapter(bnplType, {
+  ...impl,
+  verify: mock.verify,
+  inquiry: mock.inquiry,
+  cancel: async (ctx) => {
+    bnplCancels.push({ attemptId: ctx.attempt.id, amount: ctx.amount });
+
+    return { status: "succeeded" };
+  },
+});
+const bare = async () => ({ status: "already-verified", refNumber: "bare-1" });
+const bareAdapter = defineAdapter(bareType, { ...impl, verify: bare, inquiry: bare });
+
 const log = createTestLogger({ level: "debug" });
 
 function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
@@ -75,7 +93,7 @@ function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
     sealPrivateKeys: [{ keyId: h.keys.keyId, privateKey: h.keys.privateKey }],
     callbackUrl: "https://api.example.test/payment/callback",
     resultUrl: "https://shop.example.test/payment/result",
-    adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter],
+    adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter, bnplAdapter, bareAdapter],
     logger: log.logger,
     adapterTimeoutMs: 200,
   });
@@ -186,6 +204,63 @@ test("a redirected attempt with no inquiry past its verify window fails with VER
   assert.ok(missed, "the missed window is logged");
   assert.equal(missed.level, "error");
   assert.equal(missed.attemptId, attemptId);
+});
+
+test("a verifying attempt with no inquiry past its verify window is verified once more, not failed", async () => {
+  const { attemptId, invoiceId, authority } = await abandonedVerifying("mock-noinq");
+
+  // The callback's verify succeeded at the provider before the API died.
+  assert.equal((await mock.verify(ctxFor(attemptId, authority))).status, "paid");
+  await backdate(attemptId, 700_000);
+  await worker.tick();
+
+  assert.equal((await h.getAttempt(attemptId)).status, "paid");
+  assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+});
+
+test("a BNPL amount mismatch queues a cancel for the verified amount, and the worker sends it", async () => {
+  const items = [{ id: "a", title: "Item A", quantity: 1, unitPrice: money(1_000_000) }];
+  const { attemptId } = await h.verifying({ type: "mock-bnpl", items, methodData: { credentialsInput } });
+
+  scenarios[attemptId] = "mismatch";
+  await backdate(attemptId, 120_000);
+  await worker.tick();
+
+  const attempt = await h.getAttempt(attemptId);
+
+  assert.equal(attempt.status, "failed");
+  assert.equal(attempt.failureCode, "AMOUNT_MISMATCH");
+
+  const [task] = await tasksOf(attemptId);
+
+  assert.equal(task.kind, "cancel");
+  assert.deepEqual(task.payload.amount, money(999_999));
+  assert.equal(task.status, "succeeded");
+  assert.deepEqual(bnplCancels.find((c) => c.attemptId === attemptId)?.amount, money(999_999));
+});
+
+test("a success without verifiedAmount is never recorded as a mismatch, by the reconciler or the callback", async () => {
+  const stuck = await abandonedVerifying("mock-bare");
+  const before = log.entries.length;
+
+  await worker.tick();
+
+  assert.equal((await h.getAttempt(stuck.attemptId)).status, "verifying");
+  assert.equal((await verificationsOf(stuck.attemptId)).length, 0);
+
+  const missing = log.entries.slice(before).find((e) => e.event === "payment.provider.verified_amount_missing" && e.attemptId === stuck.attemptId);
+
+  assert.equal(missing?.level, "error");
+
+  const fresh = await h.redirected({ type: "mock-bare", methodData: { credentialsInput } });
+  const response = await server.handleCallback(
+    fresh.attemptId,
+    new Request(`https://api.example.test/payment/callback/${fresh.attemptId}?status=success&authority=${fresh.authority}`),
+  );
+
+  assert.equal(new URL(response.headers.get("Location")).searchParams.get("status"), "pending");
+  assert.equal((await h.getAttempt(fresh.attemptId)).status, "verifying");
+  assert.equal((await verificationsOf(fresh.attemptId)).length, 0);
 });
 
 test("an inquiry that times out leaves the attempt verifying, with nothing recorded", async () => {
@@ -306,6 +381,51 @@ test("a deliver task passes the delivery to the adapter and the invoice becomes 
   assert.equal(delivery.invoiceNumber, "INV-9");
   assert.deepEqual(delivery.products, ["کتاب"]);
   assert.equal((await h.getInvoice(attempt.invoiceId)).delivery.status, "delivered");
+});
+
+test("51 unresolved attempts do not keep a newer stuck attempt from being reconciled", async () => {
+  const unresolved = [];
+
+  for (let i = 0; i < 51; i += 1) {
+    const { attemptId } = await h.verifying({ methodData: { credentialsInput } });
+
+    scenarios[attemptId] = "pending";
+    await backdate(attemptId, 300_000);
+    unresolved.push(attemptId);
+  }
+
+  const newer = await abandonedVerifying();
+
+  await worker.tick();
+  await worker.tick();
+
+  assert.equal((await h.getAttempt(newer.attemptId)).status, "paid");
+
+  const rows = await h.find("payment-attempts", { id: { in: unresolved } });
+
+  assert.equal(rows.length, 51);
+  assert.ok(rows.every((row) => row.status === "verifying"), "unresolved attempts keep their status");
+  assert.equal(await h.count("payment-verifications", { attempt: { in: unresolved } }), 0);
+  assert.ok(rows.every((row) => Date.parse(row.updatedAt) > Date.now() - 60_000), "each unresolved attempt was touched");
+});
+
+test("an attempt unresolved over 24 h past its verify deadline is logged as an error each pass", async () => {
+  const { attemptId } = await h.verifying({ methodData: { credentialsInput } });
+
+  scenarios[attemptId] = "pending";
+  await h.setColumns("payment-attempts", attemptId, { updatedAt: ago(120_000), createdAt: ago(2 * 24 * 3_600_000) });
+
+  const before = log.entries.length;
+
+  await worker.tick();
+
+  const alert = log.entries.slice(before).find((e) => e.event === "payment.attempt.unresolved" && e.attemptId === attemptId);
+
+  assert.equal(alert?.level, "error");
+  assert.equal(alert.provider, "mock");
+  assert.ok(alert.ageMs > 24 * 3_600_000);
+  assert.equal(JSON.stringify(alert).includes(MERCHANT), false);
+  assert.equal((await h.getAttempt(attemptId)).status, "verifying");
 });
 
 test("stop() resolves and no pass runs after it", async () => {

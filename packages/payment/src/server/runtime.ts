@@ -120,6 +120,14 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
   };
 }
 
+/**
+ * Whether a success answer lacks the verified amount. Such an answer cannot be checked against the
+ * attempt, so API records it `retryable` (never as a mismatch) and logs it as an error.
+ */
+export function lacksVerifiedAmount(result: VerifyResult): boolean {
+  return (result.status === "paid" || result.status === "already-verified") && (result.verifiedAmount as unknown) === undefined;
+}
+
 /** A provider verify or inquiry result as `recordVerification` takes it, with `providerData` redacted by the adapter. */
 export function toReport(adapter: PaymentAdapter, result: VerifyResult) {
   return {

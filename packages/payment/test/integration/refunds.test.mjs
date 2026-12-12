@@ -146,7 +146,7 @@ test("provider refund success applies the refund; a full provider refund queues 
   const task = tasks.find((t) => t.attemptId === attemptId);
 
   assert.ok(task);
-  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, outcome: "succeeded", result: { refNumber: "r-1" } }, auth)).status, "succeeded");
+  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, outcome: "succeeded", result: { refNumber: "r-1" } }, auth)).status, "succeeded");
 
   let invoice = await h.getInvoice(invoiceId);
 
@@ -167,7 +167,7 @@ test("provider refund success applies the refund; a full provider refund queues 
   const claimed = (await h.client.payment.claimTasks({ limit: 50, leaseMs: 60_000 }, auth)).tasks.find((t) => t.taskId === String(cancel.id));
 
   assert.ok(claimed);
-  await h.client.payment.reportTask({ taskId: claimed.taskId, outcome: "succeeded" }, auth);
+  await h.client.payment.reportTask({ taskId: claimed.taskId, claimedAt: claimed.claimedAt, outcome: "succeeded" }, auth);
   invoice = await h.getInvoice(invoiceId);
   assert.equal(invoice.status, "refunded");
   assert.deepEqual(invoice.refundedAmount, money(1_000_000));
@@ -183,7 +183,7 @@ test("provider refund fails for good: refund failed, onTaskFailed, invoice uncha
   const task = (await h.client.payment.claimTasks({ limit: 50, leaseMs: 60_000 }, auth)).tasks.find((t) => t.attemptId === attemptId);
 
   assert.equal(task.kind, "cancel");
-  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, outcome: "failed", error: "LOAN_SETTLED" }, auth)).status, "failed");
+  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, outcome: "failed", error: "LOAN_SETTLED" }, auth)).status, "failed");
   assert.equal((await h.find("payment-refunds", { id: { equals: r.body.refundId } }))[0].status, "failed");
   assert.equal((await h.getInvoice(invoiceId)).status, "paid");
 
@@ -233,7 +233,7 @@ async function failTask(attemptId) {
   const task = (await h.client.payment.claimTasks({ limit: 50, leaseMs: 60_000 }, auth)).tasks.find((t) => t.attemptId === attemptId);
 
   assert.ok(task, "no claimable task");
-  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, outcome: "failed", error: "PROVIDER_DOWN" }, auth)).status, "failed");
+  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, outcome: "failed", error: "PROVIDER_DOWN" }, auth)).status, "failed");
 
   return task.taskId;
 }
@@ -316,5 +316,5 @@ test("a provider update after a refund that named no items is REFUND_NOT_SUPPORT
 });
 
 test("operation errors are typed for API (sanity)", async () => {
-  await assert.rejects(h.client.payment.reportTask({ taskId: "999999", outcome: "succeeded" }, auth), operationCode("INVALID_TRANSITION"));
+  await assert.rejects(h.client.payment.reportTask({ taskId: "999999", claimedAt: new Date().toISOString(), outcome: "succeeded" }, auth), operationCode("INVALID_TRANSITION"));
 });

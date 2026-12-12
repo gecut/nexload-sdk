@@ -30,7 +30,7 @@ const cases = {
   withdrawCardToCard: [{ attemptId: "a", ownerId: "o" }, { attemptId: "a" }],
   listStuckAttempts: [{ limit: 10 }, { limit: 0 }],
   claimTasks: [{ limit: 5, leaseMs: 1000 }, { limit: 0, leaseMs: 1000 }],
-  reportTask: [{ taskId: "t", outcome: "retry" }, { taskId: "t", outcome: "nope" }],
+  reportTask: [{ taskId: "t", claimedAt: now, outcome: "retry" }, { taskId: "t", outcome: "retry" }],
 };
 
 for (const [name, [good, bad]] of Object.entries(cases)) {
@@ -51,14 +51,15 @@ test("beginVerify output is a discriminated union on state", () => {
   assert.equal(ops.beginVerify.output.safeParse({ state: "final" }).success, false);
 });
 
-test("claimTasks task carries tries, updatedAt and the payable amount", () => {
+test("claimTasks task carries tries, updatedAt, claimedAt and the payable amount", () => {
   const task = {
     taskId: "t", kind: "settle", attemptId: "a", methodType: "mock", mode: "sandbox",
-    sealedCredentials: null, authority: "x", payable: { amount: 1000, unit: "IRR" }, payload: {}, tries: 0, updatedAt: now,
+    sealedCredentials: null, authority: "x", payable: { amount: 1000, unit: "IRR" }, payload: {}, tries: 0, updatedAt: now, claimedAt: now,
   };
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [task] }).success, true);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, tries: undefined }] }).success, false);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, payable: undefined }] }).success, false);
+  assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, claimedAt: undefined }] }).success, false);
 });
 
 test("root entry does not import payload", async () => {

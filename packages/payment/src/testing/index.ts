@@ -31,6 +31,16 @@ function getPath(value: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((acc, key) => (acc === null || typeof acc !== "object" ? undefined : (acc as Record<string, unknown>)[key]), value);
 }
 
+/** A success answer must carry the verified amount as `Money`, or API cannot record it. */
+function assertVerifiedAmount(result: unknown): void {
+  const { status, verifiedAmount } = (result ?? {}) as { status?: unknown; verifiedAmount?: { amount?: unknown; unit?: unknown } };
+
+  if (status !== "paid" && status !== "already-verified") return;
+  if (!verifiedAmount || !Number.isSafeInteger(verifiedAmount.amount) || (verifiedAmount.unit !== "IRR" && verifiedAmount.unit !== "IRT")) {
+    throw new Error(`${status} result must carry verifiedAmount as Money`);
+  }
+}
+
 function collectStrings(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (value !== null && typeof value === "object") for (const v of Object.values(value)) collectStrings(v, out);
@@ -133,6 +143,8 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
       }
 
       const result = await invoke();
+
+      if (fixture.call === "verify" || fixture.call === "inquiry") assertVerifiedAmount(result);
 
       for (const [path, expected] of Object.entries(fixture.expect ?? {})) {
         const actual = getPath(result, path);

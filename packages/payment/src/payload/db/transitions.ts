@@ -160,6 +160,34 @@ export async function claimUnset(
 }
 
 /**
+ * Ends a lease: moves a `claimed` row to `data.status` and applies the rest of `data`, as one
+ * conditional update that also requires `claimedAt` to equal the lease the caller holds. Returns the
+ * updated document, or `null` when the row is no longer claimed under that lease (it ran out and
+ * another worker claimed it, or it moved on). Joins the request's transaction or opens its own.
+ */
+export async function endLease<S extends string, TDoc = Record<string, unknown>>(
+  req: PayloadRequest,
+  collection: string,
+  id: string | number,
+  claimedAt: string,
+  data: { status: S } & Record<string, unknown>,
+): Promise<TDoc | null> {
+  return withTransaction(req, async () => {
+    const { adapter, db, table } = await resolveTarget(req, collection);
+    const { and, equals } = adapter.operators;
+    const rows = await db
+      .update(table)
+      .set({ status: data.status })
+      .where(and(equals(table.id, id), equals(table.status, "claimed"), equals(table.claimedAt, claimedAt)))
+      .returning({ id: table.id });
+
+    if (rows.length === 0) return null;
+
+    return (await req.payload.update({ collection: collection as never, id, data, req, overrideAccess: true, depth: 0 })) as TDoc;
+  });
+}
+
+/**
  * Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,
  * as one conditional update. Returns the updated document, or `null` when the status had already
  * moved (another request won the race). Joins the request's transaction or opens its own.

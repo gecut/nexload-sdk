@@ -25,9 +25,10 @@ export type StuckAttempt = {
   mode: "sandbox" | "live";
   sealedCredentials: string | null;
   pastVerifyDeadline: boolean;
+  createdAt: string;
 };
 
-type Stored = StoredAttempt & { updatedAt: string };
+type Stored = StoredAttempt & { updatedAt: string; createdAt: string };
 
 /** Statuses the reconciler asks the provider about. */
 const WAITING: readonly AttemptStatus[] = ["redirected", "verifying"];
@@ -127,6 +128,7 @@ export async function listStuckAttempts(
       mode: method.mode,
       sealedCredentials: method.sealedCredentials,
       pastVerifyDeadline: new Date(attempt.updatedAt).getTime() < now.getTime() - descriptor.timing.verifyDeadlineMs,
+      createdAt: new Date(attempt.createdAt).toISOString(),
     });
   }
 
