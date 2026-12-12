@@ -1,12 +1,12 @@
 import type { CollectionConfig } from "payload";
 
-import type { createAccess } from "../access.js";
+import type { CollectionContext } from "./shared.js";
 
 import { ADMIN_GROUP, jsonField, moneyField } from "./fields.js";
 
 export const REFUNDS_SLUG = "payment-refunds";
 
-export function refundsCollection(access: ReturnType<typeof createAccess>, reviewerCollection: string): CollectionConfig {
+export function refundsCollection({ access, reviewerCollection }: CollectionContext): CollectionConfig {
   return {
     slug: REFUNDS_SLUG,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "invoice", "amount", "kind", "status", "createdAt"] },

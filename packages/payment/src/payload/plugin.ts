@@ -2,6 +2,8 @@ import type { Config, Plugin } from "payload";
 
 import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
 
+import type { CollectionContext } from "./collections/shared.js";
+
 import { paymentContract } from "../contract/index.js";
 import { createAccess, hasServiceToken } from "./access.js";
 import { attemptsCollection } from "./collections/attempts.js";
@@ -25,7 +27,15 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
   const log = options.logger;
 
   return (config) => {
-    const reviewer = reviewerCollection(config, options.ownerCollection);
+    const context: CollectionContext = {
+      access,
+      ownerCollection: options.ownerCollection,
+      reviewerCollection: reviewerCollection(config, options.ownerCollection),
+      methodTypes: options.methodTypes,
+      cardToCardEnabled: options.cardToCardEnabled,
+      receiptUploadCollection: options.receiptUploadCollection,
+      sealPublicKey: options.sealPublicKey,
+    };
     const endpoints = createPayloadEndpoints({
       operations: paymentContract,
       access: {
@@ -44,13 +54,15 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       ...config,
       collections: [
         ...(config.collections ?? []),
-        methodsCollection(options, access),
-        invoicesCollection(options, access),
-        attemptsCollection(options, access, reviewer),
-        verificationsCollection(access),
-        refundsCollection(access, reviewer),
-        tasksCollection(access),
-        eventsCollection(access),
+        ...[
+          methodsCollection,
+          invoicesCollection,
+          attemptsCollection,
+          verificationsCollection,
+          refundsCollection,
+          tasksCollection,
+          eventsCollection,
+        ].map((collection) => collection(context)),
       ],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
     };

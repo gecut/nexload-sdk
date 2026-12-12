@@ -1,7 +1,6 @@
 import type { CollectionBeforeChangeHook, CollectionConfig, Field } from "payload";
 
-import type { createAccess } from "../access.js";
-import type { ResolvedPaymentOptions } from "../options.js";
+import type { CollectionContext } from "./shared.js";
 
 import { AttemptStatusSchema } from "../../contract/schemas.js";
 import { ADMIN_GROUP, jsonField, moneyField, readOnlyDate } from "./fields.js";
@@ -25,11 +24,7 @@ const setIdempotencyScope: CollectionBeforeChangeHook = ({ data, originalDoc }) 
   return data;
 };
 
-export function attemptsCollection(
-  options: ResolvedPaymentOptions,
-  access: ReturnType<typeof createAccess>,
-  reviewerCollection: string,
-): CollectionConfig {
+export function attemptsCollection({ access, receiptUploadCollection, reviewerCollection }: CollectionContext): CollectionConfig {
   const cardToCardFields: Field[] = [
     {
       name: "destinationCard",
@@ -43,9 +38,9 @@ export function attemptsCollection(
     { name: "trackingCode", type: "text" },
     { name: "payerCardLast4", type: "text" },
     readOnlyDate("paidAtClaimed"),
-    ...(options.receiptUploadCollection === undefined
+    ...(receiptUploadCollection === undefined
       ? []
-      : [{ name: "receipt", type: "upload", relationTo: options.receiptUploadCollection } satisfies Field]),
+      : [{ name: "receipt", type: "upload", relationTo: receiptUploadCollection } satisfies Field]),
     { name: "reviewedBy", type: "relationship", relationTo: reviewerCollection },
     readOnlyDate("reviewedAt"),
     { name: "rejectReason", type: "textarea" },

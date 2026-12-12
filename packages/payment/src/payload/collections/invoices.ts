@@ -1,7 +1,6 @@
 import type { CollectionConfig } from "payload";
 
-import type { createAccess } from "../access.js";
-import type { ResolvedPaymentOptions } from "../options.js";
+import type { CollectionContext } from "./shared.js";
 
 import { InvoiceStatusSchema } from "../../contract/schemas.js";
 import { ADMIN_GROUP, moneyField, readOnlyDate } from "./fields.js";
@@ -10,7 +9,7 @@ export const INVOICES_SLUG = "payment-invoices";
 
 export const deliveryStatuses = ["not-required", "pending", "queued", "delivered", "failed"] as const;
 
-export function invoicesCollection(options: ResolvedPaymentOptions, access: ReturnType<typeof createAccess>): CollectionConfig {
+export function invoicesCollection({ access, ownerCollection }: CollectionContext): CollectionConfig {
   return {
     slug: INVOICES_SLUG,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "owner", "amount", "status", "createdAt"] },
@@ -26,7 +25,7 @@ export function invoicesCollection(options: ResolvedPaymentOptions, access: Retu
           { name: "id", type: "text", required: true, index: true },
         ],
       },
-      { name: "owner", type: "relationship", relationTo: options.ownerCollection, required: true, index: true },
+      { name: "owner", type: "relationship", relationTo: ownerCollection, required: true, index: true },
       moneyField("amount", { required: true }),
       {
         name: "items",

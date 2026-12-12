@@ -3,6 +3,7 @@ import type { Access, PayloadRequest } from "payload";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 
+import type { CollectionAccess } from "./collections/shared.js";
 import type { ResolvedPaymentOptions } from "./options.js";
 
 const BEARER_PREFIX = "Bearer ";
@@ -30,10 +31,9 @@ export function hasServiceToken(req: PayloadRequest, serviceToken: string): bool
   return constantTimeEqual(header.slice(BEARER_PREFIX.length).trim(), serviceToken);
 }
 
-export function createAccess(options: ResolvedPaymentOptions) {
+export function createAccess(options: ResolvedPaymentOptions): CollectionAccess {
   const admin: Access = ({ req }) => options.isAdmin(req);
 
-  /** Admins read everything; owners read rows whose `owner` is them. */
   const adminOrOwner =
     (ownerPath: string): Access =>
     ({ req }) => {

@@ -1,13 +1,13 @@
 import type { CollectionConfig } from "payload";
 
-import type { createAccess } from "../access.js";
+import type { CollectionContext } from "./shared.js";
 
 import { ADMIN_GROUP, jsonField, moneyField, readOnlyDate } from "./fields.js";
 
 export const VERIFICATIONS_SLUG = "payment-verifications";
 
 /** Append-only provider verify/inquiry results. */
-export function verificationsCollection(access: ReturnType<typeof createAccess>): CollectionConfig {
+export function verificationsCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: VERIFICATIONS_SLUG,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "attempt", "provider", "outcome", "receivedAt"] },

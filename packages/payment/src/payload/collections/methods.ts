@@ -1,11 +1,9 @@
 import type { CollectionAfterReadHook, CollectionBeforeChangeHook, CollectionConfig } from "payload";
 
-import type { createAccess } from "../access.js";
-
 import { PaymentError } from "../../core/errors.js";
 import { sealCredentials } from "../../seal/seal.js";
-import { CARD_TO_CARD_TYPE, type ResolvedPaymentOptions } from "../options.js";
 import { ADMIN_GROUP, moneyField } from "./fields.js";
+import { CARD_TO_CARD_TYPE, type CollectionContext } from "./shared.js";
 
 export const METHODS_SLUG = "payment-methods";
 
@@ -34,7 +32,7 @@ function isEmptyInput(value: unknown): boolean {
  * type changes, which clears it. Only this
  * hook writes `sealedCredentials` and `hasCredentials`.
  */
-function sealCredentialsHook(options: ResolvedPaymentOptions): CollectionBeforeChangeHook {
+function sealCredentialsHook(options: CollectionContext): CollectionBeforeChangeHook {
   return ({ data, operation, originalDoc }) => {
     const input: unknown = data.credentialsInput;
 
@@ -83,7 +81,8 @@ const stripSealedCredentials: CollectionAfterReadHook = ({ doc }) => {
   return doc;
 };
 
-export function methodsCollection(options: ResolvedPaymentOptions, access: ReturnType<typeof createAccess>): CollectionConfig {
+export function methodsCollection(options: CollectionContext): CollectionConfig {
+  const { access } = options;
   const typeOptions = [
     ...options.methodTypes.map((descriptor) => descriptor.type),
     ...(options.cardToCardEnabled ? [CARD_TO_CARD_TYPE] : []),

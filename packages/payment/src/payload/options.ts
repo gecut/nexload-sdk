@@ -7,23 +7,9 @@ import type { AdapterDescriptor } from "../adapter/types.js";
 
 import { fromBase64Url } from "../seal/base64url.js";
 import { deriveKeyId } from "../seal/seal.js";
+import { CARD_TO_CARD_TYPE, type PaymentEventName } from "./collections/shared.js";
 
-export const CARD_TO_CARD_TYPE = "card-to-card";
-
-export const paymentEventNames = [
-  "onInvoicePaid",
-  "onInvoicePaidLate",
-  "onInvoiceRefunded",
-  "onInvoicePartiallyRefunded",
-  "onInvoiceDelivered",
-  "onAttemptFailed",
-  "onCardToCardSubmitted",
-  "onCardToCardRejected",
-  "onCardToCardReviewOverdue",
-  "onTaskFailed",
-] as const;
-
-export type PaymentEventName = (typeof paymentEventNames)[number];
+export { type PaymentEventName, paymentEventNames } from "./collections/shared.js";
 
 export type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };
 

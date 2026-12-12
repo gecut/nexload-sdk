@@ -1,6 +1,6 @@
 import type { CollectionConfig } from "payload";
 
-import type { createAccess } from "../access.js";
+import type { CollectionContext } from "./shared.js";
 
 import { TaskKindSchema } from "../../contract/schemas.js";
 import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
@@ -8,7 +8,7 @@ import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
 export const TASKS_SLUG = "payment-tasks";
 
 /** Outbound provider work CMS cannot do itself; API's worker claims it with a lease on `claimedAt`. */
-export function tasksCollection(access: ReturnType<typeof createAccess>): CollectionConfig {
+export function tasksCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: TASKS_SLUG,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "kind", "attempt", "status", "tries", "updatedAt"] },

@@ -1,14 +1,14 @@
 import type { CollectionConfig } from "payload";
 
-import type { createAccess } from "../access.js";
+import type { CollectionContext } from "./shared.js";
 
-import { paymentEventNames } from "../options.js";
 import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
+import { paymentEventNames } from "./shared.js";
 
 export const EVENTS_SLUG = "payment-events";
 
 /** Durable record of every event emitted to the host. `dispatchedAt` stays empty until a handler succeeds. */
-export function eventsCollection(access: ReturnType<typeof createAccess>): CollectionConfig {
+export function eventsCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: EVENTS_SLUG,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "name", "invoice", "dispatchedAt", "tries"] },
