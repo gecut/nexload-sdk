@@ -1,5 +1,6 @@
 import type { Config, Plugin } from "payload";
 
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
 
 import type { CollectionContext } from "./collections/shared.js";
@@ -50,7 +51,9 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       handlers: createOperationHandlers(options),
     });
 
-    return {
+    // Events are dispatched after commit (`runAfterCommit`). Installing it twice is a no-op, so a host
+    // that also adds `afterCommitPlugin()` is fine.
+    return afterCommitPlugin({ logger: log })({
       ...config,
       collections: [
         ...(config.collections ?? []),
@@ -65,6 +68,6 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
         ].map((collection) => collection(context)),
       ],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
-    };
+    });
   };
 }

@@ -1,0 +1,187 @@
+import type { PayloadRequest } from "payload";
+
+import type { Money } from "@nexload-sdk/persian";
+
+import type { VerifyStatus } from "../../adapter/types.js";
+import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
+
+import { isPaymentError, PaymentError } from "../../core/errors.js";
+import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
+import { transition, withTransaction } from "../db/transitions.js";
+import { writeEvent } from "../events/events.js";
+import { loadInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
+import { insertVerification, markPaid, queueCancelTask, type SettleOptions } from "../settle/settle.js";
+
+export type RecordVerificationOptions = SettleOptions;
+
+export type RecordVerificationInput = {
+  attemptId: string;
+  result: {
+    status: VerifyStatus;
+    verifiedAmount?: Money;
+    refNumber?: string;
+    cardMasked?: string;
+    failureCode?: string;
+    providerData?: unknown;
+    providerRef?: Record<string, unknown>;
+  };
+};
+
+export type RecordVerificationResult = { attemptStatus: AttemptStatus; invoiceStatus: InvoiceStatus; invoiceId: string };
+
+type Report = RecordVerificationInput["result"];
+
+/** Statuses a provider result can still change. */
+const VERIFIABLE: readonly AttemptStatus[] = ["redirected", "verifying"];
+const FINAL: readonly AttemptStatus[] = ["paid", "failed", "cancelled", "expired", "rejected"];
+
+const isSuccess = (report: Report) => report.status === "paid" || report.status === "already-verified";
+const successKeyOf = (attempt: StoredAttempt) => `${attempt.methodSnapshot.type}:${attempt.authority ?? ""}`;
+
+async function currentStatuses(req: PayloadRequest, attemptId: string): Promise<RecordVerificationResult> {
+  const attempt = await loadAttempt(req, attemptId);
+  const invoice = await loadInvoice(req, String(attempt.invoice));
+
+  return { attemptStatus: attempt.status, invoiceStatus: invoice.status, invoiceId: invoice.id };
+}
+
+/**
+ * Ends the attempt as `failed` or `cancelled` with a failed verification row; `failed` also writes
+ * `onAttemptFailed`. Returns null when another request moved the attempt first (nothing written).
+ */
+async function endAttempt(
+  req: PayloadRequest,
+  attempt: StoredAttempt,
+  report: Report,
+  end: { status: "failed"; failureCode: string } | { status: "cancelled" },
+): Promise<boolean> {
+  const moved = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE, end);
+
+  if (!moved) return false;
+
+  await insertVerification(req, attempt.id, {
+    provider: attempt.methodSnapshot.type,
+    authority: attempt.authority,
+    outcome: "failed",
+    ...(report.verifiedAmount === undefined ? {} : { verifiedAmount: report.verifiedAmount }),
+    ...(report.refNumber === undefined ? {} : { refNumber: report.refNumber }),
+    ...(report.cardMasked === undefined ? {} : { cardMasked: report.cardMasked }),
+    ...(report.providerData === undefined ? {} : { providerData: report.providerData }),
+  });
+  if (end.status === "failed") {
+    await writeEvent(req, "onAttemptFailed", attempt.invoice, { attemptId: String(attempt.id), failureCode: end.failureCode });
+  }
+
+  return true;
+}
+
+/** Throws unless the attempt can take this report; returns true when the report has nothing left to change. */
+function isSettledAlready(attempt: StoredAttempt, report: Report, options: RecordVerificationOptions): boolean {
+  const attemptId = String(attempt.id);
+
+  if (VERIFIABLE.includes(attempt.status) && attempt.authority) return false;
+  if (attempt.status === "paid" || (FINAL.includes(attempt.status) && !isSuccess(report))) return true;
+  if (FINAL.includes(attempt.status)) {
+    // The provider holds money for an attempt that already ended; an admin must look at it.
+    options.logger.error(
+      { event: "payment.verification.unapplied", attemptId, status: attempt.status, provider: attempt.methodSnapshot.type },
+      "Provider confirmed a payment for an attempt that already ended",
+    );
+  }
+
+  throw new PaymentError("INVALID_TRANSITION", { attemptId, status: attempt.status });
+}
+
+async function apply(req: PayloadRequest, input: RecordVerificationInput, options: RecordVerificationOptions): Promise<RecordVerificationResult> {
+  const attempt = await loadAttempt(req, input.attemptId);
+  const { result: report } = input;
+
+  if (isSettledAlready(attempt, report, options)) return currentStatuses(req, input.attemptId);
+
+  const invoiceId = String(attempt.invoice);
+  const type = attempt.methodSnapshot.type;
+
+  if (isSuccess(report)) {
+    const payable = readMoney(attempt.payableAmount);
+
+    if (report.verifiedAmount && sameMoney(report.verifiedAmount, payable)) {
+      const settled = await markPaid(
+        req,
+        attempt,
+        {
+          provider: type,
+          authority: attempt.authority as string,
+          verifiedAmount: report.verifiedAmount,
+          successKey: successKeyOf(attempt),
+          ...(report.refNumber === undefined ? {} : { refNumber: report.refNumber }),
+          ...(report.cardMasked === undefined ? {} : { cardMasked: report.cardMasked }),
+          ...(report.providerData === undefined ? {} : { providerData: report.providerData }),
+          ...(report.providerRef === undefined ? {} : { providerRef: report.providerRef }),
+        },
+        options,
+      );
+
+      return { ...settled, invoiceId };
+    }
+
+    // Never settle an amount other than the one the customer agreed to (no amount counts as different).
+    if (await endAttempt(req, attempt, report, { status: "failed", failureCode: "AMOUNT_MISMATCH" })) {
+      const requiresItems = options.methodTypes.find((candidate) => candidate.type === type)?.requiresItems === true;
+
+      if (requiresItems) await queueCancelTask(req, attempt.id, "AMOUNT_MISMATCH");
+      options.logger.error(
+        { event: "payment.verification.amount_mismatched", attemptId: input.attemptId, invoiceId, provider: type, expected: payable, verified: report.verifiedAmount ?? null },
+        "Provider verified an amount different from the attempt's payable amount",
+      );
+    }
+  } else if (report.status === "failed") {
+    await endAttempt(req, attempt, report, { status: "failed", failureCode: report.failureCode ?? "GATEWAY_ERROR" });
+  } else if (report.status === "cancelled") {
+    await endAttempt(req, attempt, report, { status: "cancelled" });
+  }
+  // `pending` and `retryable` leave the attempt for the reconciler.
+
+  return currentStatuses(req, input.attemptId);
+}
+
+async function hasSuccess(req: PayloadRequest, successKey: string): Promise<boolean> {
+  const found = await req.payload.count({ collection: VERIFICATIONS_SLUG as never, where: { successKey: { equals: successKey } }, req, overrideAccess: true });
+
+  return found.totalDocs > 0;
+}
+
+/**
+ * `recordVerification` (spec 7.2 step 9). In one transaction: records the provider's result, checks
+ * `verifiedAmount` against the attempt's `payableAmount` after unit conversion, moves the attempt
+ * and invoice, and writes events. `paid`/`already-verified` with the right amount settle the
+ * attempt (`markPaid`); a different or missing amount fails it with `AMOUNT_MISMATCH` (and queues a
+ * `cancel` for BNPL); `failed` and `cancelled` end it; `pending` and `retryable` leave it
+ * `verifying`. A report for an attempt that already settled returns the current statuses.
+ */
+export async function recordVerification(
+  req: PayloadRequest,
+  input: RecordVerificationInput,
+  options: RecordVerificationOptions,
+): Promise<RecordVerificationResult> {
+  try {
+    return await withTransaction(req, () => apply(req, input, options));
+  } catch (error) {
+    // Our own refusals stand. Anything else may be the insert losing the race on the unique
+    // `successKey`. A failed statement aborts a PostgreSQL transaction, so the re-read runs after
+    // the rollback, and only when no caller's transaction is still open on this request.
+    if (isPaymentError(error) || (req.transactionID !== undefined && (await req.transactionID))) throw error;
+
+    const attempt = await loadAttempt(req, input.attemptId);
+
+    if (!attempt.authority || !(await hasSuccess(req, successKeyOf(attempt)))) throw error;
+
+    options.logger.warn(
+      { event: "payment.verification.record_raced", err: error, attemptId: input.attemptId },
+      "Concurrent success for the same authority; returning the recorded result",
+    );
+
+    return currentStatuses(req, input.attemptId);
+  }
+}

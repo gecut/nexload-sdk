@@ -6,6 +6,7 @@ import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { transition, withTransaction } from "../db/transitions.js";
+import { writeEvent } from "../events/events.js";
 
 /** Attempts API can still fail before verification starts; later failures go through `recordVerification`. */
 const FAILABLE: readonly AttemptStatus[] = ["created", "redirected"];
@@ -13,7 +14,7 @@ const FAILABLE: readonly AttemptStatus[] = ["created", "redirected"];
 /**
  * `failAttempt`: `created | redirected → failed` with `failureCode` (for example a provider
  * timeout on `request`). Repeating it with the same code returns `failed`; any other state is
- * `INVALID_TRANSITION`.
+ * `INVALID_TRANSITION`. The first failure writes `onAttemptFailed` in the same transaction.
  */
 export function failAttempt(req: PayloadRequest, input: { attemptId: string; code: string }): Promise<{ status: AttemptStatus }> {
   return withTransaction(req, async () => {
@@ -23,7 +24,11 @@ export function failAttempt(req: PayloadRequest, input: { attemptId: string; cod
       failureCode: input.code,
     });
 
-    if (updated) return { status: updated.status };
+    if (updated) {
+      await writeEvent(req, "onAttemptFailed", attempt.invoice, { attemptId: String(attempt.id), failureCode: input.code });
+
+      return { status: updated.status };
+    }
 
     const current = await loadAttempt(req, input.attemptId);
 

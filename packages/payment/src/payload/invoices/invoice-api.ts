@@ -69,6 +69,17 @@ export function toInvoice(doc: StoredInvoice): Invoice {
   };
 }
 
+/** Whether two amounts are equal once `a` is in `b`'s unit. An amount with no whole equivalent never matches. */
+export function sameMoney(a: Money, b: Money): boolean {
+  try {
+    return convertMoney(a, b.unit).amount === b.amount;
+  } catch (error) {
+    // `convertMoney` throws RangeError for an IRR amount with no whole IRT value.
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
+
 /**
  * Throws `ITEMS_SUM_MISMATCH` unless every line is well formed (integer quantity >= 1, integer
  * price >= 0) and the line totals add up to `amount` exactly, in `amount`'s unit. Bad input is

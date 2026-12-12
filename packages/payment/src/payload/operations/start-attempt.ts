@@ -1,8 +1,7 @@
 import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
-
-import { convertMoney, type Money } from "@nexload-sdk/persian";
+import type { Money } from "@nexload-sdk/persian";
 
 import type { InvoiceItem, Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
@@ -18,7 +17,7 @@ import {
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { type Invoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
+import { type Invoice, loadOwnedInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { eligibleMethods, type ListMethodsOptions } from "./list-methods.js";
 
 /** What starting an attempt needs from the resolved plugin options. */
@@ -56,7 +55,7 @@ type MethodRow = {
   cards?: (StoredCard & { isEnabled?: boolean | null })[] | null;
 };
 
-async function readMethodRow(req: PayloadRequest, methodId: string | number): Promise<MethodRow | undefined> {
+export async function readMethodRow(req: PayloadRequest, methodId: string | number): Promise<MethodRow | undefined> {
   const raw = (await req.payload.db.find({
     collection: METHODS_SLUG as never,
     where: { id: { equals: methodId } },
@@ -66,17 +65,6 @@ async function readMethodRow(req: PayloadRequest, methodId: string | number): Pr
   })) as { docs: MethodRow[] };
 
   return raw.docs[0];
-}
-
-/** Whether two amounts are equal once `a` is in `b`'s unit. An amount with no whole equivalent never matches. */
-function sameMoney(a: Money, b: Money): boolean {
-  try {
-    return convertMoney(a, b.unit).amount === b.amount;
-  } catch (error) {
-    // `convertMoney` throws RangeError for an IRR amount with no whole IRT value.
-    if (error instanceof RangeError) return false;
-    throw error;
-  }
 }
 
 function toCard(card: StoredCard | null | undefined): Card | undefined {
@@ -90,7 +78,7 @@ function storedId(req: PayloadRequest, id: string): string | number {
   return req.payload.db.defaultIDType === "number" ? Number(id) : id;
 }
 
-function relationId(value: unknown): string | undefined {
+export function relationId(value: unknown): string | undefined {
   if (typeof value === "string" || typeof value === "number") return String(value);
   if (value !== null && typeof value === "object" && "id" in value) return String((value as { id: string | number }).id);
 

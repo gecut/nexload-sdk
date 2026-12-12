@@ -6,8 +6,10 @@ import type { paymentContract } from "../../contract/index.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { attachAuthority, type AttachAuthorityInput } from "./attach-authority.js";
+import { beginVerify } from "./begin-verify.js";
 import { failAttempt } from "./fail-attempt.js";
 import { listMethods } from "./list-methods.js";
+import { recordVerification, type RecordVerificationInput } from "./record-verification.js";
 import { startAttempt, type StartAttemptInput, type StartAttemptOptions } from "./start-attempt.js";
 
 type PaymentOperations = typeof paymentContract;
@@ -49,8 +51,8 @@ export function createOperationHandlers(options: StartAttemptOptions): CMSOperat
       startAttempt: withPaymentErrors(({ req, input }) => startAttempt(req, input as StartAttemptInput, options)),
       attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput)),
       failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
-      beginVerify: stub,
-      recordVerification: stub,
+      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string })),
+      recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),
       submitCardToCard: stub,
       withdrawCardToCard: stub,
       listStuckAttempts: stub,
