@@ -3,11 +3,12 @@ import type { PayloadRequest } from "payload";
 import type { Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
-import { PaymentError } from "../../core/errors.js";
-import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { isPaymentError, PaymentError } from "../../core/errors.js";
+import { assertPaymentPathOpen, isAttemptExpired, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { transition, withTransaction } from "../db/transitions.js";
+import { loadInvoice } from "../invoices/invoice-api.js";
 
 export type AttachAuthorityInput = {
   attemptId: string;
@@ -15,6 +16,25 @@ export type AttachAuthorityInput = {
   redirect: Redirect;
   providerRef?: Record<string, unknown>;
 };
+
+/**
+ * A redirect lets the customer pay, so it is refused once the invoice can no longer take a payment
+ * or the attempt's TTL ran out (startAttempt checked this earlier, but the invoice may have moved
+ * since). The contract only declares `INVALID_TRANSITION` here; the precise code goes in `details`.
+ */
+async function assertCanRedirect(req: PayloadRequest, attempt: StoredAttempt): Promise<void> {
+  const attemptId = String(attempt.id);
+
+  if (isAttemptExpired(attempt)) throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: "expired" });
+
+  try {
+    await assertPaymentPathOpen(req, await loadInvoice(req, String(attempt.invoice)));
+  } catch (error) {
+    // Translate refusals to the one code this operation declares; anything else propagates.
+    if (!isPaymentError(error)) throw error;
+    throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: error.code }, { cause: error });
+  }
+}
 
 const alreadyAttached = (attempt: StoredAttempt, authority: string) => attempt.status === "redirected" && attempt.authority === authority;
 
@@ -32,6 +52,7 @@ export function attachAuthority(req: PayloadRequest, input: AttachAuthorityInput
     if (attempt.methodSnapshot.type === CARD_TO_CARD_TYPE) {
       throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, status: attempt.status });
     }
+    await assertCanRedirect(req, attempt);
 
     const updated = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "created", {
       status: "redirected",

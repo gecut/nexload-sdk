@@ -9,15 +9,16 @@ import type { AttemptStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import {
+  assertPaymentPathOpen,
   findAttemptByIdempotencyKey,
-  hasAttemptAwaitingReview,
+  isAttemptExpired,
   type StoredAttempt,
   type StoredCard,
 } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { assertPayable, type Invoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
+import { type Invoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
 import { eligibleMethods, type ListMethodsOptions } from "./list-methods.js";
 
 /** What starting an attempt needs from the resolved plugin options. */
@@ -110,6 +111,12 @@ async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invo
   if (!sameMoney(input.expectedPayable, payable)) {
     throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "amount" });
   }
+  // A `created` attempt has not reached the provider yet; replaying it lets API start a payment,
+  // so it must pass the same checks as a new one. Later statuses only report where the attempt is.
+  if (attempt.status === "created") {
+    await assertPaymentPathOpen(req, invoice);
+    if (isAttemptExpired(attempt)) throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
+  }
 
   // The method was deleted since: API cannot continue a provider flow without its mode and credentials.
   const method = methodId === undefined ? undefined : await readMethodRow(req, methodId);
@@ -134,11 +141,7 @@ async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invo
 
 /** Checks the invoice and method, prices the method now and inserts a `created` attempt with frozen amounts. */
 async function createAttempt(req: PayloadRequest, invoice: Invoice, input: StartAttemptInput, options: StartAttemptOptions): Promise<StartAttemptResult> {
-  // One payment path at a time (spec 7.3): nothing new starts while a card-to-card submission awaits review.
-  if (invoice.status === "awaiting-review" || (await hasAttemptAwaitingReview(req, invoice.id))) {
-    throw new PaymentError("REVIEW_PENDING", { invoiceId: invoice.id });
-  }
-  assertPayable(invoice);
+  await assertPaymentPathOpen(req, invoice);
 
   const option = (await eligibleMethods(req, invoice, options)).find((candidate) => candidate.methodId === input.methodId);
 

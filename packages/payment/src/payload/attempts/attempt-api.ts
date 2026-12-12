@@ -2,10 +2,10 @@ import type { PayloadRequest } from "payload";
 
 import type { Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
-import type { StoredMoney } from "../invoices/invoice-api.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { assertPayable, type Invoice, type StoredMoney } from "../invoices/invoice-api.js";
 
 export type StoredCard = { number?: string | null; holderName?: string | null; bankName?: string | null };
 
@@ -59,4 +59,21 @@ export function findAttemptByIdempotencyKey(req: PayloadRequest, invoiceId: stri
 /** Whether any attempt on the invoice is waiting for card-to-card review. */
 export async function hasAttemptAwaitingReview(req: PayloadRequest, invoiceId: string): Promise<boolean> {
   return (await findOne(req, { and: [{ invoice: { equals: invoiceId } }, { status: { equals: "awaiting-review" } }] })) !== undefined;
+}
+
+/**
+ * Throws unless the invoice may take a new provider payment now: `REVIEW_PENDING` while a
+ * card-to-card submission awaits review (one path at a time, spec 7.3), else `INVOICE_NOT_OPEN`
+ * or `INVOICE_EXPIRED`.
+ */
+export async function assertPaymentPathOpen(req: PayloadRequest, invoice: Invoice): Promise<void> {
+  if (invoice.status === "awaiting-review" || (await hasAttemptAwaitingReview(req, invoice.id))) {
+    throw new PaymentError("REVIEW_PENDING", { invoiceId: invoice.id });
+  }
+  assertPayable(invoice);
+}
+
+/** Whether the attempt's TTL has run out. Expiring it is the reconciler's job; callers only refuse. */
+export function isAttemptExpired(attempt: StoredAttempt, now = Date.now()): boolean {
+  return new Date(attempt.expiresAt).getTime() <= now;
 }

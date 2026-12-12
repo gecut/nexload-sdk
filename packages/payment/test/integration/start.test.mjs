@@ -358,3 +358,82 @@ test("failAttempt sets failed with failureCode", async () => {
   await assert.rejects(fail({ attemptId: paid.attemptId, code: "X" }), operationCode("INVALID_TRANSITION"));
   await assert.rejects(fail({ attemptId: "987654", code: "X" }), operationCode("ATTEMPT_NOT_FOUND"));
 });
+
+/**
+ * Puts a fresh `created` gateway attempt into one of the states where it must not reach the
+ * provider, and returns the expected startAttempt replay refusal.
+ */
+const staleStates = {
+  "invoice cancelled": async ({ invoice }) => {
+    await cancelInvoice(await req(), invoice.id);
+
+    return "INVOICE_NOT_OPEN";
+  },
+  "invoice paid by another attempt": async ({ invoice, method }) => {
+    const other = await start({ invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) });
+
+    await setAttempt(other.attemptId, { status: "paid" });
+    await payload.update({ collection: "payment-invoices", id: invoice.id, data: { status: "paid" } });
+
+    return "INVOICE_NOT_OPEN";
+  },
+  "another attempt awaiting review": async ({ invoice, card }) => {
+    const other = await start({ invoiceId: invoice.id, methodId: String(card.id), idempotencyKey: key(), expectedPayable: money(1_000_000) });
+
+    // Attempt only: the attempt check must hold even if the invoice status lags behind.
+    await setAttempt(other.attemptId, { status: "awaiting-review" });
+
+    return "REVIEW_PENDING";
+  },
+  "attempt expired": async ({ attemptId }) => {
+    await setAttempt(attemptId, { expiresAt: new Date(Date.now() - 1000).toISOString() });
+
+    return "INVALID_TRANSITION";
+  },
+};
+
+async function staleAttempt(state) {
+  const method = await createMethod({ credentialsInput: { merchant: "m-1" } });
+  const card = await createCardMethod();
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) };
+  const { attemptId } = await start(input);
+  const code = await staleStates[state]({ invoice, method, card, attemptId });
+
+  return { input, attemptId, code };
+}
+
+for (const state of Object.keys(staleStates)) {
+  test(`replaying a created attempt's key is refused when ${state}`, async () => {
+    const { input, attemptId, code } = await staleAttempt(state);
+
+    await assert.rejects(start(input), operationCode(code));
+    assert.equal((await getAttempt(attemptId)).status, "created");
+  });
+
+  test(`attachAuthority is refused when ${state}`, async () => {
+    const { attemptId } = await staleAttempt(state);
+
+    await assert.rejects(attach({ attemptId, authority: `AUTH-${seq}`, redirect }), operationCode("INVALID_TRANSITION"));
+
+    const stored = await getAttempt(attemptId);
+
+    assert.equal(stored.status, "created");
+    assert.equal(stored.authority ?? null, null);
+  });
+}
+
+test("replaying a redirected attempt still returns it after the invoice closed", async () => {
+  const method = await createMethod();
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) };
+  const { attemptId } = await start(input);
+
+  await attach({ attemptId, authority: `AUTH-${seq}`, redirect });
+  await payload.update({ collection: "payment-invoices", id: invoice.id, data: { status: "paid" } });
+
+  const replay = await start(input);
+
+  assert.equal(replay.status, "redirected");
+  assert.deepEqual(replay.redirect, redirect);
+});

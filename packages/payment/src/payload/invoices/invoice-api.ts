@@ -132,11 +132,7 @@ export async function cancelInvoice(req: PayloadRequest, id: string): Promise<In
   return toInvoice(doc);
 }
 
-/**
- * Loads an invoice for its owner, whatever its status. Missing invoices and other owners'
- * invoices both raise `NOT_OWNER`, so callers cannot probe which ids exist.
- */
-export async function loadOwnedInvoice(req: PayloadRequest, invoiceId: string, ownerId: string): Promise<Invoice> {
+async function findInvoice(req: PayloadRequest, invoiceId: string): Promise<Invoice | undefined> {
   const found = await req.payload.find({
     collection: INVOICES_SLUG as never,
     where: { id: { equals: invoiceId } },
@@ -148,11 +144,26 @@ export async function loadOwnedInvoice(req: PayloadRequest, invoiceId: string, o
   });
   const doc = found.docs[0] as unknown as StoredInvoice | undefined;
 
-  if (!doc) throw new PaymentError("NOT_OWNER", { invoiceId });
+  return doc ? toInvoice(doc) : undefined;
+}
 
-  const invoice = toInvoice(doc);
+/**
+ * Loads an invoice for its owner, whatever its status. Missing invoices and other owners'
+ * invoices both raise `NOT_OWNER`, so callers cannot probe which ids exist.
+ */
+export async function loadOwnedInvoice(req: PayloadRequest, invoiceId: string, ownerId: string): Promise<Invoice> {
+  const invoice = await findInvoice(req, invoiceId);
 
-  if (invoice.owner !== ownerId) throw new PaymentError("NOT_OWNER", { invoiceId });
+  if (!invoice || invoice.owner !== ownerId) throw new PaymentError("NOT_OWNER", { invoiceId });
+
+  return invoice;
+}
+
+/** Loads an invoice by id for internal callers that already hold a reference to it (for example an attempt). */
+export async function loadInvoice(req: PayloadRequest, invoiceId: string): Promise<Invoice> {
+  const invoice = await findInvoice(req, invoiceId);
+
+  if (!invoice) throw new TypeError(`Invoice ${invoiceId} referenced by an attempt does not exist.`);
 
   return invoice;
 }

@@ -140,6 +140,7 @@ export const paymentContract = defineCMSOperations({
         "IDEMPOTENCY_CONFLICT",
         "REVIEW_PENDING",
         "ITEMS_SUM_MISMATCH",
+        "INVALID_TRANSITION",
       ),
     }),
     attachAuthority: operation({
