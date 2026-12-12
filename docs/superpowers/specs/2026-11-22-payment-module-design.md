@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-22
 - **Author:** Antigravity (Google DeepMind)
-- **Status:** Draft / RFC
+- **Status:** Superseded by [`2026-12-12-payment-engine-design.md`](./2026-12-12-payment-engine-design.md)
 - **Target Packages:** `@nexload-sdk/payment` (v1.0.0, core runtime-agnostic) & `@nexload-sdk/payload-payment` (v1.0.0, Payload CMS plugin)
 - **Governing Constraints:** `docs/research/recurring-patterns/SPEC-BRIEF.md` ("Fixed decisions" section is binding)
 
