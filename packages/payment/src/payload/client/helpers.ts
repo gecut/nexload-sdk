@@ -108,6 +108,22 @@ export function sealCredentialInputs(values: Record<string, unknown>, schema: Cr
   return { status: "sealed", blob: sealCredentials(parsed.data, key) };
 }
 
+/** Issues grouped by the input they belong to (first path segment); the rest go to `other`. */
+export function groupIssues(issues: readonly CredentialIssue[], names: readonly string[]): { byName: Map<string, CredentialIssue[]>; other: CredentialIssue[] } {
+  const known = new Set(names);
+  const byName = new Map<string, CredentialIssue[]>();
+  const other: CredentialIssue[] = [];
+
+  for (const issue of issues) {
+    const [name = ""] = issue.path.split(".");
+
+    if (known.has(name)) byName.set(name, [...(byName.get(name) ?? []), issue]);
+    else other.push(issue);
+  }
+
+  return { byName, other };
+}
+
 /**
  * Whether the saved document holds credentials for the type now selected in the form. Read from
  * the saved document, so a save (also one that changed the type) shows at once; credentials sealed

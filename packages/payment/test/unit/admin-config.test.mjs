@@ -12,6 +12,7 @@ import {
   buildRefundBody,
   credentialInputs,
   credentialsState,
+  groupIssues,
   hasStoredCredentials,
   readErrorCode,
   readInputValue,
@@ -220,6 +221,15 @@ test("credentialsState: set, replacing, or new", () => {
   assert.equal(credentialsState({ hasCredentials: true, replacing: false }), "set");
   assert.equal(credentialsState({ hasCredentials: true, replacing: true }), "editing");
   assert.equal(credentialsState({ hasCredentials: false, replacing: false }), "editing");
+});
+
+test("groupIssues puts each issue next to its input", () => {
+  const issues = [{ path: "merchant", message: "a" }, { path: "terminal", message: "b" }, { path: "merchant", message: "c" }, { path: "", message: "d" }];
+  const { byName, other } = groupIssues(issues, ["merchant", "terminal"]);
+
+  assert.deepEqual(byName.get("merchant"), [issues[0], issues[2]]);
+  assert.deepEqual(byName.get("terminal"), [issues[1]]);
+  assert.deepEqual(other, [issues[3]]);
 });
 
 test("hasStoredCredentials follows the saved document, also after a save that changed the type", () => {

@@ -9,6 +9,7 @@ import {
   type CredentialIssue,
   type CredentialsJsonSchema,
   credentialsState,
+  groupIssues,
   hasStoredCredentials,
   INVALID_CREDENTIALS_INPUT,
   readInputValue,
@@ -105,8 +106,11 @@ export function CredentialsField({ path, field, sealPublicKey, methodTypes, read
   };
 
   const label = typeof field.label === "string" ? field.label : "Credentials";
-  const issuesOf = (name: string) => issues.filter((issue) => issue.path === name || issue.path.startsWith(`${name}.`));
-  const otherIssues = issues.filter((issue) => !credentialInputs(schema).some((input) => issuesOf(input.name).includes(issue)));
+  const inputs = credentialInputs(schema);
+  const grouped = groupIssues(
+    issues,
+    inputs.map((input) => input.name),
+  );
 
   return (
     <div className="field-type payment-credentials-field">
@@ -123,7 +127,7 @@ export function CredentialsField({ path, field, sealPublicKey, methodTypes, read
         </div>
       ) : (
         <div>
-          {credentialInputs(schema).map((input) => (
+          {inputs.map((input) => (
             <div key={input.name} className="field-type text">
               <label className="field-label" htmlFor={`${path}-${input.name}`}>
                 {input.name}
@@ -136,14 +140,14 @@ export function CredentialsField({ path, field, sealPublicKey, methodTypes, read
                 readOnly={readOnly}
                 onChange={(raw) => change(input, raw)}
               />
-              {issuesOf(input.name).map((issue) => (
+              {(grouped.byName.get(input.name) ?? []).map((issue) => (
                 <p key={issue.message} className="field-error">
                   {issue.message}
                 </p>
               ))}
             </div>
           ))}
-          {otherIssues.map((issue) => (
+          {grouped.other.map((issue) => (
             <p key={issue.message} className="field-error">
               {issue.message}
             </p>
