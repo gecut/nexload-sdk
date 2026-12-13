@@ -1,6 +1,6 @@
 ---
 name: payment-cms
-description: "Use when wiring or reviewing the Payload CMS side of @nexload-sdk/payment: paymentPlugin options, seal keys and service token, createInvoice, cancelInvoice, markDelivered, payment event handlers, card-to-card setup and receipt access, refunds from the admin panel, the payment-redispatch-events and payment-card-review-overdue jobs, migrations, or an invoice that never becomes paid. Not for the API server or worker (payment-api) or writing a gateway adapter (payment-adapter)."
+description: "Use when wiring the Payload CMS side of @nexload-sdk/payment: paymentPlugin options and seal keys, createInvoice, cancelInvoice, markDelivered, payment event handlers, card-to-card receipts, admin refunds, the two payment jobs, or an invoice that never becomes paid. Not for API routes (payment-api) or adapters (payment-adapter)."
 metadata:
   package: "@nexload-sdk/payment"
   audience: consumer

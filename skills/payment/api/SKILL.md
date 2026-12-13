@@ -1,6 +1,6 @@
 ---
 name: payment-api
-description: "Use when building or reviewing the API service of @nexload-sdk/payment: createPaymentServer, the operations client with the service token, listMethods and start routes, the provider callback route (GET and POST), web checkout with buildRedirectForm, card-to-card submit and withdraw, the reconciler and task worker (startWorker, tick), seal key rotation, PRICE_CHANGED or IDEMPOTENCY_CONFLICT, a callback that answers pending, or a payment stuck in verifying. Not for Payload plugin setup (payment-cms) or writing a gateway adapter (payment-adapter)."
+description: "Use when building the API service of @nexload-sdk/payment: createPaymentServer, the operations client, listMethods/start/callback routes, buildRedirectForm, card-to-card submit, the worker, seal key rotation, PRICE_CHANGED, or a payment stuck in verifying. Not for the Payload plugin (payment-cms) or adapters (payment-adapter)."
 metadata:
   package: "@nexload-sdk/payment"
   audience: consumer

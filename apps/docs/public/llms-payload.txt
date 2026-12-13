@@ -7027,7 +7027,7 @@ Install the skills whose triggers match the task. Most projects need `payment-cm
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/cms/SKILL.md)
 
 ```text
-Use when wiring or reviewing the Payload CMS side of @nexload-sdk/payment: paymentPlugin options, seal keys and service token, createInvoice, cancelInvoice, markDelivered, payment event handlers, card-to-card setup and receipt access, refunds from the admin panel, the payment-redispatch-events and payment-card-review-overdue jobs, migrations, or an invoice that never becomes paid.
+Use when wiring the Payload CMS side of @nexload-sdk/payment: paymentPlugin options and seal keys, createInvoice, cancelInvoice, markDelivered, payment event handlers, card-to-card receipts, admin refunds, the two payment jobs, or an invoice that never becomes paid. Not for API routes (payment-api) or adapters (payment-adapter).
 ```
 
 ```bash
@@ -7039,7 +7039,7 @@ npx skills add gecut/nexload-sdk --skill payment-cms
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/api/SKILL.md)
 
 ```text
-Use when building or reviewing the API service of @nexload-sdk/payment: createPaymentServer, the operations client with the service token, listMethods and start routes, the provider callback route (GET and POST), web checkout with buildRedirectForm, card-to-card submit and withdraw, the reconciler and task worker, seal key rotation, PRICE_CHANGED or IDEMPOTENCY_CONFLICT, a callback that answers pending, or a payment stuck in verifying.
+Use when building the API service of @nexload-sdk/payment: createPaymentServer, the operations client, listMethods/start/callback routes, buildRedirectForm, card-to-card submit, the worker, seal key rotation, PRICE_CHANGED, or a payment stuck in verifying. Not for the Payload plugin (payment-cms) or adapters (payment-adapter).
 ```
 
 ```bash
@@ -7051,7 +7051,7 @@ npx skills add gecut/nexload-sdk --skill payment-api
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payment/adapter/SKILL.md)
 
 ```text
-Use when writing, reviewing or testing a payment gateway adapter for @nexload-sdk/payment: defineAdapterDescriptor and defineAdapter, the descriptor/implementation split, credentials schemas, capabilities and timing, request/verify/inquiry/parseCallback/redact, provider tasks, IRR/IRT conversion, verifiedAmount, POST redirects, the mock adapter, or runAdapterContract fixtures.
+Use when writing or testing a gateway adapter for @nexload-sdk/payment: defineAdapterDescriptor/defineAdapter, credentials schemas, capabilities, verify statuses and verifiedAmount, IRR/IRT conversion, provider tasks, the mock adapter, or runAdapterContract fixtures. Not for the plugin (payment-cms) or API routes (payment-api).
 ```
 
 ```bash

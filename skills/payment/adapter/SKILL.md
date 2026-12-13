@@ -1,6 +1,6 @@
 ---
 name: payment-adapter
-description: "Use when writing, reviewing or testing a payment gateway adapter for @nexload-sdk/payment: defineAdapterDescriptor and defineAdapter, the descriptor/implementation split between CMS and API, credentials schemas, capabilities and timing, request/verify/inquiry/parseCallback/redact, deliver/cancel/update/refund tasks, IRR/IRT conversion, verifiedAmount and already-verified, POST redirects, the mock adapter, or runAdapterContract fixtures. Not for wiring the plugin (payment-cms) or the API routes and worker (payment-api)."
+description: "Use when writing or testing a gateway adapter for @nexload-sdk/payment: defineAdapterDescriptor/defineAdapter, credentials schemas, capabilities, verify statuses and verifiedAmount, IRR/IRT conversion, provider tasks, the mock adapter, or runAdapterContract fixtures. Not for the plugin (payment-cms) or API routes (payment-api)."
 metadata:
   package: "@nexload-sdk/payment"
   audience: consumer

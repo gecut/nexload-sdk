@@ -30,5 +30,21 @@
   {
     "query": "Convert IRT to IRR for a product price in the storefront",
     "should_trigger": false
+  },
+  {
+    "query": "Return verifiedAmount from an already-verified provider response",
+    "should_trigger": true
+  },
+  {
+    "query": "Make a credentials schema JSON-Schema representable for the admin form",
+    "should_trigger": true
+  },
+  {
+    "query": "Start one payment worker per deployment",
+    "should_trigger": false
+  },
+  {
+    "query": "Refund a paid invoice from the Payload admin",
+    "should_trigger": false
   }
 ]

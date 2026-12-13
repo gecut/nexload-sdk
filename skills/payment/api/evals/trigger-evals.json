@@ -30,5 +30,21 @@
   {
     "query": "Add a healthcheck route to our Next.js app",
     "should_trigger": false
+  },
+  {
+    "query": "Rotate payment seal keys on the API service",
+    "should_trigger": true
+  },
+  {
+    "query": "Submit a card-to-card receipt through the payment server",
+    "should_trigger": true
+  },
+  {
+    "query": "Write an eligibility method for a BNPL adapter",
+    "should_trigger": false
+  },
+  {
+    "query": "Create invoices in the order transaction in Payload",
+    "should_trigger": false
   }
 ]

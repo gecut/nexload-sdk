@@ -30,5 +30,21 @@
   {
     "query": "Add a money field to a Payload collection",
     "should_trigger": false
+  },
+  {
+    "query": "Make onInvoicePaid idempotent for order fulfilment",
+    "should_trigger": true
+  },
+  {
+    "query": "Which collections does paymentPlugin add to Payload",
+    "should_trigger": true
+  },
+  {
+    "query": "Add access control to a Payload blog collection",
+    "should_trigger": false
+  },
+  {
+    "query": "Configure Payload Postgres connection pooling",
+    "should_trigger": false
   }
 ]
