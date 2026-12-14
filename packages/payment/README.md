@@ -384,7 +384,6 @@ export const exampleAdapter = defineAdapter(exampleDescriptor, {
 - Provider task calls (`cancel`, `update`, `deliver`) must be idempotent: a task whose report failed runs again.
 - Never put personal data in `providerRef`. It is stored on the attempt, which the invoice owner can read.
 - Adapter errors are logged as their `name` and `code` only, so a thrown message never reaches the log; put what an operator needs in a short upper-case `code`.
-- `settle` tasks are not supported and fail with `METHOD_UNAVAILABLE`; nothing queues them in this version.
 - `eligibility` runs before an attempt exists, so `attempt.id` is `""`.
 - Credential schemas must be representable as JSON Schema, see [Credentials in the admin panel](#credentials-in-the-admin-panel).
 

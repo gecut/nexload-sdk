@@ -11,11 +11,11 @@ Production choices for @nexload-sdk/sms.
 
 ## Lease, timeout and batch size
 
-The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 by default), so a batch ends inside one lease even if every send times out.
+The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch ends inside one lease even if every send times out. `stop()` starts no new provider call: messages claimed but not started wait for their lease to run out.
 
 ## Retries
 
-A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries. Permanent rejections fail the message at once.
+A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once. A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever.
 
 ## OTP latency
 

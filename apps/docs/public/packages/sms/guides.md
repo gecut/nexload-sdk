@@ -75,8 +75,9 @@ export default buildConfig({
 | `isAdmin` | yes | none | Decides who is an SMS admin. |
 | `providerTypes` | yes | none | Descriptors offered in the panel. Duplicate types throw. |
 | `templates` | yes | none | The shared templates module. |
-| `retry.maxTries` | no | 3 | Tries before a message fails for good. |
+| `retry.maxTries` | no | 3 | Tries before a message fails for good. Whole number from 1 to 20. |
 | `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
+| `retry.maxDelayMs` | no | 600 000 | Longest wait between normal retries, so a large `maxTries` never schedules a retry days away. At least `baseDelayMs`. |
 | `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see the worker). At least `baseDelayMs`. |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
 
@@ -141,7 +142,7 @@ await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" 
 
 `sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
 
-A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN` and `PROVIDER_UNMAPPED`. A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored.
+A pass claims up to `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 with the defaults; the extra second per message is the allowance for its report), sends them one at a time and reports each result. `stop()` waits for the send in flight and starts no new provider call: messages the pass had claimed but not started stay claimed and go out again once their lease runs out. A permanent rejection (the provider's own `TEMPLATE_UNKNOWN`, invalid receptor or invalid tokens) fails the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` (never more than `maxDelayMs`) and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED` and `TEMPLATE_NOT_DEPLOYED` (CMS queued a template this API does not know yet: a deploy-order gap, so the message waits for the API to catch up). A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored. A message whose reports never reach CMS is not re-sent forever: every claim counts in `claims`, a report resets it, and a message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`. A provider answer that CMS refuses (for example data that cannot be serialized) is reported once more without `providerData`, and an adapter `redact` that throws drops the answer instead of retrying a message the provider already accepted.
 
 `sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
 
@@ -151,11 +152,11 @@ An admin creates providers in `sms-providers` with a type, a title, an optional 
 
 | Adapter | Credentials | Mapping per template | Notes |
 | --- | --- | --- | --- |
-| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
+| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. A send counts as accepted only when the answer's own `return.status` is 200; a 200 with a body that is not Kavenegar's JSON is transient. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
 | `melipayamak` | `username`, `password` | `{ bodyId, args? }` | Shared-line `BaseServiceNumber` REST endpoint with an approved `bodyId`. `password` is the web service API key. Tokens are joined by `;` in `args` order (default: the template's token order); a `;` inside a token becomes `؛`. |
 | `mock` | `apiKey` | `{ template }` | Records sends in memory (`outbox`), never calls the network. Scenarios per receptor: `sent`, `failed`, `throw`, `timeout`. |
 
-Insufficient credit and provider outages are transient, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
+Insufficient credit and a refused Melipayamak panel password (`-110`: the account needs its web service key) are account problems, and provider outages are transient: both are retried, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
 
 ## Sensitive templates (OTP)
 
@@ -164,7 +165,8 @@ A template with `sensitive: true` keeps its tokens out of reach:
 * the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
 * tokens are set to `null` once the message is `sent` or `failed`;
 * an immediate send stores `"[redacted]"` instead of the values;
-* such a message cannot be retried from the admin (`INVALID_TRANSITION`).
+* such a message cannot be retried from the admin (`INVALID_TRANSITION`), and neither can an immediate send (`sendNow`): its caller is gone, so queuing it again would send an SMS nobody waits for;
+* the `tokens` field refuses `where` queries (an admin cannot probe a code one value at a time).
 
 The package does not generate, store or check OTP codes; the project owns that and only hands the code to `sendNow`.
 
@@ -200,7 +202,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | Code | Status |
 | --- | --- |
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
-| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION` | 409 |
+| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
 | `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |

@@ -134,7 +134,6 @@ type SmsAdapterDescriptor<C, M> = {
   type: string;                 // /^[a-z][a-z0-9-]*$/
   credentials: C;               // zod object, rendered in the panel by SealedCredentialsField
   mapping: M;                   // zod schema of a template's per-provider entry
-  testCredentials?(c): boolean; // e.g. a sandbox key
 };
 ```
 

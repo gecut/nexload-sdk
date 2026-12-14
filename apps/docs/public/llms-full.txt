@@ -12235,7 +12235,7 @@ canTransitionAttempt(from: AttemptStatus, to: AttemptStatus) => boolean
 
 Public function exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L38)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L43)
 
 ### `canTransitionInvoice`
 
@@ -12247,7 +12247,7 @@ canTransitionInvoice(from: InvoiceStatus, to: InvoiceStatus) => boolean
 
 Public function exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L47)
 
 ### `cancelInvoice`
 
@@ -12259,7 +12259,7 @@ cancelInvoice(req: PayloadRequest, id: string) => Promise<Invoice>
 
 Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L146)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L145)
 
 ### `computePayable`
 
@@ -12283,7 +12283,7 @@ createInvoice(req: PayloadRequest, input: CreateInvoiceInput) => Promise<Invoice
 
 Public function exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L123)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L122)
 
 ### `createPaymentServer`
 
@@ -12333,7 +12333,7 @@ isPaymentError(value: unknown) => value is PaymentError
 
 Public function exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L82)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L80)
 
 ### `markDelivered`
 
@@ -12350,7 +12350,7 @@ delivery status (`not-required`, already `queued` or `delivered`) is `DELIVERY_N
 provider ignores new data on a second Delivery, so it is never sent twice. Malformed input is a
 `TypeError`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L232)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L231)
 
 ### `mockAdapter`
 
@@ -12362,7 +12362,7 @@ mockAdapter(options?: MockAdapterOptions) => PaymentAdapter<ZodObject<{ merchant
 
 Public function exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L30)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L26)
 
 ### `paymentPlugin`
 
@@ -12403,23 +12403,17 @@ Public function exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L70)
 
-### `transition`
+### `sourcesOf`
 
 ```ts
-transition<S extends string, TDoc = Record<string, unknown>>(req: PayloadRequest, collection: string, id: string | number, from: S | readonly S[], data: { status: S; } & Record<string, unknown>) => Promise<TDoc | null>
+sourcesOf(target: AttemptStatus) => readonly AttemptStatus[]
 ```
 
-**Exported from:** `@nexload-sdk/payment/payload`
+**Exported from:** `@nexload-sdk/payment`
 
-Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,
-as one conditional update. Returns the updated document, or `null` when the status had already
-moved (another request won the race). Joins the request's transaction or opens its own. Needs a
-SQL database adapter (`@payloadcms/db-postgres` or `@payloadcms/db-sqlite`).
+Every attempt status that has a transition into `target`, in table order. The table above is the only place transitions are written.
 
-Declared here, not re-exported, so the public types never reference the internal
-`@nexload-sdk/payload-db` package, which consumers do not install.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/transition.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/status.ts#L39)
 
 ## Classes
 
@@ -12433,7 +12427,7 @@ class PaymentError
 
 Public classe exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L63)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L61)
 
 ## Constants
 
@@ -12561,7 +12555,7 @@ Public constant exported by @nexload-sdk/payment.
 ### `TaskKindSchema`
 
 ```ts
-TaskKindSchema: z.ZodEnum<{ cancel: "cancel"; update: "update"; settle: "settle"; deliver: "deliver"; refund: "refund"; }>
+TaskKindSchema: z.ZodEnum<{ cancel: "cancel"; update: "update"; deliver: "deliver"; }>
 ```
 
 **Exported from:** `@nexload-sdk/payment`
@@ -12609,14 +12603,14 @@ Public constant exported by @nexload-sdk/payment.
 ### `paymentContract`
 
 ```ts
-paymentContract: { readonly payment: { readonly listMethods: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ invoice: z.ZodObject<{ id: z.ZodString; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; status: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>; hasItems: z.ZodBoolean; }, z.core.$strip>; methods: z.ZodArray<z.ZodObject<{ methodId: z.ZodString; type: z.ZodString; title: z.ZodString; logoUrl: z.ZodOptional<z.ZodString>; adjustment: z.ZodObject<{ percent: z.ZodNumber; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; requiresItems: z.ZodBoolean; eligibilityCheck: z.ZodBoolean; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; NOT_OWNER: ErrorDefinition; }>; readonly startAttempt: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; methodId: z.ZodString; ownerId: z.ZodString; idempotencyKey: z.ZodString; expectedPayable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; customer: z.ZodOptional<z.ZodObject<{ mobile: z.ZodString; nationalCode: z.ZodOptional<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, z.ZodObject<{ attemptId: z.ZodString; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; items: z.ZodOptional<z.ZodArray<z.ZodObject<{ id: z.ZodString; title: z.ZodString; quantity: z.ZodNumber; unitPrice: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>>>; card: z.ZodOptional<z.ZodObject<{ number: z.ZodString; holderName: z.ZodString; bankName: z.ZodString; }, z.core.$strip>>; redirect: z.ZodOptional<z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; METHOD_UNAVAILABLE: ErrorDefinition; PRICE_CHANGED: ErrorDefinition; IDEMPOTENCY_CONFLICT: ErrorDefinition; REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; ITEMS_SUM_MISMATCH: ErrorDefinition; }>; readonly attachAuthority: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; authority: z.ZodString; redirect: z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly failAttempt: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly beginVerify: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; peek: z.ZodOptional<z.ZodBoolean>; }, z.core.$strip>, z.ZodDiscriminatedUnion<[z.ZodObject<{ state: z.ZodLiteral<"verify">; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ state: z.ZodLiteral<"final">; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; invoiceId: z.ZodString; }, z.core.$strip>], "state">, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly recordVerification: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; result: z.ZodObject<{ status: z.ZodEnum<{ paid: "paid"; cancelled: "cancelled"; failed: "failed"; "already-verified": "already-verified"; pending: "pending"; retryable: "retryable"; }>; verifiedAmount: z.ZodOptional<z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>>; refNumber: z.ZodOptional<z.ZodString>; cardMasked: z.ZodOptional<z.ZodString>; failureCode: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>; }, z.core.$strip>, z.ZodObject<{ attemptStatus: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; invoiceStatus: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>; invoiceId: z.ZodString; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; AMOUNT_MISMATCH: ErrorDefinition; VERIFY_WINDOW_MISSED: ErrorDefinition; }>; readonly submitCardToCard: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; trackingCode: z.ZodString; payerCardLast4: z.ZodString; paidAt: z.ZodISODateTime; receiptId: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly withdrawCardToCard: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly listStuckAttempts: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ attempts: z.ZodArray<z.ZodObject<{ attemptId: z.ZodString; methodType: z.ZodString; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; authority: z.ZodOptional<z.ZodString>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; pastVerifyDeadline: z.ZodBoolean; createdAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly claimTasks: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ tasks: z.ZodArray<z.ZodObject<{ taskId: z.ZodString; kind: z.ZodEnum<{ cancel: "cancel"; update: "update"; settle: "settle"; deliver: "deliver"; refund: "refund"; }>; attemptId: z.ZodString; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; payload: z.ZodUnknown; tries: z.ZodNumber; updatedAt: z.ZodISODateTime; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportTask: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ taskId: z.ZodString; claimedAt: z.ZodISODateTime; outcome: z.ZodEnum<{ failed: "failed"; succeeded: "succeeded"; retry: "retry"; }>; result: z.ZodOptional<z.ZodUnknown>; error: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodString; }, z.core.$strip>, { INVALID_TRANSITION: ErrorDefinition; }>; }; }
+paymentContract: { readonly payment: { readonly listMethods: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ invoice: z.ZodObject<{ id: z.ZodString; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; status: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>; hasItems: z.ZodBoolean; }, z.core.$strip>; methods: z.ZodArray<z.ZodObject<{ methodId: z.ZodString; type: z.ZodString; title: z.ZodString; logoUrl: z.ZodOptional<z.ZodString>; adjustment: z.ZodObject<{ percent: z.ZodNumber; amount: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; requiresItems: z.ZodBoolean; eligibilityCheck: z.ZodBoolean; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; NOT_OWNER: ErrorDefinition; }>; readonly startAttempt: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ invoiceId: z.ZodString; methodId: z.ZodString; ownerId: z.ZodString; idempotencyKey: z.ZodString; expectedPayable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; customer: z.ZodOptional<z.ZodObject<{ mobile: z.ZodString; nationalCode: z.ZodOptional<z.ZodString>; }, z.core.$strip>>; }, z.core.$strip>, z.ZodObject<{ attemptId: z.ZodString; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; items: z.ZodOptional<z.ZodArray<z.ZodObject<{ id: z.ZodString; title: z.ZodString; quantity: z.ZodNumber; unitPrice: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; }, z.core.$strip>>>; card: z.ZodOptional<z.ZodObject<{ number: z.ZodString; holderName: z.ZodString; bankName: z.ZodString; }, z.core.$strip>>; redirect: z.ZodOptional<z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">>; }, z.core.$strip>, { INVOICE_NOT_OPEN: ErrorDefinition; INVOICE_EXPIRED: ErrorDefinition; METHOD_UNAVAILABLE: ErrorDefinition; PRICE_CHANGED: ErrorDefinition; IDEMPOTENCY_CONFLICT: ErrorDefinition; REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; ITEMS_SUM_MISMATCH: ErrorDefinition; }>; readonly attachAuthority: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; authority: z.ZodString; redirect: z.ZodDiscriminatedUnion<[z.ZodObject<{ method: z.ZodLiteral<"GET">; url: z.ZodString; }, z.core.$strip>, z.ZodObject<{ method: z.ZodLiteral<"POST">; url: z.ZodString; fields: z.ZodRecord<z.ZodString, z.ZodString>; }, z.core.$strip>], "method">; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly failAttempt: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly beginVerify: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; peek: z.ZodOptional<z.ZodBoolean>; }, z.core.$strip>, z.ZodDiscriminatedUnion<[z.ZodObject<{ state: z.ZodLiteral<"verify">; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>, z.ZodObject<{ state: z.ZodLiteral<"final">; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; invoiceId: z.ZodString; }, z.core.$strip>], "state">, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly recordVerification: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; result: z.ZodObject<{ status: z.ZodEnum<{ paid: "paid"; cancelled: "cancelled"; failed: "failed"; "already-verified": "already-verified"; pending: "pending"; retryable: "retryable"; }>; verifiedAmount: z.ZodOptional<z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>>; refNumber: z.ZodOptional<z.ZodString>; cardMasked: z.ZodOptional<z.ZodString>; failureCode: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; }, z.core.$strip>; }, z.core.$strip>, z.ZodObject<{ attemptStatus: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; invoiceStatus: z.ZodEnum<{ open: "open"; "awaiting-review": "awaiting-review"; paid: "paid"; "partially-refunded": "partially-refunded"; refunded: "refunded"; cancelled: "cancelled"; }>; invoiceId: z.ZodString; }, z.core.$strip>, { ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly submitCardToCard: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; trackingCode: z.ZodString; payerCardLast4: z.ZodString; paidAt: z.ZodISODateTime; receiptId: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { REVIEW_PENDING: ErrorDefinition; NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly withdrawCardToCard: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ attemptId: z.ZodString; ownerId: z.ZodString; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; }, z.core.$strip>, { NOT_OWNER: ErrorDefinition; ATTEMPT_NOT_FOUND: ErrorDefinition; INVALID_TRANSITION: ErrorDefinition; }>; readonly listStuckAttempts: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ attempts: z.ZodArray<z.ZodObject<{ attemptId: z.ZodString; methodType: z.ZodString; status: z.ZodEnum<{ created: "created"; "awaiting-review": "awaiting-review"; paid: "paid"; cancelled: "cancelled"; redirected: "redirected"; verifying: "verifying"; failed: "failed"; expired: "expired"; rejected: "rejected"; }>; authority: z.ZodOptional<z.ZodString>; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; pastVerifyDeadline: z.ZodBoolean; createdAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly claimTasks: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ tasks: z.ZodArray<z.ZodObject<{ taskId: z.ZodString; kind: z.ZodEnum<{ cancel: "cancel"; update: "update"; deliver: "deliver"; }>; attemptId: z.ZodString; methodType: z.ZodString; mode: z.ZodEnum<{ sandbox: "sandbox"; live: "live"; }>; sealedCredentials: z.ZodNullable<z.ZodString>; authority: z.ZodString; providerRef: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>; payable: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IRT: "IRT"; }>; }, z.core.$strip>; payload: z.ZodUnknown; tries: z.ZodNumber; updatedAt: z.ZodISODateTime; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportTask: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ taskId: z.ZodString; claimedAt: z.ZodISODateTime; outcome: z.ZodEnum<{ failed: "failed"; succeeded: "succeeded"; retry: "retry"; }>; result: z.ZodOptional<z.ZodUnknown>; error: z.ZodOptional<z.ZodString>; }, z.core.$strip>, z.ZodObject<{ status: z.ZodString; }, z.core.$strip>, { INVALID_TRANSITION: ErrorDefinition; }>; }; }
 ```
 
 **Exported from:** `@nexload-sdk/payment`
 
 Public constant exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/index.ts#L103)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/index.ts#L102)
 
 ### `paymentErrorMessagesFa`
 
@@ -12628,7 +12622,7 @@ paymentErrorMessagesFa: Record<PaymentErrorCode, string>
 
 Public constant exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L25)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/errors.ts#L24)
 
 ### `paymentEventNames`
 
@@ -12653,7 +12647,6 @@ type AdapterCapabilities = {
   deliver?: true;
   cancel?: true;
   update?: true;
-  refund?: true;
 };
 ```
 
@@ -12685,7 +12678,7 @@ type AdapterContext<C extends z.ZodObject = z.ZodObject> = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L78)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L77)
 
 ### `AdapterDescriptor`
 
@@ -12709,7 +12702,7 @@ type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L39)
 
 ### `AdapterFixture`
 
@@ -12745,7 +12738,6 @@ type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {
   deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<TaskResult>;
   cancel?(ctx: AdapterContext<C>): Promise<TaskResult>;
   update?(ctx: AdapterContext<C>): Promise<TaskResult>;
-  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<TaskResult>;
   parseCallback(request: Request): Promise<ParsedCallback>;
   redact(raw: unknown): unknown;
 };
@@ -12755,7 +12747,7 @@ type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L98)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L97)
 
 ### `AttemptAmounts`
 
@@ -12854,7 +12846,7 @@ type CreateInvoiceInput = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L24)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L23)
 
 ### `Customer`
 
@@ -12878,7 +12870,7 @@ type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: strin
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L70)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L69)
 
 ### `Invoice`
 
@@ -12898,7 +12890,7 @@ type Invoice = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L13)
 
 ### `InvoiceItem`
 
@@ -12910,7 +12902,7 @@ type InvoiceItem = { id: string; title: string; quantity: number; unitPrice: Mon
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L68)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L67)
 
 ### `InvoiceStatus`
 
@@ -12985,28 +12977,14 @@ type MarkDeliveredInput = { deliveredAt: Date; invoiceNumber: string; products: 
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L211)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L210)
 
 ### `MockAdapterOptions`
 
 ```ts
 type MockAdapterOptions = {
   scenarios?: Record<string, MockScenario>;
-  /** Keyed by authority (`mock-<attemptId>`). Default `succeeded`. */
-  refundScenarios?: Record<string, MockRefundScenario>;
 };
-```
-
-**Exported from:** `@nexload-sdk/payment/server/adapters`
-
-Public type exported by @nexload-sdk/payment.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L13)
-
-### `MockRefundScenario`
-
-```ts
-type MockRefundScenario = "succeeded" | "pending" | "failed";
 ```
 
 **Exported from:** `@nexload-sdk/payment/server/adapters`
@@ -13041,7 +13019,7 @@ type ParsedCallback = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L72)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L71)
 
 ### `PaymentAdapter`
 
@@ -13055,7 +13033,7 @@ type PaymentAdapter<C extends z.ZodObject = z.ZodObject> = AdapterImplementation
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L111)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L109)
 
 ### `PaymentCmsClient`
 
@@ -13082,7 +13060,6 @@ type PaymentErrorCode =
   | "NOT_OWNER"
   | "ATTEMPT_NOT_FOUND"
   | "INVALID_TRANSITION"
-  | "AUTHORITY_MISMATCH"
   | "AMOUNT_MISMATCH"
   | "GATEWAY_TIMEOUT"
   | "GATEWAY_ERROR"
@@ -13290,7 +13267,7 @@ type RequestResult = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L92)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L91)
 
 ### `RunAdapterContractOptions`
 
@@ -13395,14 +13372,14 @@ type TaskResult = {
 
 **Exported from:** `@nexload-sdk/payment`
 
-Outcome of a worker task (`deliver`, `cancel`, `update`, `refund`).
+Outcome of a worker task (`deliver`, `cancel`, `update`).
 
 * `succeeded`: provider completed the operation.
 * `pending`: provider accepted it but it is not final; poll again later.
 * `failed`: provider rejected it; do not retry.
   A thrown error is transient: the worker retries.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L61)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/types.ts#L60)
 
 ### `VerifyResult`
 
@@ -13616,14 +13593,14 @@ The server never gets `ownerId` from a request body. Pass the id of the authenti
 
 ### Worker
 
-`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`, `refund`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
+`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. The window counts from the attempt's `createdAt`. For such an adapter, a `failed` or `cancelled` answer to a callback-less `verify` inside the window is recorded as retryable, because the customer may still be on the provider's page; past the window it ends the attempt. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `intervalMs` | the smallest `reconcileAfterMs` among registered adapters, floored at 30 s | Time between passes. |
 | `leaseMs` | 120 s | How long a claimed task stays this worker's. |
 
-Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries with a backoff of `2^tries x 30 s` from its last update, up to 5 tries. A backed-off task keeps its claim until the lease ends, so the first real retry comes after about 120 s. An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass. A stuck attempt whose method was deleted logs `payment.attempt.method_missing` (CMS), and one whose type has no adapter on the API server logs `payment.attempt.adapter_missing`; both are moved to the back of the queue so they do not block newer attempts, and both need an admin.
+Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries up to 5 tries. CMS sets its `runAfter` to `2^tries x 30 s` after each retry report and `claimTasks` returns only due tasks, so a backed-off task never holds a claim slot. `stop()` lets the call in flight finish and starts no further provider call in the running pass; tasks it had already claimed run again after their lease (120 s by default) ends. A late or wrong-amount success on a gateway without `cancel` (not a BNPL type) leaves the money at the provider: the host must refund it outside this system, and `onInvoicePaidLate` is the hook. Concurrent `start` calls with one idempotency key both get the redirect that was stored first; the provider payment requested by the loser is left unused. An admin retry of a `deliver` task is refused with `INVALID_TRANSITION` once the invoice's delivery is no longer `failed` (a newer deliver task owns it). An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass. A stuck attempt whose method was deleted logs `payment.attempt.method_missing` (CMS), and one whose type has no adapter on the API server logs `payment.attempt.adapter_missing`; both are moved to the back of the queue so they do not block newer attempts, and both need an admin.
 
 ## Create an invoice
 
@@ -13729,7 +13706,7 @@ Handlers are passed as `events` on the plugin. Each receives `({ name, invoiceId
 | `onCardToCardSubmitted` | A customer submitted card-to-card details. |
 | `onCardToCardRejected` | An admin rejected a card-to-card attempt. |
 | `onCardToCardReviewOverdue` | A submitted attempt passed its method's `reviewDeadlineHours`. Once per attempt. |
-| `onTaskFailed` | A provider task of any kind (`cancel`, `update`, `refund`, `deliver`) failed for good; the payload carries its `kind`. An admin can retry it from the panel. |
+| `onTaskFailed` | A provider task of any kind (`cancel`, `update`, `deliver`) failed for good; the payload carries its `kind`. An admin can retry it from the panel. |
 
 Delivery is at-least-once, so handlers must be idempotent. A failing handler never rolls back payment state: the event stays undispatched with `lastError` (message only) and is retried by the redispatch job. An event with no registered handler is marked dispatched; adding a handler later does not replay old events.
 
@@ -13809,10 +13786,9 @@ export const exampleAdapter = defineAdapter(exampleDescriptor, {
 * Convert to the provider's wire unit only inside the adapter. Everything else uses `Money`.
 * `verify` and `inquiry` must return `verifiedAmount` on `paid` and `already-verified`. A success without it is treated as retryable, never as a mismatch.
 * Return `authority` from `parseCallback` whenever the provider sends one. A callback without it skips the forgery check and triggers an early verify.
-* Provider task calls (`cancel`, `update`, `deliver`, `refund`) must be idempotent: a task whose report failed runs again.
+* Provider task calls (`cancel`, `update`, `deliver`) must be idempotent: a task whose report failed runs again.
 * Never put personal data in `providerRef`. It is stored on the attempt, which the invoice owner can read.
 * Adapter errors are logged as their `name` and `code` only, so a thrown message never reaches the log; put what an operator needs in a short upper-case `code`.
-* `settle` tasks are not supported and fail with `METHOD_UNAVAILABLE`; nothing queues them in this version.
 * `eligibility` runs before an attempt exists, so `attempt.id` is `""`.
 * Credential schemas must be representable as JSON Schema, see [Credentials in the admin panel](#credentials-in-the-admin-panel).
 
@@ -13993,7 +13969,7 @@ Production choices for @nexload-sdk/payment.
 
 ## Task retries and leases
 
-A failed provider task retries with a backoff of `2^tries × 30 s` from its last update, up to 5 tries, then fires `onTaskFailed`. A backed-off task keeps its claim until the lease (`leaseMs`, default 120 s) ends, so the first real retry comes after about two minutes. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
+A failed provider task retries up to 5 tries, then fires `onTaskFailed`. CMS sets the task's `runAfter` to `2^tries × 30 s` after each retry report, and `claimTasks` returns only due tasks, so a backed-off task never holds a claim slot. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
 
 ## Credentials cache and timeouts
 
@@ -17621,7 +17597,7 @@ isHeldRetryCode(code: string) => boolean
 
 True for a retry code that should not count toward `maxTries` (see `HELD_RETRY_CODES`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L44)
 
 ### `isSmsError`
 
@@ -17633,7 +17609,7 @@ isSmsError(value: unknown) => value is SmsError
 
 Public function exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L76)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L80)
 
 ### `isSmsErrorCode`
 
@@ -17645,7 +17621,7 @@ isSmsErrorCode(value: unknown) => value is SmsErrorCode
 
 True for a string that is one of the package's error codes (a provider's own failure code is not).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L81)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L85)
 
 ### `maskReceptor`
 
@@ -17655,7 +17631,7 @@ maskReceptor(receptor: string) => string
 
 **Exported from:** `@nexload-sdk/sms`
 
-The only form of a receptor that may appear in logs: `0912***4567`.
+The only form of a receptor that may appear in logs: `09*****4567` (the `09` prefix and the last 4 digits).
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/receptor.ts#L9)
 
@@ -17755,14 +17731,14 @@ class SmsError
 
 Public classe exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L57)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L61)
 
 ## Constants
 
 ### `ClaimedMessageSchema`
 
 ```ts
-ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; tries: z.ZodNumber; claimedAt: z.ZodISODateTime; }, z.core.$strip>
+ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -17781,19 +17757,7 @@ ImmediateResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLite
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L31)
-
-### `KAVENEGAR_LOOKUP_URL`
-
-```ts
-KAVENEGAR_LOOKUP_URL(apiKey: string) => string
-```
-
-**Exported from:** `@nexload-sdk/sms/server/adapters`
-
-Kavenegar `verify/lookup`. The API key is a path segment: never log this URL.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L30)
 
 ### `KAVENEGAR_TOKEN_NAMES`
 
@@ -17853,7 +17817,7 @@ ReportResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L29)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L28)
 
 ### `SMS_SEAL_PURPOSE`
 
@@ -17943,14 +17907,14 @@ Descriptor of the in-memory `mock` adapter: one API key, one template name per m
 ### `smsContract`
 
 ```ts
-smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; tries: z.ZodNumber; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportMessage: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: "failed"; sent: "sent"; queued: "queued"; claimed: "claimed"; }>; }, z.core.$strip>, { MESSAGE_NOT_FOUND: ErrorDefinition; }>; readonly getActiveProvider: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, { NO_ACTIVE_PROVIDER: ErrorDefinition; }>; readonly recordImmediate: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, { INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>; }; }
+smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportMessage: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: "failed"; sent: "sent"; queued: "queued"; claimed: "claimed"; }>; }, z.core.$strip>, { MESSAGE_NOT_FOUND: ErrorDefinition; }>; readonly getActiveProvider: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, { NO_ACTIVE_PROVIDER: ErrorDefinition; }>; readonly recordImmediate: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, { INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>; }; }
 ```
 
 **Exported from:** `@nexload-sdk/sms`
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L37)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L39)
 
 ### `smsErrorMessagesFa`
 
@@ -17962,7 +17926,7 @@ smsErrorMessagesFa: Record<SmsErrorCode, string>
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L18)
 
 ## Interfaces
 
@@ -17991,7 +17955,7 @@ type AnySmsAdapterDescriptor = SmsAdapterDescriptor<string, z.ZodObject, z.ZodTy
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L23)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L24)
 
 ### `AnySmsTemplates`
 
@@ -18151,7 +18115,7 @@ type SendResult =
 A provider's answer. `sent` means accepted by the provider. `failed` is a permanent rejection (invalid number,
 unknown template, invalid token): it is not retried. A thrown error is transient: the worker retries.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L29)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L30)
 
 ### `SmsAdapter`
 
@@ -18165,7 +18129,7 @@ type SmsAdapter<C extends z.ZodObject = z.ZodObject, M extends z.ZodType = z.Zod
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L53)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L54)
 
 ### `SmsAdapterContext`
 
@@ -18189,7 +18153,7 @@ type SmsAdapterContext<C extends z.ZodObject = z.ZodObject, M extends z.ZodType 
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L34)
 
 ### `SmsAdapterDescriptor`
 
@@ -18201,9 +18165,10 @@ type SmsAdapterDescriptor<T extends string = string, C extends z.ZodObject = z.Z
   credentials: C;
   /** Schema of one template's entry for this provider, for example `{ pattern }` or `{ bodyId }`. */
   mapping: M;
-  /** Method syntax on purpose: a specific descriptor must stay assignable to `AnySmsAdapterDescriptor`. */
-  testCredentials?(c: z.output<C>): boolean;
-  /** Extra check of a template against this provider. Returns an error message, or undefined when the template fits. */
+  /**
+   * Extra check of a template against this provider. Returns an error message, or undefined when the template fits.
+   * Method syntax on purpose: a specific descriptor must stay assignable to `AnySmsAdapterDescriptor`.
+   */
   checkTemplate?(template: SmsTemplateShape, mapping: z.output<M>): string | undefined;
 };
 ```
@@ -18250,7 +18215,7 @@ type SmsAdapterImplementation<C extends z.ZodObject = z.ZodObject, M extends z.Z
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L47)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L48)
 
 ### `SmsCmsClient`
 
@@ -18280,7 +18245,9 @@ type SmsErrorCode =
   | "TEMPLATE_UNKNOWN"
   | "MESSAGE_NOT_FOUND"
   | "INVALID_TRANSITION"
-  | "PROVIDER_ACCOUNT";
+  | "PROVIDER_ACCOUNT"
+  | "CLAIM_LIMIT"
+  | "TEMPLATE_NOT_DEPLOYED";
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -18318,10 +18285,10 @@ type SmsPluginOptions = {
   /** The shared templates module (`defineSmsTemplates`). */
   templates: AnySmsTemplates;
   /**
-   * Default 3 tries, 30 s base delay doubling per try. A retry caused by the provider setup (account, credentials, seal key,
+   * Default 3 tries (at most 20), 30 s base delay doubling per try up to `maxDelayMs` (default 10 min). A retry caused by the provider setup (account, credentials, seal key,
    * mapping) is held instead: it does not spend a try and waits with the same backoff, capped at `maxHeldDelayMs` (default 10 min).
    */
-  retry?: { maxTries?: number; baseDelayMs?: number; maxHeldDelayMs?: number };
+  retry?: { maxTries?: number; baseDelayMs?: number; maxDelayMs?: number; maxHeldDelayMs?: number };
   logger?: Logger;
 };
 ```
@@ -18494,7 +18461,7 @@ Public type exported by @nexload-sdk/sms.
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
 | `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
-| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message). |
+| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message or an immediate send). |
 
 ## Logging Events Worth Alerting On
 
@@ -18586,8 +18553,9 @@ export default buildConfig({
 | `isAdmin` | yes | none | Decides who is an SMS admin. |
 | `providerTypes` | yes | none | Descriptors offered in the panel. Duplicate types throw. |
 | `templates` | yes | none | The shared templates module. |
-| `retry.maxTries` | no | 3 | Tries before a message fails for good. |
+| `retry.maxTries` | no | 3 | Tries before a message fails for good. Whole number from 1 to 20. |
 | `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
+| `retry.maxDelayMs` | no | 600 000 | Longest wait between normal retries, so a large `maxTries` never schedules a retry days away. At least `baseDelayMs`. |
 | `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see the worker). At least `baseDelayMs`. |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
 
@@ -18652,7 +18620,7 @@ await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" 
 
 `sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
 
-A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN` and `PROVIDER_UNMAPPED`. A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored.
+A pass claims up to `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 with the defaults; the extra second per message is the allowance for its report), sends them one at a time and reports each result. `stop()` waits for the send in flight and starts no new provider call: messages the pass had claimed but not started stay claimed and go out again once their lease runs out. A permanent rejection (the provider's own `TEMPLATE_UNKNOWN`, invalid receptor or invalid tokens) fails the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` (never more than `maxDelayMs`) and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED` and `TEMPLATE_NOT_DEPLOYED` (CMS queued a template this API does not know yet: a deploy-order gap, so the message waits for the API to catch up). A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored. A message whose reports never reach CMS is not re-sent forever: every claim counts in `claims`, a report resets it, and a message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`. A provider answer that CMS refuses (for example data that cannot be serialized) is reported once more without `providerData`, and an adapter `redact` that throws drops the answer instead of retrying a message the provider already accepted.
 
 `sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
 
@@ -18662,11 +18630,11 @@ An admin creates providers in `sms-providers` with a type, a title, an optional 
 
 | Adapter | Credentials | Mapping per template | Notes |
 | --- | --- | --- | --- |
-| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
+| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. A send counts as accepted only when the answer's own `return.status` is 200; a 200 with a body that is not Kavenegar's JSON is transient. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
 | `melipayamak` | `username`, `password` | `{ bodyId, args? }` | Shared-line `BaseServiceNumber` REST endpoint with an approved `bodyId`. `password` is the web service API key. Tokens are joined by `;` in `args` order (default: the template's token order); a `;` inside a token becomes `؛`. |
 | `mock` | `apiKey` | `{ template }` | Records sends in memory (`outbox`), never calls the network. Scenarios per receptor: `sent`, `failed`, `throw`, `timeout`. |
 
-Insufficient credit and provider outages are transient, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
+Insufficient credit and a refused Melipayamak panel password (`-110`: the account needs its web service key) are account problems, and provider outages are transient: both are retried, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
 
 ## Sensitive templates (OTP)
 
@@ -18675,7 +18643,8 @@ A template with `sensitive: true` keeps its tokens out of reach:
 * the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
 * tokens are set to `null` once the message is `sent` or `failed`;
 * an immediate send stores `"[redacted]"` instead of the values;
-* such a message cannot be retried from the admin (`INVALID_TRANSITION`).
+* such a message cannot be retried from the admin (`INVALID_TRANSITION`), and neither can an immediate send (`sendNow`): its caller is gone, so queuing it again would send an SMS nobody waits for;
+* the `tokens` field refuses `where` queries (an admin cannot probe a code one value at a time).
 
 The package does not generate, store or check OTP codes; the project owns that and only hands the code to `sendNow`.
 
@@ -18711,7 +18680,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | Code | Status |
 | --- | --- |
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
-| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION` | 409 |
+| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
 | `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |
@@ -18855,11 +18824,11 @@ Production choices for @nexload-sdk/sms.
 
 ## Lease, timeout and batch size
 
-The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 by default), so a batch ends inside one lease even if every send times out.
+The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch ends inside one lease even if every send times out. `stop()` starts no new provider call: messages claimed but not started wait for their lease to run out.
 
 ## Retries
 
-A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries. Permanent rejections fail the message at once.
+A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once. A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever.
 
 ## OTP latency
 

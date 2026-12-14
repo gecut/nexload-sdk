@@ -211,7 +211,7 @@ isHeldRetryCode(code: string) => boolean
 
 True for a retry code that should not count toward `maxTries` (see `HELD_RETRY_CODES`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L44)
 
 ### `isSmsError`
 
@@ -223,7 +223,7 @@ isSmsError(value: unknown) => value is SmsError
 
 Public function exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L76)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L80)
 
 ### `isSmsErrorCode`
 
@@ -235,7 +235,7 @@ isSmsErrorCode(value: unknown) => value is SmsErrorCode
 
 True for a string that is one of the package's error codes (a provider's own failure code is not).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L81)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L85)
 
 ### `maskReceptor`
 
@@ -245,7 +245,7 @@ maskReceptor(receptor: string) => string
 
 **Exported from:** `@nexload-sdk/sms`
 
-The only form of a receptor that may appear in logs: `0912***4567`.
+The only form of a receptor that may appear in logs: `09*****4567` (the `09` prefix and the last 4 digits).
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/receptor.ts#L9)
 
@@ -345,14 +345,14 @@ class SmsError
 
 Public classe exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L57)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L61)
 
 ## Constants
 
 ### `ClaimedMessageSchema`
 
 ```ts
-ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; tries: z.ZodNumber; claimedAt: z.ZodISODateTime; }, z.core.$strip>
+ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -371,19 +371,7 @@ ImmediateResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLite
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L31)
-
-### `KAVENEGAR_LOOKUP_URL`
-
-```ts
-KAVENEGAR_LOOKUP_URL(apiKey: string) => string
-```
-
-**Exported from:** `@nexload-sdk/sms/server/adapters`
-
-Kavenegar `verify/lookup`. The API key is a path segment: never log this URL.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L30)
 
 ### `KAVENEGAR_TOKEN_NAMES`
 
@@ -443,7 +431,7 @@ ReportResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L29)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L28)
 
 ### `SMS_SEAL_PURPOSE`
 
@@ -533,14 +521,14 @@ Descriptor of the in-memory `mock` adapter: one API key, one template name per m
 ### `smsContract`
 
 ```ts
-smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; tries: z.ZodNumber; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportMessage: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: "failed"; sent: "sent"; queued: "queued"; claimed: "claimed"; }>; }, z.core.$strip>, { MESSAGE_NOT_FOUND: ErrorDefinition; }>; readonly getActiveProvider: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, { NO_ACTIVE_PROVIDER: ErrorDefinition; }>; readonly recordImmediate: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, { INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>; }; }
+smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportMessage: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: "failed"; sent: "sent"; queued: "queued"; claimed: "claimed"; }>; }, z.core.$strip>, { MESSAGE_NOT_FOUND: ErrorDefinition; }>; readonly getActiveProvider: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, { NO_ACTIVE_PROVIDER: ErrorDefinition; }>; readonly recordImmediate: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, { INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>; }; }
 ```
 
 **Exported from:** `@nexload-sdk/sms`
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L37)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L39)
 
 ### `smsErrorMessagesFa`
 
@@ -552,7 +540,7 @@ smsErrorMessagesFa: Record<SmsErrorCode, string>
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L18)
 
 ## Interfaces
 
@@ -581,7 +569,7 @@ type AnySmsAdapterDescriptor = SmsAdapterDescriptor<string, z.ZodObject, z.ZodTy
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L23)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L24)
 
 ### `AnySmsTemplates`
 
@@ -741,7 +729,7 @@ type SendResult =
 A provider's answer. `sent` means accepted by the provider. `failed` is a permanent rejection (invalid number,
 unknown template, invalid token): it is not retried. A thrown error is transient: the worker retries.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L29)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L30)
 
 ### `SmsAdapter`
 
@@ -755,7 +743,7 @@ type SmsAdapter<C extends z.ZodObject = z.ZodObject, M extends z.ZodType = z.Zod
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L53)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L54)
 
 ### `SmsAdapterContext`
 
@@ -779,7 +767,7 @@ type SmsAdapterContext<C extends z.ZodObject = z.ZodObject, M extends z.ZodType 
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L34)
 
 ### `SmsAdapterDescriptor`
 
@@ -791,9 +779,10 @@ type SmsAdapterDescriptor<T extends string = string, C extends z.ZodObject = z.Z
   credentials: C;
   /** Schema of one template's entry for this provider, for example `{ pattern }` or `{ bodyId }`. */
   mapping: M;
-  /** Method syntax on purpose: a specific descriptor must stay assignable to `AnySmsAdapterDescriptor`. */
-  testCredentials?(c: z.output<C>): boolean;
-  /** Extra check of a template against this provider. Returns an error message, or undefined when the template fits. */
+  /**
+   * Extra check of a template against this provider. Returns an error message, or undefined when the template fits.
+   * Method syntax on purpose: a specific descriptor must stay assignable to `AnySmsAdapterDescriptor`.
+   */
   checkTemplate?(template: SmsTemplateShape, mapping: z.output<M>): string | undefined;
 };
 ```
@@ -840,7 +829,7 @@ type SmsAdapterImplementation<C extends z.ZodObject = z.ZodObject, M extends z.Z
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L47)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/adapter/types.ts#L48)
 
 ### `SmsCmsClient`
 
@@ -870,7 +859,9 @@ type SmsErrorCode =
   | "TEMPLATE_UNKNOWN"
   | "MESSAGE_NOT_FOUND"
   | "INVALID_TRANSITION"
-  | "PROVIDER_ACCOUNT";
+  | "PROVIDER_ACCOUNT"
+  | "CLAIM_LIMIT"
+  | "TEMPLATE_NOT_DEPLOYED";
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -908,10 +899,10 @@ type SmsPluginOptions = {
   /** The shared templates module (`defineSmsTemplates`). */
   templates: AnySmsTemplates;
   /**
-   * Default 3 tries, 30 s base delay doubling per try. A retry caused by the provider setup (account, credentials, seal key,
+   * Default 3 tries (at most 20), 30 s base delay doubling per try up to `maxDelayMs` (default 10 min). A retry caused by the provider setup (account, credentials, seal key,
    * mapping) is held instead: it does not spend a try and waits with the same backoff, capped at `maxHeldDelayMs` (default 10 min).
    */
-  retry?: { maxTries?: number; baseDelayMs?: number; maxHeldDelayMs?: number };
+  retry?: { maxTries?: number; baseDelayMs?: number; maxDelayMs?: number; maxHeldDelayMs?: number };
   logger?: Logger;
 };
 ```
@@ -1084,7 +1075,7 @@ Public type exported by @nexload-sdk/sms.
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
 | `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
-| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message). |
+| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message or an immediate send). |
 
 ## Logging Events Worth Alerting On
 
@@ -1176,8 +1167,9 @@ export default buildConfig({
 | `isAdmin` | yes | none | Decides who is an SMS admin. |
 | `providerTypes` | yes | none | Descriptors offered in the panel. Duplicate types throw. |
 | `templates` | yes | none | The shared templates module. |
-| `retry.maxTries` | no | 3 | Tries before a message fails for good. |
+| `retry.maxTries` | no | 3 | Tries before a message fails for good. Whole number from 1 to 20. |
 | `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
+| `retry.maxDelayMs` | no | 600 000 | Longest wait between normal retries, so a large `maxTries` never schedules a retry days away. At least `baseDelayMs`. |
 | `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see the worker). At least `baseDelayMs`. |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
 
@@ -1242,7 +1234,7 @@ await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" 
 
 `sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
 
-A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN` and `PROVIDER_UNMAPPED`. A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored.
+A pass claims up to `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 with the defaults; the extra second per message is the allowance for its report), sends them one at a time and reports each result. `stop()` waits for the send in flight and starts no new provider call: messages the pass had claimed but not started stay claimed and go out again once their lease runs out. A permanent rejection (the provider's own `TEMPLATE_UNKNOWN`, invalid receptor or invalid tokens) fails the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` (never more than `maxDelayMs`) and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED` and `TEMPLATE_NOT_DEPLOYED` (CMS queued a template this API does not know yet: a deploy-order gap, so the message waits for the API to catch up). A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored. A message whose reports never reach CMS is not re-sent forever: every claim counts in `claims`, a report resets it, and a message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`. A provider answer that CMS refuses (for example data that cannot be serialized) is reported once more without `providerData`, and an adapter `redact` that throws drops the answer instead of retrying a message the provider already accepted.
 
 `sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
 
@@ -1252,11 +1244,11 @@ An admin creates providers in `sms-providers` with a type, a title, an optional 
 
 | Adapter | Credentials | Mapping per template | Notes |
 | --- | --- | --- | --- |
-| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
+| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. A send counts as accepted only when the answer's own `return.status` is 200; a 200 with a body that is not Kavenegar's JSON is transient. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
 | `melipayamak` | `username`, `password` | `{ bodyId, args? }` | Shared-line `BaseServiceNumber` REST endpoint with an approved `bodyId`. `password` is the web service API key. Tokens are joined by `;` in `args` order (default: the template's token order); a `;` inside a token becomes `؛`. |
 | `mock` | `apiKey` | `{ template }` | Records sends in memory (`outbox`), never calls the network. Scenarios per receptor: `sent`, `failed`, `throw`, `timeout`. |
 
-Insufficient credit and provider outages are transient, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
+Insufficient credit and a refused Melipayamak panel password (`-110`: the account needs its web service key) are account problems, and provider outages are transient: both are retried, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
 
 ## Sensitive templates (OTP)
 
@@ -1265,7 +1257,8 @@ A template with `sensitive: true` keeps its tokens out of reach:
 * the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
 * tokens are set to `null` once the message is `sent` or `failed`;
 * an immediate send stores `"[redacted]"` instead of the values;
-* such a message cannot be retried from the admin (`INVALID_TRANSITION`).
+* such a message cannot be retried from the admin (`INVALID_TRANSITION`), and neither can an immediate send (`sendNow`): its caller is gone, so queuing it again would send an SMS nobody waits for;
+* the `tokens` field refuses `where` queries (an admin cannot probe a code one value at a time).
 
 The package does not generate, store or check OTP codes; the project owns that and only hands the code to `sendNow`.
 
@@ -1301,7 +1294,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | Code | Status |
 | --- | --- |
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
-| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION` | 409 |
+| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
 | `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |
@@ -1445,11 +1438,11 @@ Production choices for @nexload-sdk/sms.
 
 ## Lease, timeout and batch size
 
-The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 by default), so a batch ends inside one lease even if every send times out.
+The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch ends inside one lease even if every send times out. `stop()` starts no new provider call: messages claimed but not started wait for their lease to run out.
 
 ## Retries
 
-A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries. Permanent rejections fail the message at once.
+A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once. A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever.
 
 ## OTP latency
 

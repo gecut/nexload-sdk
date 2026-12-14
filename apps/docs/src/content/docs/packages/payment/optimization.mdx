@@ -14,7 +14,7 @@ topic: optimization
 
 ## Task retries and leases
 
-A failed provider task retries with a backoff of `2^tries × 30 s` from its last update, up to 5 tries, then fires `onTaskFailed`. A backed-off task keeps its claim until the lease (`leaseMs`, default 120 s) ends, so the first real retry comes after about two minutes. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
+A failed provider task retries up to 5 tries, then fires `onTaskFailed`. CMS sets the task's `runAfter` to `2^tries × 30 s` after each retry report, and `claimTasks` returns only due tasks, so a backed-off task never holds a claim slot. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
 
 ## Credentials cache and timeouts
 
