@@ -138,6 +138,7 @@ Run `payload generate:importmap` afterwards so the admin panel finds `@nexload-s
 | `sealedField` | `sealedCredentials` | Stored token. No Payload read returns it. |
 | `flagField` | `hasCredentials` | Read-only boolean. |
 | `label`, `description` | `Credentials`, a write-only hint | Admin texts. |
+| `clientComponent` | `@nexload-sdk/seal/payload/client#SealedCredentialsField` | Import-map path of the admin component. A wrapping package passes its own re-export, since strict installs do not let the host resolve a transitive `@nexload-sdk/seal`. |
 | `rejectInput` | Payload `APIError` (400) | Builds the error for a refused input from `{ reason, discriminator, issues? }`. |
 
 What the hooks do:

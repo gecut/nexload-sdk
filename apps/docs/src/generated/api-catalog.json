@@ -6641,8 +6641,8 @@
         "signature": "sealedCredentialsField(options: SealedCredentialsFieldOptions) => SealedCredentialsField",
         "description": "Payload pieces for credentials only the API can read. The admin panel validates input against the\ndiscriminator's schema and seals it in the browser; the Local API may pass an object, which is\nvalidated and sealed here. Only the hooks write the sealed and flag fields, and every Payload read\nstrips the sealed value; read it server-side through the database adapter (`req.payload.db`).",
         "source": "packages/seal/src/payload/sealed-credentials-field.ts",
-        "line": 81,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L81",
+        "line": 88,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L88",
         "exportPaths": [
           "@nexload-sdk/seal/payload"
         ]
@@ -6726,8 +6726,8 @@
         "signature": "type SealedCredentialsField = {\n  /** Spread into the collection's top-level `fields`. */\n  fields: Field[];\n  /** Register both on the collection: `hooks: { beforeChange: [...], afterRead: [...] }`. */\n  hooks: { beforeChange: CollectionBeforeChangeHook; afterRead: CollectionAfterReadHook };\n  /** The server-side sealer bound to `publicKey` and `purpose`. */\n  sealer: Sealer;\n};",
         "description": "Public type exported by @nexload-sdk/seal.",
         "source": "packages/seal/src/payload/sealed-credentials-field.ts",
-        "line": 45,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L45",
+        "line": 52,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L52",
         "exportPaths": [
           "@nexload-sdk/seal/payload"
         ]
@@ -6735,7 +6735,7 @@
       {
         "name": "SealedCredentialsFieldOptions",
         "category": "types",
-        "signature": "type SealedCredentialsFieldOptions = {\n  /** SPKI PEM of the project's public key (never the private one). */\n  publicKey: string;\n  /** For example `nexload:sms`. Must equal the API opener's purpose. */\n  purpose: string;\n  /** Credentials schema per discriminator value. Each must be representable as JSON Schema. */\n  schemas: Readonly<Record<string, z.ZodType>>;\n  /** Sibling field whose value selects the schema. Default `type`. */\n  discriminatorField?: string;\n  /** Write-only virtual input field. Default `credentialsInput`. */\n  inputField?: string;\n  /** Stored sealed token; never readable through Payload. Default `sealedCredentials`. */\n  sealedField?: string;\n  /** Read-only boolean telling whether credentials are stored. Default `hasCredentials`. */\n  flagField?: string;\n  /** Admin label of the input. Default `Credentials`. */\n  label?: string;\n  /** Admin description of the input. */\n  description?: string;\n  /** Builds the error thrown for a refused input. Default: Payload `APIError` with status 400. */\n  rejectInput?: (rejection: CredentialsInputRejection) => Error;\n};",
+        "signature": "type SealedCredentialsFieldOptions = {\n  /** SPKI PEM of the project's public key (never the private one). */\n  publicKey: string;\n  /** For example `nexload:sms`. Must equal the API opener's purpose. */\n  purpose: string;\n  /** Credentials schema per discriminator value. Each must be representable as JSON Schema. */\n  schemas: Readonly<Record<string, z.ZodType>>;\n  /** Sibling field whose value selects the schema. Default `type`. */\n  discriminatorField?: string;\n  /** Write-only virtual input field. Default `credentialsInput`. */\n  inputField?: string;\n  /** Stored sealed token; never readable through Payload. Default `sealedCredentials`. */\n  sealedField?: string;\n  /** Read-only boolean telling whether credentials are stored. Default `hasCredentials`. */\n  flagField?: string;\n  /** Admin label of the input. Default `Credentials`. */\n  label?: string;\n  /** Admin description of the input. */\n  description?: string;\n  /**\n   * Import-map path of the admin component. Default `@nexload-sdk/seal/payload/client#SealedCredentialsField`.\n   * A package that wraps this field (and is the one the host installs) re-exports the component from its\n   * own client entry and passes that path, because a strict package manager does not let the host\n   * resolve `@nexload-sdk/seal` when it is only a transitive dependency.\n   */\n  clientComponent?: string;\n  /** Builds the error thrown for a refused input. Default: Payload `APIError` with status 400. */\n  rejectInput?: (rejection: CredentialsInputRejection) => Error;\n};",
         "description": "Public type exported by @nexload-sdk/seal.",
         "source": "packages/seal/src/payload/sealed-credentials-field.ts",
         "line": 22,

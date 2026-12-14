@@ -43,6 +43,8 @@ test("fields: names, types, access, component and client props", () => {
   assert.deepEqual(Object.keys(component.clientProps.schemas), ["kavenegar", "mock"]);
   assert.ok(component.clientProps.schemas.kavenegar.properties.apiKey);
   assert.ok(!JSON.stringify(credentials.fields).includes("PRIVATE KEY"));
+  const wrapped = sealedCredentialsField({ publicKey, purpose: PURPOSE, schemas, clientComponent: "@acme/pkg/client#Field" });
+  assert.equal(wrapped.fields[0].admin.components.Field.path, "@acme/pkg/client#Field");
   const sealed = byName("sealedCredentials");
   assert.equal(sealed.access.read(), false);
   assert.equal(sealed.admin.hidden, true);

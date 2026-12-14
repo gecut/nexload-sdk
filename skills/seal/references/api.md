@@ -32,6 +32,7 @@ Returns `{ purpose, keyIds(), open(token) }`. Order of checks in `open`: header 
 | `flagField` | `hasCredentials` |
 | `label` | `Credentials` |
 | `description` | write-only hint |
+| `clientComponent` | `@nexload-sdk/seal/payload/client#SealedCredentialsField`; wrappers pass their own re-export |
 | `rejectInput` | Payload `APIError`, status 400, data `{ reason, discriminator, issues? }` |
 
 Returns `{ fields, hooks: { beforeChange, afterRead }, sealer }`. Rejection reasons: `unknown-discriminator`, `malformed-seal`, `schema`.

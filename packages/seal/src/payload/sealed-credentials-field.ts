@@ -38,6 +38,13 @@ export type SealedCredentialsFieldOptions = {
   label?: string;
   /** Admin description of the input. */
   description?: string;
+  /**
+   * Import-map path of the admin component. Default `@nexload-sdk/seal/payload/client#SealedCredentialsField`.
+   * A package that wraps this field (and is the one the host installs) re-exports the component from its
+   * own client entry and passes that path, because a strict package manager does not let the host
+   * resolve `@nexload-sdk/seal` when it is only a transitive dependency.
+   */
+  clientComponent?: string;
   /** Builds the error thrown for a refused input. Default: Payload `APIError` with status 400. */
   rejectInput?: (rejection: CredentialsInputRejection) => Error;
 };
@@ -174,7 +181,7 @@ export function sealedCredentialsField(options: SealedCredentialsFieldOptions): 
         description: options.description ?? "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",
         components: {
           Field: {
-            path: CLIENT_COMPONENT,
+            path: options.clientComponent ?? CLIENT_COMPONENT,
             clientProps: { publicKey: options.publicKey, purpose: sealer.purpose, schemas: jsonSchemas, discriminatorField, flagField },
           },
         },
