@@ -1,0 +1,35 @@
+---
+title: "API Reference & Compatibility"
+description: "Public exports, runtime constraints and error codes."
+sidebar:
+  label: "API Reference & Compatibility"
+  order: 3
+package: seal
+topic: api
+---
+
+import ApiInventory from "../../../../components/docs/ApiInventory.astro";
+
+The inventory is generated from the package source exports across `.`, `./open`, `./payload` and `./payload/client`.
+
+<ApiInventory packageId="seal" />
+
+## Entrypoints and Runtime Constraints
+
+- **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+- **`@nexload-sdk/seal`:** CMS, browser and API. Never imports `payload`, `zod`, React or `./open`.
+- **`@nexload-sdk/seal/open`:** API only. Holds the private keys and the in-memory cache.
+- **`@nexload-sdk/seal/payload`:** Payload server (`payload >=3.85.0 <4.0.0`, `zod >=4.2.0 <5.0.0`). Never imports `./open`.
+- **`@nexload-sdk/seal/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`, `zod`). Needs WebCrypto X25519.
+- **Format:** JWE compact, protected header `{ alg: "ECDH-ES", enc: "A256GCM", kid, purpose }`; `kid` is the RFC 7638 thumbprint.
+
+## Error Codes
+
+| Code | Meaning |
+| --- | --- |
+| `SEAL_INVALID` | Malformed or tampered token, a value JSON cannot hold, or decrypted bytes that are not JSON. |
+| `SEAL_KEY_INVALID` | Malformed PEM, not X25519, duplicate key, or pinned `kid` mismatch. |
+| `SEAL_KEY_UNKNOWN` | No configured key has the token's `kid`. |
+| `SEAL_PURPOSE_MISMATCH` | The token was sealed for another purpose. |
+
+Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points.

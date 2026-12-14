@@ -662,6 +662,7 @@
             "payload-operations",
             "payload-schema",
             "payment",
+            "seal",
             "typescript-config",
             "eslint-config"
           ]

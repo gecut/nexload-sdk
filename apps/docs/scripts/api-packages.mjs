@@ -230,4 +230,15 @@ export const apiPackages = [
     ],
     sourcePath: "packages/payment",
   },
+  {
+    id: "seal",
+    name: "@nexload-sdk/seal",
+    entries: [
+      { exportPath: "@nexload-sdk/seal", entry: "../../packages/seal/src/index.ts" },
+      { exportPath: "@nexload-sdk/seal/open", entry: "../../packages/seal/src/open/index.ts" },
+      { exportPath: "@nexload-sdk/seal/payload", entry: "../../packages/seal/src/payload/index.ts" },
+      { exportPath: "@nexload-sdk/seal/payload/client", entry: "../../packages/seal/src/payload/client/index.ts" },
+    ],
+    sourcePath: "packages/seal",
+  },
 ];

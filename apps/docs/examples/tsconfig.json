@@ -72,7 +72,10 @@
       "@nexload-sdk/payment/payload": ["../../packages/payment/src/payload/index.ts"],
       "@nexload-sdk/payment/server": ["../../packages/payment/src/server/index.ts"],
       "@nexload-sdk/payment/server/adapters": ["../../packages/payment/src/server/adapters/index.ts"],
-      "@nexload-sdk/payment/testing": ["../../packages/payment/src/testing/index.ts"]
+      "@nexload-sdk/payment/testing": ["../../packages/payment/src/testing/index.ts"],
+      "@nexload-sdk/seal": ["../../packages/seal/src/index.ts"],
+      "@nexload-sdk/seal/open": ["../../packages/seal/src/open/index.ts"],
+      "@nexload-sdk/seal/payload": ["../../packages/seal/src/payload/index.ts"]
     }
   },
   "include": ["*.ts"]

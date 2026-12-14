@@ -13,6 +13,7 @@ import payloadPreset from "../../../../packages/payload-preset/package.json";
 import payloadRevalidate from "../../../../packages/payload-revalidate/package.json";
 import seo from "../../../../packages/seo/package.json";
 import payment from "../../../../packages/payment/package.json";
+import seal from "../../../../packages/seal/package.json";
 import payloadFields from "../../../../packages/payload-fields/package.json";
 import payloadOperations from "../../../../packages/payload-operations/package.json";
 import payloadSchema from "../../../../packages/payload-schema/package.json";
@@ -245,6 +246,18 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/payment/",
     runtimes: ["Payload CMS", "Node.js", "Payload Admin UI", "ESM"],
     skills: ["payment-cms", "payment-api", "payment-adapter"],
+    maturity: "stable",
+    releaseStatus: "upcoming",
+  },
+  {
+    id: "seal",
+    label: "Seal",
+    manifest: seal,
+    family: "payload",
+    sourcePath: "packages/seal",
+    docsPath: "/packages/seal/",
+    runtimes: ["Node.js", "Browser", "Payload CMS", "Payload Admin UI", "ESM"],
+    skills: ["seal"],
     maturity: "stable",
     releaseStatus: "upcoming",
   },

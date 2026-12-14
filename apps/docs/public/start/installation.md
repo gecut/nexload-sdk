@@ -32,5 +32,6 @@ This matrix reads package manifests. ESM-only packages require an ESM-compatible
 | @nexload-sdk/payload-schema | ESM only | `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0` |
 | @nexload-sdk/payload-operations | ESM only | `@payloadcms/sdk >=3.85.0 <4.0.0` (optional), `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0` |
 | @nexload-sdk/payment | ESM only | `@nexload-sdk/payload-hooks workspace:^` (optional), `@payloadcms/ui >=3.85.0 <4.0.0` (optional), `payload >=3.85.0 <4.0.0` (optional), `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` (optional), `zod >=4.2.0 <5.0.0` |
+| @nexload-sdk/seal | ESM only | `@payloadcms/ui >=3.85.0 <4.0.0` (optional), `payload >=3.85.0 <4.0.0` (optional), `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` (optional), `zod >=4.2.0 <5.0.0` (optional) |
 | @nexload-sdk/typescript-config | See package exports | None |
 | @nexload-sdk/eslint-config | ESM only | `eslint ^9.39.2` |

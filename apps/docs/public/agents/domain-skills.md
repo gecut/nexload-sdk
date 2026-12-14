@@ -126,6 +126,13 @@ npx skills add gecut/nexload-sdk --skill payload-fields-core
 
 ***
 
+### Sealed credentials (`@nexload-sdk/seal`)
+
+* **`seal`** (`--skill seal`)
+  * Keeps secrets unreadable by CMS: openssl X25519 keys, `createSealer` / `createOpener` with a purpose, key rotation and `sealedCredentialsField`.
+
+***
+
 ### Transactions & Audit (`@nexload-sdk/payload-hooks`)
 
 * **`payload-hooks`** (`--skill payload-hooks`)

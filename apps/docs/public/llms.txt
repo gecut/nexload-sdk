@@ -1,6 +1,6 @@
 # Nexload SDK documentation
 
-Current-version documentation for 20 Nexload SDK packages.
+Current-version documentation for 21 Nexload SDK packages.
 
 - [packages/logger/llms.txt](/nexload-sdk/packages/logger/llms.txt)
 - [packages/persian/llms.txt](/nexload-sdk/packages/persian/llms.txt)
@@ -20,6 +20,7 @@ Current-version documentation for 20 Nexload SDK packages.
 - [packages/payload-schema/llms.txt](/nexload-sdk/packages/payload-schema/llms.txt)
 - [packages/payload-operations/llms.txt](/nexload-sdk/packages/payload-operations/llms.txt)
 - [packages/payment/llms.txt](/nexload-sdk/packages/payment/llms.txt)
+- [packages/seal/llms.txt](/nexload-sdk/packages/seal/llms.txt)
 - [packages/typescript-config/llms.txt](/nexload-sdk/packages/typescript-config/llms.txt)
 - [packages/eslint-config/llms.txt](/nexload-sdk/packages/eslint-config/llms.txt)
 - [llms-core.txt](/nexload-sdk/llms-core.txt)
@@ -134,6 +135,11 @@ Current-version documentation for 20 Nexload SDK packages.
 - [Overview & Quick Start](/nexload-sdk/packages/persian/index.md) — Persian and Iranian utilities. [@nexload-sdk/persian v1.2.0] [topic: overview]
 - [persian — Optimization](/nexload-sdk/packages/persian/optimization.md) — Production choices for @nexload-sdk/persian. [@nexload-sdk/persian v1.2.0] [topic: optimization]
 - [persian — Playground](/nexload-sdk/packages/persian/playground.md) — Try Persian prices, mobile numbers, national codes, cards, Sheba and Jalali dates. [@nexload-sdk/persian v1.2.0] [topic: playground]
+- [seal — Agent usage](/nexload-sdk/packages/seal/agents.md) — Configure a coding agent for @nexload-sdk/seal. [@nexload-sdk/seal v0.0.0] [topic: agents]
+- [API Reference & Compatibility](/nexload-sdk/packages/seal/api.md) — Public exports, runtime constraints and error codes. [@nexload-sdk/seal v0.0.0] [topic: api]
+- [Production Guides & Recipes](/nexload-sdk/packages/seal/guides.md) — Keys, sealing and opening, key rotation, the Payload sealed-credentials field and reading tokens server-side. [@nexload-sdk/seal v0.0.0] [topic: guides]
+- [Overview & Quick Start](/nexload-sdk/packages/seal/index.md) — Seal JSON values to a project public key so only the API opens them; JWE with purpose binding, key rotation and a Payload sealed-credentials field. [@nexload-sdk/seal v0.0.0] [topic: overview]
+- [seal — Optimization](/nexload-sdk/packages/seal/optimization.md) — Production choices for @nexload-sdk/seal. [@nexload-sdk/seal v0.0.0] [topic: optimization]
 - [seo — Agent usage](/nexload-sdk/packages/seo/agents.md) — Configure a coding agent for @nexload-sdk/seo. [@nexload-sdk/seo v1.1.0] [topic: agents]
 - [API Reference & Compatibility](/nexload-sdk/packages/seo/api.md) — Public exports, runtime constraints, and logging events. [@nexload-sdk/seo v1.1.0] [topic: api]
 - [Production Guides & Recipes](/nexload-sdk/packages/seo/guides.md) — CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, redirects, Persian URLs, and limits. [@nexload-sdk/seo v1.1.0] [topic: guides]

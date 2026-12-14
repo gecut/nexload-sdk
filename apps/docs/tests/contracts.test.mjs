@@ -22,6 +22,7 @@ const packageRoutes = {
   "payload-editor": "payload-editor",
   "payload-operations": "payload-operations",
   payment: "payment",
+  seal: "seal",
   "payload-schema": "payload-schema",
 };
 
