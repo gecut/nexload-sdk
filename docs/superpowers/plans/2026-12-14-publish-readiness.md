@@ -67,4 +67,18 @@
 
 ### Task 9: Adapter fixes from the official provider docs
 
-Filled in after the provider research returns.
+Sources (checked 2026-12-14): Kavenegar https://kavenegar.com/rest.html (lookup section and the general error table); Melipayamak https://www.melipayamak.com/api/sendbybasenumber2/ and the official SDKs github.com/Melipayamak/melipayamak-php, melipayamak-node. Endpoints, parameters and success detection already match; only error classification and token rules change. Put the source URL in a comment above each code table.
+
+**Files:** `packages/sms/src/server/adapters/{kavenegar,melipayamak}.ts`, `packages/sms/test/unit/{kavenegar,melipayamak}.test.mjs`, the adapter docs in `packages/sms/README.md`, `docs/packages/sms.md`, `skills/sms/adapter/*`.
+
+Classification (`PROVIDER_ACCOUNT` is held, permanent codes fail, everything else is `PROVIDER_ERROR` and spends a try):
+- Kavenegar `PROVIDER_ACCOUNT`: 401, 403, 407, 416, 418, 426, 429 (IP restricted, not a rate limit), 501. Permanent: add 420 → `INVALID_TOKENS` (links), 428 → `INVALID_TOKENS`, 607 → `INVALID_TOKENS`; change 432 → `TEMPLATE_UNKNOWN` (template defined without `%token`). Transient: 402, 409, 451 (rate limit), anything unmapped.
+- Melipayamak `PROVIDER_ACCOUNT`: 0, 2, -1, -3, -7, -108, -109, -110, -111, 10, 12. Permanent: -10 → `INVALID_TOKENS` (link in variables), keep -2 and 35 permanent with comments fixed (-2 = more than one number, 35 = telecom blacklist). Transient: -6, 6, 11, 19 (hourly limit).
+
+Token rules (Kavenegar): every token value longer than 100 characters after sanitising throws `INVALID_TOKENS` before any HTTP call (never truncate an OTP); `_` is treated like a space (removed in `token`/`token2`/`token3`, counted against the space limit in `token10`/`token20`).
+
+- [ ] **Step 1: Write failing tests:** a table-driven test per adapter asserting each code above maps to the listed class (use the existing fetch stub pattern); rename the kavenegar "429 rate limit" test to "429 IP restricted is an account problem" and add "451 rate limit is a provider error"; `token longer than 100 characters throws INVALID_TOKENS without calling fetch`; `underscore is removed from token`.
+- [ ] **Step 2: Run** `pnpm -C packages/sms test` → FAIL.
+- [ ] **Step 3: Implement** the tables and token rules.
+- [ ] **Step 4: Run** the sms gate (`lint`, `test`, `test:integration`) → PASS.
+- [ ] **Step 5: Commit** `fix(sms): classify provider codes from the official docs`.
