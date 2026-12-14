@@ -1,0 +1,72 @@
+# @nexload-sdk/sms
+
+Transactional SMS for Payload CMS projects. Source of truth: `packages/sms/src/`. Usage and options: [`packages/sms/README.md`](../../packages/sms/README.md). Design: [`docs/superpowers/specs/2026-12-14-sms-design.md`](../superpowers/specs/2026-12-14-sms-design.md).
+
+## Problem and ownership
+
+| Owns | Does not own |
+| --- | --- |
+| Providers (`sms-providers`) and the queue and log (`sms-messages`) as Payload collections. | OTP generation, storage and checking. The project owns the code and hands it to `sendNow`. |
+| Provider calls through adapters, on the API side only. | Free-text, bulk or marketing SMS, inbound SMS, delivery reports, automatic failover. |
+| Sealed provider credentials, through `@nexload-sdk/seal` (purpose `nexload:sms`). | Key storage. The host keeps the private key in API env. |
+| Typed templates shared by CMS and API, with a per-provider mapping checked at startup. | Admin-defined templates. The dev team creates templates in the provider panels. |
+
+## Boundaries
+
+```text
+host code --enqueueSms(req)--> CMS (smsPlugin) --> SQL
+API (createSmsServer) --smsContract + service token--> CMS
+      |
+      +--> provider (adapter, outbound only here)
+```
+
+- CMS makes no outbound network calls. API reaches CMS only through `smsContract` operations (`sms.claimMessages`, `sms.reportMessage`, `sms.getActiveProvider`, `sms.recordImmediate`) mounted under `/api/operations`.
+- CMS holds sealed tokens only. API holds the private keys and opens credentials in memory.
+- Entry points: `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server` and never calls `fetch`; `./payload/client` imports only `@payloadcms/ui`, `react` and its own helpers.
+- Lease primitives come from the private `@nexload-sdk/payload-db`, bundled into `dist`. No public `.d.ts` names it.
+- SQL database adapters only.
+
+## Invariants
+
+- Exactly one provider is active. Activation is refused (`PROVIDER_UNMAPPED`) when a template has no mapping for the provider's type. Two concurrent activations may leave two active rows; the most recently updated wins.
+- Only the current lease holder's `reportMessage` counts (`endLease` on the `claimedAt` it holds). A stale report changes nothing.
+- The provider stored on a message is the one the worker reports, so the log stays right after a switch. A deleted provider leaves `provider` empty and keeps `providerType`; the report does not fail on a foreign key.
+- `enqueueSms` inserts on the caller's `req`: a rolled-back write leaves no message.
+- Tokens of a sensitive template are never readable through Payload while queued, are `null` after `sent` or `failed`, and are stored as `"[redacted]"` for immediate sends. Sensitive messages cannot be retried from the admin.
+- A template is mapped for every active provider type.
+- Receptors are logged masked (`0912***4567`). Tokens, credentials and provider payloads are never logged.
+- Delivery is at-least-once. `claimLease` does not re-check `nextAttemptAt`; the candidate query does. A row claimed, sent and re-queued by another worker between candidate read and claim can go out one backoff early.
+
+## Jobs and worker
+
+- API runs one `sms.worker().start()` per deployment (or calls `tick()` from its scheduler).
+- Pass: `claimMessages` (due `queued` rows and `claimed` rows with an expired lease, oldest first, each claimed with `claimLease`), `deliver` (template and tokens check, adapter and mapping lookup, credentials open, send with a deadline), `reportMessage`.
+- Outcomes: unknown template or invalid tokens or a permanent provider rejection fail the message; a thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried.
+- Backoff `baseDelayMs x 2^(tries - 1)` (30 s, 60 s), at most 3 tries, stored in `nextAttemptAt` so the claim filters on it.
+- Lease 60 s, interval 10 s, adapter timeout 5 s, batch `min(20, floor(lease / timeout) - 1)` = 11, sequential sends, so a batch finishes inside one lease even if every send times out.
+- `sendNow` sends immediately (OTP) and records the result with `recordImmediate`.
+
+## Change checklist
+
+- New adapter: `defineSmsAdapterDescriptor` (root entry, no network) and `defineSmsAdapter` (`./server/adapters`), pass `runSmsAdapterContract` with recorded fixtures. Descriptor goes to CMS `providerTypes` and the templates module, implementation to API `adapters`. Verify the provider's endpoint and response shape against its current docs.
+- New contract operation: add to `src/contract`, handler in `src/payload/operations`, call from `src/server`. Datetimes use `z.iso.datetime()` (UTC `Z`).
+- New template: add it to the shared templates module with a mapping for every provider type that may be active; create the template in each provider panel first.
+- Migrations on Postgres hosts: first install needs one for `sms-providers` and `sms-messages`, and each new stored field needs another. `template` is a `text` field on purpose: a select would be an enum needing a migration per template.
+- Never log tokens, credentials, provider payloads or a full receptor; load the `logger` skill before touching log calls.
+
+## Verification
+
+```bash
+pnpm -C packages/sms build
+pnpm -C packages/sms lint
+pnpm -C packages/sms test
+pnpm -C packages/sms test:integration
+```
+
+## Migrating persianpartshop
+
+- OTP sends move from the CMS `otps` collection hook to the API: call `sms.sendNow({ template: "otp", to, tokens: { token: code } })` where the OTP is created.
+- Replace `lib/committed-sms.ts` calls with `enqueueSms(req, ...)` on the same `req`.
+- Remove the `sms-queue` collection and `modules/sms/queue-worker.ts`; the `sms-messages` collection and `sms.worker().start()` replace them. Move Kavenegar pattern names into the templates module.
+- Remove `DISABLE_SMS`; register `mockSmsAdapter()` and activate a `mock` provider in development.
+- Re-enter the Kavenegar API key in the `sms-providers` admin (it is sealed with purpose `nexload:sms`).

@@ -1,0 +1,294 @@
+# @nexload-sdk/sms
+
+**Transactional SMS for Payload CMS projects: typed templates, a Payload plugin that owns providers, queue and log, an API server with a queue worker and immediate sends (OTP), Kavenegar and Melipayamak adapters, and a `mock` adapter.**
+
+[![npm version](https://img.shields.io/npm/v/@nexload-sdk/sms)](https://www.npmjs.com/package/@nexload-sdk/sms)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
+
+## Table of contents
+
+- [Overview](#overview)
+- [Install](#install)
+- [Entry points](#entry-points)
+- [Templates](#templates)
+- [CMS setup](#cms-setup)
+- [API setup](#api-setup)
+- [Providers](#providers)
+- [Sensitive templates (OTP)](#sensitive-templates-otp)
+- [Logging](#logging)
+- [Security](#security)
+- [Testing adapters](#testing-adapters)
+- [Errors](#errors)
+- [Runtime constraints](#runtime-constraints)
+- [Caveats](#caveats)
+- [License](#license)
+
+## Overview
+
+The package splits the work across two services, like [`@nexload-sdk/payment`](../payment/README.md):
+
+- **CMS** (Payload) owns state: providers (`sms-providers`), the queue and log (`sms-messages`) and the retry admin action. It makes no outbound network calls.
+- **API** (any Node server) owns provider traffic. It claims due messages through the `smsContract` operations, authenticated with a service token, opens the provider credentials in memory and sends.
+
+Provider credentials are sealed with the API's public key by [`@nexload-sdk/seal`](../seal/README.md) (purpose `nexload:sms`), so CMS and its database can never read them.
+
+One provider is active at a time; an admin switches it in the panel without a deploy.
+
+## Install
+
+```bash
+pnpm add @nexload-sdk/sms zod
+# CMS side
+pnpm add payload
+# CMS admin panel components
+pnpm add @payloadcms/ui react
+```
+
+| Package | Range | Required / Optional |
+| --- | --- | --- |
+| `zod` | `>=4.2.0 <5.0.0` | Required |
+| `payload` | `>=3.85.0 <4.0.0` | Optional, needed by `./payload` |
+| `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Optional, needed by `./payload/client` |
+| `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Optional, needed by `./payload/client` |
+
+The package is ESM-only and needs Node `>=20.9.0`.
+
+## Entry points
+
+| Import path | Exports | Runtime |
+| --- | --- | --- |
+| `@nexload-sdk/sms` | `defineSmsTemplates`, `checkTokens`, `redactTokens`, `defineSmsAdapterDescriptor`, `defineSmsAdapter`, `mockSmsDescriptor`, `kavenegarDescriptor`, `melipayamakDescriptor`, `smsContract`, `SmsError` and codes, `smsErrorMessagesFa`, `normalizeReceptor`, `maskReceptor`, `SMS_SEAL_PURPOSE`, `SmsRegister` and types | Universal, never imports `payload`, makes no network call |
+| `@nexload-sdk/sms/payload` | `smsPlugin`, `enqueueSms`, option and result types | Payload server only |
+| `@nexload-sdk/sms/payload/client` | Admin components referenced by the plugin's collections: `MessageRetryAction`, `SavedFilters`, `SealedCredentialsField` | Payload admin panel only |
+| `@nexload-sdk/sms/server` | `createSmsServer`, server types | Node, never imports `payload` |
+| `@nexload-sdk/sms/server/adapters` | `mockSmsAdapter`, `kavenegarAdapter`, `melipayamakAdapter`, `sanitizeKavenegarToken`, `sanitizeMelipayamakToken` | Node |
+| `@nexload-sdk/sms/testing` | `runSmsAdapterContract` | Test code |
+
+## Templates
+
+Templates and their token names live in code, in one module that both CMS and API import. Import descriptors there, never adapter implementations.
+
+```ts
+// sms-templates.ts
+import { defineSmsTemplates, kavenegarDescriptor, melipayamakDescriptor } from "@nexload-sdk/sms";
+
+export const templates = defineSmsTemplates([kavenegarDescriptor, melipayamakDescriptor], {
+  otp: {
+    tokens: ["token"],
+    sensitive: true,
+    providers: { kavenegar: { pattern: "otp" }, melipayamak: { bodyId: 123456 } },
+  },
+  "admin-new-order": {
+    tokens: ["token", "token10"],
+    optional: ["token10"],
+    providers: { kavenegar: { pattern: "admin-new-order" }, melipayamak: { bodyId: 123457 } },
+  },
+});
+```
+
+`defineSmsTemplates` validates every mapping against its descriptor when the module loads, so a typo fails at startup. A template without a mapping for a provider type blocks activating that type.
+
+`enqueueSms` cannot infer the templates module from its arguments. Register it once to get typed calls:
+
+```ts
+declare module "@nexload-sdk/sms" {
+  interface SmsRegister {
+    templates: typeof templates;
+  }
+}
+```
+
+Without the registration, the input is loose (`template: string`, `tokens: Record<string, string>`). `createSmsServer` infers the type from its `templates` option, so `sendNow` is typed without it. `enqueueSms<typeof templates>(...)` also works.
+
+Optional tokens may be left out. Every template token is stored; an absent optional token is `""`. Kavenegar leaves empty tokens out of the request; Melipayamak sends `""` in the token's position so later tokens do not shift.
+
+## CMS setup
+
+```ts
+import { buildConfig } from "payload";
+import { kavenegarDescriptor, melipayamakDescriptor } from "@nexload-sdk/sms";
+import { smsPlugin } from "@nexload-sdk/sms/payload";
+
+import { templates } from "./sms-templates";
+
+export default buildConfig({
+  // ...
+  plugins: [
+    smsPlugin({
+      sealPublicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
+      serviceToken: process.env.SMS_SERVICE_TOKEN!,
+      isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
+      providerTypes: [kavenegarDescriptor, melipayamakDescriptor],
+      templates,
+    }),
+  ],
+});
+```
+
+| Option | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `sealPublicKey` | yes | none | SPKI PEM public key, the same `NEXLOAD_SEAL_PUBLIC_KEY` payment uses. Throws `TypeError` when it is not one. |
+| `serviceToken` | yes | none | At least 32 characters. API sends it as `Authorization: Bearer <token>`. |
+| `isAdmin` | yes | none | Decides who is an SMS admin. |
+| `providerTypes` | yes | none | Descriptors offered in the panel. Duplicate types throw. |
+| `templates` | yes | none | The shared templates module. |
+| `retry.maxTries` | no | 3 | Tries before a message fails for good. |
+| `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
+| `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
+
+The plugin adds the collections `sms-providers` and `sms-messages`, the `smsContract` operations under `/api/operations` and the admin retry action `POST /api/sms-messages/:id/retry`. Run `payload generate:importmap` so the admin panel finds `@nexload-sdk/sms/payload/client#...`. Postgres hosts that use migrations generate one when first installing the plugin.
+
+Queue a message from any hook or endpoint with the request that holds the transaction:
+
+```ts
+import { enqueueSms } from "@nexload-sdk/sms/payload";
+
+const result = await enqueueSms(req, { template: "admin-new-order", to: "09121234567", tokens: { token: "1042" } });
+// { queued: true, id } or { queued: false, reason: "invalid-receptor" }
+```
+
+`enqueueSms` writes on `req`'s transaction: when the surrounding write rolls back, the message never exists, so no SMS goes out for it. A receptor that is not an Iranian mobile number returns `{ queued: false, reason: "invalid-receptor" }`. An unknown template throws `TEMPLATE_UNKNOWN`; missing or unknown tokens throw `INVALID_TOKENS`.
+
+## API setup
+
+```ts
+import { logger } from "@nexload-sdk/logger";
+import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
+import { smsContract } from "@nexload-sdk/sms";
+import { createSmsServer } from "@nexload-sdk/sms/server";
+import { kavenegarAdapter, melipayamakAdapter } from "@nexload-sdk/sms/server/adapters";
+
+import { templates } from "./sms-templates";
+
+const cms = createOperationsClient({
+  baseURL: process.env.CMS_URL!,
+  basePath: "/api/operations",
+  operations: smsContract,
+  baseInit: { headers: { Authorization: `Bearer ${process.env.SMS_SERVICE_TOKEN}` } },
+});
+
+export const sms = createSmsServer({
+  cms,
+  sealPrivateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
+  adapters: [kavenegarAdapter, melipayamakAdapter],
+  templates,
+  logger,
+});
+
+// One worker per deployment. Call `await worker.stop()` on shutdown.
+export const worker = sms.worker({ intervalMs: 10_000 });
+worker.start();
+
+// OTP: send now and wait for the provider's answer.
+await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" } });
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `cms` | required | Operations client for `smsContract`, sending the service token. |
+| `sealPrivateKeys` | required | PKCS#8 PEM private keys (`string`, or `{ pem, kid }`). List old keys after the new one during rotation. |
+| `adapters` | required | Registered adapters. Registering one type twice throws. |
+| `templates` | required | The shared templates module; it types `sendNow`. |
+| `logger` | required | A `@nexload-sdk/logger` logger, child `sms.server`. |
+| `fetch` | global `fetch` | Fetch handed to adapters. |
+| `credentialsTtlMs` | 60 s | How long opened credentials stay in memory. |
+| `adapterTimeoutMs` | 5 s | Deadline for one provider send. |
+| `providerCacheMs` | 10 s | How long `sendNow` reuses the active provider it read. Switching provider takes effect after it. |
+
+`sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
+
+A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error, a timeout, a provider type with no adapter or mapping, and credentials that do not open are retried, so an admin can fix them by switching provider or re-entering credentials. Retries back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`.
+
+`sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
+
+## Providers
+
+An admin creates providers in `sms-providers` with a type, a title, an optional `sender` line and the sealed credentials. Exactly one provider is active: activating one deactivates the others in the same transaction. Activation is refused with `PROVIDER_UNMAPPED` when some template has no mapping for the provider's type. Two concurrent activations can leave two active rows; the most recently updated one is used.
+
+| Adapter | Credentials | Mapping per template | Notes |
+| --- | --- | --- | --- |
+| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
+| `melipayamak` | `username`, `password` | `{ bodyId, args? }` | Shared-line `BaseServiceNumber` REST endpoint with an approved `bodyId`. `password` is the web service API key. Tokens are joined by `;` in `args` order (default: the template's token order); a `;` inside a token becomes `؛`. |
+| `mock` | `apiKey` | `{ template }` | Records sends in memory (`outbox`), never calls the network. Scenarios per receptor: `sent`, `failed`, `throw`, `timeout`. |
+
+Insufficient credit and provider outages are transient, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
+
+## Sensitive templates (OTP)
+
+A template with `sensitive: true` keeps its tokens out of reach:
+
+- the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
+- tokens are set to `null` once the message is `sent` or `failed`;
+- an immediate send stores `"[redacted]"` instead of the values;
+- such a message cannot be retried from the admin (`INVALID_TRANSITION`).
+
+The package does not generate, store or check OTP codes; the project owns that and only hands the code to `sendNow`.
+
+## Logging
+
+Logging goes through `@nexload-sdk/logger`; the package never writes to stdout directly. Event names are `sms.<entity>.<past_tense>`. Receptors appear only masked (`0912***4567`). Tokens, credentials, provider payloads and error messages from adapters are never logged.
+
+## Security
+
+- CMS holds sealed tokens only; API holds the private keys. The seal purpose `nexload:sms` keeps a value sealed for payment from opening as SMS credentials.
+- A seal failure becomes an `SmsError` without `cause`; a credentials schema failure is dropped.
+- Operations require `Authorization: Bearer <serviceToken>`; others are refused and logged as `sms.service_token.rejected`.
+- Provider responses are stored as `providerData` after the adapter's `redact`, which keeps status fields and ids only.
+
+## Testing adapters
+
+```js
+import test from "node:test";
+
+import { runSmsAdapterContract } from "@nexload-sdk/sms/testing";
+
+import { myAdapter } from "./my-adapter.js";
+
+runSmsAdapterContract(test, {
+  adapter: myAdapter,
+  credentials: { apiKey: "secret" },
+  mapping: { pattern: "otp" },
+  fixtures: [
+    {
+      name: "sent",
+      http: [{ method: "POST", url: "https://sms.example/send", response: { status: 200, body: { id: "1" } } }],
+      expect: { status: "sent", messageId: "1" },
+    },
+  ],
+});
+```
+
+The runner checks the descriptor, that the credentials and mapping schemas accept the fixtures, that `redact` leaks no credential value, and replays each fixture's recorded HTTP calls. A call that is not in the fixture fails the test. `failed` results must carry a `failureCode`; `expectError` passes only when `send` throws an `SmsError` of that code.
+
+## Errors
+
+`SmsError` carries `code`, `messageFa` (Persian, from `smsErrorMessagesFa`) and optional `details`. `instanceof` works across entry points. Over the operations contract, codes map to HTTP statuses:
+
+| Code | Status |
+| --- | --- |
+| `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
+| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION` | 409 |
+| `MESSAGE_NOT_FOUND` | 404 |
+| `PROVIDER_ERROR` | 502 |
+| `PROVIDER_TIMEOUT` | 504 |
+
+## Runtime constraints
+
+- CMS makes no outbound network calls. `src/payload/**` never uses `fetch`; only API talks to providers.
+- `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
+- SQL database adapters only (Postgres, SQLite). MongoDB is not supported.
+- Node `>=20.9.0` for `./server`.
+
+## Caveats
+
+- Delivery is at-least-once. A worker whose lease ran out can send a message another worker also sends, and a message re-queued by another worker between a candidate read and its claim can go out one backoff early. A provider may receive a duplicate.
+- A report from a lease that ran out is ignored; only the current lease holder's report counts.
+- The log keeps the provider a message was sent through, even when an admin later switches or deletes it.
+- Run one worker per deployment.
+- After switching the CMS public key, admins re-enter credentials so they are sealed with the new key.
+- Operation datetimes are UTC `Z` times.
+
+## License
+
+MIT
