@@ -4,6 +4,7 @@ import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
 
 import { smsContract } from "../contract/index.js";
 import { createAccess, hasServiceToken } from "./access.js";
+import { messageRetryEndpoints } from "./admin-endpoints.js";
 import { messagesCollection } from "./collections/messages.js";
 import { providersCollection } from "./collections/providers.js";
 import { createOperationHandlers } from "./operations/index.js";
@@ -31,9 +32,15 @@ export function smsPlugin(pluginOptions: SmsPluginOptions): Plugin {
       handlers: createOperationHandlers(options),
     });
 
+    const messages = messagesCollection(context);
+
     return {
       ...config,
-      collections: [...(config.collections ?? []), providersCollection(context), messagesCollection(context)],
+      collections: [
+        ...(config.collections ?? []),
+        providersCollection(context),
+        { ...messages, endpoints: [...(messages.endpoints || []), ...messageRetryEndpoints({ isAdmin: options.isAdmin, logger: log })] },
+      ],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
       custom: { ...config.custom, [SMS_RUNTIME_KEY]: { templates: options.templates, logger: log } },
     };

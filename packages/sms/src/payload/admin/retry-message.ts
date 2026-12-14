@@ -1,0 +1,32 @@
+import type { PayloadRequest } from "payload";
+
+import { transition, withTransaction } from "@nexload-sdk/payload-db";
+
+import { SmsError } from "../../core/errors.js";
+import { MESSAGES_SLUG } from "../collections/messages.js";
+import { loadMessage, type MessageStatus, type StoredMessage } from "../messages/rows.js";
+
+/**
+ * Admin retry of a message that failed for good: `failed → queued` with `tries` reset and due now. Refused for a sensitive
+ * message (its tokens are cleared) and for any other status (`INVALID_TRANSITION`); unknown id is `MESSAGE_NOT_FOUND`.
+ */
+export function retryMessage(req: PayloadRequest, messageId: string): Promise<{ status: MessageStatus }> {
+  return withTransaction(req, async () => {
+    const message = await loadMessage(req, messageId);
+
+    if (!message) throw new SmsError("MESSAGE_NOT_FOUND", { messageId });
+    if (message.sensitive === true) throw new SmsError("INVALID_TRANSITION", { messageId, reason: "sensitive" });
+
+    const moved = await transition<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, "failed", {
+      status: "queued",
+      tries: 0,
+      claimedAt: null,
+      nextAttemptAt: new Date().toISOString(),
+      lastError: null,
+    });
+
+    if (!moved) throw new SmsError("INVALID_TRANSITION", { messageId, reason: "not-failed" });
+
+    return { status: moved.status };
+  });
+}
