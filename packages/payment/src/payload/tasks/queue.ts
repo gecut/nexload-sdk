@@ -2,7 +2,7 @@ import type { PayloadRequest } from "payload";
 
 import { TASKS_SLUG } from "../collections/tasks.js";
 
-export type TaskKind = "settle" | "deliver" | "cancel" | "update" | "refund";
+export type TaskKind = "deliver" | "cancel" | "update";
 
 /** Inserts a `queued` `payment-tasks` row on the request's transaction and returns its id. API's worker runs it. */
 export async function queueTask(req: PayloadRequest, kind: TaskKind, attemptId: string | number, payload: Record<string, unknown>): Promise<string> {

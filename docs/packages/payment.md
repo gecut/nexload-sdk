@@ -39,9 +39,10 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 ## Jobs and worker
 
 - Host schedules the Payload tasks `payment-redispatch-events` and `payment-card-review-overdue`.
-- API runs one `startWorker()` per deployment: reconcile pass (`redirected` and `verifying` attempts) plus provider task pass. Task retries back off `2^tries x 30 s`, max 5 tries, lease 120 s.
+- API runs one `startWorker()` per deployment: reconcile pass (`redirected` and `verifying` attempts) plus provider task pass. Task retries back off `2^tries x 30 s` through the task row's `runAfter` (set by `reportTask`, honoured by `claimTasks`), max 5 tries, lease 120 s. `stop()` starts no new provider call in a running pass; tasks it had claimed run again once their lease ends.
 - For an adapter without `inquiry`, a not-paid `verify` answer inside the verify window (counted from the attempt's `createdAt`) is retryable; past the window it fails the attempt.
 - Concurrent `start` calls with one key return the redirect stored by the first attach; the losing provider request is left unused. Admin retry of a `deliver` task whose delivery already moved on is `INVALID_TRANSITION`.
+- A late or wrong-amount success on a non-BNPL gateway is not undone by the engine: the host refunds it outside the system, with `onInvoicePaidLate` as the hook. Provider refunds run as `cancel` (full) or `update` (partial) tasks; there is no `refund` task or adapter method.
 - Gateway `created` attempts expire after `attemptTtlMs`. Card-to-card attempts never expire by TTL; they end by submit, withdraw, review or invoice cancel.
 - Attempts the reconciler cannot serve (method deleted, no API adapter) are touched and logged at error (`payment.attempt.method_missing`, `payment.attempt.adapter_missing`), so they never block newer ones.
 

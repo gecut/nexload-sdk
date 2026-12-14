@@ -7,4 +7,3 @@ export {
   type PaymentPluginOptions,
 } from "./options.js";
 export { paymentPlugin } from "./plugin.js";
-export { transition } from "./transition.js";

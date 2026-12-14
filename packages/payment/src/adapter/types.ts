@@ -34,7 +34,6 @@ export type AdapterCapabilities = {
   deliver?: true;
   cancel?: true;
   update?: true;
-  refund?: true;
 };
 
 export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
@@ -52,7 +51,7 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
 };
 
 /**
- * Outcome of a worker task (`deliver`, `cancel`, `update`, `refund`).
+ * Outcome of a worker task (`deliver`, `cancel`, `update`).
  * - `succeeded`: provider completed the operation.
  * - `pending`: provider accepted it but it is not final; poll again later.
  * - `failed`: provider rejected it; do not retry.
@@ -103,7 +102,6 @@ export type AdapterImplementation<C extends z.ZodObject = z.ZodObject> = {
   deliver?(ctx: AdapterContext<C> & { delivery: DeliveryInput }): Promise<TaskResult>;
   cancel?(ctx: AdapterContext<C>): Promise<TaskResult>;
   update?(ctx: AdapterContext<C>): Promise<TaskResult>;
-  refund?(ctx: AdapterContext<C> & { refund: { amount: Money } }): Promise<TaskResult>;
   parseCallback(request: Request): Promise<ParsedCallback>;
   redact(raw: unknown): unknown;
 };

@@ -8,8 +8,8 @@ const parseCallback = async () => ({ outcomeHint: "unknown" });
 const redact = (raw) => raw;
 
 test("defineAdapter rejects capability without function", () => {
-  const d = defineAdapterDescriptor({ ...mockDescriptor, type: "x", capabilities: { refund: true } });
-  assert.throws(() => defineAdapter(d, { request, verify, parseCallback, redact }), /refund/);
+  const d = defineAdapterDescriptor({ ...mockDescriptor, type: "x", capabilities: { cancel: true } });
+  assert.throws(() => defineAdapter(d, { request, verify, parseCallback, redact }), /cancel/);
 });
 
 test("defineAdapter rejects function without capability", () => {

@@ -9,6 +9,7 @@ import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
@@ -34,11 +35,6 @@ export type RecordVerificationInput = {
 export type RecordVerificationResult = { attemptStatus: AttemptStatus; invoiceStatus: InvoiceStatus; invoiceId: string };
 
 type Report = RecordVerificationInput["result"];
-
-/** Statuses a provider result can still change. */
-const VERIFIABLE: readonly AttemptStatus[] = ["redirected", "verifying"];
-/** Ended statuses a provider success can still settle. */
-const ENDED: readonly AttemptStatus[] = ["failed", "cancelled", "expired"];
 
 const isSuccess = (report: Report) => report.status === "paid" || report.status === "already-verified";
 const successKeyOf = (attempt: StoredAttempt) => `${attempt.methodSnapshot.type}:${attempt.authority ?? ""}`;

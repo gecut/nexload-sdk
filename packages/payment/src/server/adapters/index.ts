@@ -1,1 +1,1 @@
-export { mockAdapter, type MockAdapterOptions, type MockRefundScenario, type MockScenario } from "./mock.js";
+export { mockAdapter, type MockAdapterOptions, type MockScenario } from "./mock.js";

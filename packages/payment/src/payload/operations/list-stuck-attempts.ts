@@ -9,6 +9,7 @@ import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { type StoredAttempt } from "../attempts/attempt-api.js";
+import { VERIFIABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { readMoney } from "../invoices/invoice-api.js";
@@ -31,9 +32,6 @@ export type StuckAttempt = {
 };
 
 type Stored = StoredAttempt & { updatedAt: string; createdAt: string };
-
-/** Statuses the reconciler asks the provider about. */
-const WAITING: readonly AttemptStatus[] = ["redirected", "verifying"];
 
 async function findAttempts(req: PayloadRequest, where: Record<string, unknown>, limit: number): Promise<Stored[]> {
   const found = await req.payload.find({
@@ -102,7 +100,7 @@ export async function listStuckAttempts(
         req,
         {
           and: [
-            { status: { in: [...WAITING] } },
+            { status: { in: [...VERIFIABLE] } },
             { "methodSnapshot.type": { equals: descriptor.type } },
             { updatedAt: { less_than: new Date(now.getTime() - descriptor.timing.reconcileAfterMs).toISOString() } },
           ],
@@ -131,7 +129,7 @@ export async function listStuckAttempts(
     if (!method) {
       methodMissing += 1;
       // Touch it, or it keeps its oldest-first slot and starves newer stuck attempts.
-      await touchRow(req, ATTEMPTS_SLUG, attempt.id, WAITING);
+      await touchRow(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE);
       options.logger.error(
         { event: "payment.attempt.method_missing", attemptId: String(attempt.id), provider: attempt.methodSnapshot.type, outcome: "failure" },
         "Stuck attempt has no method to reconcile with; it needs an admin",

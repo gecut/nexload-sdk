@@ -7,10 +7,11 @@ import test from "node:test";
 
 import { createLocalReq } from "payload";
 
+import { transition } from "@nexload-sdk/payload-db";
 import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
 import { mockDescriptor } from "../../dist/index.js";
-import { paymentPlugin, transition } from "../../dist/payload/index.js";
+import { paymentPlugin } from "../../dist/payload/index.js";
 
 import { createPaymentTestPayload } from "./fixture.mjs";
 

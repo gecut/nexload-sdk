@@ -128,13 +128,3 @@ test("contract suite fails a success verify without verifiedAmount", async () =>
   const f = (await Promise.all(results)).find((r) => r.name.endsWith("bare"));
   assert.match(f.err.message, /must carry verifiedAmount/);
 });
-
-test("mock refund scenarios", async () => {
-  const adapter = mockAdapter({ refundScenarios: { "mock-p": "pending", "mock-f": "failed" } });
-  const refund = (id) => adapter.refund({ ...ctxFor(id), refund: { amount: money(10, "IRR") } });
-  assert.deepEqual(await refund("ok"), { status: "succeeded" });
-  assert.deepEqual(await refund("p"), { status: "pending" });
-  const f = await refund("f");
-  assert.equal(f.status, "failed");
-  assert.ok(f.failureCode);
-});

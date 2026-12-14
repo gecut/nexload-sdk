@@ -10,6 +10,7 @@ import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { ENDED, LIVE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -50,10 +51,6 @@ export type VerificationRow = {
 
 export type SettleResult = { attemptStatus: AttemptStatus; invoiceStatus: InvoiceStatus };
 
-/** Attempt statuses a confirmed payment settles: gateway (callback or reconciler) and card-to-card review. */
-const LIVE: readonly AttemptStatus[] = ["redirected", "verifying", "awaiting-review"];
-/** Ended gateway statuses a provider success still settles: the money moved, so it is never dropped. */
-const ENDED_GATEWAY: readonly AttemptStatus[] = ["failed", "cancelled", "expired"];
 /** Invoice statuses a confirmed payment pays. Anything else, or an expired invoice, is a late success (spec 7.5). */
 const PAYABLE_INVOICE: readonly InvoiceStatus[] = ["open", "awaiting-review"];
 
@@ -103,7 +100,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
 
   if (!claimed) {
     const current = await loadAttempt(req, attemptId);
-    const ended = current.status !== "paid" && attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE && ENDED_GATEWAY.includes(current.status);
+    const ended = current.status !== "paid" && attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE && ENDED.includes(current.status);
 
     if (ended) {
       // Failed, cancelled or expired first (earlier report, concurrent failure, reconciler), yet the provider confirms.

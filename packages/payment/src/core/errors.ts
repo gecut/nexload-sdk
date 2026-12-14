@@ -8,7 +8,6 @@ export type PaymentErrorCode =
   | "NOT_OWNER"
   | "ATTEMPT_NOT_FOUND"
   | "INVALID_TRANSITION"
-  | "AUTHORITY_MISMATCH"
   | "AMOUNT_MISMATCH"
   | "GATEWAY_TIMEOUT"
   | "GATEWAY_ERROR"
@@ -32,7 +31,6 @@ export const paymentErrorMessagesFa: Record<PaymentErrorCode, string> = {
   NOT_OWNER: "شما به این فاکتور دسترسی ندارید.",
   ATTEMPT_NOT_FOUND: "تلاش پرداخت پیدا نشد.",
   INVALID_TRANSITION: "تغییر وضعیت درخواستی مجاز نیست.",
-  AUTHORITY_MISMATCH: "شناسه تراکنش با اطلاعات ثبت‌شده مطابقت ندارد.",
   AMOUNT_MISMATCH: "مبلغ تأییدشده با مبلغ فاکتور مطابقت ندارد.",
   GATEWAY_TIMEOUT: "درگاه پرداخت در زمان مقرر پاسخ نداد.",
   GATEWAY_ERROR: "درگاه پرداخت با خطا مواجه شد.",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canTransitionAttempt, canTransitionInvoice } from "../../dist/index.js";
+import { canTransitionAttempt, canTransitionInvoice, sourcesOf } from "../../dist/index.js";
 
 test("attempt transitions", () => {
   assert.equal(canTransitionAttempt("created", "redirected"), true);
@@ -29,4 +29,21 @@ test("invoice transitions", () => {
   assert.equal(canTransitionInvoice("partially-refunded", "refunded"), true);
   assert.equal(canTransitionInvoice("cancelled", "paid"), false); // late success keeps cancelled (§7.5)
   assert.equal(canTransitionInvoice("refunded", "open"), false);
+});
+
+test("sourcesOf matches every from-list the operations used to hard-code", () => {
+  const same = (actual, expected) => assert.deepEqual([...actual].sort(), [...expected].sort());
+
+  // begin/record verification and the reconciler: what a provider result can still change.
+  same(sourcesOf("verifying"), ["redirected", "verifying"]);
+  // settle: live statuses plus the ended ones a provider success still settles.
+  same(sourcesOf("paid"), ["redirected", "verifying", "awaiting-review", "failed", "cancelled", "expired"]);
+  // failAttempt takes the first two; `verifying` fails through recordVerification.
+  same(sourcesOf("failed"), ["created", "redirected", "verifying"]);
+  same(sourcesOf("rejected"), ["awaiting-review"]);
+  same(sourcesOf("created"), []);
+
+  for (const target of ["created", "redirected", "verifying", "paid", "failed", "cancelled", "expired", "awaiting-review", "rejected"]) {
+    for (const source of sourcesOf(target)) assert.equal(canTransitionAttempt(source, target), true, `${source} -> ${target}`);
+  }
 });

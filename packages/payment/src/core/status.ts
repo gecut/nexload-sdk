@@ -35,6 +35,11 @@ const invoiceTransitions: Record<InvoiceStatus, readonly InvoiceStatus[]> = {
   cancelled: [],
 };
 
+/** Every attempt status that has a transition into `target`, in table order. The table above is the only place transitions are written. */
+export function sourcesOf(target: AttemptStatus): readonly AttemptStatus[] {
+  return (Object.keys(attemptTransitions) as AttemptStatus[]).filter((source) => attemptTransitions[source].includes(target));
+}
+
 export function canTransitionAttempt(from: AttemptStatus, to: AttemptStatus): boolean {
   return attemptTransitions[from].includes(to);
 }

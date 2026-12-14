@@ -6,11 +6,9 @@ import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { FAILABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { writeEvent } from "../events/events.js";
-
-/** Attempts API can still fail before verification starts; later failures go through `recordVerification`. */
-const FAILABLE: readonly AttemptStatus[] = ["created", "redirected"];
 
 /**
  * `failAttempt`: `created | redirected → failed` with `failureCode` (for example a provider

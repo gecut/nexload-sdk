@@ -8,6 +8,7 @@ import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { ENDED } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { readMoney } from "../invoices/invoice-api.js";
@@ -24,9 +25,6 @@ export type BeginVerifyResult =
       providerRef?: Record<string, unknown>;
     }
   | { state: "final"; status: AttemptStatus; invoiceId: string };
-
-/** Ended gateway statuses a provider success can still settle, so their callbacks still verify. */
-const ENDED: readonly AttemptStatus[] = ["failed", "cancelled", "expired"];
 
 /**
  * Whether a callback only reports where the attempt ended: `paid`, `rejected`, any card-to-card

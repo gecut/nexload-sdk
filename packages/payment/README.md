@@ -188,14 +188,14 @@ The server never gets `ownerId` from a request body. Pass the id of the authenti
 
 ### Worker
 
-`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`, `refund`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. The window counts from the attempt's `createdAt`. For such an adapter, a `failed` or `cancelled` answer to a callback-less `verify` inside the window is recorded as retryable, because the customer may still be on the provider's page; past the window it ends the attempt. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
+`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. The window counts from the attempt's `createdAt`. For such an adapter, a `failed` or `cancelled` answer to a callback-less `verify` inside the window is recorded as retryable, because the customer may still be on the provider's page; past the window it ends the attempt. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `intervalMs` | the smallest `reconcileAfterMs` among registered adapters, floored at 30 s | Time between passes. |
 | `leaseMs` | 120 s | How long a claimed task stays this worker's. |
 
-Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries with a backoff of `2^tries x 30 s` from its last update, up to 5 tries. A backed-off task keeps its claim until the lease ends, so the first real retry comes after about 120 s. Concurrent `start` calls with one idempotency key both get the redirect that was stored first; the provider payment requested by the loser is left unused. An admin retry of a `deliver` task is refused with `INVALID_TRANSITION` once the invoice's delivery is no longer `failed` (a newer deliver task owns it). An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass. A stuck attempt whose method was deleted logs `payment.attempt.method_missing` (CMS), and one whose type has no adapter on the API server logs `payment.attempt.adapter_missing`; both are moved to the back of the queue so they do not block newer attempts, and both need an admin.
+Run one worker per deployment. Task reports are checked against the claim time, so an overlapping worker cannot report twice. A task retries up to 5 tries. CMS sets its `runAfter` to `2^tries x 30 s` after each retry report and `claimTasks` returns only due tasks, so a backed-off task never holds a claim slot. `stop()` lets the call in flight finish and starts no further provider call in the running pass; tasks it had already claimed run again after their lease (120 s by default) ends. A late or wrong-amount success on a gateway without `cancel` (not a BNPL type) leaves the money at the provider: the host must refund it outside this system, and `onInvoicePaidLate` is the hook. Concurrent `start` calls with one idempotency key both get the redirect that was stored first; the provider payment requested by the loser is left unused. An admin retry of a `deliver` task is refused with `INVALID_TRANSITION` once the invoice's delivery is no longer `failed` (a newer deliver task owns it). An attempt unresolved 24 hours past its verify deadline logs `payment.attempt.unresolved` at error level on every pass. A stuck attempt whose method was deleted logs `payment.attempt.method_missing` (CMS), and one whose type has no adapter on the API server logs `payment.attempt.adapter_missing`; both are moved to the back of the queue so they do not block newer attempts, and both need an admin.
 
 ## Create an invoice
 
@@ -301,7 +301,7 @@ Handlers are passed as `events` on the plugin. Each receives `({ name, invoiceId
 | `onCardToCardSubmitted` | A customer submitted card-to-card details. |
 | `onCardToCardRejected` | An admin rejected a card-to-card attempt. |
 | `onCardToCardReviewOverdue` | A submitted attempt passed its method's `reviewDeadlineHours`. Once per attempt. |
-| `onTaskFailed` | A provider task of any kind (`cancel`, `update`, `refund`, `deliver`) failed for good; the payload carries its `kind`. An admin can retry it from the panel. |
+| `onTaskFailed` | A provider task of any kind (`cancel`, `update`, `deliver`) failed for good; the payload carries its `kind`. An admin can retry it from the panel. |
 
 Delivery is at-least-once, so handlers must be idempotent. A failing handler never rolls back payment state: the event stays undispatched with `lastError` (message only) and is retried by the redispatch job. An event with no registered handler is marked dispatched; adding a handler later does not replay old events.
 
@@ -381,7 +381,7 @@ export const exampleAdapter = defineAdapter(exampleDescriptor, {
 - Convert to the provider's wire unit only inside the adapter. Everything else uses `Money`.
 - `verify` and `inquiry` must return `verifiedAmount` on `paid` and `already-verified`. A success without it is treated as retryable, never as a mismatch.
 - Return `authority` from `parseCallback` whenever the provider sends one. A callback without it skips the forgery check and triggers an early verify.
-- Provider task calls (`cancel`, `update`, `deliver`, `refund`) must be idempotent: a task whose report failed runs again.
+- Provider task calls (`cancel`, `update`, `deliver`) must be idempotent: a task whose report failed runs again.
 - Never put personal data in `providerRef`. It is stored on the attempt, which the invoice owner can read.
 - Adapter errors are logged as their `name` and `code` only, so a thrown message never reaches the log; put what an operator needs in a short upper-case `code`.
 - `settle` tasks are not supported and fail with `METHOD_UNAVAILABLE`; nothing queues them in this version.
@@ -418,13 +418,13 @@ An admin refunds an invoice from the admin panel. Provider refunds need the desc
 | Import path | Exports | Runtime |
 | --- | --- | --- |
 | `@nexload-sdk/payment` | `paymentContract`, `defineAdapter`, `defineAdapterDescriptor`, `mockDescriptor`, `buildRedirectForm`, `PaymentError` and error codes, `computePayable`, refund and status helpers, `PAYMENT_SEAL_PURPOSE`, adapter types | Universal, never imports `payload` |
-| `@nexload-sdk/payment/payload` | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered`, `transition`, event and option types | Payload server only |
+| `@nexload-sdk/payment/payload` | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered`, event and option types | Payload server only |
 | `@nexload-sdk/payment/payload/client` | Admin components referenced by the plugin's collections, including `SealedCredentialsField` re-exported from `@nexload-sdk/seal` | Payload admin panel only |
 | `@nexload-sdk/payment/server` | `createPaymentServer`, server types (including `PrivateKeyInput`) | Node, never imports `payload` |
 | `@nexload-sdk/payment/server/adapters` | `mockAdapter` | Node |
 | `@nexload-sdk/payment/testing` | `runAdapterContract` | Test code |
 
-The `mock` adapter (`mockAdapter({ scenarios, refundScenarios })`) is deterministic. Its scenarios are `paid` (default), `failed`, `cancelled`, `pending`, `timeout` and `mismatch`, keyed by attempt id.
+The `mock` adapter (`mockAdapter({ scenarios })`) is deterministic. Its scenarios are `paid` (default), `failed`, `cancelled`, `pending`, `timeout` and `mismatch`, keyed by attempt id.
 
 ## Runtime constraints
 

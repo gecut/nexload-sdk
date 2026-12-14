@@ -32,7 +32,6 @@ const errorDefinitions: Record<PaymentErrorCode, ErrorDefinition> = {
   NOT_OWNER: { message: "Caller does not own this invoice.", status: 403 },
   ATTEMPT_NOT_FOUND: { message: "Payment attempt not found.", status: 404 },
   INVALID_TRANSITION: { message: "Status transition is not allowed.", status: 409 },
-  AUTHORITY_MISMATCH: { message: "Authority does not match the stored one.", status: 409 },
   AMOUNT_MISMATCH: { message: "Verified amount does not match the payable amount.", status: 409 },
   GATEWAY_TIMEOUT: { message: "Gateway did not answer in time.", status: 504 },
   GATEWAY_ERROR: { message: "Gateway returned an error.", status: 502 },
@@ -187,7 +186,7 @@ export const paymentContract = defineCMSOperations({
         invoiceStatus: InvoiceStatusSchema,
         invoiceId: z.string(),
       }),
-      errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION", "AMOUNT_MISMATCH", "VERIFY_WINDOW_MISSED"),
+      errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION"),
     }),
     submitCardToCard: operation({
       input: z.object({

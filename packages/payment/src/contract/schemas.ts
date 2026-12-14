@@ -51,7 +51,7 @@ export const SealedCredentialsSchema = z.string().nullable();
 
 export const ProviderRefSchema = z.record(z.string(), z.unknown());
 
-export const TaskKindSchema = z.enum(["settle", "deliver", "cancel", "update", "refund"]);
+export const TaskKindSchema = z.enum(["deliver", "cancel", "update"]);
 
 export const VerifyReportSchema = z.object({
   status: VerifyStatusSchema,

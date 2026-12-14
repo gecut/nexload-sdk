@@ -53,13 +53,15 @@ test("beginVerify output is a discriminated union on state", () => {
 
 test("claimTasks task carries tries, updatedAt, claimedAt and the payable amount", () => {
   const task = {
-    taskId: "t", kind: "settle", attemptId: "a", methodType: "mock", mode: "sandbox",
+    taskId: "t", kind: "deliver", attemptId: "a", methodType: "mock", mode: "sandbox",
     sealedCredentials: null, authority: "x", payable: { amount: 1000, unit: "IRR" }, payload: {}, tries: 0, updatedAt: now, claimedAt: now,
   };
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [task] }).success, true);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, tries: undefined }] }).success, false);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, payable: undefined }] }).success, false);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, claimedAt: undefined }] }).success, false);
+  // Provider refunds run as `cancel` or `update`; there is no `refund` or `settle` task.
+  for (const kind of ["refund", "settle"]) assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, kind }] }).success, false, kind);
 });
 
 test("root entry does not import payload", async () => {

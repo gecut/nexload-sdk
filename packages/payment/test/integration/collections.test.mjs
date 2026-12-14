@@ -8,11 +8,11 @@ import { createLocalReq } from "payload";
 
 import { generateKeyPairSync } from "node:crypto";
 
+import { transition } from "@nexload-sdk/payload-db";
 import { createSealer } from "@nexload-sdk/seal";
 import { createOpener } from "@nexload-sdk/seal/open";
 
 import { isPaymentError, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
-import { transition } from "../../dist/payload/index.js";
 
 import { createPaymentTestPayload } from "./fixture.mjs";
 
