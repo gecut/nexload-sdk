@@ -1,263 +1,307 @@
 # `@nexload-sdk/sms` — design
 
-Date: 2026-12-14 · Status: draft, awaiting approval
+Date: 2026-12-14 · Revision 2 (modeled on `@nexload-sdk/payment`, uses `@nexload-sdk/seal`)
+Status: draft, awaiting approval
 
 ## Intent
 
 Every Gecut / nexload project re-implements transactional SMS. The most complete version lives in
 `persianpartshop.ir` (`apps/cms/src/modules/sms/`, `collections/sms-queue/`, `lib/committed-sms.ts`):
-a Postgres-only queue with `SKIP LOCKED` claims, retries, a retry endpoint and an admin log, but
-Kavenegar-only, with the API key in env and template names hard-coded in an enum.
+a Postgres-only `SKIP LOCKED` queue with retries, a retry endpoint and an admin log. It supports
+Kavenegar only, keeps the API key in env, hard-codes template names in an enum, and patches Payload's
+transaction internals to send after commit.
 
-`@nexload-sdk/sms` extracts that into a reusable package that:
+`@nexload-sdk/sms` turns that into a reusable package built **the same way as
+`@nexload-sdk/payment`**: the same CMS/API split, entry points, adapter descriptor pattern, operations
+contract, worker shape, error style and sealed credentials. A project that knows payment already
+knows sms.
 
-- supports several providers (Kavenegar and Melipayamak first),
-- lets an admin pick the active provider and enter its credentials in the Payload admin panel,
-  without a deploy,
-- keeps a send queue and an auditable log in the panel,
-- follows the same architecture as `@nexload-sdk/payment`, so a project that knows one knows both.
-
-Value: queue/retry/log code written and tested once; provider switch without deploy (provider down,
-credit exhausted); auditable history; one consistent SDK shape.
-
-## Goals
-
-1. Template-based (pattern) transactional SMS: OTP and system notifications.
-2. Templates and their per-provider mapping defined in code, typed end to end.
-3. One active provider per project at a time, chosen by an admin in the panel.
-4. Queued sending with retries for notifications; immediate sending for OTP.
-5. Every message, queued or immediate, appears in an admin log with status, attempts, provider,
-   provider message id and last error.
-6. Provider credentials unreadable by CMS and its database (sealed, as in payment).
-7. Data model that allows automatic failover later without migration pain.
-
-## Non-goals (this release)
-
-- Free-text (non-pattern) SMS, bulk or marketing sends, inbound SMS.
-- Delivery reports from the operator. `sent` means "accepted by the provider". The provider message
-  id is stored so delivery status can be added later.
-- Automatic failover between providers (designed for, not built).
-- Running the send worker inside the CMS process (a later second runner may use the same contract).
-- Admin-defined templates.
-
-## Anti-goals
-
-- CMS making outbound calls or ever holding plaintext credentials.
-- OTP waiting on a queue tick.
-- An SMS sent for a write that was rolled back (the order was not saved, the SMS still went out).
-- OTP codes or other sensitive tokens readable in the admin panel, MCP output or logs.
-- Raw, Postgres-only SQL in the package. Claims reuse payment's drizzle-based lease transitions
-  (`packages/payment/src/payload/db/transitions.ts`), so the package supports Payload's SQL
-  adapters (Postgres, SQLite) exactly as payment does. MongoDB is not supported.
-- Patching Payload's transaction internals (what `committed-sms.ts` does today).
-
-## Constraints
-
-- Monorepo rules (`AGENTS.md`): ESM, `src/` only, bundler from `tools/bundler`, logging only via
-  `@nexload-sdk/logger` (load the `logger` skill), never `console.*`.
-- Same peer ranges as payment: `payload >=3.85 <4`, `zod >=4.2 <5`, Node `>=20.9`.
-- Reuses `@nexload-sdk/payload-operations` for the CMS↔API contract and
-  `@nexload-sdk/payload-hooks` where payment does.
-
-## Approaches considered
-
-1. **CMS/API split, like payment (chosen).** CMS owns state (providers, sealed credentials, message
-   queue/log) and makes no outbound calls. An API service claims queued messages through contract
-   operations, opens credentials and sends. OTP is sent immediately by the API and logged to CMS.
-   Same architecture, keys and credentials cache as payment. Cost: the project needs an API service.
-2. **Everything in CMS, like persianpartshop.** Plugin plus in-process worker; credentials encrypted
-   with a symmetric env key. Simplest, but inconsistent with payment, CMS holds the key and makes
-   outbound calls, and the current claim SQL is Postgres-only.
-3. **Runtime-agnostic core with a pluggable runner.** Worker runs in CMS or in a separate service.
-   Covers small projects too, but doubles the API surface, tests and security models to document.
-
-Chosen: **1**, by the user. Approach 3 can be added later as a second runner on top of 1's contract.
+Value:
+- queue, retry and log code written and tested once;
+- the provider switches from the admin panel without a deploy (provider down, credit exhausted);
+- an auditable send history in the panel;
+- one consistent SDK shape across packages.
 
 ## Decisions taken with the user
 
-- One active provider at a time; admin switches it in the panel. Failover later.
-- Templates and token names defined in code. The per-provider mapping (Kavenegar pattern name,
-  Melipayamak `bodyId`) is also in code, because the dev team creates templates in the provider
-  panels.
-- `sent` (accepted by provider) is enough for now; store the provider message id.
-- Architecture: approach 1.
+- Kavenegar and Melipayamak first. **One active provider at a time**, switched by an admin. Failover
+  later, designed for now.
+- Templates and token names are defined **in code**, typed. The per-provider mapping (Kavenegar
+  pattern name, Melipayamak `bodyId`) is also in code, because the dev team creates templates in the
+  provider panels.
+- `sent` means "accepted by the provider". Store the provider message id; no delivery reports yet.
+- Architecture: CMS/API split like payment (approach 1 below).
+- Credentials sealed with `@nexload-sdk/seal`, purpose `nexload:sms`, one key pair shared with
+  payment in the same project.
 
-## Design
+## Goals
 
-### Package shape
+1. Pattern (template) transactional SMS: OTP and system notifications.
+2. Typed templates: a missing or unknown token is a compile error.
+3. One active provider, chosen in the panel; activation refused when a template has no mapping for
+   that provider type.
+4. Queued sends with retries for notifications. Immediate sends for OTP.
+5. Every message, queued or immediate, in an admin log: status, attempts, provider, provider message
+   id, last error.
+6. Provider credentials unreadable by CMS, its database, backups and MCP output.
+7. A data model that allows failover later without a migration.
 
-Mirrors payment's entry points:
+## Non-goals (this release)
 
-| Entry | Runtime | Contents |
-| --- | --- | --- |
-| `@nexload-sdk/sms` | any | `defineSmsTemplates`, `defineSmsAdapter`, adapter/descriptor types, errors, phone normalization, `smsContract` |
-| `@nexload-sdk/sms/payload` | CMS | `smsPlugin`, `enqueueSms(req, …)` |
-| `@nexload-sdk/sms/payload/client` | CMS admin | credentials field, retry action (if custom components are needed) |
-| `@nexload-sdk/sms/server` | API (Node) | `createSmsServer` / worker, `sendSmsNow` |
-| `@nexload-sdk/sms/adapters/kavenegar` | API | Kavenegar adapter + descriptor |
-| `@nexload-sdk/sms/adapters/melipayamak` | API | Melipayamak adapter + descriptor |
+- Free-text, bulk or marketing SMS; inbound SMS.
+- Delivery reports from the operator.
+- Automatic failover.
+- Running the worker inside the CMS process.
+- Admin-defined templates.
+- Generating, storing or checking OTP codes (the project owns that; sms only sends).
+- MongoDB (payment supports SQL adapters only; sms reuses its lease primitives).
 
-A `mock` adapter ships in the core, like payment's, and replaces persianpartshop's `DISABLE_SMS`
-switch. It logs through the injected logger and never calls the network.
+## Anti-goals
 
-### Templates (shared module, imported by CMS and API)
+- CMS making outbound calls or holding plaintext credentials.
+- OTP waiting on a queue tick.
+- An SMS sent for a write that was rolled back.
+- OTP codes or other sensitive tokens readable in the panel, MCP output or logs.
+- Raw SQL, or patching Payload's transaction internals (what `committed-sms.ts` does today).
+- `console.*` anywhere (logging through `@nexload-sdk/logger`; load the `logger` skill).
+
+## Approaches considered
+
+1. **CMS/API split, like payment (chosen).** CMS owns state and makes no outbound calls; API claims
+   work through contract operations, opens credentials and sends. Cost: the project needs an API
+   service.
+2. **Everything in CMS, like persianpartshop.** Simplest, but CMS holds the key and calls out, and
+   the current claim SQL is Postgres-only.
+3. **Runtime-agnostic core with a pluggable runner.** Covers projects without an API, but doubles the
+   surface and the security models. Can be added later as a second runner on approach 1's contract.
+
+## Mapping to payment
+
+| Payment | SMS |
+| --- | --- |
+| `@nexload-sdk/payment` (universal) | `@nexload-sdk/sms`: `defineSmsTemplates`, `defineSmsAdapterDescriptor`, `defineSmsAdapter`, `mockSmsDescriptor`, `kavenegarDescriptor`, `melipayamakDescriptor`, `smsContract`, `SmsError` + codes, `SMS_SEAL_PURPOSE`, adapter types |
+| `@nexload-sdk/payment/payload` | `@nexload-sdk/sms/payload`: `smsPlugin`, `enqueueSms` |
+| `@nexload-sdk/payment/payload/client` | `@nexload-sdk/sms/payload/client`: re-exported `SealedCredentialsField`, retry action, saved filters |
+| `@nexload-sdk/payment/server` | `@nexload-sdk/sms/server`: `createSmsServer` (worker + `sendNow`) |
+| `@nexload-sdk/payment/server/adapters` | `@nexload-sdk/sms/server/adapters`: `mockSmsAdapter`, `kavenegarAdapter`, `melipayamakAdapter` |
+| `@nexload-sdk/payment/testing` | `@nexload-sdk/sms/testing`: `runSmsAdapterContract` fixtures runner |
+| `AdapterDescriptor` / `defineAdapterDescriptor` / `defineAdapter` | same pattern: descriptor (type, credentials schema, mapping schema) separate from implementation |
+| `payment-methods` collection | `sms-providers` |
+| `payment-tasks` + `queueTask(req, …)` | `sms-messages` + `enqueueSms(req, …)` |
+| `paymentContract` ops `claimTasks` / `reportTask` | `smsContract` ops `claimMessages` / `reportMessage` / `getActiveProvider` / `recordImmediate` |
+| `claimLease`, `endLease`, `transition` (`payload/db/transitions.ts`) | the same primitives, shared (see Open decision) |
+| `PaymentError` + `paymentErrorMessagesFa` + contract error definitions | `SmsError` + `smsErrorMessagesFa` + contract error definitions |
+| `paymentPlugin({ sealPublicKey, serviceToken, isAdmin, methodTypes, logger })` | `smsPlugin({ sealPublicKey, serviceToken, isAdmin, providerTypes, templates, logger })` |
+| `createPaymentServer({ cms, sealPrivateKeys, adapters, logger, credentialsTtlMs })` | `createSmsServer({ cms, sealPrivateKeys, adapters, templates, logger, credentialsTtlMs })` |
+| `PaymentWorker { tick, stop }`, `WorkerOptions { intervalMs, leaseMs }` | `SmsWorker { tick, stop }`, same options |
+| `retry-task` admin endpoint + `TaskRetryAction` | `retry-message` endpoint + `MessageRetryAction` |
+| `nexload:payment` seal purpose | `nexload:sms` |
+
+## Templates (shared module, imported by CMS and API)
 
 ```ts
-export const templates = defineSmsTemplates({
+import { defineSmsTemplates } from "@nexload-sdk/sms";
+import { kavenegarDescriptor, melipayamakDescriptor } from "@nexload-sdk/sms";
+
+export const templates = defineSmsTemplates([kavenegarDescriptor, melipayamakDescriptor], {
   otp: {
     tokens: ["token"],
     sensitive: true,
-    providers: {
-      kavenegar: { pattern: "otp" },
-      melipayamak: { bodyId: 123456 },
-    },
+    providers: { kavenegar: { pattern: "otp" }, melipayamak: { bodyId: 123456 } },
   },
   "admin-new-order": {
     tokens: ["token", "token10"],
-    providers: {
-      kavenegar: { pattern: "admin-new-order" },
-      melipayamak: { bodyId: 123457 },
-    },
+    optional: ["token10"],
+    providers: { kavenegar: { pattern: "admin-new-order" }, melipayamak: { bodyId: 123457 } },
   },
 });
 ```
 
-- A template may declare `optional: ["token10"]`. A missing optional token is left out for
-  Kavenegar and sent as an empty string for Melipayamak (which joins tokens by position, so a gap
-  must not shift the rest). *(builder's call)*
-- The templates module imports only descriptors (no network code), so CMS can import it for the
-  activation guard. Descriptors live apart from adapter implementations, as in payment.
-- Token names are typed: `enqueueSms(req, { template: "admin-new-order", to, tokens: { token, token10 } })`
-  fails to compile on a missing or unknown token.
-- `providers` keys are adapter types. Each adapter's descriptor declares the zod schema of its
-  mapping entry (Kavenegar: `pattern`; Melipayamak: `bodyId` and token order).
-- `sensitive: true` marks tokens that must never be readable after sending (see Privacy).
+- Each descriptor declares the zod schema of its mapping entry; `defineSmsTemplates` validates every
+  mapping at definition time and keys the types off the descriptors given.
+- Typed calls: `enqueueSms(req, { template: "admin-new-order", to, tokens: { token } })`.
+- `optional` tokens: left out for Kavenegar; sent as `""` for Melipayamak, which joins tokens by
+  position, so a gap must not shift the rest.
+- `sensitive: true`: tokens hidden from reads and cleared after the send (see Privacy).
+- The module imports descriptors only, never adapter implementations, so CMS can import it.
 
-### Adapters
+## Adapters
 
-Like payment's `AdapterDescriptor` / `AdapterImplementation`, reduced to SMS:
+Descriptor (universal entry), like payment's:
 
-- Descriptor: `type`, `credentials` zod schema (rendered as the admin form, as in payment),
-  `mapping` zod schema, optional `testCredentials`.
-- Implementation: `send(ctx)` where `ctx` carries opened credentials, the template's mapping entry,
-  normalized receptor, tokens, `fetch`, `signal`, `logger`.
-- Result: `{ status: "sent", messageId? }` or `{ status: "failed", code, message }` for a permanent
-  rejection (invalid number, unknown template, invalid token). A thrown error is transient and is
-  retried. Insufficient credit and provider outage are transient, so switching provider in the panel
-  lets pending retries go out through the new one.
-- Each adapter owns its token sanitizing. Kavenegar: Persian/Arabic digits to ASCII, strip control
-  and zero-width characters (ZWNJ causes error 431), no spaces in `token`/`token2`/`token3`, up to 5
-  spaces in `token10`, 8 in `token20` (from persianpartshop's `sanitizeToken`). Melipayamak: tokens
+```ts
+type SmsAdapterDescriptor<C, M> = {
+  type: string;                 // /^[a-z][a-z0-9-]*$/
+  credentials: C;               // zod object, rendered in the panel by SealedCredentialsField
+  mapping: M;                   // zod schema of a template's per-provider entry
+  testCredentials?(c): boolean; // e.g. a sandbox key
+};
+```
+
+Implementation (server entry):
+
+```ts
+type SmsAdapterImplementation = {
+  send(ctx: SmsAdapterContext): Promise<SendResult>;
+  redact(raw: unknown): unknown;
+};
+type SmsAdapterContext = {
+  credentials; mapping; receptor: string; tokens: Record<string, string>;
+  sender?: string; fetch: typeof fetch; signal: AbortSignal; logger: Logger;
+};
+type SendResult =
+  | { status: "sent"; messageId?: string; providerData?: unknown }
+  | { status: "failed"; failureCode: SmsErrorCode | string; providerData?: unknown };
+```
+
+- A thrown error is transient and retried (like payment's `TaskResult` contract). `failed` is a
+  permanent rejection: invalid number, unknown template, invalid token.
+- Insufficient credit and provider outage are transient, so after an admin switches provider, the
+  pending retries go out through the new one.
+- Each adapter owns token sanitizing. Kavenegar (from persianpartshop's `sanitizeToken`): Persian and
+  Arabic digits to ASCII, strip control and zero-width characters (ZWNJ causes error 431), no spaces
+  in `token`/`token2`/`token3`, at most 5 spaces in `token10`, 8 in `token20`. Melipayamak: tokens
   joined in mapping order.
-- `redact(raw)` for provider responses before they are stored, as in payment.
-- Timeouts via `AbortSignal` (persianpartshop uses 5 s for Kavenegar).
+- Timeouts through the worker's deadline, like payment's `withDeadline` (persianpartshop: 5 s).
+- `mockSmsAdapter` records sends in memory and never calls the network; it replaces
+  persianpartshop's `DISABLE_SMS`. It logs through the injected logger, never `console`.
+- `runSmsAdapterContract` in `./testing` runs recorded HTTP fixtures against an adapter, like
+  payment's `runAdapterContract`.
 
-### CMS collections
+## CMS
 
-**`sms-providers`** (like payment's `methods`): `type` (select from registered descriptors),
-`title`, `sealedCredentials` (sealed in the browser/admin with the API public key, never opened in
-CMS), `sender` (optional line number; Kavenegar lookup does not need one), `active` (checkbox).
+### `smsPlugin(options)`
 
-- Exactly one provider may be active. Activating one deactivates the others in the same write.
-- Activation is refused, with a clear admin error, when the provider's type has no mapping for some
-  template in `templates`. The plugin receives `templates` to check this.
-- `priority` is not added now; failover will add it.
+| Option | Required | Meaning |
+| --- | --- | --- |
+| `sealPublicKey` | yes | SPKI PEM, the same `NEXLOAD_SEAL_PUBLIC_KEY` payment uses. |
+| `serviceToken` | yes | At least 32 characters; API sends it as `Authorization: Bearer`. |
+| `isAdmin` | yes | Who is an SMS admin. |
+| `providerTypes` | yes | Descriptors offered in the panel. |
+| `templates` | yes | The shared templates module (activation guard, select options). |
+| `logger` | no | Child of `@nexload-sdk/logger`, like payment. |
 
-**`sms-messages`** (queue and log in one collection, like persianpartshop's `sms-queue`):
-`template`, `receptor` (normalized), `tokens` (json), `status`, `mode` (`queued` | `immediate`),
-`provider` (relation, the provider of the latest attempt), `providerType` (snapshot),
-`attempts`, `nextAttemptAt`, `claimedAt` (lease), `sentAt`, `providerMessageId`, `lastError`.
+Options are validated at config time with `TypeError`s, as `resolvePaymentOptions` does.
 
-Statuses: `queued` → `claimed` → `sent` | `queued` again with `nextAttemptAt` (transient failure,
-attempts left) | `failed` (permanent, or attempts exhausted). Immediate sends are written directly
-as `sent` or `failed`.
+### `sms-providers` collection (like `payment-methods`)
 
-Access: create via the package only; admins read; admins may only trigger "retry" (failed → queued,
-attempts reset) through an endpoint, as in persianpartshop's `_retry-sms.endpoint.ts`; delete per
-the project's `isAdmin`. The plugin takes `isAdmin(req)` like payment.
+Fields: `type` (select of `providerTypes`), `title`, `sender` (optional line number; Kavenegar lookup
+needs none), `isActive`, and the three fields from
+`sealedCredentialsField({ purpose: SMS_SEAL_PURPOSE, schemas, discriminatorField: "type",
+clientComponent: "@nexload-sdk/sms/payload/client#SealedCredentialsField", rejectInput: → SmsError })`.
 
-### Enqueue and transactions
+- Exactly one provider may be active. Activating one deactivates the others in the same transaction.
+- Activation is refused with `SmsError("PROVIDER_UNMAPPED", { type, templates })` when some template
+  has no mapping for the provider's type.
+- No `priority` field yet; failover adds it.
 
-`enqueueSms(req, …)` inserts the `sms-messages` row on `req`'s transaction (exactly how payment's
-`queueTask` works). If the surrounding write rolls back, the row never exists, so no SMS goes out
-for a rolled-back write. This removes the need for `committed-sms.ts`. The worker sees the row only
-after commit.
+### `sms-messages` collection (queue and log, like `payment-tasks` plus persianpartshop's `sms-queue`)
 
-Invalid receptor after normalization: no row is written and `enqueueSms` returns a result saying so
-(persianpartshop silently returns; the package should make it visible to the caller).
+`template`, `receptor` (normalized), `tokens` (json), `mode` (`queued` | `immediate`), `status`,
+`tries`, `nextAttemptAt`, `claimedAt` (lease), `provider` (relation), `providerType` (snapshot),
+`providerMessageId`, `sentAt`, `lastError` (code only).
 
-### Contract operations (CMS, called by API with the service token)
+Status: `queued` → `claimed` → `sent` | `queued` again with `nextAttemptAt` (transient failure, tries
+left) | `failed` (permanent, or tries exhausted). Immediate sends are written directly as `sent` or
+`failed`.
 
-Defined with `payload-operations`, like `paymentContract`:
+Access: rows are created only by the package; admins read; a `retry-message` admin endpoint resets
+`failed` to `queued` (like payment's `retry-task`) and refuses sensitive messages; delete per
+`isAdmin`. Saved filters like payment's (failed, queued, today).
 
-- `claimMessages({ limit, leaseMs })`: picks `queued` messages whose `nextAttemptAt` is due, and
-  `claimed` ones whose lease expired, oldest first, and claims each with a conditional update
-  (payment's `claimLease`). Returns each with the active provider's `providerId`, `providerType`,
-  sealed credentials and the template name. Delivery is at least once.
-- `reportMessage({ id, claimedAt, providerId, providerType, result })`: only the current lease
-  holder's report counts. CMS stores the provider it is told, so the log stays right when an admin
-  switches or deletes a provider mid-lease (payment snapshots its method on the attempt for the same
-  reason). Applies the status transition and backoff.
-- Backoff: CMS stores `nextAttemptAt` and the claim filters on it. This differs from payment, whose
-  worker skips tasks by `2^tries × 30s` since `updatedAt`; filtering in the claim avoids claiming
-  rows only to skip them. *(builder's call)*
-- Operations are prefixed (`sms.claimMessages`, …) so they never collide with payment's on one CMS.
-- `getActiveProvider()`: type and sealed credentials, for immediate sends.
-- `recordImmediate({ template, receptor, tokens, result, providerId })`: logs an immediate send.
+### `enqueueSms(req, input)`
 
-No active provider: claims return nothing to send and the messages stay `queued`; `getActiveProvider`
-returns a typed "no provider" error that `sendSmsNow` surfaces.
+Inserts the row on `req`'s transaction, exactly like payment's `queueTask`. If the surrounding write
+rolls back, the row never exists. This removes the need for `committed-sms.ts`. Returns
+`{ queued: true, id }`, or `{ queued: false, reason: "invalid-receptor" }` when the number does not
+normalize (persianpartshop returns silently; the caller should see it).
 
-### API side
+Phone normalization uses `normalizeIranMobile` / `validateIranMobile` from `@nexload-sdk/persian`.
 
-- `createSmsServer({ contract client, sealPrivateKeys, adapters, templates, logger })` returns a
-  worker with `tick()` and a start/stop loop (same shape as payment's worker; projects may drive
-  `tick()` from their own scheduler).
-- `sendSmsNow({ template, to, tokens })`: fetches the active provider (cached briefly), opens the
-  credentials through the credentials cache, sends, then calls `recordImmediate`. A failed record
-  call is logged and does not fail the send. Used for OTP.
-- Credentials opened through a cache like payment's `createCredentialsCache`.
+### Operations (`smsContract`, defined with `payload-operations` like `paymentContract`)
 
-### Privacy
+Names are prefixed so both contracts can live on one CMS.
 
-- For `sensitive` templates, `tokens` is hidden from admin/MCP reads by field access and cleared
-  once the message is `sent` or `failed`. Immediate sends store sensitive tokens redacted. The admin
-  retry endpoint refuses sensitive messages (their tokens are gone; an expired OTP should not be
-  resent anyway).
-- Receptor shown masked in logs (`0912***4567`), as persianpartshop's `maskPhone` does.
-- Credentials never logged; provider responses passed through `redact` before storage.
+- `sms.claimMessages({ limit, leaseMs })`: due `queued` rows (`nextAttemptAt` passed) and `claimed`
+  rows with an expired lease, oldest first, each claimed with `claimLease`. Returns each with the
+  active provider's `providerId`, `providerType`, `sender` and sealed credentials. No active provider:
+  nothing is claimed.
+- `sms.reportMessage({ id, claimedAt, providerId, providerType, result })`: only the current lease
+  holder's report counts (`endLease`). CMS stores the provider it is told, so the log stays right when
+  an admin switches or deletes a provider mid-lease. Applies the transition and backoff.
+- `sms.getActiveProvider()`: for immediate sends; `SmsError("NO_ACTIVE_PROVIDER")` when there is none.
+- `sms.recordImmediate({ template, receptor, tokens, providerId, providerType, result })`.
 
-### Phone normalization
+Backoff: CMS stores `nextAttemptAt` and the claim filters on it. This differs from payment, whose
+worker skips tasks by `2^tries × 30 s` since `updatedAt`; filtering in the claim avoids claiming rows
+only to skip them. Defaults: 3 tries, 30 s base, doubling (builder may tune).
 
-Reuse `normalizeIranMobile` / `validateIranMobile` from `@nexload-sdk/persian`
-(`packages/persian/src/mobile/index.ts`), which already covers what persianpartshop's
-`normalizeReceptor` does. A `maskPhone` helper is added in the SMS core.
+## API
 
-### OTP ownership
+```ts
+const sms = createSmsServer({
+  cms,                                   // operations client for smsContract, with the service token
+  sealPrivateKeys: [env.NEXLOAD_SEAL_PRIVATE_KEY],
+  adapters: [kavenegarAdapter, melipayamakAdapter],
+  templates,
+  logger,
+});
 
-The package only sends. Generating, storing and checking OTP codes stays in the project. For
-persianpartshop, the migration note moves the send from the CMS `otps` hook to the API.
+sms.worker({ intervalMs: 10_000 }).start(); // or call tick() from the project's scheduler
+await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" } });
+```
 
-### Testing
+- Credentials opened with `createOpener({ purpose: SMS_SEAL_PURPOSE, cacheTtlMs })` and mapped
+  from `SealError` to `SmsError` exactly as payment's `credentialsFor` does (no `cause`).
+- `sendNow` fetches the active provider (cached briefly), sends, then calls `recordImmediate`. A
+  failed record call is logged and does not fail the send. Used for OTP.
+- Errors from CMS operations become `SmsError`, like payment's `callCms`.
+- Adapter errors are logged with redacted fields only, like payment's `adapterErrorFields`.
 
-Like payment (`node:test`): template typing, each adapter's request shape and sanitizing against
-recorded provider responses, status machine and backoff, lease claims under two concurrent workers,
-activation guard, rollback-means-no-row, sensitive-token clearing.
+## Errors
 
-### Docs
+`SmsError` with codes, Persian messages (`smsErrorMessagesFa`) and contract error definitions,
+following `PaymentError`. Initial codes: `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`,
+`NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `PROVIDER_ERROR`, `PROVIDER_TIMEOUT`, `INVALID_RECEPTOR`,
+`INVALID_TOKENS`, `TEMPLATE_UNKNOWN`, `MESSAGE_NOT_FOUND`, `INVALID_TRANSITION`.
 
-Package `README.md`, `docs/packages/` guide, docs site page, and a skill if payment's skills pattern
-applies. A migration note for persianpartshop (OTP moves from the CMS `otps` hook to the API).
+## Privacy
+
+- Sensitive templates: `tokens` hidden from admin and MCP reads by field access, cleared once the row
+  is `sent` or `failed`; immediate sends store them redacted.
+- Receptor masked in logs (`0912***4567`).
+- Credentials never logged; provider responses go through `redact` before storage.
+
+## Testing
+
+`node:test`, like payment: unit (template typing and validation, each adapter against recorded
+provider responses through `runSmsAdapterContract`, sanitizing, error mapping), integration on SQLite
+like payment's suite (enqueue on transaction and rollback, lease claims with two workers, switch
+provider mid-lease, activation guard, retry endpoint, sensitive clearing, immediate send log).
+
+## Documentation and skills
+
+Package README in payment's style, `docs/packages/sms.md`, `apps/docs` pages wired like payment's,
+skills following payment's split (`sms-cms`, `sms-api`, `sms-adapter`, plus a router row), a
+changeset, and a migration note for persianpartshop (OTP send moves from the CMS `otps` hook to the
+API; `committed-sms.ts` and the `sms-queue` collection go away).
 
 ## Failover later (not built)
 
-Already in place: the per-message `provider` field, transient vs permanent results, and per-type
-mapping for every template. Failover adds a `priority` on providers and lets the worker pick the
-next provider after a transient failure.
+Already in place: per-message `provider`, transient vs permanent results, a mapping per type for every
+template. Failover adds `priority` on providers and lets the worker try the next provider after a
+transient failure.
+
+## Open decision
+
+The lease primitives (`claimLease`, `endLease`, `transition`, `withTransaction` in
+`packages/payment/src/payload/db/transitions.ts`) are generic drizzle helpers. Only their error text
+names payment. SMS needs the same. Copying ~230 lines of concurrency code would fork it. Proposal:
+move them to a shared place both packages import, as a small refactor of payment done first (like
+seal was).
 
 ## Left to the builder
 
-Exact operation, field and option names; backoff numbers and max attempts (persianpartshop: 2
-attempts, 30 s); lease length; worker batch size and concurrency; whether custom admin components
-are needed or plain Payload fields suffice; Melipayamak endpoint choice (verify against its current
-REST docs).
+Exact field and option names beyond those above; backoff numbers; lease length; batch size and
+concurrency; Melipayamak endpoint choice (verify against its current REST docs); admin component
+details.
