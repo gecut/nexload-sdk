@@ -35,9 +35,8 @@ widely used library instead of custom crypto, no custom CLI, fewer env variables
 - Key management services, HSMs, envelope encryption with stored data keys.
 - Symmetric "CMS can decrypt" mode.
 - Backward compatibility with payment's `v1.<kid>.<epk>.<nonce>.<ct>` format. Payment is `0.0.0`
-  and unpublished; this design assumes no sealed payment credentials exist in a production database.
-  *(Assumption stated in conversation, not yet confirmed by the user. If it is wrong, add a v1
-  opener to payment only; the seal package stays v1-free.)*
+  and unpublished, and the user confirmed (2026-12-14) that no sealed payment credentials exist in
+  any real database. The v1 format is replaced outright.
 - A keygen CLI. `openssl` generates the keys.
 
 ## Anti-goals
