@@ -15,7 +15,7 @@ test("normalizeReceptor rejects anything else", () => {
   }
 });
 
-test("maskReceptor keeps the first 4 and last 4 digits", () => {
-  assert.equal(maskReceptor("09121234567"), "0912***4567");
+test("mask keeps only 09 and the last 4 digits", () => {
+  assert.equal(maskReceptor("09121234567"), "09*****4567");
   assert.equal(maskReceptor("123"), "***");
 });

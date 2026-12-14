@@ -169,7 +169,8 @@ export async function deliver(runtime: SmsRuntime, provider: DeliveryProvider, m
   try {
     const template = runtime.templates.get(message.template);
 
-    if (!template) return { kind: "failed", code: "TEMPLATE_UNKNOWN" };
+    // CMS accepted this template but this API does not know it: a deploy-order gap, so the message waits (held) instead of failing.
+    if (!template) return { kind: "retry", code: "TEMPLATE_NOT_DEPLOYED" };
 
     let tokens: Record<string, string>;
 

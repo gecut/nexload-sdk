@@ -31,11 +31,19 @@ test("exactly four prefixed operations", () => {
 
 test("claimMessages output carries the provider once, or null", () => {
   const provider = { providerId: "p", providerType: "mock", sealedCredentials: "x" };
-  const message = { messageId: "1", template: "otp", receptor: "09121234567", tokens: { token: "1" }, tries: 0, claimedAt: now };
+  const message = { messageId: "1", template: "otp", receptor: "09121234567", tokens: { token: "1" }, claimedAt: now };
 
   assert.equal(ops.claimMessages.output.safeParse({ provider, messages: [message] }).success, true);
   assert.equal(ops.claimMessages.output.safeParse({ provider: null, messages: [] }).success, true);
   assert.equal(ops.claimMessages.output.safeParse({ provider, messages: [{ ...message, claimedAt: undefined }] }).success, false);
+});
+
+test("claimed messages do not carry tries", () => {
+  const message = { messageId: "1", template: "otp", receptor: "09121234567", tokens: { token: "1" }, tries: 2, claimedAt: now };
+  const parsed = ops.claimMessages.output.safeParse({ provider: null, messages: [message] });
+
+  assert.equal(parsed.success, true);
+  assert.equal("tries" in parsed.data.messages[0], false);
 });
 
 test("operation errors carry HTTP statuses", () => {

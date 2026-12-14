@@ -17,7 +17,6 @@ export const ClaimedMessageSchema = z.object({
   template: z.string(),
   receptor: z.string(),
   tokens: TokensSchema,
-  tries: z.number().int().nonnegative(),
   /** The lease this claim holds; `reportMessage` must send it back. */
   claimedAt: z.iso.datetime(),
 });

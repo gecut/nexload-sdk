@@ -23,8 +23,8 @@ const PERMANENT: Readonly<Record<number, SmsErrorCode>> = {
   35: "INVALID_RECEPTOR",
 };
 
-/** Codes that point at the account (0 wrong username or password, 2 no credit): held until an admin fixes it. */
-const ACCOUNT = new Set([0, 2]);
+/** Codes that point at the account (0 wrong username or password, -110 a web service key is required, 2 no credit): held until an admin fixes it. */
+const ACCOUNT = new Set([0, -110, 2]);
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is stripped
 const CONTROL = /[\u0000-\u001F\u007F]/g;

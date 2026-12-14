@@ -8,8 +8,12 @@ import { ADMIN_GROUP, type CollectionContext } from "./shared.js";
 
 export const MESSAGES_SLUG = "sms-messages";
 
-/** Tokens of a sensitive message (OTP) are never readable through Payload: admin, REST, GraphQL or MCP. */
-const tokensReadable: FieldAccess = ({ doc }) => (doc as { sensitive?: unknown } | undefined)?.sensitive !== true;
+/**
+ * Tokens of a sensitive message (OTP) are never readable through Payload: admin, REST, GraphQL or MCP. Without a document
+ * (Payload checks the field that way before it runs a `where` on it) the answer is no: a query on `tokens` would otherwise
+ * let a reader guess an OTP code one value at a time.
+ */
+const tokensReadable: FieldAccess = ({ doc }) => doc !== undefined && (doc as { sensitive?: unknown }).sensitive !== true;
 
 /** Queue and log of every SMS. Rows are written only by the package; API's worker claims them with a lease on `claimedAt`. */
 export function messagesCollection({ access }: CollectionContext): CollectionConfig {

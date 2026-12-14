@@ -5,7 +5,7 @@ import { KAVENEGAR_TOKEN_NAMES, kavenegarDescriptor } from "../../adapter/kavene
 import { SmsError, type SmsErrorCode } from "../../core/errors.js";
 
 /** Kavenegar `verify/lookup`. The API key is a path segment: never log this URL. */
-export const KAVENEGAR_LOOKUP_URL = (apiKey: string): string => `https://api.kavenegar.com/v1/${encodeURIComponent(apiKey)}/verify/lookup.json`;
+const KAVENEGAR_LOOKUP_URL = (apiKey: string): string => `https://api.kavenegar.com/v1/${encodeURIComponent(apiKey)}/verify/lookup.json`;
 
 /** Statuses that reject this message for good. Every other non-200 status is transient (thrown). */
 const PERMANENT: Readonly<Record<number, SmsErrorCode>> = {

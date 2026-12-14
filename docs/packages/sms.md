@@ -32,16 +32,16 @@ API (createSmsServer) --smsContract + service token--> CMS
 - Only the current lease holder's `reportMessage` counts (`endLease` on the `claimedAt` it holds). A stale report changes nothing.
 - The provider stored on a message is the one the worker reports, so the log stays right after a switch. A deleted provider leaves `provider` empty and keeps `providerType`; the report does not fail on a foreign key.
 - `enqueueSms` inserts on the caller's `req`: a rolled-back write leaves no message.
-- Tokens of a sensitive template are never readable through Payload while queued, are `null` after `sent` or `failed`, and are stored as `"[redacted]"` for immediate sends. Sensitive messages cannot be retried from the admin.
+- Tokens of a sensitive template are never readable through Payload while queued, are `null` after `sent` or `failed`, and are stored as `"[redacted]"` for immediate sends. The `tokens` field refuses `where` queries. Sensitive messages and immediate sends cannot be retried from the admin.
 - A template is mapped for every active provider type.
-- Receptors are logged masked (`0912***4567`). Tokens, credentials and provider payloads are never logged.
+- Receptors are logged masked (`09*****4567`). Tokens, credentials and provider payloads are never logged.
 - Delivery is at-least-once. `claimLease` does not re-check `nextAttemptAt`; the candidate query does. A row claimed, sent and re-queued by another worker between candidate read and claim can go out one backoff early. A timed-out send may still reach the provider, so it can arrive twice.
 
 ## Jobs and worker
 
 - API runs one `sms.worker().start()` per deployment (or calls `tick()` from its scheduler).
 - Pass: `claimMessages` (due `queued` rows and `claimed` rows with an expired lease, oldest first, each claimed with `claimLease`), `deliver` (template and tokens check, adapter and mapping lookup, credentials open, send with a deadline), `reportMessage`.
-- Outcomes: unknown template or invalid tokens or a permanent provider rejection fail the message; a thrown adapter error and a timeout are retried up to `maxTries`; a provider setup problem (`PROVIDER_ACCOUNT`, `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED`) is held: it backs off up to `retry.maxHeldDelayMs` (10 min) without spending a try, counted in `heldTries`.
+- Outcomes: invalid tokens or a permanent provider rejection (including the provider's own `TEMPLATE_UNKNOWN`) fail the message; a thrown adapter error and a timeout are retried up to `maxTries`; a provider setup problem (`PROVIDER_ACCOUNT`, `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED`, `TEMPLATE_NOT_DEPLOYED` for a template CMS queued but this API does not know) is held: it backs off up to `retry.maxHeldDelayMs` (10 min) without spending a try, counted in `heldTries`.
 - Backoff `baseDelayMs x 2^(tries - 1)` (30 s, 60 s), capped at `retry.maxDelayMs` (10 min), at most 3 tries (`retry.maxTries` accepts 1 to 20), stored in `nextAttemptAt` so the claim filters on it.
 - `claims` counts claims since the last report; a report or an admin retry resets it. A row claimed `maxTries + 5` times without a report is set `failed` (`CLAIM_LIMIT`) by `claimMessages` instead of being claimed, so a report that always fails never re-sends forever.
 - The worker clips the provider failure code to 100 and the message id to 200 characters before reporting; a report CMS refuses is sent once more without `providerData`. A throwing adapter `redact` drops the provider answer and still reports `sent`.

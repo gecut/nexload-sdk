@@ -24,6 +24,7 @@ const errorDefinitions: Record<SmsErrorCode, ErrorDefinition> = {
   MESSAGE_NOT_FOUND: { message: "SMS message not found.", status: 404 },
   INVALID_TRANSITION: { message: "Status transition is not allowed.", status: 409 },
   PROVIDER_ACCOUNT: { message: "SMS provider account has a problem (credit, key or username).", status: 502 },
+  TEMPLATE_NOT_DEPLOYED: { message: "The API does not know this SMS template yet (deploy order).", status: 409 },
   CLAIM_LIMIT: { message: "SMS message was claimed too many times without a report.", status: 409 },
 };
 

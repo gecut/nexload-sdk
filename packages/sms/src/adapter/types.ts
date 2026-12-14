@@ -14,9 +14,10 @@ export type SmsAdapterDescriptor<T extends string = string, C extends z.ZodObjec
   credentials: C;
   /** Schema of one template's entry for this provider, for example `{ pattern }` or `{ bodyId }`. */
   mapping: M;
-  /** Method syntax on purpose: a specific descriptor must stay assignable to `AnySmsAdapterDescriptor`. */
-  testCredentials?(c: z.output<C>): boolean;
-  /** Extra check of a template against this provider. Returns an error message, or undefined when the template fits. */
+  /**
+   * Extra check of a template against this provider. Returns an error message, or undefined when the template fits.
+   * Method syntax on purpose: a specific descriptor must stay assignable to `AnySmsAdapterDescriptor`.
+   */
   checkTemplate?(template: SmsTemplateShape, mapping: z.output<M>): string | undefined;
 };
 

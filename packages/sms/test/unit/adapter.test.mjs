@@ -35,6 +35,6 @@ test("adapter needs send and redact", () => {
 
 test("mockSmsDescriptor", () => {
   assert.equal(mockSmsDescriptor.type, "mock");
-  assert.equal(mockSmsDescriptor.testCredentials({ apiKey: "test" }), true);
+  assert.equal("testCredentials" in mockSmsDescriptor, false);
   assert.equal(mockSmsDescriptor.mapping.safeParse({ template: "otp" }).success, true);
 });

@@ -7,7 +7,7 @@ import { claimLease, endLease } from "@nexload-sdk/payload-db";
 import { MESSAGES_SLUG } from "../collections/messages.js";
 import { type ActiveProvider, type MessageStatus, readActiveProvider, type StoredMessage } from "../messages/rows.js";
 
-export type ClaimedMessage = { messageId: string; template: string; receptor: string; tokens: Record<string, string>; tries: number; claimedAt: string };
+export type ClaimedMessage = { messageId: string; template: string; receptor: string; tokens: Record<string, string>; claimedAt: string };
 
 export type ClaimMessagesOptions = { maxTries: number; logger: Logger };
 
@@ -72,7 +72,6 @@ export async function claimMessages(req: PayloadRequest, input: { limit: number;
       template: message.template,
       receptor: message.receptor,
       tokens: readTokens(message.tokens),
-      tries: message.tries,
       claimedAt: now.toISOString(),
     });
   }

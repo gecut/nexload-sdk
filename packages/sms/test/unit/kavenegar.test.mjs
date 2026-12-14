@@ -45,6 +45,12 @@ runSmsAdapterContract(test, {
   ],
 });
 
+test("the lookup URL builder is not public", async () => {
+  const adapters = await import("../../dist/server/adapters/index.js");
+
+  assert.equal("KAVENEGAR_LOOKUP_URL" in adapters, false);
+});
+
 test("sanitizeKavenegarToken", () => {
   assert.equal(sanitizeKavenegarToken("token", "۱۲ ۳۴‌"), "1234");
   assert.equal(sanitizeKavenegarToken("token2", "a\nb\tc"), "abc");

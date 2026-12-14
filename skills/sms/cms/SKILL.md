@@ -40,7 +40,7 @@ Make Payload the single owner of SMS state. CMS stores providers (`sms-providers
 | Token names that a provider rejects | Kavenegar accepts `token`, `token2`, `token3`, `token10`, `token20`, with `token` required. `defineSmsTemplates` throws at startup otherwise. |
 | A template with no mapping for the active provider type | Activation is refused with `PROVIDER_UNMAPPED`. Add the mapping, or keep that provider inactive. |
 | Marking an OTP template without `sensitive: true` | Sensitive tokens are hidden from every Payload read, cleared after the send and stored redacted. Without it the code stays readable in the panel. |
-| Retrying an OTP from the admin | Refused (`INVALID_TRANSITION`): its tokens are cleared. Send a new OTP. |
+| Retrying an OTP or an immediate send from the admin | Refused (`INVALID_TRANSITION`): OTP tokens are cleared and an immediate send has no caller waiting. Send a new OTP. |
 | `isAdmin: () => true` | A real role check. It gates providers, the log and retry. |
 
 ## Providers

@@ -6,7 +6,7 @@ import { isHeldRetryCode, isSmsError, isSmsErrorCode, SmsError, smsErrorMessages
 const CODES = [
   "INVALID_CREDENTIALS", "SEAL_INVALID", "SEAL_KEY_UNKNOWN", "NO_ACTIVE_PROVIDER", "PROVIDER_UNMAPPED", "PROVIDER_ERROR",
   "PROVIDER_TIMEOUT", "INVALID_RECEPTOR", "INVALID_TOKENS", "TEMPLATE_UNKNOWN", "MESSAGE_NOT_FOUND", "INVALID_TRANSITION",
-  "PROVIDER_ACCOUNT", "CLAIM_LIMIT",
+  "PROVIDER_ACCOUNT", "CLAIM_LIMIT", "TEMPLATE_NOT_DEPLOYED",
 ];
 
 test("every code has a Persian message", () => {
@@ -15,8 +15,8 @@ test("every code has a Persian message", () => {
 });
 
 test("isHeldRetryCode marks provider setup problems only", () => {
-  for (const code of ["PROVIDER_ACCOUNT", "PROVIDER_UNMAPPED", "INVALID_CREDENTIALS", "SEAL_INVALID", "SEAL_KEY_UNKNOWN"]) assert.equal(isHeldRetryCode(code), true, code);
-  for (const code of ["PROVIDER_ERROR", "PROVIDER_TIMEOUT", "INVALID_TOKENS", "x"]) assert.equal(isHeldRetryCode(code), false, code);
+  for (const code of ["PROVIDER_ACCOUNT", "TEMPLATE_NOT_DEPLOYED", "PROVIDER_UNMAPPED", "INVALID_CREDENTIALS", "SEAL_INVALID", "SEAL_KEY_UNKNOWN"]) assert.equal(isHeldRetryCode(code), true, code);
+  for (const code of ["PROVIDER_ERROR", "PROVIDER_TIMEOUT", "INVALID_TOKENS", "TEMPLATE_UNKNOWN", "x"]) assert.equal(isHeldRetryCode(code), false, code);
 });
 
 test("SmsError carries code, Persian message and details", () => {
