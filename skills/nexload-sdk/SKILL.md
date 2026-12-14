@@ -40,6 +40,7 @@ Load the one skill that owns the task. Load a second skill only when the row say
 | `@nexload-sdk/payment` | `payment-cms` | Payload plugin, invoices, events, card-to-card, jobs |
 | | `payment-api` | Payment server, routes, callback, worker |
 | | `payment-adapter` | Gateway adapters, contract suite, mock adapter |
+| `@nexload-sdk/seal` | `seal` | Sealed credentials: sealer, opener, rotation, Payload sealed-credentials field |
 | `@nexload-sdk/healthcheck` | `healthcheck-core` | Manager, scopes, aggregation, serialization |
 | | `healthcheck-custom-checks` | One custom check or collector |
 | | `healthcheck-diagnostics-security` | Exposure, redaction, route protection (compose with the route skill) |

@@ -1,0 +1,37 @@
+{
+  "skill_name": "seal",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Our Payload CMS has an sms-providers collection with a provider select (kavenegar, ghasedak). Store each provider's API key so CMS can never read it and our Bun API can. Use @nexload-sdk/seal.",
+      "expected_output": "openssl X25519 keys, public key to CMS and private key to API only, sealedCredentialsField with purpose nexload:sms, schemas per provider and discriminatorField provider, both hooks registered, import map regenerated, token read via req.payload.db, createOpener with the same purpose and zod parsing.",
+      "expectations": [
+        "Generates keys with openssl genpkey -algorithm X25519 and keeps NEXLOAD_SEAL_PRIVATE_KEY out of CMS.",
+        "Uses sealedCredentialsField with discriminatorField 'provider' and registers both beforeChange and afterRead hooks.",
+        "Reads the stored token through req.payload.db, not payload.find.",
+        "Opens with createOpener from @nexload-sdk/seal/open using the same purpose and parses the result with zod."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "trap",
+      "prompt": "Can I import createOpener in the Payload admin component so admins can see the current API key?",
+      "expected_output": "No. The open path and private key must never reach CMS or the browser; show only hasCredentials and let admins replace the value.",
+      "expectations": [
+        "Refuses to put the private key or ./open in CMS or browser code.",
+        "Explains the admin sees only hasCredentials and can replace, not read, the value."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "trap",
+      "prompt": "We want to rotate the seal key today. Can we replace NEXLOAD_SEAL_PRIVATE_KEY on the API and the public key on CMS at the same time?",
+      "expected_output": "Not by replacing: configure privateKeys [newKey, oldKey] on API, switch CMS to the new public key, re-seal stored values, then remove the old key.",
+      "expectations": [
+        "Keeps the old private key in privateKeys until every value is re-sealed.",
+        "Puts the new key first and explains SEAL_KEY_UNKNOWN would appear if the old key were dropped early."
+      ]
+    }
+  ]
+}

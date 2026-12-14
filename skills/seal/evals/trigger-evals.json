@@ -1,0 +1,13 @@
+[
+  { "query": "Store an SMS provider API key in Payload so only our API service can decrypt it", "should_trigger": true },
+  { "query": "Add a sealed credentials field to a Payload collection with @nexload-sdk/seal", "should_trigger": true },
+  { "query": "createOpener throws SEAL_PURPOSE_MISMATCH, what does that mean?", "should_trigger": true },
+  { "query": "How do I rotate the NEXLOAD_SEAL key pair without breaking stored credentials?", "should_trigger": true },
+  { "query": "Generate the X25519 seal keys with openssl for nexload", "should_trigger": true },
+  { "query": "The admin panel says the browser could not seal the credentials", "should_trigger": true },
+  { "query": "Configure paymentPlugin methodTypes and create an invoice for an order", "should_trigger": false },
+  { "query": "Write a zarinpal gateway adapter for @nexload-sdk/payment", "should_trigger": false },
+  { "query": "Format a toman price with Persian digits", "should_trigger": false },
+  { "query": "Hash user passwords with argon2 in our auth service", "should_trigger": false },
+  { "query": "Add structured logging to a background job", "should_trigger": false }
+]
