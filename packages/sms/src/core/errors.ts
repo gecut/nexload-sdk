@@ -10,7 +10,8 @@ export type SmsErrorCode =
   | "INVALID_TOKENS"
   | "TEMPLATE_UNKNOWN"
   | "MESSAGE_NOT_FOUND"
-  | "INVALID_TRANSITION";
+  | "INVALID_TRANSITION"
+  | "PROVIDER_ACCOUNT";
 
 export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
   INVALID_CREDENTIALS: "اطلاعات اتصال به سرویس پیامک نامعتبر است.",
@@ -25,7 +26,20 @@ export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
   TEMPLATE_UNKNOWN: "الگوی پیامک شناخته نشد.",
   MESSAGE_NOT_FOUND: "پیامک پیدا نشد.",
   INVALID_TRANSITION: "تغییر وضعیت درخواستی مجاز نیست.",
+  PROVIDER_ACCOUNT: "حساب سرویس پیامک مشکل دارد (اعتبار، کلید یا نام کاربری).",
 };
+
+/**
+ * Retry codes caused by the provider setup, not by the message: the account (credit, key, username), credentials, the seal
+ * key or a missing template mapping. A retry with one of these is held: it waits with backoff but does not spend a try, so
+ * the queue survives until an admin fixes the setup or switches provider.
+ */
+const HELD_RETRY_CODES: ReadonlySet<string> = new Set<SmsErrorCode>(["PROVIDER_ACCOUNT", "PROVIDER_UNMAPPED", "INVALID_CREDENTIALS", "SEAL_INVALID", "SEAL_KEY_UNKNOWN"]);
+
+/** True for a retry code that should not count toward `maxTries` (see `HELD_RETRY_CODES`). */
+export function isHeldRetryCode(code: string): boolean {
+  return HELD_RETRY_CODES.has(code);
+}
 
 /**
  * Duck type for a SMS error: an `Error` named `SmsError` whose `code` is a known code.

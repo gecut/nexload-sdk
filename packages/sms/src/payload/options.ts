@@ -19,8 +19,11 @@ export type SmsPluginOptions = {
   providerTypes: readonly AnySmsAdapterDescriptor[];
   /** The shared templates module (`defineSmsTemplates`). */
   templates: AnySmsTemplates;
-  /** Default 3 tries, 30 s base delay doubling per try. */
-  retry?: { maxTries?: number; baseDelayMs?: number };
+  /**
+   * Default 3 tries, 30 s base delay doubling per try. A retry caused by the provider setup (account, credentials, seal key,
+   * mapping) is held instead: it does not spend a try and waits with the same backoff, capped at `maxHeldDelayMs` (default 10 min).
+   */
+  retry?: { maxTries?: number; baseDelayMs?: number; maxHeldDelayMs?: number };
   logger?: Logger;
 };
 
@@ -32,11 +35,13 @@ export type ResolvedSmsOptions = Readonly<{
   templates: AnySmsTemplates;
   maxTries: number;
   baseDelayMs: number;
+  maxHeldDelayMs: number;
   logger: Logger;
 }>;
 
 const DEFAULT_MAX_TRIES = 3;
 const DEFAULT_BASE_DELAY_MS = 30_000;
+const DEFAULT_MAX_HELD_DELAY_MS = 600_000;
 const MIN_SERVICE_TOKEN_LENGTH = 32;
 
 /** Validates plugin options at config time and fills in defaults. Throws `TypeError` on misconfiguration. */
@@ -77,6 +82,10 @@ export function resolveSmsOptions(options: SmsPluginOptions): ResolvedSmsOptions
   if (!Number.isInteger(maxTries) || maxTries < 1) throw new TypeError("smsPlugin: retry.maxTries must be a whole number of at least 1.");
   if (!(baseDelayMs > 0)) throw new TypeError("smsPlugin: retry.baseDelayMs must be positive.");
 
+  const maxHeldDelayMs = options.retry?.maxHeldDelayMs ?? DEFAULT_MAX_HELD_DELAY_MS;
+
+  if (!(maxHeldDelayMs >= baseDelayMs)) throw new TypeError("smsPlugin: retry.maxHeldDelayMs must be at least retry.baseDelayMs.");
+
   return Object.freeze({
     sealPublicKey,
     serviceToken,
@@ -85,6 +94,7 @@ export function resolveSmsOptions(options: SmsPluginOptions): ResolvedSmsOptions
     templates,
     maxTries,
     baseDelayMs,
+    maxHeldDelayMs,
     logger: (options.logger ?? rootLogger).child({ module: "sms.payload" }),
   });
 }

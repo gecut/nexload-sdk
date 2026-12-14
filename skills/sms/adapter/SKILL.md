@@ -39,7 +39,7 @@ CMS imports the descriptor to build the admin form and check template mappings. 
 
 | Mistake | Do this instead |
 |---|---|
-| Returning `failed` for no credit or an outage | `failed` is permanent. Insufficient credit, outages, rate limits and bad credentials throw, so retries go out after an admin switches provider. |
+| Returning `failed` for no credit or an outage | `failed` is permanent. Throw `SmsError("PROVIDER_ACCOUNT")` for no credit, a wrong key or username (held without spending tries) and any other error for outages and rate limits (retried up to `maxTries`). |
 | Throwing for an invalid number or an unknown template | Return `{ status: "failed", failureCode: "INVALID_RECEPTOR" }` (or `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`). |
 | Global `fetch` or ignoring `ctx.signal` | Use `ctx.fetch` and pass `ctx.signal`; the server enforces the deadline with it. |
 | Putting the API key in a URL you log | Never log the request URL or body. Adapter errors are logged by name and code only. |

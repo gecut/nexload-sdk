@@ -4,7 +4,7 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { endLease, withTransaction } from "@nexload-sdk/payload-db";
 
-import { SmsError } from "../../core/errors.js";
+import { isHeldRetryCode, SmsError } from "../../core/errors.js";
 import { MESSAGES_SLUG } from "../collections/messages.js";
 import { loadMessage, type MessageStatus, providerRef, type StoredMessage } from "../messages/rows.js";
 
@@ -17,13 +17,18 @@ export type ReportResult =
 
 export type ReportMessageInput = { messageId: string; claimedAt: string; providerId: string; providerType: string; result: ReportResult };
 
-export type ReportMessageOptions = { maxTries: number; baseDelayMs: number; logger: Logger };
+export type ReportMessageOptions = { maxTries: number; baseDelayMs: number; maxHeldDelayMs: number; logger: Logger };
 
 type Reported = { status: MessageStatus; applied: boolean; message?: StoredMessage };
 
 /** Delay before try `tries + 1`: `baseDelayMs × 2^(tries − 1)` (30 s, 60 s, ... with the defaults). */
 export function backoffMs(tries: number, baseDelayMs: number): number {
   return baseDelayMs * 2 ** Math.max(0, tries - 1);
+}
+
+/** Delay before held retry `heldTries`: the same doubling as `backoffMs`, never longer than `maxHeldDelayMs`. */
+export function heldBackoffMs(heldTries: number, baseDelayMs: number, maxHeldDelayMs: number): number {
+  return Math.min(maxHeldDelayMs, backoffMs(heldTries, baseDelayMs));
 }
 
 function sameInstant(a: string | null | undefined, b: string): boolean {
@@ -45,7 +50,12 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
   let data: { status: MessageStatus } & Record<string, unknown>;
 
   if (result.outcome === "sent") {
-    data = { status: "sent", tries, sentAt: now.toISOString(), lastError: null, providerMessageId: result.providerMessageId ?? null, providerData: result.providerData ?? null, ...provider, ...cleared };
+    data = { status: "sent", tries, heldTries: 0, sentAt: now.toISOString(), lastError: null, providerMessageId: result.providerMessageId ?? null, providerData: result.providerData ?? null, ...provider, ...cleared };
+  } else if (result.outcome === "retry" && isHeldRetryCode(result.code)) {
+    // A setup problem, not this message's: wait and try again without spending a try.
+    const heldTries = (message.heldTries ?? 0) + 1;
+
+    data = { status: "queued", heldTries, claimedAt: null, nextAttemptAt: new Date(now.getTime() + heldBackoffMs(heldTries, options.baseDelayMs, options.maxHeldDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
   } else if (result.outcome === "retry" && tries < options.maxTries) {
     data = { status: "queued", tries, claimedAt: null, nextAttemptAt: new Date(now.getTime() + backoffMs(tries, options.baseDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
   } else {
@@ -75,6 +85,8 @@ export async function reportMessage(req: PayloadRequest, input: ReportMessageInp
     log.info({ event: "sms.message.sent", ...fields, outcome: "success" }, "SMS sent");
   } else if (reported.status === "failed") {
     log.warn({ event: "sms.message.failed", ...fields, code: input.result.outcome === "sent" ? undefined : input.result.code, outcome: "failure" }, "SMS failed for good");
+  } else if (input.result.outcome === "retry" && isHeldRetryCode(input.result.code)) {
+    log.warn({ event: "sms.message.held", ...fields, code: input.result.code, heldTries: reported.message?.heldTries, outcome: "retry" }, "SMS held: the provider setup needs an admin");
   } else {
     log.debug({ event: "sms.message.retry_scheduled", ...fields, outcome: "retry" }, "SMS queued for retry");
   }

@@ -1,3 +1,4 @@
+import { isSmsError } from "../core/errors.js";
 import { adapterErrorFields, callCms, deliver, type SmsRuntime } from "./runtime.js";
 
 export type SmsWorkerOptions = { intervalMs?: number; leaseMs?: number };
@@ -35,11 +36,17 @@ async function pass(runtime: SmsRuntime, leaseMs: number): Promise<PassCounts> {
         ? { outcome: "sent" as const, ...(outcome.messageId === undefined ? {} : { providerMessageId: outcome.messageId }), ...(outcome.providerData === undefined ? {} : { providerData: outcome.providerData }) }
         : { outcome: outcome.kind, code: outcome.code };
 
-    counts[outcome.kind] += 1;
-
     try {
-      await callCms(runtime.cms.reportMessage({ messageId: message.messageId, claimedAt: message.claimedAt, providerId: provider.providerId, providerType: provider.providerType, result }));
+      const { status } = await callCms(runtime.cms.reportMessage({ messageId: message.messageId, claimedAt: message.claimedAt, providerId: provider.providerId, providerType: provider.providerType, result }));
+
+      // Count what CMS stored: a retry on the last try is stored as failed.
+      counts[status === "sent" ? "sent" : status === "failed" ? "failed" : "retry"] += 1;
     } catch (error) {
+      if (isSmsError(error) && error.code === "MESSAGE_NOT_FOUND") {
+        // An admin deleted the row mid-send: nothing to report to.
+        runtime.log.debug({ event: "sms.message.report_gone", messageId: message.messageId }, "SMS result not reported: the message was deleted");
+        continue;
+      }
       // The lease expires and the message is claimed again; the pass goes on with the next one.
       runtime.log.error({ event: "sms.message.report_failed", messageId: message.messageId, ...adapterErrorFields(error), outcome: "failure" }, "Could not report the SMS result to CMS");
     }

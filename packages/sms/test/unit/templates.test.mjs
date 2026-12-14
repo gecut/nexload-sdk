@@ -48,6 +48,7 @@ test("checkTokens fills optional tokens and refuses missing or unknown ones", ()
   assert.deepEqual(checkTokens(notice, { token: 42, token10: null }), { token: "42", token10: "" });
   assert.throws(() => checkTokens(notice, {}), code("INVALID_TOKENS"));
   assert.throws(() => checkTokens(notice, { token: "  " }), code("INVALID_TOKENS"));
+  assert.throws(() => checkTokens(notice, { token: "\u200c\u200b" }), code("INVALID_TOKENS"), "invisible characters only");
   assert.throws(() => checkTokens(notice, "token"), code("INVALID_TOKENS"));
 
   try {

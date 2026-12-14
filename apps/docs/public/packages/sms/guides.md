@@ -77,6 +77,7 @@ export default buildConfig({
 | `templates` | yes | none | The shared templates module. |
 | `retry.maxTries` | no | 3 | Tries before a message fails for good. |
 | `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
+| `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see the worker). At least `baseDelayMs`. |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
 
 The plugin adds the collections `sms-providers` and `sms-messages`, the `smsContract` operations under `/api/operations` and the admin retry action `POST /api/sms-messages/:id/retry`. Run `payload generate:importmap` so the admin panel finds `@nexload-sdk/sms/payload/client#...`. Postgres hosts that use migrations generate one when first installing the plugin.
@@ -140,9 +141,9 @@ await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" 
 
 `sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
 
-A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error, a timeout, a provider type with no adapter or mapping, and credentials that do not open are retried, so an admin can fix them by switching provider or re-entering credentials. Retries back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`.
+A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN` and `PROVIDER_UNMAPPED`. A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored.
 
-`sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
+`sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
 
 ## Providers
 
@@ -201,5 +202,5 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
 | `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
-| `PROVIDER_ERROR` | 502 |
+| `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |

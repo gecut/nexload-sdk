@@ -36,7 +36,9 @@ runSmsAdapterContract(test, {
     { name: "411 is INVALID_RECEPTOR", http: [{ method: "POST", url: URL, response: refused(411) }], expect: { status: "failed", failureCode: "INVALID_RECEPTOR" } },
     { name: "424 is TEMPLATE_UNKNOWN", http: [{ method: "POST", url: URL, response: refused(424) }], expect: { status: "failed", failureCode: "TEMPLATE_UNKNOWN" } },
     { name: "431 is INVALID_TOKENS", http: [{ method: "POST", url: URL, response: refused(431) }], expect: { status: "failed", failureCode: "INVALID_TOKENS" } },
-    { name: "418 (credit) is transient", http: [{ method: "POST", url: URL, response: refused(418) }], expectError: { code: "PROVIDER_ERROR" } },
+    { name: "418 (credit) is an account problem", http: [{ method: "POST", url: URL, response: refused(418) }], expectError: { code: "PROVIDER_ACCOUNT" } },
+    { name: "403 (wrong API key) is an account problem", http: [{ method: "POST", url: URL, response: refused(403) }], expectError: { code: "PROVIDER_ACCOUNT" } },
+    { name: "429 (rate limit) is transient", http: [{ method: "POST", url: URL, response: refused(429) }], expectError: { code: "PROVIDER_ERROR" } },
     { name: "a non-JSON 500 is transient", http: [{ method: "POST", url: URL, response: { status: 500, body: "oops" } }], expectError: { code: "PROVIDER_ERROR" } },
   ],
 });

@@ -122,6 +122,10 @@ export function defineSmsTemplates<const D extends readonly AnySmsAdapterDescrip
   });
 }
 
+// Control and zero-width characters (ZWSP, ZWNJ, ZWJ, direction marks, BOM): providers drop them, so alone they make a blank token.
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is matched
+const INVISIBLE = /[\u0000-\u001F\u007F\u200B-\u200F\uFEFF]/g;
+
 function tokenText(value: unknown): string | undefined {
   if (typeof value === "string") return value;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
@@ -143,7 +147,7 @@ export function checkTokens(template: SmsTemplateShape, input: unknown): Record<
     const value = source[name];
     const text = tokenText(value);
 
-    if (text !== undefined && text.trim() !== "") tokens[name] = text;
+    if (text !== undefined && text.replace(INVISIBLE, "").trim() !== "") tokens[name] = text;
     else if (template.optional.includes(name) && (value === undefined || value === null || text !== undefined)) tokens[name] = "";
     else missing.push(name);
   }

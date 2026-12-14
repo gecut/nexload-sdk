@@ -13,6 +13,7 @@ Source of truth: `packages/sms/README.md` and `packages/sms/src/payload/`. In a 
 | `templates` | yes | none | The shared `defineSmsTemplates` module. |
 | `retry.maxTries` | no | 3 | Tries before a message fails. |
 | `retry.baseDelayMs` | no | 30000 | Delay before the second try; doubles per try. |
+| `retry.maxHeldDelayMs` | no | 600000 | Longest wait between held retries (provider setup problems); held retries never spend a try. |
 | `logger` | no | root logger | Child `sms.payload`. |
 
 ## Collections and operations
@@ -27,4 +28,4 @@ Returns `{ queued: true, id }` or `{ queued: false, reason: "invalid-receptor" }
 
 ## Error codes
 
-`INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `PROVIDER_ERROR`, `PROVIDER_TIMEOUT`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN`, `MESSAGE_NOT_FOUND`, `INVALID_TRANSITION`.
+`INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `PROVIDER_ERROR`, `PROVIDER_TIMEOUT`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN`, `MESSAGE_NOT_FOUND`, `INVALID_TRANSITION`, `PROVIDER_ACCOUNT`.

@@ -20,6 +20,7 @@ export function retryMessage(req: PayloadRequest, messageId: string): Promise<{ 
     const moved = await transition<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, "failed", {
       status: "queued",
       tries: 0,
+      heldTries: 0,
       claimedAt: null,
       nextAttemptAt: new Date().toISOString(),
       lastError: null,

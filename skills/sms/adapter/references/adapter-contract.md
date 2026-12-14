@@ -10,7 +10,7 @@ Source of truth: `packages/sms/src/adapter/` and `packages/sms/src/testing/`. In
 
 - `{ status: "sent", messageId?, providerData? }`: accepted by the provider.
 - `{ status: "failed", failureCode, providerData? }`: permanent rejection, not retried.
-- A thrown error is transient and retried.
+- A thrown error is transient and retried. Throw `SmsError("PROVIDER_ACCOUNT")` for an account problem (no credit, wrong key or username): the message is held without spending a try until an admin fixes it.
 
 ## `runSmsAdapterContract(test, { adapter, credentials, mapping, fixtures })` from `@nexload-sdk/sms/testing`
 

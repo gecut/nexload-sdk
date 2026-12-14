@@ -23,6 +23,9 @@ const PERMANENT: Readonly<Record<number, SmsErrorCode>> = {
   35: "INVALID_RECEPTOR",
 };
 
+/** Codes that point at the account (0 wrong username or password, 2 no credit): held until an admin fixes it. */
+const ACCOUNT = new Set([0, 2]);
+
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is stripped
 const CONTROL = /[\u0000-\u001F\u007F]/g;
 
@@ -70,6 +73,8 @@ export const melipayamakAdapter = defineSmsAdapter(melipayamakDescriptor, {
     const permanent = Number.isInteger(code) ? PERMANENT[code] : undefined;
 
     if (permanent !== undefined) return { status: "failed", failureCode: permanent, providerData: data };
+
+    if (Number.isInteger(code) && ACCOUNT.has(code)) throw new SmsError("PROVIDER_ACCOUNT", { provider: "melipayamak", code });
 
     throw new SmsError("PROVIDER_ERROR", { provider: "melipayamak", ...(Number.isInteger(code) ? { code } : {}) });
   },

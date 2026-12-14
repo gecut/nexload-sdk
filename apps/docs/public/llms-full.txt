@@ -17520,7 +17520,7 @@ checkTokens(template: SmsTemplateShape, input: unknown) => Record<string, string
 Checks tokens against a template and returns every template token as a string; an absent optional token is `""`.
 Throws `SmsError("INVALID_TOKENS", { template, missing, unknown })`. Values are never part of the error.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L136)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L140)
 
 ### `createSmsServer`
 
@@ -17586,6 +17586,18 @@ that is not an Iranian mobile number is returned as `{ queued: false }`.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/enqueue.ts#L16)
 
+### `isHeldRetryCode`
+
+```ts
+isHeldRetryCode(code: string) => boolean
+```
+
+**Exported from:** `@nexload-sdk/sms`
+
+True for a retry code that should not count toward `maxTries` (see `HELD_RETRY_CODES`).
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L40)
+
 ### `isSmsError`
 
 ```ts
@@ -17596,7 +17608,7 @@ isSmsError(value: unknown) => value is SmsError
 
 Public function exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L62)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L76)
 
 ### `isSmsErrorCode`
 
@@ -17608,7 +17620,7 @@ isSmsErrorCode(value: unknown) => value is SmsErrorCode
 
 True for a string that is one of the package's error codes (a provider's own failure code is not).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L67)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L81)
 
 ### `maskReceptor`
 
@@ -17656,7 +17668,7 @@ redactTokens(tokens: Readonly<Record<string, string>>) => Record<string, string>
 
 The tokens with every value replaced by `"[redacted]"`, for logs of sensitive templates.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L157)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L161)
 
 ### `runSmsAdapterContract`
 
@@ -17680,7 +17692,7 @@ sanitizeKavenegarToken(name: string, value: string) => string
 
 Makes a token acceptable to Kavenegar (error 431 otherwise).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L28)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L31)
 
 ### `sanitizeMelipayamakToken`
 
@@ -17692,7 +17704,7 @@ sanitizeMelipayamakToken(value: string) => string
 
 One `text` slot: ASCII digits, no control characters, and no `;` (it separates slots; replaced by the Persian `؛`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L30)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L33)
 
 ### `smsPlugin`
 
@@ -17718,7 +17730,7 @@ class SmsError
 
 Public classe exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L43)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L57)
 
 ## Constants
 
@@ -17853,7 +17865,7 @@ kavenegarAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L54)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L57)
 
 ### `kavenegarDescriptor`
 
@@ -17877,7 +17889,7 @@ melipayamakAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObjec
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L52)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L55)
 
 ### `melipayamakDescriptor`
 
@@ -17913,7 +17925,7 @@ smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payl
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L36)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L37)
 
 ### `smsErrorMessagesFa`
 
@@ -17925,7 +17937,7 @@ smsErrorMessagesFa: Record<SmsErrorCode, string>
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L16)
 
 ## Interfaces
 
@@ -18242,7 +18254,8 @@ type SmsErrorCode =
   | "INVALID_TOKENS"
   | "TEMPLATE_UNKNOWN"
   | "MESSAGE_NOT_FOUND"
-  | "INVALID_TRANSITION";
+  | "INVALID_TRANSITION"
+  | "PROVIDER_ACCOUNT";
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -18279,8 +18292,11 @@ type SmsPluginOptions = {
   providerTypes: readonly AnySmsAdapterDescriptor[];
   /** The shared templates module (`defineSmsTemplates`). */
   templates: AnySmsTemplates;
-  /** Default 3 tries, 30 s base delay doubling per try. */
-  retry?: { maxTries?: number; baseDelayMs?: number };
+  /**
+   * Default 3 tries, 30 s base delay doubling per try. A retry caused by the provider setup (account, credentials, seal key,
+   * mapping) is held instead: it does not spend a try and waits with the same backoff, capped at `maxHeldDelayMs` (default 10 min).
+   */
+  retry?: { maxTries?: number; baseDelayMs?: number; maxHeldDelayMs?: number };
   logger?: Logger;
 };
 ```
@@ -18417,7 +18433,7 @@ type SmsWorker = {
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L5)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L6)
 
 ### `SmsWorkerOptions`
 
@@ -18429,7 +18445,7 @@ type SmsWorkerOptions = { intervalMs?: number; leaseMs?: number };
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L3)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L4)
 
 ## Entrypoints and Runtime Constraints
 
@@ -18452,6 +18468,7 @@ Public type exported by @nexload-sdk/sms.
 | `PROVIDER_UNMAPPED` | activation | Some template has no mapping for the provider type. |
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
+| `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
 | `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message). |
 
 ## Logging Events Worth Alerting On
@@ -18546,6 +18563,7 @@ export default buildConfig({
 | `templates` | yes | none | The shared templates module. |
 | `retry.maxTries` | no | 3 | Tries before a message fails for good. |
 | `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
+| `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see the worker). At least `baseDelayMs`. |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
 
 The plugin adds the collections `sms-providers` and `sms-messages`, the `smsContract` operations under `/api/operations` and the admin retry action `POST /api/sms-messages/:id/retry`. Run `payload generate:importmap` so the admin panel finds `@nexload-sdk/sms/payload/client#...`. Postgres hosts that use migrations generate one when first installing the plugin.
@@ -18609,9 +18627,9 @@ await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" 
 
 `sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
 
-A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error, a timeout, a provider type with no adapter or mapping, and credentials that do not open are retried, so an admin can fix them by switching provider or re-entering credentials. Retries back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`.
+A pass claims up to `min(20, floor(leaseMs / adapterTimeoutMs) - 1)` messages (11 with the defaults), sends them one at a time and reports each result. A permanent rejection, an unknown template or invalid tokens fail the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN` and `PROVIDER_UNMAPPED`. A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored.
 
-`sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
+`sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
 
 ## Providers
 
@@ -18670,7 +18688,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
 | `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
-| `PROVIDER_ERROR` | 502 |
+| `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |
 
 ---

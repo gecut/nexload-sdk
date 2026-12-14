@@ -59,6 +59,43 @@ test("permanent, transient and timeout outcomes", async () => {
   assert.deepEqual([(await h.message(timedOut)).status, (await h.message(timedOut)).lastError], ["queued", "PROVIDER_TIMEOUT"]);
 });
 
+test("the pass summary counts what CMS stored: a last try that fails counts as failed", async () => {
+  scenarios["09120000004"] = "throw";
+
+  const last = await enqueue("notice", "09120000004", { token: "A" });
+
+  await h.setColumns("sms-messages", last, { tries: 2 });
+  h.logs.length = 0;
+  await sms.worker().tick();
+  assert.equal((await h.message(last)).status, "failed");
+
+  const summary = h.logs.find((entry) => entry.event === "sms.messages.completed");
+
+  assert.equal(summary.failed, 1);
+  assert.equal(summary.retry, 0);
+});
+
+test("a message deleted while claimed is not a report failure", async () => {
+  const id = await enqueue("notice", "09121234599", { token: "A" });
+  const deleting = serverWith({
+    adapters: [
+      {
+        ...mockSmsAdapter({ outbox, scenarios }),
+        async send(ctx) {
+          await h.payload.delete({ collection: "sms-messages", id, overrideAccess: true });
+
+          return { status: "sent", messageId: "gone" };
+        },
+      },
+    ],
+  });
+
+  h.logs.length = 0;
+  await deleting.worker().tick();
+  assert.equal(h.logs.some((entry) => entry.event === "sms.message.report_failed"), false);
+  assert.ok(h.logs.some((entry) => entry.event === "sms.message.report_gone" && entry.level === "debug"));
+});
+
 test("no adapter for the active type and an unknown seal key are retried", async () => {
   const noAdapter = await enqueue("notice", "09121234501", { token: "A" });
 
@@ -69,7 +106,7 @@ test("no adapter for the active type and an unknown seal key are retried", async
   const other = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 
   await serverWith({ sealPrivateKeys: [other.privateKey] }).worker().tick();
-  assert.deepEqual([(await h.message(wrongKey)).status, (await h.message(wrongKey)).lastError], ["queued", "SEAL_KEY_UNKNOWN"]);
+  assert.deepEqual([(await h.message(wrongKey)).status, (await h.message(wrongKey)).lastError, (await h.message(wrongKey)).tries], ["queued", "SEAL_KEY_UNKNOWN", 0]);
 });
 
 test("sendNow sends, records the result and redacts sensitive tokens", async () => {

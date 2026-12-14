@@ -97,6 +97,41 @@ test("retry backs off 30 s then 60 s and fails at the third try", async () => {
   assert.equal((await h.message(id)).tries, 3);
 });
 
+test("a provider setup problem holds the message without spending tries", async () => {
+  const id = await notice();
+  let { provider, messages } = await h.claim();
+
+  assert.deepEqual(await report(messages.find((m) => m.messageId === id), provider, { outcome: "retry", code: "PROVIDER_ACCOUNT" }), { status: "queued" });
+
+  let row = await h.message(id);
+  const firstDelay = Date.parse(row.nextAttemptAt) - Date.now();
+
+  assert.equal(row.tries, 0);
+  assert.equal(row.heldTries, 1);
+  assert.equal(row.lastError, "PROVIDER_ACCOUNT");
+  assert.ok(firstDelay > 25_000 && firstDelay <= 30_000, String(firstDelay));
+
+  for (const code of ["SEAL_KEY_UNKNOWN", "PROVIDER_UNMAPPED", "INVALID_CREDENTIALS", "PROVIDER_ACCOUNT", "PROVIDER_ACCOUNT"]) {
+    await due(id);
+    ({ provider, messages } = await h.claim());
+    assert.deepEqual(await report(messages.find((m) => m.messageId === id), provider, { outcome: "retry", code }), { status: "queued" });
+  }
+
+  row = await h.message(id);
+
+  const cappedDelay = Date.parse(row.nextAttemptAt) - Date.now();
+
+  assert.equal(row.tries, 0, "held tries never reach maxTries");
+  assert.equal(row.heldTries, 6);
+  assert.ok(cappedDelay > 595_000 && cappedDelay <= 600_000, `capped at 10 minutes: ${cappedDelay}`);
+
+  await due(id);
+  ({ provider, messages } = await h.claim());
+  await report(messages.find((m) => m.messageId === id), provider, { outcome: "sent", providerMessageId: "m-held" });
+  row = await h.message(id);
+  assert.deepEqual([row.status, row.tries, row.heldTries], ["sent", 1, 0]);
+});
+
 test("failed is final and clears sensitive tokens", async () => {
   const id = await otp();
   const { provider, messages } = await h.claim();

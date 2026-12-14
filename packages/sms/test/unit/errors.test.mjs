@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isSmsError, isSmsErrorCode, SmsError, smsErrorMessagesFa } from "../../dist/index.js";
+import { isHeldRetryCode, isSmsError, isSmsErrorCode, SmsError, smsErrorMessagesFa } from "../../dist/index.js";
 
 const CODES = [
   "INVALID_CREDENTIALS", "SEAL_INVALID", "SEAL_KEY_UNKNOWN", "NO_ACTIVE_PROVIDER", "PROVIDER_UNMAPPED", "PROVIDER_ERROR",
   "PROVIDER_TIMEOUT", "INVALID_RECEPTOR", "INVALID_TOKENS", "TEMPLATE_UNKNOWN", "MESSAGE_NOT_FOUND", "INVALID_TRANSITION",
+  "PROVIDER_ACCOUNT",
 ];
 
 test("every code has a Persian message", () => {
   assert.deepEqual(Object.keys(smsErrorMessagesFa).sort(), [...CODES].sort());
   for (const code of CODES) assert.ok(smsErrorMessagesFa[code].length > 0);
+});
+
+test("isHeldRetryCode marks provider setup problems only", () => {
+  for (const code of ["PROVIDER_ACCOUNT", "PROVIDER_UNMAPPED", "INVALID_CREDENTIALS", "SEAL_INVALID", "SEAL_KEY_UNKNOWN"]) assert.equal(isHeldRetryCode(code), true, code);
+  for (const code of ["PROVIDER_ERROR", "PROVIDER_TIMEOUT", "INVALID_TOKENS", "x"]) assert.equal(isHeldRetryCode(code), false, code);
 });
 
 test("SmsError carries code, Persian message and details", () => {

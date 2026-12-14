@@ -93,6 +93,13 @@ export function isTimeout(error: unknown): boolean {
   return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
+/** The retry code for an adapter throw: an account problem is held (see `isHeldRetryCode`), a timeout and anything else is not. */
+function retryCode(error: unknown): "PROVIDER_ACCOUNT" | "PROVIDER_TIMEOUT" | "PROVIDER_ERROR" {
+  if (isSmsError(error) && error.code === "PROVIDER_ACCOUNT") return "PROVIDER_ACCOUNT";
+
+  return isTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_ERROR";
+}
+
 /**
  * Opens and validates a provider's credentials. The schema error is dropped on purpose: its issues
  * can quote the plaintext values.
@@ -190,7 +197,7 @@ export async function deliver(runtime: SmsRuntime, provider: DeliveryProvider, m
         "Provider send failed; will be retried",
       );
 
-      return { kind: "retry", code: isTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_ERROR" };
+      return { kind: "retry", code: retryCode(error) };
     }
   } catch (error) {
     runtime.log.error({ event: "sms.delivery.crashed", error: adapterErrorFields(error), outcome: "failure" }, "SMS delivery crashed unexpectedly");

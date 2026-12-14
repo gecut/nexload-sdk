@@ -33,7 +33,9 @@ runSmsAdapterContract(test, {
     { name: "a semicolon inside a token does not split it", ctx: { tokens: { token: "x;y" } }, http: [{ method: "POST", url: URL, body: form("x%D8%9By"), response: answer(recId) }], expect: { status: "sent" } },
     { name: "-4 is TEMPLATE_UNKNOWN", http: [{ method: "POST", url: URL, response: answer("-4") }], expect: { status: "failed", failureCode: "TEMPLATE_UNKNOWN" } },
     { name: "18 is INVALID_RECEPTOR", http: [{ method: "POST", url: URL, response: answer("18") }], expect: { status: "failed", failureCode: "INVALID_RECEPTOR" } },
-    { name: "2 (credit) is transient", http: [{ method: "POST", url: URL, response: answer("2") }], expectError: { code: "PROVIDER_ERROR" } },
+    { name: "2 (credit) is an account problem", http: [{ method: "POST", url: URL, response: answer("2") }], expectError: { code: "PROVIDER_ACCOUNT" } },
+    { name: "0 (wrong username or password) is an account problem", http: [{ method: "POST", url: URL, response: answer("0") }], expectError: { code: "PROVIDER_ACCOUNT" } },
+    { name: "6 (outage) is transient", http: [{ method: "POST", url: URL, response: answer("6") }], expectError: { code: "PROVIDER_ERROR" } },
     { name: "HTTP 500 is transient", http: [{ method: "POST", url: URL, response: { status: 500, body: "oops" } }], expectError: { code: "PROVIDER_ERROR" } },
   ],
 });

@@ -35,13 +35,13 @@ API (createSmsServer) --smsContract + service token--> CMS
 - Tokens of a sensitive template are never readable through Payload while queued, are `null` after `sent` or `failed`, and are stored as `"[redacted]"` for immediate sends. Sensitive messages cannot be retried from the admin.
 - A template is mapped for every active provider type.
 - Receptors are logged masked (`0912***4567`). Tokens, credentials and provider payloads are never logged.
-- Delivery is at-least-once. `claimLease` does not re-check `nextAttemptAt`; the candidate query does. A row claimed, sent and re-queued by another worker between candidate read and claim can go out one backoff early.
+- Delivery is at-least-once. `claimLease` does not re-check `nextAttemptAt`; the candidate query does. A row claimed, sent and re-queued by another worker between candidate read and claim can go out one backoff early. A timed-out send may still reach the provider, so it can arrive twice.
 
 ## Jobs and worker
 
 - API runs one `sms.worker().start()` per deployment (or calls `tick()` from its scheduler).
 - Pass: `claimMessages` (due `queued` rows and `claimed` rows with an expired lease, oldest first, each claimed with `claimLease`), `deliver` (template and tokens check, adapter and mapping lookup, credentials open, send with a deadline), `reportMessage`.
-- Outcomes: unknown template or invalid tokens or a permanent provider rejection fail the message; a thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried.
+- Outcomes: unknown template or invalid tokens or a permanent provider rejection fail the message; a thrown adapter error and a timeout are retried up to `maxTries`; a provider setup problem (`PROVIDER_ACCOUNT`, `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED`) is held: it backs off up to `retry.maxHeldDelayMs` (10 min) without spending a try, counted in `heldTries`.
 - Backoff `baseDelayMs x 2^(tries - 1)` (30 s, 60 s), at most 3 tries, stored in `nextAttemptAt` so the claim filters on it.
 - Lease 60 s, interval 10 s, adapter timeout 5 s, batch `min(20, floor(lease / timeout) - 1)` = 11, sequential sends, so a batch finishes inside one lease even if every send times out.
 - `sendNow` sends immediately (OTP) and records the result with `recordImmediate`.

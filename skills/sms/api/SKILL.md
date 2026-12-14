@@ -30,7 +30,7 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 | Importing `@nexload-sdk/sms/payload` in API code | API imports `.`, `./server` and `./server/adapters`. |
 | Giving the worker no active provider | Without an active provider nothing is claimed. An admin must activate one in CMS. |
 | Waiting for the worker to send an OTP | `sendNow` sends immediately and records the result. |
-| Swallowing a `sendNow` rejection | It throws `SmsError` when the SMS was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ERROR` or the provider's permanent code. Show the user a safe message and let them ask for a new code. |
+| Swallowing a `sendNow` rejection | It throws `SmsError` when the SMS was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the provider's permanent code. Show the user a safe message and let them ask for a new code. |
 | Retrying `sendNow` yourself in a loop | An immediate send is not retried by the package. Retry once at most, and only for `PROVIDER_TIMEOUT` or `PROVIDER_ERROR`. |
 | Two workers, or none | One `worker().start()` per deployment. A second is wasteful but safe: claims are leased. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials. |
@@ -40,7 +40,8 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 ## Delivery
 
 - Pass: claim, send one at a time, report each. Permanent rejections fail the message; thrown errors, timeouts, a missing adapter or mapping and credentials that do not open are retried with backoff (30 s, 60 s), at most 3 tries.
-- Delivery is at-least-once: a provider can receive a duplicate when a lease expires.
+- Delivery is at-least-once: a provider can receive a duplicate when a lease expires or a send times out.
+- A provider setup problem (`PROVIDER_ACCOUNT`, credentials, seal key, mapping) holds queued messages without spending tries, so they go out once an admin fixes it.
 
 ## Reference routing
 

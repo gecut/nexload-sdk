@@ -15,6 +15,7 @@ export type StoredMessage = {
   mode: "queued" | "immediate";
   status: MessageStatus;
   tries: number;
+  heldTries?: number | null;
   claimedAt?: string | null;
   nextAttemptAt?: string | null;
 };

@@ -19,6 +19,9 @@ const PERMANENT: Readonly<Record<number, SmsErrorCode>> = {
   432: "INVALID_TOKENS",
 };
 
+/** Statuses that point at the account (wrong or inactive API key, no credit): held until an admin fixes it. */
+const ACCOUNT = new Set([401, 403, 418]);
+
 const MAX_SPACES: Readonly<Record<string, number>> = { token10: 5, token20: 8 };
 // Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) become spaces, as persianpartshop does.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is replaced
@@ -82,7 +85,7 @@ export const kavenegarAdapter = defineSmsAdapter(kavenegarDescriptor, {
 
     if (permanent !== undefined) return { status: "failed", failureCode: permanent, providerData: data };
 
-    throw new SmsError("PROVIDER_ERROR", { provider: "kavenegar", status });
+    throw new SmsError(ACCOUNT.has(status) ? "PROVIDER_ACCOUNT" : "PROVIDER_ERROR", { provider: "kavenegar", status });
   },
   redact: redactKavenegar,
 });
