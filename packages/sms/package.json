@@ -68,7 +68,7 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test test/unit/*.test.mjs",
+    "test": "pnpm build && node --test test/unit/*.test.mjs && tsc -p test/types/tsconfig.json && tsc -p test/types/tsconfig.register.json",
     "test:integration": "pnpm build && node --test --test-force-exit test/integration/*.test.mjs"
   },
   "dependencies": {
