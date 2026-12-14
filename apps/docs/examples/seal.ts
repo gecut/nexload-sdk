@@ -18,7 +18,6 @@ export const smsCredentials = sealedCredentialsField({
 
 export const smsProviders = {
   slug: "sms-providers",
-  hooks: { beforeChange: [smsCredentials.hooks.beforeChange], afterRead: [smsCredentials.hooks.afterRead] },
   fields: [{ name: "provider", type: "select" as const, required: true, options: ["kavenegar"] }, ...smsCredentials.fields],
 };
 

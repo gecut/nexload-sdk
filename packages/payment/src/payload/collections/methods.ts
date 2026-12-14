@@ -64,7 +64,6 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
     admin: { group: ADMIN_GROUP, useAsTitle: "title", defaultColumns: ["title", "type", "mode", "isEnabled", "sortOrder"] },
     defaultSort: "sortOrder",
     access: { read: access.admin, create: access.admin, update: access.admin, delete: access.admin },
-    hooks: credentials ? { beforeChange: [credentials.hooks.beforeChange], afterRead: [credentials.hooks.afterRead] } : {},
     fields: [
       { name: "type", type: "select", required: true, index: true, options: typeOptions },
       { name: "title", type: "text", required: true },

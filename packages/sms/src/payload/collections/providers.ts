@@ -71,9 +71,8 @@ export function providersCollection(context: CollectionContext): CollectionConfi
     admin: { group: ADMIN_GROUP, useAsTitle: "title", defaultColumns: ["title", "type", "isActive", "updatedAt"] },
     access: { read: access.admin, create: access.admin, update: access.admin, delete: access.admin },
     hooks: {
-      beforeChange: [credentials.hooks.beforeChange, activationGuard(context)],
+      beforeChange: [activationGuard(context)],
       afterChange: [deactivateOthers(context)],
-      afterRead: [credentials.hooks.afterRead],
     },
     fields: [
       { name: "type", type: "select", required: true, index: true, options: providerTypes.map((descriptor) => descriptor.type) },

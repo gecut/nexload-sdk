@@ -16,9 +16,20 @@ const schemas = {
   mock: z.object({ token: z.string(), sandbox: z.boolean().optional() }),
 };
 const credentials = sealedCredentialsField({ publicKey, purpose: PURPOSE, schemas, discriminatorField: "provider" });
-const { beforeChange, afterRead } = credentials.hooks;
 const opener = createOpener({ privateKeys: [privateKey], purpose: PURPOSE });
 const byName = (name) => credentials.fields.find((field) => field.name === name);
+
+/** Runs the input field's `beforeChange` hook the way Payload does for a top-level field; returns the data. */
+function runBeforeChange(field, { data, operation, originalDoc }) {
+  const input = field.fields.find((candidate) => candidate.name === "credentialsInput");
+  const siblingData = data;
+  return Promise.all(
+    input.hooks.beforeChange.map((hook) =>
+      hook({ data, siblingData, operation, originalDoc, previousSiblingDoc: originalDoc ?? {}, value: siblingData.credentialsInput }),
+    ),
+  ).then(() => siblingData);
+}
+const beforeChange = (args) => runBeforeChange(credentials, args);
 
 async function rejection(promise) {
   try {
@@ -135,14 +146,33 @@ test("create without input sets the flag false; empty input keeps stored credent
 test("rejectInput replaces the default error", async () => {
   class MyError extends Error {}
   const custom = sealedCredentialsField({ publicKey, purpose: PURPOSE, schemas, discriminatorField: "provider", rejectInput: (r) => new MyError(r.reason) });
-  const error = await rejection(custom.hooks.beforeChange({ data: { provider: "kavenegar", credentialsInput: "x" }, operation: "create" }));
+  const error = await rejection(runBeforeChange(custom, { data: { provider: "kavenegar", credentialsInput: "x" }, operation: "create" }));
   assert.ok(error instanceof MyError);
   assert.equal(error.message, "malformed-seal");
 });
 
-test("afterRead strips the sealed value and input, keeps the flag", () => {
-  const doc = afterRead({ doc: { id: 1, provider: "mock", sealedCredentials: "token", credentialsInput: "x", hasCredentials: true } });
+test("sealed field afterRead removes the token from the read document", () => {
+  const [hook] = byName("sealedCredentials").hooks.afterRead;
+  const doc = { id: 1, provider: "mock", sealedCredentials: "token", hasCredentials: true };
+  assert.equal(hook({ value: "token", siblingData: doc, data: doc }), undefined);
   assert.deepEqual(doc, { id: 1, provider: "mock", hasCredentials: true });
+});
+
+test("the field no longer needs collection hooks", () => {
+  assert.ok(!("hooks" in credentials));
+  assert.ok(!("sealer" in credentials));
+});
+
+test("field hooks seal input without collection hooks", async () => {
+  const field = sealedCredentialsField({ publicKey, purpose: PURPOSE, schemas });
+  const siblingData = { type: "mock", credentialsInput: { token: "t" } };
+  for (const hook of field.fields[0].hooks.beforeChange) {
+    await hook({ data: siblingData, siblingData, operation: "create", previousSiblingDoc: {}, value: siblingData.credentialsInput });
+  }
+  assert.equal(siblingData.sealedCredentials.split(".").length, 5);
+  assert.equal(siblingData.hasCredentials, true);
+  assert.ok(!("credentialsInput" in siblingData));
+  assert.deepEqual(await opener.open(siblingData.sealedCredentials), { token: "t" });
 });
 
 test("input field validation accepts tokens and blanks, refuses anything else", async () => {

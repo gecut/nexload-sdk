@@ -101,8 +101,10 @@ test("credential fields keep their names and order, hide for card-to-card and fo
   assert.equal(condition({ type: "strict" }), true);
   assert.equal(condition({ type: "card-to-card" }), false);
   assert.equal(field("payment-methods", "hasCredentials").admin.condition({ type: "card-to-card" }), false);
-  assert.equal(collection("payment-methods").hooks.beforeChange.length, 1);
-  assert.equal(collection("payment-methods").hooks.afterRead.length, 1);
+  assert.equal(field("payment-methods", "credentialsInput").hooks.beforeChange.length, 1);
+  assert.equal(field("payment-methods", "sealedCredentials").hooks.afterRead.length, 1);
+  assert.equal((collection("payment-methods").hooks?.beforeChange ?? []).length, 0);
+  assert.equal((collection("payment-methods").hooks?.afterRead ?? []).length, 0);
 });
 
 test("a card-to-card-only setup has no credential fields and no seal hooks", async () => {

@@ -1,4 +1,4 @@
-import type { CollectionAfterReadHook, CollectionBeforeChangeHook, Field } from "payload";
+import type { Field, FieldHook } from "payload";
 
 import { APIError } from "payload";
 import { z } from "zod";
@@ -52,10 +52,6 @@ export type SealedCredentialsFieldOptions = {
 export type SealedCredentialsField = {
   /** Spread into the collection's top-level `fields`. */
   fields: Field[];
-  /** Register both on the collection: `hooks: { beforeChange: [...], afterRead: [...] }`. */
-  hooks: { beforeChange: CollectionBeforeChangeHook; afterRead: CollectionAfterReadHook };
-  /** The server-side sealer bound to `publicKey` and `purpose`. */
-  sealer: Sealer;
 };
 
 type Data = Record<string, unknown> | undefined;
@@ -147,8 +143,14 @@ async function tokenFor(ctx: FieldContext, input: unknown, discriminator: string
   return ctx.sealer.seal(parsed.data);
 }
 
-function beforeChangeHook(ctx: FieldContext): CollectionBeforeChangeHook {
-  return async ({ data, operation, originalDoc }) => {
+/**
+ * Runs on the input field, which comes first, so it sets the sealed and flag siblings on
+ * `siblingData` before Payload moves on; Payload persists `siblingData` after the field hooks.
+ */
+function beforeChangeHook(ctx: FieldContext): FieldHook {
+  return async ({ operation, previousSiblingDoc, siblingData }) => {
+    const data = siblingData as Record<string, unknown>;
+    const originalDoc = previousSiblingDoc as Data;
     const input: unknown = data[ctx.inputField];
 
     delete data[ctx.inputField];
@@ -156,9 +158,9 @@ function beforeChangeHook(ctx: FieldContext): CollectionBeforeChangeHook {
     delete data[ctx.flagField];
 
     if (isEmptyInput(input)) {
-      applyEmptyInput(ctx, data, operation, originalDoc);
+      applyEmptyInput(ctx, data, operation ?? "create", originalDoc);
 
-      return data;
+      return undefined;
     }
 
     const value: unknown = data[ctx.discriminatorField] ?? originalDoc?.[ctx.discriminatorField];
@@ -170,17 +172,19 @@ function beforeChangeHook(ctx: FieldContext): CollectionBeforeChangeHook {
     data[ctx.sealedField] = await tokenFor(ctx, input, discriminator, schema);
     data[ctx.flagField] = true;
 
-    return data;
+    return undefined;
   };
 }
 
-/** The token never leaves CMS through Payload, whatever `overrideAccess` or `showHiddenFields` say. */
-function afterReadHook(ctx: FieldContext): CollectionAfterReadHook {
-  return ({ doc }) => {
-    delete doc[ctx.sealedField];
-    delete doc[ctx.inputField];
+/**
+ * The token never leaves CMS through Payload, whatever `overrideAccess` or `showHiddenFields` say.
+ * The key is removed from the document, as the old collection hook did, so reads never show `null`.
+ */
+function hideSealedValueHook(ctx: FieldContext): FieldHook {
+  return ({ siblingData }) => {
+    delete (siblingData as Record<string, unknown>)[ctx.sealedField];
 
-    return doc;
+    return undefined;
   };
 }
 
@@ -206,6 +210,7 @@ function inputFieldConfig(ctx: FieldContext): Field {
     label: options.label ?? "Credentials",
     // Virtual and stripped after read, so there is never a value to read.
     virtual: true,
+    hooks: { beforeChange: [beforeChangeHook(ctx)] },
     validate: (value: unknown) => validateInput(sealer, value),
     admin: {
       condition: (data) => ctx.hasSchema(data),
@@ -227,6 +232,7 @@ function fieldConfigs(ctx: FieldContext): Field[] {
       name: ctx.sealedField,
       type: "text",
       access: { read: () => false, create: () => false, update: () => false },
+      hooks: { afterRead: [hideSealedValueHook(ctx)] },
       admin: { hidden: true },
     },
     {
@@ -242,11 +248,13 @@ function fieldConfigs(ctx: FieldContext): Field[] {
 /**
  * Payload pieces for credentials only the API can read. The admin panel validates input against the
  * discriminator's schema and seals it in the browser; the Local API may pass an object, which is
- * validated and sealed here. Only the hooks write the sealed and flag fields, and every Payload read
- * strips the sealed value; read it server-side through the database adapter (`req.payload.db`).
+ * validated and sealed here. The hooks live on the fields, so spreading `fields` into a collection is
+ * the whole wiring: only the input field's `beforeChange` writes the sealed and flag fields, and the
+ * sealed field's `afterRead` hides its value on every Payload read. Read the token server-side
+ * through the database adapter (`req.payload.db`).
  */
 export function sealedCredentialsField(options: SealedCredentialsFieldOptions): SealedCredentialsField {
   const ctx = resolveContext(options);
 
-  return { fields: fieldConfigs(ctx), hooks: { beforeChange: beforeChangeHook(ctx), afterRead: afterReadHook(ctx) }, sealer: ctx.sealer };
+  return { fields: fieldConfigs(ctx) };
 }

@@ -57,19 +57,20 @@ const credentials = z.object({ apiKey: z.string() }).parse(await opener.open(tok
 
 `open` checks the header, refuses another purpose before decrypting (`SEAL_PURPOSE_MISMATCH`), picks the key by `kid` (`SEAL_KEY_UNKNOWN` when none matches) and decrypts (`SEAL_INVALID` when the token was tampered with). The header is authenticated: changing `purpose` or `kid` makes decryption fail.
 
-Opened values are cached in memory per token. A re-sealed value is a new token, so new credentials are never served from a stale entry; old entries age out. Each call returns a fresh value.
+Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry; old entries age out. Each call returns a fresh value.
 
 ## Key rotation
 
 1. Generate a new pair. Give API both private keys, new first: `privateKeys: [newKey, oldKey]`.
 2. Give CMS the new public key. New values are sealed with it.
-3. Re-enter (re-seal) every stored value. Then remove the old private key.
+3. Re-enter (re-seal) every stored value.
+4. Count the stored tokens by `readSealHeader(token).kid` (read each token through the database adapter) and remove the old private key only when none carries its id.
 
 To pin a key to the id you expect, pass `{ pem, kid }` instead of a string; a mismatch is `SEAL_KEY_INVALID`. `await opener.keyIds()` lists the configured ids.
 
 ## Payload sealed-credentials field
 
-`sealedCredentialsField(options)` returns fields and hooks for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
+`sealedCredentialsField(options)` returns fields for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
 
 ```ts
 import type { CollectionConfig } from "payload";
@@ -87,7 +88,6 @@ const credentials = sealedCredentialsField({
 
 export const SmsProviders: CollectionConfig = {
   slug: "sms-providers",
-  hooks: { beforeChange: [credentials.hooks.beforeChange], afterRead: [credentials.hooks.afterRead] },
   fields: [{ name: "provider", type: "select", required: true, options: ["kavenegar"] }, ...credentials.fields],
 };
 ```
@@ -105,13 +105,13 @@ Run `payload generate:importmap` afterwards so the admin panel finds `@nexload-s
 | `label`, `description` | `Credentials`, a write-only hint | Admin texts. |
 | `rejectInput` | Payload `APIError` (400) | Builds the error for a refused input from `{ reason, discriminator, issues? }`. |
 
-What the hooks do:
+What the field hooks do. They sit on the fields, so spreading `credentials.fields` is the whole wiring:
 
-* `beforeChange` drops any client-sent sealed value and flag. Without input it keeps the stored token, or clears it when the discriminator changed. A string input must be a token this key and purpose made (`isSealed`); an object input (Local API) is validated with the selected schema and sealed on the server. Issues carry paths and codes only, never values.
-* `afterRead` strips the token and the input from every read, whatever `overrideAccess` says. Read the token on the server through the database adapter, for example `req.payload.db.findOne(...)`, and send it to the API.
+* The input field's `beforeChange` drops any client-sent sealed value and flag. Without input it keeps the stored token, or clears it when the discriminator changed. A string input must be a token this key and purpose made (`isSealed`); an object input (Local API) is validated with the selected schema and sealed on the server. Issues carry paths and codes only, never values.
+* The sealed field's `afterRead` removes the token from every read, whatever `overrideAccess` says. Read the token on the server through the database adapter, for example `req.payload.db.findOne(...)`, and send it to the API.
 * The admin component rebuilds the schema in the browser (`z.fromJSONSchema`), shows one input per property, seals in the browser and submits only the token.
 
-Put the fields at the document's top level; the hooks read `data[name]`. The input and flag show only when the discriminator value has a schema.
+Put the fields at the document's top level, with the input field before the sealed and flag fields (the returned order). Do not add the hooks to the collection. The input and flag show only when the discriminator value has a schema.
 
 ## Reading the token server-side
 

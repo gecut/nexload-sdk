@@ -6600,13 +6600,25 @@
         ]
       },
       {
+        "name": "readSealHeader",
+        "category": "functions",
+        "signature": "readSealHeader(token: unknown) => SealHeader | undefined",
+        "description": "The `kid` and `purpose` of a token shaped like one this package seals: JWE compact with five\nparts, an empty encrypted-key part (direct `ECDH-ES`), `alg` `ECDH-ES`, `enc` `A256GCM` and string\n`kid` and `purpose`. `undefined` for anything else. Reads the header only; it cannot tell whether\nthe token opens.",
+        "source": "packages/seal/src/core/format.ts",
+        "line": 16,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/format.ts#L16",
+        "exportPaths": [
+          "@nexload-sdk/seal"
+        ]
+      },
+      {
         "name": "sealedCredentialsField",
         "category": "functions",
         "signature": "sealedCredentialsField(options: SealedCredentialsFieldOptions) => SealedCredentialsField",
-        "description": "Payload pieces for credentials only the API can read. The admin panel validates input against the\ndiscriminator's schema and seals it in the browser; the Local API may pass an object, which is\nvalidated and sealed here. Only the hooks write the sealed and flag fields, and every Payload read\nstrips the sealed value; read it server-side through the database adapter (`req.payload.db`).",
+        "description": "Payload pieces for credentials only the API can read. The admin panel validates input against the\ndiscriminator's schema and seals it in the browser; the Local API may pass an object, which is\nvalidated and sealed here. The hooks live on the fields, so spreading `fields` into a collection is\nthe whole wiring: only the input field's `beforeChange` writes the sealed and flag fields, and the\nsealed field's `afterRead` hides its value on every Payload read. Read the token server-side\nthrough the database adapter (`req.payload.db`).",
         "source": "packages/seal/src/payload/sealed-credentials-field.ts",
-        "line": 248,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L248",
+        "line": 256,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L256",
         "exportPaths": [
           "@nexload-sdk/seal/payload"
         ]
@@ -6685,9 +6697,21 @@
         ]
       },
       {
+        "name": "SealHeader",
+        "category": "types",
+        "signature": "type SealHeader = { kid: string; purpose: string };",
+        "description": "Public type exported by @nexload-sdk/seal.",
+        "source": "packages/seal/src/core/format.ts",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/format.ts#L8",
+        "exportPaths": [
+          "@nexload-sdk/seal"
+        ]
+      },
+      {
         "name": "SealedCredentialsField",
         "category": "types",
-        "signature": "type SealedCredentialsField = {\n  /** Spread into the collection's top-level `fields`. */\n  fields: Field[];\n  /** Register both on the collection: `hooks: { beforeChange: [...], afterRead: [...] }`. */\n  hooks: { beforeChange: CollectionBeforeChangeHook; afterRead: CollectionAfterReadHook };\n  /** The server-side sealer bound to `publicKey` and `purpose`. */\n  sealer: Sealer;\n};",
+        "signature": "type SealedCredentialsField = {\n  /** Spread into the collection's top-level `fields`. */\n  fields: Field[];\n};",
         "description": "Public type exported by @nexload-sdk/seal.",
         "source": "packages/seal/src/payload/sealed-credentials-field.ts",
         "line": 52,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createSealer, SealError } from "../../dist/index.js";
+import { createSealer, readSealHeader, SealError } from "../../dist/index.js";
 import { decodeHeader, escaped, GARBAGE_PUBLIC_PEM, keyPair, p256KeyPair, sealCode } from "./fixtures.mjs";
 
 const { publicKey, privateKey } = keyPair();
@@ -83,4 +83,14 @@ test("a PEM with literal \\n sequences works and gives the same kid", async () =
 test("errors are SealError instances", async () => {
   const sealer = createSealer({ publicKey, purpose: PURPOSE });
   await assert.rejects(sealer.seal(undefined), (error) => error instanceof SealError);
+});
+
+test("readSealHeader returns kid and purpose", async () => {
+  const sealer = createSealer({ publicKey, purpose: PURPOSE });
+  const token = await sealer.seal({ apiKey: "k" });
+  assert.deepEqual(readSealHeader(token), { kid: await sealer.keyId(), purpose: PURPOSE });
+});
+
+test("readSealHeader returns undefined for garbage", () => {
+  for (const value of ["", "garbage", "a.b.c.d.e", "a..c.d.e", 42, null, undefined]) assert.equal(readSealHeader(value), undefined);
 });
