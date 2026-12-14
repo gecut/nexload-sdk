@@ -7,25 +7,40 @@ import { SmsError, type SmsErrorCode } from "../../core/errors.js";
 /** Kavenegar `verify/lookup`. The API key is a path segment: never log this URL. */
 const KAVENEGAR_LOOKUP_URL = (apiKey: string): string => `https://api.kavenegar.com/v1/${encodeURIComponent(apiKey)}/verify/lookup.json`;
 
-/** Statuses that reject this message for good. Every other non-200 status is transient (thrown). */
+/**
+ * Statuses that reject this message for good. Every other non-200 status is transient (thrown).
+ * Source: https://kavenegar.com/rest.html (verify/lookup and the general error table), checked 2026-12-14.
+ */
 const PERMANENT: Readonly<Record<number, SmsErrorCode>> = {
   400: "INVALID_TOKENS",
   406: "INVALID_TOKENS",
   411: "INVALID_RECEPTOR",
   413: "INVALID_TOKENS",
+  // Links are not allowed in the message.
+  420: "INVALID_TOKENS",
   422: "INVALID_TOKENS",
   424: "TEMPLATE_UNKNOWN",
+  428: "INVALID_TOKENS",
   431: "INVALID_TOKENS",
-  432: "INVALID_TOKENS",
+  // The template was defined without a %token.
+  432: "TEMPLATE_UNKNOWN",
+  607: "INVALID_TOKENS",
 };
 
-/** Statuses that point at the account (wrong or inactive API key, no credit): held until an admin fixes it. */
-const ACCOUNT = new Set([401, 403, 418]);
+/**
+ * Statuses that point at the account (API key, IP restriction, credit, disabled service): held until an admin fixes it.
+ * 429 is "IP restricted" in this API, not a rate limit; the rate limit is 451 and stays transient.
+ * Source: https://kavenegar.com/rest.html (general error table), checked 2026-12-14.
+ */
+const ACCOUNT = new Set([401, 403, 407, 416, 418, 426, 429, 501]);
+
+/** Longest token value Kavenegar accepts. A longer one is refused, never truncated: a cut OTP would be a wrong code. */
+const MAX_TOKEN_LENGTH = 100;
 
 const MAX_SPACES: Readonly<Record<string, number>> = { token10: 5, token20: 8 };
-// Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) become spaces, as persianpartshop does.
+// Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) and `_` become spaces, as persianpartshop does.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is replaced
-const CONTROL_OR_ZERO_WIDTH = /[\u0000-\u001F\u007F\u200B-\u200F\uFEFF]+/g;
+const CONTROL_OR_ZERO_WIDTH = /[\u0000-\u001F\u007F\u200B-\u200F\uFEFF_]+/g;
 
 /** Makes a token acceptable to Kavenegar (error 431 otherwise). */
 export function sanitizeKavenegarToken(name: string, value: string): string {
@@ -62,6 +77,7 @@ export const kavenegarAdapter = defineSmsAdapter(kavenegarDescriptor, {
       const raw = ctx.tokens[name];
       const value = raw === undefined ? "" : sanitizeKavenegarToken(name, raw);
 
+      if (value.length > MAX_TOKEN_LENGTH) throw new SmsError("INVALID_TOKENS", { provider: "kavenegar", token: name });
       if (value !== "") body.set(name, value);
     }
 

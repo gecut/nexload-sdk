@@ -232,7 +232,7 @@ sanitizeKavenegarToken(name: string, value: string) => string
 
 Makes a token acceptable to Kavenegar (error 431 otherwise).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L31)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L46)
 
 ### `sanitizeMelipayamakToken`
 
@@ -244,7 +244,7 @@ sanitizeMelipayamakToken(value: string) => string
 
 One `text` slot: ASCII digits, no control characters, and no `;` (it separates slots; replaced by the Persian `؛`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L44)
 
 ### `smsPlugin`
 
@@ -393,7 +393,7 @@ kavenegarAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L57)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L72)
 
 ### `kavenegarDescriptor`
 
@@ -417,7 +417,7 @@ melipayamakAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObjec
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L55)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/melipayamak.ts#L66)
 
 ### `melipayamakDescriptor`
 

@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 
 import { melipayamakAdapter, mockSmsAdapter } from "../../dist/server/adapters/index.js";
+import { SmsError } from "../../dist/index.js";
 import { createSmsServer } from "../../dist/server/index.js";
 
 import { setup, smsCode } from "./fixture.mjs";
@@ -57,6 +58,26 @@ test("permanent, transient and timeout outcomes", async () => {
   assert.deepEqual([(await h.message(failed)).status, (await h.message(failed)).lastError], ["failed", "INVALID_RECEPTOR"]);
   assert.deepEqual([(await h.message(thrown)).status, (await h.message(thrown)).lastError, (await h.message(thrown)).tries], ["queued", "PROVIDER_ERROR", 1]);
   assert.deepEqual([(await h.message(timedOut)).status, (await h.message(timedOut)).lastError], ["queued", "PROVIDER_TIMEOUT"]);
+});
+
+test("an adapter that refuses the tokens with INVALID_TOKENS fails the message for good", async () => {
+  const id = await enqueue("notice", "09121234577", { token: "A" });
+  const refusing = serverWith({
+    adapters: [
+      {
+        ...mockSmsAdapter({ outbox, scenarios }),
+        async send() {
+          throw new SmsError("INVALID_TOKENS", { provider: "mock" });
+        },
+      },
+    ],
+  });
+
+  await refusing.worker().tick();
+
+  const row = await h.message(id);
+
+  assert.deepEqual([row.status, row.lastError], ["failed", "INVALID_TOKENS"]);
 });
 
 test("the pass summary counts what CMS stored: a last try that fails counts as failed", async () => {

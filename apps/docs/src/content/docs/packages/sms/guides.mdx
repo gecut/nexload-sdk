@@ -155,11 +155,18 @@ An admin creates providers in `sms-providers` with a type, a title, an optional 
 
 | Adapter | Credentials | Mapping per template | Notes |
 | --- | --- | --- | --- |
-| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. A send counts as accepted only when the answer's own `return.status` is 200; a 200 with a body that is not Kavenegar's JSON is transient. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) become spaces. |
+| `kavenegar` | `apiKey` | `{ pattern }` | `verify/lookup`. A send counts as accepted only when the answer's own `return.status` is 200; a 200 with a body that is not Kavenegar's JSON is transient. Token names must be `token` (required), `token2`, `token3`, `token10`, `token20`. `token`, `token2` and `token3` lose all spaces; `token10` keeps at most 5 and `token20` at most 8 (extra words are dropped). Persian digits become ASCII, zero-width characters (ZWNJ causes Kavenegar error 431) and `_` become spaces. A value longer than 100 characters after cleaning is refused with `INVALID_TOKENS` before any request (never cut: a shortened OTP would be a wrong code), and the message fails for good. |
 | `melipayamak` | `username`, `password` | `{ bodyId, args? }` | Shared-line `BaseServiceNumber` REST endpoint with an approved `bodyId`. `password` is the web service API key. Tokens are joined by `;` in `args` order (default: the template's token order); a `;` inside a token becomes `؛`. |
 | `mock` | `apiKey` | `{ template }` | Records sends in memory (`outbox`), never calls the network. Scenarios per receptor: `sent`, `failed`, `throw`, `timeout`. |
 
-Insufficient credit and a refused Melipayamak panel password (`-110`: the account needs its web service key) are account problems, and provider outages are transient: both are retried, so after an admin switches provider the pending retries go out through the new one. Invalid receptor, unknown template and invalid tokens are permanent.
+Provider codes follow the official docs (Kavenegar `rest.html` error table, Melipayamak `sendbybasenumber2` and its SDKs; checked 2026-12-14):
+
+| Provider | Account problem (held, no try spent) | Permanent (message fails) | Transient (retried) |
+| --- | --- | --- | --- |
+| Kavenegar | 401, 403, 407, 416, 418, 426, 429 (IP restricted, not a rate limit), 501 | 400, 406, 413, 420 (links), 422, 428, 431, 607 invalid tokens; 411 invalid receptor; 424 and 432 (template without `%token`) unknown template | 402, 409, 451 (rate limit) and any other code |
+| Melipayamak | 0, 2, -1, -3, -7, -108, -109, -110 (needs the web service key), -111, 10, 12 | -10 (link in a variable), -5, 7, 17 invalid tokens; -2 (more than one number), 16, 18, 35 (telecom blacklist) invalid receptor; -4 unknown template | -6, 6, 11, 19 (hourly limit) and any other code |
+
+Account problems and transient errors are both retried, so after an admin switches provider the pending retries go out through the new one.
 
 ## Sensitive templates (OTP)
 

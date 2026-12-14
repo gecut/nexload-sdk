@@ -10,21 +10,32 @@ export const MELIPAYAMAK_SEND_URL = "https://rest.payamak-panel.com/api/SendSMS/
 /** A recId. Every documented error code is at most 4 characters (`-111`), so 5+ digits is a success. */
 const REC_ID = /^\d{5,}$/;
 
-/** Codes that reject this message for good. Every other code (credentials, credit, limits, outages) is transient. */
+/**
+ * Codes that reject this message for good. Every other code (limits, outages) is transient.
+ * Source: https://www.melipayamak.com/api/sendbybasenumber2/ and the official SDKs
+ * github.com/Melipayamak/melipayamak-php and melipayamak-node, checked 2026-12-14.
+ */
 const PERMANENT: Readonly<Record<number, SmsErrorCode>> = {
+  // A link in the variables.
   [-10]: "INVALID_TOKENS",
   [-5]: "INVALID_TOKENS",
   [-4]: "TEMPLATE_UNKNOWN",
+  // More than one number was sent.
   [-2]: "INVALID_RECEPTOR",
   7: "INVALID_TOKENS",
   16: "INVALID_RECEPTOR",
   17: "INVALID_TOKENS",
   18: "INVALID_RECEPTOR",
+  // The number is on the telecom blacklist.
   35: "INVALID_RECEPTOR",
 };
 
-/** Codes that point at the account (0 wrong username or password, -110 a web service key is required, 2 no credit): held until an admin fixes it. */
-const ACCOUNT = new Set([0, -110, 2]);
+/**
+ * Codes that point at the account (credentials, credit, disabled or restricted service): held until an admin fixes it.
+ * Rate limits (19 is the hourly limit) and outages (-6, 6, 11) stay transient.
+ * Source: https://www.melipayamak.com/api/sendbybasenumber2/, checked 2026-12-14.
+ */
+const ACCOUNT = new Set([0, 2, -1, -3, -7, -108, -109, -110, -111, 10, 12]);
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is stripped
 const CONTROL = /[\u0000-\u001F\u007F]/g;

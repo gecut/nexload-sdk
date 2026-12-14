@@ -184,6 +184,13 @@ export async function deliver(runtime: SmsRuntime, provider: DeliveryProvider, m
 
       return { kind: "failed", code: result.failureCode };
     } catch (error) {
+      // The adapter refused the tokens before any call (for example a value the provider would cut): the same tokens fail every time.
+      if (isSmsError(error) && error.code === "INVALID_TOKENS") {
+        runtime.log.warn({ event: "sms.provider.refused", ...fields, code: "INVALID_TOKENS", durationMs: Date.now() - startedAt, outcome: "failure" }, "Adapter refused the tokens; the SMS fails for good");
+
+        return { kind: "failed", code: "INVALID_TOKENS" };
+      }
+
       runtime.log.warn(
         { event: "sms.provider.send_failed", ...fields, error: adapterErrorFields(error), durationMs: Date.now() - startedAt, outcome: "retry" },
         "Provider send failed; will be retried",
