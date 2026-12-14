@@ -7,9 +7,9 @@ import { createAccess, hasServiceToken } from "./access.js";
 import { messageRetryEndpoints } from "./admin-endpoints.js";
 import { messagesCollection } from "./collections/messages.js";
 import { providersCollection } from "./collections/providers.js";
+import { SMS_RUNTIME_KEY } from "./messages/runtime.js";
 import { createOperationHandlers } from "./operations/index.js";
 import { resolveSmsOptions, type SmsPluginOptions } from "./options.js";
-import { SMS_RUNTIME_KEY } from "./runtime.js";
 
 export function smsPlugin(pluginOptions: SmsPluginOptions): Plugin {
   const options = resolveSmsOptions(pluginOptions);

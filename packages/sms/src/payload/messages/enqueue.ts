@@ -4,7 +4,7 @@ import { SmsError } from "../../core/errors.js";
 import { normalizeReceptor } from "../../core/receptor.js";
 import { type AnySmsTemplates, checkTokens, type RegisteredSmsTemplates, type SmsMessageInput } from "../../core/templates.js";
 import { MESSAGES_SLUG } from "../collections/messages.js";
-import { smsRuntime } from "../runtime.js";
+import { smsRuntime } from "./runtime.js";
 
 export type EnqueueSmsResult = { queued: true; id: string } | { queued: false; reason: "invalid-receptor" };
 

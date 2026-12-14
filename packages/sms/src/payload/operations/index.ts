@@ -3,13 +3,13 @@ import type { PayloadRequest } from "payload";
 import type { CMSOperationHandlers } from "@nexload-sdk/payload-operations/server";
 
 import type { smsContract } from "../../contract/index.js";
-import type { ResolvedSmsOptions } from "../options.js";
+import type { AnySmsTemplates } from "../../core/templates.js";
 
 import { isSmsError } from "../../core/errors.js";
 import { claimMessages } from "./claim-messages.js";
 import { getActiveProvider } from "./get-active-provider.js";
 import { recordImmediate, type RecordImmediateInput } from "./record-immediate.js";
-import { reportMessage, type ReportMessageInput } from "./report-message.js";
+import { reportMessage, type ReportMessageInput, type ReportMessageOptions } from "./report-message.js";
 
 type SmsOperations = typeof smsContract;
 type AnyHandler = (context: {
@@ -38,8 +38,11 @@ function withSmsErrors<H extends AnyHandler>(handler: H): H {
   }) as H;
 }
 
+/** What the handlers need from the resolved plugin options (declared here so operations never import the plugin layer). */
+export type OperationOptions = ReportMessageOptions & { templates: AnySmsTemplates };
+
 /** Handlers for `smsContract`. */
-export function createOperationHandlers(options: ResolvedSmsOptions): CMSOperationHandlers<SmsOperations> {
+export function createOperationHandlers(options: OperationOptions): CMSOperationHandlers<SmsOperations> {
   return {
     sms: {
       claimMessages: withSmsErrors(({ req, input }) => claimMessages(req, input as { limit: number; leaseMs: number })),

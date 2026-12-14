@@ -2,7 +2,7 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import type { AnySmsTemplates } from "../core/templates.js";
+import type { AnySmsTemplates } from "../../core/templates.js";
 
 /** Key under `config.custom` where the plugin leaves what `enqueueSms` needs. */
 export const SMS_RUNTIME_KEY = "nexloadSms";
