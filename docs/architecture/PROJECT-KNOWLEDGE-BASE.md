@@ -25,6 +25,7 @@ This document is the compact, cross-domain map for an LLM or coding agent workin
 | **Seal** | Seals JSON values to a project public key (JWE, X25519) so only the API opens them; purpose binding, key rotation and a Payload sealed-credentials field. Details: `docs/packages/seal.md`. | `packages/seal` | `@nexload-sdk/seal` |
 | **SMS** | Transactional SMS: typed templates shared by CMS and API, Payload plugin (sealed provider credentials, queue and log), API worker and immediate sends, Kavenegar and Melipayamak adapters. Details: `docs/packages/sms.md`. | `packages/sms` | `@nexload-sdk/sms` |
 | **Payload DB (internal)** | Unpublished (`private`) atomic status transitions and lease claims on Payload's SQL adapters. Bundled into payment (and sms) through `devDependencies`; no public type may reference it. Details: `packages/payload-db/README.md`. | `packages/payload-db` | `@nexload-sdk/payload-db` (private) |
+| **Plugin Kit (internal)** | Unpublished (`private`) runtime pieces shared by payment and sms: worker loop, deadlines, CMS error translation, credentials opening, service-token check and admin endpoint wrapper. Two entries: `./api` (no `payload` import) and `./cms`. Bundled into both through `devDependencies`; no public type or built file may reference it. Details: `packages/plugin-kit/README.md`. | `packages/plugin-kit` | `@nexload-sdk/plugin-kit` (private) |
 | **Core Primitives** | Structured logging and Persian/Iranian utilities. Environment validation is left to `@t3-oss/env-core` (`@nexload-sdk/env` is deprecated). | `packages/logger` | `@nexload-sdk/logger`, `@nexload-sdk/persian` |
 | **Shared Tooling** | Workspace build pipeline, ESLint configurations, and TypeScript presets. | `tools/*` | `@nexload-sdk/bundler`, `@nexload-sdk/eslint-config`, `@nexload-sdk/typescript-config` |
 | **Agent Skills** | The 6+1 Cognitive Graph reasoning framework and repo engineering standards. | `skills/*`, `.agents/skills/*` | `nexload-reasoning`, `nexload-way`, `nexload-package`, `nexload-cto-review`, domain skills |
@@ -71,6 +72,7 @@ packages/
 ├── seal/             -> @nexload-sdk/seal                (Sealed credentials: JWE sealer/opener, Payload field)
 ├── sms/              -> @nexload-sdk/sms                 (Transactional SMS: templates, Payload plugin, API worker, adapters)
 ├── payload-db/       -> @nexload-sdk/payload-db          (Internal, unpublished: SQL status transitions and lease claims)
+├── plugin-kit/       -> @nexload-sdk/plugin-kit          (Internal, unpublished: worker loop and CMS/API helpers shared by payment and sms)
 ├── logger/           -> @nexload-sdk/logger              (Configure-once structured logging)
 ├── payload-editor/   -> @nexload-sdk/payload-editor      (Payload Lexical presets and feature builder)
 ├── payload-fields/   -> @nexload-sdk/payload-fields      (Unicode slug, Jalali date, integer money, Iranian contact & identity)

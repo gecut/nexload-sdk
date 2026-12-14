@@ -1,0 +1,36 @@
+# @nexload-sdk/plugin-kit
+
+**Internal and unpublished (`"private": true`).** Runtime pieces shared by `@nexload-sdk/payment` and `@nexload-sdk/sms`.
+
+Both packages list this package under `devDependencies`. The repo bundler externalizes only `dependencies` and `peerDependencies`, so its code is bundled into each consumer's `dist`; consumers never install it. Rule for consumers: no public `.d.ts` or built `.js` may reference `@nexload-sdk/plugin-kit` (each consumer's `internal-deps` test checks it).
+
+Package-specific errors are injected as factories, so `PaymentError` and `SmsError` stay each package's own. Event names are passed in by the caller, so log events keep their package prefix.
+
+## `@nexload-sdk/plugin-kit/api`
+
+Runs on the API server. Imports no `payload` (a test checks the built file).
+
+| Export | What it does |
+| --- | --- |
+| `createWorkerLoop({ intervalMs, pass, log, events, startedFields?, label })` | Scheduler of a queue worker: `{ start, tick, stop }`. Passes never overlap, the next pass is set after the last ended, a throwing pass does not stop the schedule. `stop()` before `start()` and `start()` after `stop()` do nothing. |
+| `withDeadline(ms, run, onTimeout)` | Runs `run(signal)` and rejects with `onTimeout(ms)` at the deadline, even if `run` ignores the signal. |
+| `isAbortLike(error)` | `TimeoutError` or `AbortError` by name. |
+| `adapterErrorFields(error)` | The only parts of an adapter error that may be logged: name and a short upper-case `code`. |
+| `createCmsCaller(toError)` | Awaits a CMS operation and rethrows its error through `toError`. |
+| `translateDefinedError(error, known, make, isOwn)` | Turns a defined CMS error with a known code into the package's own error. |
+| `openCredentials({ opener, schema, sealed, fail })` | Opens and validates sealed credentials; seal and schema errors are dropped without a cause. |
+
+## `@nexload-sdk/plugin-kit/cms`
+
+Payload side. Needs `payload` (types only).
+
+| Export | What it does |
+| --- | --- |
+| `constantTimeEqual(a, b)`, `hasServiceToken(req, token)` | Bearer service-token check in constant time. |
+| `adminAction(scope, options, run)` | Admin-only `POST /:id/<action>` endpoint: 403 for others, the package's own error becomes a 4xx with its code. |
+| `json(status, body)`, `refusalStatus(code, statuses)` | Response helper (`no-store`) and status lookup (default 409). |
+| `sameInstant(a, b)` | Two ISO strings name the same instant. |
+
+## Runtime constraints
+
+`./api`: any server runtime. `./cms`: Payload server only.

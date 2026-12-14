@@ -740,6 +740,40 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
 
+  packages/plugin-kit:
+    dependencies:
+      '@nexload-sdk/logger':
+        specifier: workspace:^
+        version: link:../logger
+      '@nexload-sdk/seal':
+        specifier: workspace:*
+        version: link:../seal
+    devDependencies:
+      '@nexload-sdk/bundler':
+        specifier: workspace:*
+        version: link:../../tools/bundler
+      '@nexload-sdk/eslint-config':
+        specifier: workspace:*
+        version: link:../../tools/eslint-config
+      '@nexload-sdk/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.0.3
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.2
+      payload:
+        specifier: 3.86.0
+        version: 3.86.0(graphql@16.12.0)(typescript@5.9.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
   packages/seal:
     dependencies:
       jose:
@@ -10022,7 +10056,7 @@ snapshots:
       debug: 4.4.3
       minimatch: 9.0.5
       semver: 7.7.3
-      tinyglobby: 0.2.15
+      tinyglobby: 0.2.17
       ts-api-utils: 2.1.0(typescript@5.9.3)
       typescript: 5.9.3
     transitivePeerDependencies:
