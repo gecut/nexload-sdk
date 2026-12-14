@@ -41,6 +41,9 @@ Load the one skill that owns the task. Load a second skill only when the row say
 | | `payment-api` | Payment server, routes, callback, worker |
 | | `payment-adapter` | Gateway adapters, contract suite, mock adapter |
 | `@nexload-sdk/seal` | `seal` | Sealed credentials: sealer, opener, rotation, Payload sealed-credentials field |
+| `@nexload-sdk/sms` | `sms-cms` | Payload plugin, templates, enqueueSms, providers, sensitive templates |
+| | `sms-api` | SMS server, worker, sendNow |
+| | `sms-adapter` | Provider adapters, contract suite, mock adapter |
 | `@nexload-sdk/healthcheck` | `healthcheck-core` | Manager, scopes, aggregation, serialization |
 | | `healthcheck-custom-checks` | One custom check or collector |
 | | `healthcheck-diagnostics-security` | Exposure, redaction, route protection (compose with the route skill) |

@@ -1,0 +1,50 @@
+[
+  {
+    "query": "Write an SMS provider adapter for @nexload-sdk/sms",
+    "should_trigger": true
+  },
+  {
+    "query": "Test my SMS adapter with runSmsAdapterContract",
+    "should_trigger": true
+  },
+  {
+    "query": "defineSmsAdapterDescriptor credentials and mapping schemas",
+    "should_trigger": true
+  },
+  {
+    "query": "What should redact return in an sms adapter",
+    "should_trigger": true
+  },
+  {
+    "query": "Should insufficient credit be failed or thrown in an SMS adapter",
+    "should_trigger": true
+  },
+  {
+    "query": "Sanitize tokens for Kavenegar in an adapter",
+    "should_trigger": true
+  },
+  {
+    "query": "Add the smsPlugin to Payload",
+    "should_trigger": false
+  },
+  {
+    "query": "Call sendNow from my API",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a Zarinpal adapter for @nexload-sdk/payment",
+    "should_trigger": false
+  },
+  {
+    "query": "Parse an HTML page with cheerio",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a custom fetch wrapper with retries",
+    "should_trigger": false
+  },
+  {
+    "query": "Add an email provider to Payload",
+    "should_trigger": false
+  }
+]

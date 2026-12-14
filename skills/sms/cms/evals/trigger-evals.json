@@ -1,0 +1,50 @@
+[
+  {
+    "query": "Install the @nexload-sdk/sms Payload plugin",
+    "should_trigger": true
+  },
+  {
+    "query": "Queue an SMS from a Payload hook with enqueueSms",
+    "should_trigger": true
+  },
+  {
+    "query": "Hide OTP codes in the sms-messages collection",
+    "should_trigger": true
+  },
+  {
+    "query": "Define SMS templates with defineSmsTemplates and SmsRegister",
+    "should_trigger": true
+  },
+  {
+    "query": "Why does activating an sms provider fail with PROVIDER_UNMAPPED",
+    "should_trigger": true
+  },
+  {
+    "query": "Retry a failed SMS from the Payload admin",
+    "should_trigger": true
+  },
+  {
+    "query": "Call sendNow for an OTP from our Hono API",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a Kavenegar adapter for @nexload-sdk/sms",
+    "should_trigger": false
+  },
+  {
+    "query": "Add a text field to a Payload collection",
+    "should_trigger": false
+  },
+  {
+    "query": "Send email with Payload using nodemailer",
+    "should_trigger": false
+  },
+  {
+    "query": "Configure Payload Postgres connection pooling",
+    "should_trigger": false
+  },
+  {
+    "query": "Which collections does smsPlugin add",
+    "should_trigger": true
+  }
+]

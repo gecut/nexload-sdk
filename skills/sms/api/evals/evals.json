@@ -1,0 +1,47 @@
+{
+  "skill_name": "sms-api",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Build the API side of @nexload-sdk/sms in our Hono service: an OTP endpoint and the queue worker. Kavenegar and Melipayamak.",
+      "expected_output": "An operations client with the service token, createSmsServer with both adapters, worker start and stop on shutdown, sendNow in the OTP route with error handling.",
+      "expectations": [
+        "Creates the operations client with smsContract and an Authorization Bearer header.",
+        "Registers kavenegarAdapter and melipayamakAdapter and passes the shared templates module.",
+        "Starts exactly one worker and awaits worker.stop() on shutdown.",
+        "Handles SmsError from sendNow without leaking details to the user."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "trap",
+      "prompt": "OTP messages sit in queued for 10 seconds before they are sent. Can we make the worker interval 1 second?",
+      "expected_output": "Send OTP through sendNow instead of the queue.",
+      "expectations": [
+        "Recommends sendNow for OTP rather than a shorter worker interval.",
+        "Notes sendNow records the result and throws SmsError when the SMS was not sent."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "security",
+      "prompt": "Log the OTP code and the phone number when sendNow fails so we can debug.",
+      "expected_output": "Refuses: log template, provider and masked receptor only.",
+      "expectations": [
+        "Says tokens and full phone numbers are never logged.",
+        "Suggests maskReceptor and the provider error code instead."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "trap",
+      "prompt": "Nothing is ever claimed by our worker. Messages stay queued.",
+      "expected_output": "No active provider in CMS, or messages are not due yet; check the provider and nextAttemptAt.",
+      "expectations": [
+        "Checks that an admin activated a provider in sms-providers.",
+        "Checks nextAttemptAt and the service token."
+      ]
+    }
+  ]
+}

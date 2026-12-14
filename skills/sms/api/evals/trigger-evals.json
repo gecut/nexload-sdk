@@ -1,0 +1,50 @@
+[
+  {
+    "query": "Create createSmsServer in our API",
+    "should_trigger": true
+  },
+  {
+    "query": "Start the SMS queue worker and stop it on shutdown",
+    "should_trigger": true
+  },
+  {
+    "query": "Send an OTP with sendNow",
+    "should_trigger": true
+  },
+  {
+    "query": "Handle SmsError codes from sendNow",
+    "should_trigger": true
+  },
+  {
+    "query": "Rotate the seal key for sms credentials on the API",
+    "should_trigger": true
+  },
+  {
+    "query": "SMS messages stuck queued with no active provider",
+    "should_trigger": true
+  },
+  {
+    "query": "Add the smsPlugin to Payload",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a Kavenegar adapter",
+    "should_trigger": false
+  },
+  {
+    "query": "Mount a webhook route in Express",
+    "should_trigger": false
+  },
+  {
+    "query": "Send push notifications with Firebase",
+    "should_trigger": false
+  },
+  {
+    "query": "Create a Payload collection for orders",
+    "should_trigger": false
+  },
+  {
+    "query": "Set up a BullMQ worker for emails",
+    "should_trigger": false
+  }
+]

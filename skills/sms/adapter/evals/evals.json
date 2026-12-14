@@ -1,0 +1,47 @@
+{
+  "skill_name": "sms-adapter",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Write an @nexload-sdk/sms adapter for a provider with POST https://sms.example/send, JSON { to, template, params } and answer { id } or { error: code }.",
+      "expected_output": "A descriptor module and an adapter module, send returning sent with messageId or failed for permanent codes, throwing for transient, redact, contract fixtures.",
+      "expectations": [
+        "Splits the descriptor (no network) from the adapter implementation.",
+        "Returns failed only for permanent rejections and throws for credit, outage and rate limits.",
+        "Uses ctx.fetch and ctx.signal.",
+        "Writes runSmsAdapterContract fixtures with the exact request body."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "trap",
+      "prompt": "Our adapter returns failed when the provider says insufficient credit. Is that right?",
+      "expected_output": "No: credit is transient; throw so retries go out after an admin switches provider.",
+      "expectations": [
+        "Explains failed is permanent and not retried.",
+        "Says to throw for insufficient credit."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "security",
+      "prompt": "Store the raw provider response as providerData for debugging.",
+      "expected_output": "Run it through redact, keeping only status fields and ids.",
+      "expectations": [
+        "Explains raw answers contain the receptor and the message text.",
+        "Implements redact to keep ids and statuses only."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "trap",
+      "prompt": "Our provider joins tokens by position and the message shifts when an optional token is missing.",
+      "expected_output": "Use ctx.tokens: absent optional tokens are empty strings; keep the slot.",
+      "expectations": [
+        "Notes ctx.tokens holds every template token with an empty string for absent optional ones.",
+        "Joins tokens by position keeping empty slots."
+      ]
+    }
+  ]
+}

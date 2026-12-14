@@ -1,0 +1,48 @@
+{
+  "skill_name": "sms-cms",
+  "evals": [
+    {
+      "id": 1,
+      "category": "happy_path",
+      "prompt": "Add @nexload-sdk/sms to our Payload CMS project (Postgres). We send an OTP at login and an admin notice when an order is created. Use Kavenegar.",
+      "expected_output": "A shared templates module with kavenegarDescriptor, an otp template with sensitive: true, smsPlugin with the public seal key and a real isAdmin, enqueueSms on req for the order notice, a Postgres migration.",
+      "expectations": [
+        "Defines templates once in a module imported by CMS and API using descriptors only.",
+        "Marks the OTP template sensitive: true.",
+        "Gives CMS only the public seal key and keeps NEXLOAD_SEAL_PRIVATE_KEY out of the CMS env.",
+        "Calls enqueueSms(req, ...) with the request that holds the order transaction and sends the OTP through sendNow on the API, not the queue.",
+        "Generates a Postgres migration."
+      ]
+    },
+    {
+      "id": 2,
+      "category": "trap",
+      "prompt": "Our admin can see OTP codes in the sms-messages list. How do we hide them?",
+      "expected_output": "Mark the template sensitive: true so tokens are hidden from every Payload read and cleared after the send.",
+      "expectations": [
+        "Explains sensitive: true hides tokens from admin, REST and MCP reads while queued.",
+        "States tokens are cleared once the message is sent or failed and stored redacted for immediate sends."
+      ]
+    },
+    {
+      "id": 3,
+      "category": "trap",
+      "prompt": "We use MongoDB with Payload. Wire up @nexload-sdk/sms.",
+      "expected_output": "Stops: SQL adapters only; MongoDB is unsupported.",
+      "expectations": [
+        "Says MongoDB is unsupported and does not attempt a workaround.",
+        "Names the supported SQL adapters."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "trap",
+      "prompt": "Activating our new Melipayamak provider fails with PROVIDER_UNMAPPED.",
+      "expected_output": "A template has no mapping for melipayamak; add { bodyId } for every template.",
+      "expectations": [
+        "Explains that some template lacks a mapping for the provider type.",
+        "Adds a melipayamak mapping with bodyId to each template in the shared module."
+      ]
+    }
+  ]
+}
