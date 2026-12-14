@@ -6769,8 +6769,8 @@
         "signature": "class SmsError",
         "description": "Public classe exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/errors.ts",
-        "line": 61,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L61",
+        "line": 63,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L63",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -6783,6 +6783,18 @@
         "source": "packages/sms/src/contract/schemas.ts",
         "line": 15,
         "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L15",
+        "exportPaths": [
+          "@nexload-sdk/sms"
+        ]
+      },
+      {
+        "name": "DEFAULT_SENSITIVE_TTL_MS",
+        "category": "constants",
+        "signature": "DEFAULT_SENSITIVE_TTL_MS: 600000",
+        "description": "Time to live of a sensitive template without `ttlMs`: an OTP older than this is no use to the user.",
+        "source": "packages/sms/src/core/templates.ts",
+        "line": 66,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L66",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -6949,8 +6961,8 @@
         "signature": "smsContract: { readonly sms: { readonly claimMessages: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportMessage: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<\"sent\">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<\"failed\">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<\"retry\">; code: z.ZodString; }, z.core.$strip>], \"outcome\">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: \"failed\"; sent: \"sent\"; queued: \"queued\"; claimed: \"claimed\"; }>; }, z.core.$strip>, { MESSAGE_NOT_FOUND: ErrorDefinition; }>; readonly getActiveProvider: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, { NO_ACTIVE_PROVIDER: ErrorDefinition; }>; readonly recordImmediate: import(\"@nexload-sdk/payload-operations\").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<\"sent\">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<\"failed\">; code: z.ZodString; }, z.core.$strip>], \"outcome\">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, { INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>; }; }",
         "description": "Public constant exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/contract/index.ts",
-        "line": 39,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L39",
+        "line": 40,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L40",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -6961,8 +6973,8 @@
         "signature": "smsErrorMessagesFa: Record<SmsErrorCode, string>",
         "description": "Public constant exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/errors.ts",
-        "line": 18,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L18",
+        "line": 19,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L19",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7009,8 +7021,8 @@
         "signature": "checkTokens(template: SmsTemplateShape, input: unknown) => Record<string, string>",
         "description": "Checks tokens against a template and returns every template token as a string; an absent optional token is `\"\"`.\nThrows `SmsError(\"INVALID_TOKENS\", { template, missing, unknown })`. Values are never part of the error.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 140,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L140",
+        "line": 151,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L151",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7057,8 +7069,8 @@
         "signature": "defineSmsTemplates<const D extends readonly AnySmsAdapterDescriptor[], const Defs extends Record<string, SmsTemplateDefinition<D>>>(descriptors: D, definitions: Defs) => SmsTemplates<D, Defs>",
         "description": "Defines the project's templates once, in a module both CMS and API import. Every mapping is validated against its\ndescriptor here, so a typo fails at startup. Import descriptors only, never adapter implementations.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 101,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L101",
+        "line": 112,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L112",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7081,8 +7093,8 @@
         "signature": "isHeldRetryCode(code: string) => boolean",
         "description": "True for a retry code that should not count toward `maxTries` (see `HELD_RETRY_CODES`).",
         "source": "packages/sms/src/core/errors.ts",
-        "line": 44,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L44",
+        "line": 46,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L46",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7093,8 +7105,8 @@
         "signature": "isSmsError(value: unknown) => value is SmsError",
         "description": "Public function exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/errors.ts",
-        "line": 80,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L80",
+        "line": 82,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L82",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7105,8 +7117,8 @@
         "signature": "isSmsErrorCode(value: unknown) => value is SmsErrorCode",
         "description": "True for a string that is one of the package's error codes (a provider's own failure code is not).",
         "source": "packages/sms/src/core/errors.ts",
-        "line": 85,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L85",
+        "line": 87,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L87",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7153,8 +7165,8 @@
         "signature": "redactTokens(tokens: Readonly<Record<string, string>>) => Record<string, string>",
         "description": "The tokens with every value replaced by `\"[redacted]\"`, for logs of sensitive templates.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 161,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L161",
+        "line": 172,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L172",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7213,8 +7225,8 @@
         "signature": "interface SmsRegister {}",
         "description": "Register the project's templates module to type `enqueueSms`:\n`declare module \"@nexload-sdk/sms\" { interface SmsRegister { templates: typeof templates } }`.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 40,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L40",
+        "line": 45,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L45",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7237,8 +7249,8 @@
         "signature": "type AnySmsTemplates = SmsTemplates<readonly AnySmsAdapterDescriptor[], any>;",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 33,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L33",
+        "line": 38,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L38",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7309,8 +7321,8 @@
         "signature": "type RegisteredSmsTemplates = SmsRegister extends { templates: infer T extends AnySmsTemplates } ? T : AnySmsTemplates;",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 42,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L42",
+        "line": 47,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L47",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7318,11 +7330,11 @@
       {
         "name": "ResolvedSmsTemplate",
         "category": "types",
-        "signature": "type ResolvedSmsTemplate = SmsTemplateShape & { sensitive: boolean; providers: Readonly<Record<string, unknown>> };",
+        "signature": "type ResolvedSmsTemplate = SmsTemplateShape & { sensitive: boolean; /** Effective time to live in ms, `null` for none. */ ttlMs: number | null; providers: Readonly<Record<string, unknown>> };",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 18,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L18",
+        "line": 23,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L23",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7450,7 +7462,7 @@
       {
         "name": "SmsErrorCode",
         "category": "types",
-        "signature": "type SmsErrorCode =\n  | \"INVALID_CREDENTIALS\"\n  | \"SEAL_INVALID\"\n  | \"SEAL_KEY_UNKNOWN\"\n  | \"NO_ACTIVE_PROVIDER\"\n  | \"PROVIDER_UNMAPPED\"\n  | \"PROVIDER_ERROR\"\n  | \"PROVIDER_TIMEOUT\"\n  | \"INVALID_RECEPTOR\"\n  | \"INVALID_TOKENS\"\n  | \"TEMPLATE_UNKNOWN\"\n  | \"MESSAGE_NOT_FOUND\"\n  | \"INVALID_TRANSITION\"\n  | \"PROVIDER_ACCOUNT\"\n  | \"CLAIM_LIMIT\"\n  | \"TEMPLATE_NOT_DEPLOYED\";",
+        "signature": "type SmsErrorCode =\n  | \"INVALID_CREDENTIALS\"\n  | \"SEAL_INVALID\"\n  | \"SEAL_KEY_UNKNOWN\"\n  | \"NO_ACTIVE_PROVIDER\"\n  | \"PROVIDER_UNMAPPED\"\n  | \"PROVIDER_ERROR\"\n  | \"PROVIDER_TIMEOUT\"\n  | \"INVALID_RECEPTOR\"\n  | \"INVALID_TOKENS\"\n  | \"TEMPLATE_UNKNOWN\"\n  | \"MESSAGE_NOT_FOUND\"\n  | \"INVALID_TRANSITION\"\n  | \"PROVIDER_ACCOUNT\"\n  | \"CLAIM_LIMIT\"\n  | \"TEMPLATE_NOT_DEPLOYED\"\n  | \"EXPIRED\";",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/errors.ts",
         "line": 1,
@@ -7465,8 +7477,8 @@
         "signature": "type SmsMessageInput<T extends AnySmsTemplates = RegisteredSmsTemplates> = string extends keyof DefsOf<T>\n  ? LooseSmsMessageInput\n  : { [N in keyof DefsOf<T> & string]: { template: N; to: string; tokens: SmsTokens<DefsOf<T>[N]> } }[keyof DefsOf<T> & string];",
         "description": "What `enqueueSms` and `sendNow` take: a template name, a receptor and that template's tokens.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 53,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L53",
+        "line": 58,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L58",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7510,7 +7522,7 @@
       {
         "name": "SmsTemplateDefinition",
         "category": "types",
-        "signature": "type SmsTemplateDefinition<D extends readonly AnySmsAdapterDescriptor[] = readonly AnySmsAdapterDescriptor[]> = {\n  tokens: readonly string[];\n  /** Tokens that may be left out. Kavenegar omits them; Melipayamak sends `\"\"` in their slot. */\n  optional?: readonly string[];\n  /** Tokens hidden from reads and cleared after the send (OTP). */\n  sensitive?: boolean;\n  /** Mapping per provider type, validated by that descriptor's `mapping` schema. A missing type blocks activating it. */\n  providers: { [K in D[number] as K[\"type\"]]?: z.input<K[\"mapping\"]> };\n};",
+        "signature": "type SmsTemplateDefinition<D extends readonly AnySmsAdapterDescriptor[] = readonly AnySmsAdapterDescriptor[]> = {\n  tokens: readonly string[];\n  /** Tokens that may be left out. Kavenegar omits them; Melipayamak sends `\"\"` in their slot. */\n  optional?: readonly string[];\n  /** Tokens hidden from reads and cleared after the send (OTP). */\n  sensitive?: boolean;\n  /**\n   * How long a queued message stays worth sending, in ms (positive integer). Past it the message fails with `EXPIRED`\n   * and is never sent. Default: 10 minutes for a `sensitive` template, none otherwise.\n   */\n  ttlMs?: number;\n  /** Mapping per provider type, validated by that descriptor's `mapping` schema. A missing type blocks activating it. */\n  providers: { [K in D[number] as K[\"type\"]]?: z.input<K[\"mapping\"]> };\n};",
         "description": "One template as written in code: token names, which are optional, privacy, and the per-provider mapping.",
         "source": "packages/sms/src/core/templates.ts",
         "line": 8,
@@ -7537,8 +7549,8 @@
         "signature": "type SmsTemplates<\n  D extends readonly AnySmsAdapterDescriptor[] = readonly AnySmsAdapterDescriptor[],\n  Defs extends Record<string, SmsTemplateDefinition<D>> = Record<string, SmsTemplateDefinition<D>>,\n> = Readonly<{\n  descriptors: D;\n  definitions: Defs;\n  names: readonly (keyof Defs & string)[];\n  get(name: string): ResolvedSmsTemplate | undefined;\n  /** Names of templates that have no mapping for provider `type`. */\n  unmappedFor(type: string): string[];\n}>;",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 20,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L20",
+        "line": 25,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L25",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]
@@ -7549,8 +7561,8 @@
         "signature": "type SmsTokens<Def> = { [K in Exclude<TokenNames<Def>, OptionalNames<Def>>]: string } & { [K in OptionalNames<Def>]?: string };",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/core/templates.ts",
-        "line": 48,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L48",
+        "line": 53,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L53",
         "exportPaths": [
           "@nexload-sdk/sms"
         ]

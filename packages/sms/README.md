@@ -16,6 +16,7 @@
 - [API setup](#api-setup)
 - [Providers](#providers)
 - [Sensitive templates (OTP)](#sensitive-templates-otp)
+- [Message expiry](#message-expiry)
 - [Logging](#logging)
 - [Security](#security)
 - [Testing adapters](#testing-adapters)
@@ -230,10 +231,29 @@ A template with `sensitive: true` keeps its tokens out of reach:
 - the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
 - tokens are set to `null` once the message is `sent` or `failed`;
 - an immediate send stores `"[redacted]"` instead of the values;
+- it expires after 10 minutes unless `ttlMs` says otherwise (see [Message expiry](#message-expiry));
 - such a message cannot be retried from the admin (`INVALID_TRANSITION`), and neither can an immediate send (`sendNow`): its caller is gone, so queuing it again would send an SMS nobody waits for;
 - the `tokens` field refuses `where` queries (an admin cannot probe a code one value at a time).
 
 The package does not generate, store or check OTP codes; the project owns that and only hands the code to `sendNow`.
+
+## Message expiry
+
+A message that sits in the queue longer than it is worth (an OTP the user has given up on) must not be sent. A template can set `ttlMs`, a positive integer in milliseconds; `defineSmsTemplates` throws on anything else. The effective time to live is `ttlMs` when set, else 10 minutes (`600000`) for a `sensitive` template, else none.
+
+```ts
+export const templates = defineSmsTemplates([kavenegarDescriptor], {
+  otp: { tokens: ["token"], sensitive: true, providers: { kavenegar: { pattern: "otp" } } }, // expires after 10 minutes
+  "order-ready": { tokens: ["token"], ttlMs: 3_600_000, providers: { kavenegar: { pattern: "order-ready" } } }, // after 1 hour
+});
+```
+
+- `enqueueSms` stores `expiresAt` (`now + ttl`, `null` for none) on the message. `sendNow` is unaffected: it sends at once.
+- `claimMessages` fails a due message whose `expiresAt` has passed with `lastError: "EXPIRED"` instead of returning it, so it never reaches the worker. For a sensitive message the same write clears its tokens.
+- A retry (held or not) whose next attempt would fall after `expiresAt` fails with `EXPIRED` right away, tokens cleared for a sensitive message.
+- An admin cannot retry an expired message (`INVALID_TRANSITION`), sensitive or not: the time window is gone.
+- `EXPIRED` is only stored as `lastError` and logged (`sms.message.expired`); no operation throws it. Its HTTP status in the contract is 409.
+- Postgres hosts that use migrations need one for the new `expiresAt` date column (indexed) before upgrading.
 
 ## Logging
 
@@ -278,7 +298,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | Code | Status |
 | --- | --- |
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
-| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED` | 409 |
+| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED`, `EXPIRED` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
 | `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |

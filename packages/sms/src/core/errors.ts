@@ -13,7 +13,8 @@ export type SmsErrorCode =
   | "INVALID_TRANSITION"
   | "PROVIDER_ACCOUNT"
   | "CLAIM_LIMIT"
-  | "TEMPLATE_NOT_DEPLOYED";
+  | "TEMPLATE_NOT_DEPLOYED"
+  | "EXPIRED";
 
 export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
   INVALID_CREDENTIALS: "اطلاعات اتصال به سرویس پیامک نامعتبر است.",
@@ -31,6 +32,7 @@ export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
   PROVIDER_ACCOUNT: "حساب سرویس پیامک مشکل دارد (اعتبار، کلید یا نام کاربری).",
   CLAIM_LIMIT: "تعداد دفعات پردازش این پیامک از حد مجاز گذشت.",
   TEMPLATE_NOT_DEPLOYED: "الگوی این پیامک هنوز روی سرویس API مستقر نشده است.",
+  EXPIRED: "پیامک منقضی شد و ارسال نشد.",
 };
 
 /**

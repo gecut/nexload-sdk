@@ -19,7 +19,14 @@ export type StoredMessage = {
   claims?: number | null;
   claimedAt?: string | null;
   nextAttemptAt?: string | null;
+  expiresAt?: string | null;
+  lastError?: string | null;
 };
+
+/** True when the message has an expiry and `now` is at or past it. */
+export function isExpired(message: Pick<StoredMessage, "expiresAt">, now: Date): boolean {
+  return typeof message.expiresAt === "string" && Date.parse(message.expiresAt) <= now.getTime();
+}
 
 export type ActiveProvider = { providerId: string; providerType: string; sender?: string; sealedCredentials: string | null };
 

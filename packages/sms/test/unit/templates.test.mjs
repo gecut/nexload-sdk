@@ -20,8 +20,9 @@ const code = (expected) => (error) => isSmsError(error) && error.code === expect
 
 test("resolves templates", () => {
   assert.deepEqual(templates.names, ["otp", "notice"]);
-  assert.deepEqual(templates.get("otp"), { name: "otp", tokens: ["token"], optional: [], sensitive: true, providers: { mock: { template: "otp" }, other: { id: 1 } } });
+  assert.deepEqual(templates.get("otp"), { name: "otp", tokens: ["token"], optional: [], sensitive: true, ttlMs: 600_000, providers: { mock: { template: "otp" }, other: { id: 1 } } });
   assert.equal(templates.get("notice").sensitive, false);
+  assert.equal(templates.get("notice").ttlMs, null);
   assert.equal(templates.get("missing"), undefined);
   assert.equal(templates.get("toString"), undefined);
   assert.deepEqual(templates.unmappedFor("other"), ["notice"]);
@@ -61,4 +62,24 @@ test("checkTokens fills optional tokens and refuses missing or unknown ones", ()
 
 test("redactTokens hides every value", () => {
   assert.deepEqual(redactTokens({ token: "4821", token10: "" }), { token: "[redacted]", token10: "[redacted]" });
+});
+
+test("defineSmsTemplates rejects a non-positive ttlMs", () => {
+  for (const ttlMs of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "60000"]) {
+    assert.throws(define({ a: { tokens: ["token"], ttlMs, providers: { mock: { template: "a" } } } }), /ttlMs/, String(ttlMs));
+  }
+});
+
+test("the effective ttl: ttlMs, else 10 minutes for a sensitive template, else none", () => {
+  const set = defineSmsTemplates([mockSmsDescriptor], {
+    explicit: { tokens: ["token"], ttlMs: 60_000, providers: { mock: { template: "a" } } },
+    sensitive: { tokens: ["token"], sensitive: true, providers: { mock: { template: "b" } } },
+    "sensitive-longer": { tokens: ["token"], sensitive: true, ttlMs: 30_000, providers: { mock: { template: "c" } } },
+    plain: { tokens: ["token"], providers: { mock: { template: "d" } } },
+  });
+
+  assert.equal(set.get("explicit").ttlMs, 60_000);
+  assert.equal(set.get("sensitive").ttlMs, 600_000);
+  assert.equal(set.get("sensitive-longer").ttlMs, 30_000);
+  assert.equal(set.get("plain").ttlMs, null);
 });

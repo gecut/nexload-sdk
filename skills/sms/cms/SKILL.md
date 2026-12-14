@@ -19,7 +19,7 @@ Make Payload the single owner of SMS state. CMS stores providers (`sms-providers
                NEXLOAD_SEAL_PRIVATE_KEY to API only. SMS_SERVICE_TOKEN (>= 32 chars) to both.
 2. Database    SQL adapter (Postgres / SQLite). MongoDB -> stop and tell the user: unsupported.
 3. Templates   One module, imported by CMS and API: defineSmsTemplates([descriptors], { name: { tokens, optional?,
-               sensitive?, providers: { <type>: mapping } } }). Descriptors only, never adapters.
+               sensitive?, ttlMs?, providers: { <type>: mapping } } }). Descriptors only, never adapters.
 4. Register    declare module "@nexload-sdk/sms" { interface SmsRegister { templates: typeof templates } }
 5. Plugin      smsPlugin({ sealPublicKey, serviceToken, isAdmin, providerTypes, templates, retry? })
                from "@nexload-sdk/sms/payload".

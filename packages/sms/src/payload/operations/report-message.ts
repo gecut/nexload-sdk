@@ -39,6 +39,7 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
   const now = new Date();
   const provider = { provider: await providerRef(req, input.providerId), providerType: input.providerType };
   const cleared = message.sensitive === true ? { tokens: null } : {};
+  const fits = (at: number): boolean => message.expiresAt === null || message.expiresAt === undefined || at <= Date.parse(message.expiresAt);
   let data: { status: MessageStatus } & Record<string, unknown>;
 
   if (result.outcome === "sent") {
@@ -46,10 +47,18 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
   } else if (result.outcome === "retry" && isHeldRetryCode(result.code)) {
     // A setup problem, not this message's: wait and try again without spending a try.
     const heldTries = (message.heldTries ?? 0) + 1;
+    const nextAt = now.getTime() + backoffMs(heldTries, options.baseDelayMs, options.maxHeldDelayMs);
 
-    data = { status: "queued", heldTries, claims: 0, claimedAt: null, nextAttemptAt: new Date(now.getTime() + backoffMs(heldTries, options.baseDelayMs, options.maxHeldDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
+    data = fits(nextAt)
+      ? { status: "queued", heldTries, claims: 0, claimedAt: null, nextAttemptAt: new Date(nextAt).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider }
+      : { status: "failed", lastError: "EXPIRED", ...provider, ...cleared };
   } else if (result.outcome === "retry" && tries < options.maxTries) {
-    data = { status: "queued", tries, claims: 0, claimedAt: null, nextAttemptAt: new Date(now.getTime() + backoffMs(tries, options.baseDelayMs, options.maxDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
+    const nextAt = now.getTime() + backoffMs(tries, options.baseDelayMs, options.maxDelayMs);
+
+    // The next attempt would land after the message is worth sending: fail it now instead of waiting to be failed at the claim.
+    data = fits(nextAt)
+      ? { status: "queued", tries, claims: 0, claimedAt: null, nextAttemptAt: new Date(nextAt).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider }
+      : { status: "failed", tries, lastError: "EXPIRED", ...provider, ...cleared };
   } else {
     data = { status: "failed", tries, lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider, ...cleared };
   }
@@ -76,7 +85,7 @@ export async function reportMessage(req: PayloadRequest, input: ReportMessageInp
   } else if (reported.status === "sent") {
     log.info({ event: "sms.message.sent", ...fields, outcome: "success" }, "SMS sent");
   } else if (reported.status === "failed") {
-    log.warn({ event: "sms.message.failed", ...fields, code: input.result.outcome === "sent" ? undefined : input.result.code, outcome: "failure" }, "SMS failed for good");
+    log.warn({ event: "sms.message.failed", ...fields, code: reported.message?.lastError ?? (input.result.outcome === "sent" ? undefined : input.result.code), outcome: "failure" }, "SMS failed for good");
   } else if (input.result.outcome === "retry" && isHeldRetryCode(input.result.code)) {
     log.warn({ event: "sms.message.held", ...fields, code: input.result.code, heldTries: reported.message?.heldTries, outcome: "retry" }, "SMS held: the provider setup needs an admin");
   } else {

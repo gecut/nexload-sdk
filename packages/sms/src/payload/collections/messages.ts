@@ -61,6 +61,7 @@ export function messagesCollection({ access }: CollectionContext): CollectionCon
       },
       readOnlyDate("nextAttemptAt", { index: true }),
       readOnlyDate("claimedAt", { index: true }),
+      readOnlyDate("expiresAt", { index: true }),
       { name: "provider", type: "relationship", relationTo: PROVIDERS_SLUG, index: true, admin: { readOnly: true } },
       { name: "providerType", type: "text", admin: { readOnly: true } },
       { name: "providerMessageId", type: "text", admin: { readOnly: true } },

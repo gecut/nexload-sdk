@@ -36,7 +36,8 @@ The inventory is generated from the package source exports across `.`, `./payloa
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
 | `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
-| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message or an immediate send). |
+| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message, an expired message or an immediate send). |
+| `EXPIRED` | stored as `lastError` | The message passed its `expiresAt` (template `ttlMs`, 10 minutes for sensitive templates) and was not sent. Never thrown. |
 
 ## Logging Events Worth Alerting On
 

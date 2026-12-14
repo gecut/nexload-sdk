@@ -20,7 +20,7 @@ Source of truth: `packages/sms/README.md` and `packages/sms/src/payload/`. In a 
 ## Collections and operations
 
 - `sms-providers`: `type`, `title`, `sender`, `isActive`, sealed credentials.
-- `sms-messages`: `template`, `receptor`, `tokens`, `sensitive`, `mode` (`queued` or `immediate`), `status` (`queued`, `claimed`, `sent`, `failed`), `tries`, `heldTries`, `claims`, `nextAttemptAt`, `claimedAt`, `provider`, `providerType`, `providerMessageId`, `sentAt`, `lastError`, `providerData`.
+- `sms-messages`: `template`, `receptor`, `tokens`, `sensitive`, `mode` (`queued` or `immediate`), `status` (`queued`, `claimed`, `sent`, `failed`), `tries`, `heldTries`, `claims`, `nextAttemptAt`, `claimedAt`, `expiresAt`, `provider`, `providerType`, `providerMessageId`, `sentAt`, `lastError`, `providerData`.
 - Operations under `/api/operations`: `sms.claimMessages`, `sms.reportMessage`, `sms.getActiveProvider`, `sms.recordImmediate`. Admin retry: `POST /api/sms-messages/:id/retry`.
 
 ## `enqueueSms(req, input)`
@@ -29,4 +29,4 @@ Returns `{ queued: true, id }` or `{ queued: false, reason: "invalid-receptor" }
 
 ## Error codes
 
-`INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `PROVIDER_ERROR`, `PROVIDER_TIMEOUT`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN`, `MESSAGE_NOT_FOUND`, `INVALID_TRANSITION`, `PROVIDER_ACCOUNT`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED`.
+`INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `PROVIDER_ERROR`, `PROVIDER_TIMEOUT`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN`, `MESSAGE_NOT_FOUND`, `INVALID_TRANSITION`, `PROVIDER_ACCOUNT`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED`, `EXPIRED` (stored as `lastError` only, never thrown).

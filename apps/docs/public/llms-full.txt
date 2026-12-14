@@ -17525,7 +17525,7 @@ checkTokens(template: SmsTemplateShape, input: unknown) => Record<string, string
 Checks tokens against a template and returns every template token as a string; an absent optional token is `""`.
 Throws `SmsError("INVALID_TOKENS", { template, missing, unknown })`. Values are never part of the error.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L140)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L151)
 
 ### `createSmsServer`
 
@@ -17575,7 +17575,7 @@ defineSmsTemplates<const D extends readonly AnySmsAdapterDescriptor[], const Def
 Defines the project's templates once, in a module both CMS and API import. Every mapping is validated against its
 descriptor here, so a typo fails at startup. Import descriptors only, never adapter implementations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L101)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L112)
 
 ### `enqueueSms`
 
@@ -17601,7 +17601,7 @@ isHeldRetryCode(code: string) => boolean
 
 True for a retry code that should not count toward `maxTries` (see `HELD_RETRY_CODES`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L44)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L46)
 
 ### `isSmsError`
 
@@ -17613,7 +17613,7 @@ isSmsError(value: unknown) => value is SmsError
 
 Public function exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L80)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L82)
 
 ### `isSmsErrorCode`
 
@@ -17625,7 +17625,7 @@ isSmsErrorCode(value: unknown) => value is SmsErrorCode
 
 True for a string that is one of the package's error codes (a provider's own failure code is not).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L85)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L87)
 
 ### `maskReceptor`
 
@@ -17673,7 +17673,7 @@ redactTokens(tokens: Readonly<Record<string, string>>) => Record<string, string>
 
 The tokens with every value replaced by `"[redacted]"`, for logs of sensitive templates.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L161)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L172)
 
 ### `runSmsAdapterContract`
 
@@ -17735,7 +17735,7 @@ class SmsError
 
 Public classe exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L61)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L63)
 
 ## Constants
 
@@ -17750,6 +17750,18 @@ ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodStrin
 Public constant exported by @nexload-sdk/sms.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L15)
+
+### `DEFAULT_SENSITIVE_TTL_MS`
+
+```ts
+DEFAULT_SENSITIVE_TTL_MS: 600000
+```
+
+**Exported from:** `@nexload-sdk/sms`
+
+Time to live of a sensitive template without `ttlMs`: an OTP older than this is no use to the user.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L66)
 
 ### `ImmediateResultSchema`
 
@@ -17918,7 +17930,7 @@ smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payl
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L39)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L40)
 
 ### `smsErrorMessagesFa`
 
@@ -17930,7 +17942,7 @@ smsErrorMessagesFa: Record<SmsErrorCode, string>
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L19)
 
 ## Interfaces
 
@@ -17945,7 +17957,7 @@ interface SmsRegister {}
 Register the project's templates module to type `enqueueSms`:
 `declare module "@nexload-sdk/sms" { interface SmsRegister { templates: typeof templates } }`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L45)
 
 ## Types
 
@@ -17971,7 +17983,7 @@ type AnySmsTemplates = SmsTemplates<readonly AnySmsAdapterDescriptor[], any>;
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L38)
 
 ### `EnqueueSmsResult`
 
@@ -18048,19 +18060,19 @@ type RegisteredSmsTemplates = SmsRegister extends { templates: infer T extends A
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L47)
 
 ### `ResolvedSmsTemplate`
 
 ```ts
-type ResolvedSmsTemplate = SmsTemplateShape & { sensitive: boolean; providers: Readonly<Record<string, unknown>> };
+type ResolvedSmsTemplate = SmsTemplateShape & { sensitive: boolean; /** Effective time to live in ms, `null` for none. */ ttlMs: number | null; providers: Readonly<Record<string, unknown>> };
 ```
 
 **Exported from:** `@nexload-sdk/sms`
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L23)
 
 ### `RunSmsAdapterContractOptions`
 
@@ -18251,7 +18263,8 @@ type SmsErrorCode =
   | "INVALID_TRANSITION"
   | "PROVIDER_ACCOUNT"
   | "CLAIM_LIMIT"
-  | "TEMPLATE_NOT_DEPLOYED";
+  | "TEMPLATE_NOT_DEPLOYED"
+  | "EXPIRED";
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -18272,7 +18285,7 @@ type SmsMessageInput<T extends AnySmsTemplates = RegisteredSmsTemplates> = strin
 
 What `enqueueSms` and `sendNow` take: a template name, a receptor and that template's tokens.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L53)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L58)
 
 ### `SmsPluginOptions`
 
@@ -18355,6 +18368,11 @@ type SmsTemplateDefinition<D extends readonly AnySmsAdapterDescriptor[] = readon
   optional?: readonly string[];
   /** Tokens hidden from reads and cleared after the send (OTP). */
   sensitive?: boolean;
+  /**
+   * How long a queued message stays worth sending, in ms (positive integer). Past it the message fails with `EXPIRED`
+   * and is never sent. Default: 10 minutes for a `sensitive` template, none otherwise.
+   */
+  ttlMs?: number;
   /** Mapping per provider type, validated by that descriptor's `mapping` schema. A missing type blocks activating it. */
   providers: { [K in D[number] as K["type"]]?: z.input<K["mapping"]> };
 };
@@ -18398,7 +18416,7 @@ type SmsTemplates<
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L20)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L25)
 
 ### `SmsTokens`
 
@@ -18410,7 +18428,7 @@ type SmsTokens<Def> = { [K in Exclude<TokenNames<Def>, OptionalNames<Def>>]: str
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L48)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L53)
 
 ### `SmsWorker`
 
@@ -18465,7 +18483,8 @@ Public type exported by @nexload-sdk/sms.
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
 | `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
-| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message or an immediate send). |
+| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message, an expired message or an immediate send). |
+| `EXPIRED` | stored as `lastError` | The message passed its `expiresAt` (template `ttlMs`, 10 minutes for sensitive templates) and was not sent. Never thrown. |
 
 ## Logging Events Worth Alerting On
 
@@ -18654,10 +18673,29 @@ A template with `sensitive: true` keeps its tokens out of reach:
 * the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
 * tokens are set to `null` once the message is `sent` or `failed`;
 * an immediate send stores `"[redacted]"` instead of the values;
+* it expires after 10 minutes unless `ttlMs` says otherwise (see [Message expiry](#message-expiry));
 * such a message cannot be retried from the admin (`INVALID_TRANSITION`), and neither can an immediate send (`sendNow`): its caller is gone, so queuing it again would send an SMS nobody waits for;
 * the `tokens` field refuses `where` queries (an admin cannot probe a code one value at a time).
 
 The package does not generate, store or check OTP codes; the project owns that and only hands the code to `sendNow`.
+
+## Message expiry
+
+A message that sits in the queue longer than it is worth (an OTP the user has given up on) must not be sent. A template can set `ttlMs`, a positive integer in milliseconds; `defineSmsTemplates` throws on anything else. The effective time to live is `ttlMs` when set, else 10 minutes (`600000`) for a `sensitive` template, else none.
+
+```ts
+export const templates = defineSmsTemplates([kavenegarDescriptor], {
+  otp: { tokens: ["token"], sensitive: true, providers: { kavenegar: { pattern: "otp" } } }, // expires after 10 minutes
+  "order-ready": { tokens: ["token"], ttlMs: 3_600_000, providers: { kavenegar: { pattern: "order-ready" } } }, // after 1 hour
+});
+```
+
+* `enqueueSms` stores `expiresAt` (`now + ttl`, `null` for none) on the message. `sendNow` is unaffected: it sends at once.
+* `claimMessages` fails a due message whose `expiresAt` has passed with `lastError: "EXPIRED"` instead of returning it, so it never reaches the worker. For a sensitive message the same write clears its tokens.
+* A retry (held or not) whose next attempt would fall after `expiresAt` fails with `EXPIRED` right away, tokens cleared for a sensitive message.
+* An admin cannot retry an expired message (`INVALID_TRANSITION`), sensitive or not: the time window is gone.
+* `EXPIRED` is only stored as `lastError` and logged (`sms.message.expired`); no operation throws it. Its HTTP status in the contract is 409.
+* Postgres hosts that use migrations need one for the new `expiresAt` date column (indexed) before upgrading.
 
 ## Testing adapters
 
@@ -18691,7 +18729,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 | Code | Status |
 | --- | --- |
 | `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `INVALID_RECEPTOR`, `INVALID_TOKENS`, `TEMPLATE_UNKNOWN` | 422 |
-| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED` | 409 |
+| `NO_ACTIVE_PROVIDER`, `PROVIDER_UNMAPPED`, `INVALID_TRANSITION`, `CLAIM_LIMIT`, `TEMPLATE_NOT_DEPLOYED`, `EXPIRED` | 409 |
 | `MESSAGE_NOT_FOUND` | 404 |
 | `PROVIDER_ERROR`, `PROVIDER_ACCOUNT` | 502 |
 | `PROVIDER_TIMEOUT` | 504 |
@@ -18851,7 +18889,7 @@ Opened credentials stay in API memory for `credentialsTtlMs` (60 s). A re-sealed
 
 ## Postgres in production
 
-Generate a migration on first install and after each upgrade. `template` is stored as text, so adding a template needs none.
+Generate a migration on first install and after each upgrade. `template` is stored as text, so adding a template needs none. The `expiresAt` column of message expiry needs one on upgrade (a nullable indexed date).
 
 ## Sources
 

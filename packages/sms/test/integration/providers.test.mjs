@@ -26,7 +26,7 @@ test("credentials are sealed and never readable through Payload", async () => {
 test("activating a type some template does not map is PROVIDER_UNMAPPED", async () => {
   await assert.rejects(h.provider({ type: "other" }), (error) => {
     smsCode("PROVIDER_UNMAPPED")(error);
-    assert.deepEqual(error.details, { type: "other", templates: ["otp", "notice"] });
+    assert.deepEqual(error.details, { type: "other", templates: ["otp", "timed", "notice"] });
 
     return true;
   });

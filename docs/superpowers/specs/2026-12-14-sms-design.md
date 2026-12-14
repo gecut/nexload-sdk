@@ -123,6 +123,8 @@ export const templates = defineSmsTemplates([kavenegarDescriptor, melipayamakDes
 - `optional` tokens: left out for Kavenegar; sent as `""` for Melipayamak, which joins tokens by
   position, so a gap must not shift the rest.
 - `sensitive: true`: tokens hidden from reads and cleared after the send (see Privacy).
+- `ttlMs` (optional, positive integer, ms): the message expires that long after it is queued. Default 10 minutes for
+  `sensitive`, none otherwise. An expired message fails with `EXPIRED` and is never sent (stored as `expiresAt`).
 - The module imports descriptors only, never adapter implementations, so CMS can import it.
 
 ## Adapters
@@ -198,14 +200,14 @@ clientComponent: "@nexload-sdk/sms/payload/client#SealedCredentialsField", rejec
 
 `template`, `receptor` (normalized), `tokens` (json), `mode` (`queued` | `immediate`), `status`,
 `tries`, `nextAttemptAt`, `claimedAt` (lease), `provider` (relation), `providerType` (snapshot),
-`providerMessageId`, `sentAt`, `lastError` (code only).
+`providerMessageId`, `sentAt`, `lastError` (code only), `expiresAt` (nullable, from the template's `ttlMs`).
 
 Status: `queued` → `claimed` → `sent` | `queued` again with `nextAttemptAt` (transient failure, tries
 left) | `failed` (permanent, or tries exhausted). Immediate sends are written directly as `sent` or
 `failed`.
 
 Access: rows are created only by the package; admins read; a `retry-message` admin endpoint resets
-`failed` to `queued` (like payment's `retry-task`) and refuses sensitive messages; delete per
+`failed` to `queued` (like payment's `retry-task`) and refuses sensitive and expired messages; delete per
 `isAdmin`. Saved filters like payment's (failed, queued, today).
 
 ### `enqueueSms(req, input)`

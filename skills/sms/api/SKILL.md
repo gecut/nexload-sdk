@@ -40,6 +40,7 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 ## Delivery
 
 - Pass: claim, send one at a time, report each. Permanent rejections fail the message; thrown errors, timeouts, a missing adapter or mapping and credentials that do not open are retried with backoff (30 s, 60 s), at most 3 tries.
+- A message past its `expiresAt` (template `ttlMs`, default 10 minutes for `sensitive`) fails with `EXPIRED` at claim or when a retry would land after it; it is never sent and an admin cannot retry it.
 - A message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`; `worker.stop()` starts no new provider call, so unstarted messages wait for their lease.
 - Delivery is at-least-once: a provider can receive a duplicate when a lease expires or a send times out.
 - A provider setup problem (`PROVIDER_ACCOUNT`, credentials, seal key, mapping) or a template CMS queued but this API does not know (`TEMPLATE_NOT_DEPLOYED`: deploy the API with the newer templates module) holds queued messages without spending tries, so they go out once an admin fixes it.

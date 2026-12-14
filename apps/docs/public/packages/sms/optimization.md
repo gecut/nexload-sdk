@@ -27,7 +27,7 @@ Opened credentials stay in API memory for `credentialsTtlMs` (60 s). A re-sealed
 
 ## Postgres in production
 
-Generate a migration on first install and after each upgrade. `template` is stored as text, so adding a template needs none.
+Generate a migration on first install and after each upgrade. `template` is stored as text, so adding a template needs none. The `expiresAt` column of message expiry needs one on upgrade (a nullable indexed date).
 
 ## Sources
 

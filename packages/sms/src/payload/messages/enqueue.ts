@@ -28,9 +28,10 @@ export async function enqueueSms<T extends AnySmsTemplates = RegisteredSmsTempla
     return { queued: false, reason: "invalid-receptor" };
   }
 
+  const now = Date.now();
   const doc = (await req.payload.create({
     collection: MESSAGES_SLUG as never,
-    data: { template: template.name, receptor, tokens, sensitive: template.sensitive, mode: "queued", status: "queued", tries: 0, nextAttemptAt: new Date().toISOString() } as never,
+    data: { template: template.name, receptor, tokens, sensitive: template.sensitive, mode: "queued", status: "queued", tries: 0, nextAttemptAt: new Date(now).toISOString(), expiresAt: template.ttlMs === null ? null : new Date(now + template.ttlMs).toISOString() } as never,
     req,
     overrideAccess: true,
     depth: 0,

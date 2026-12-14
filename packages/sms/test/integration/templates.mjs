@@ -13,5 +13,6 @@ export const providerTypes = [mockSmsDescriptor, otherDescriptor];
 
 export const templates = defineSmsTemplates(providerTypes, {
   otp: { tokens: ["token"], sensitive: true, providers: { mock: { template: "otp" } } },
+  timed: { tokens: ["token"], ttlMs: 120_000, providers: { mock: { template: "timed" } } },
   notice: { tokens: ["token", "token10"], optional: ["token10"], providers: { mock: { template: "notice" } } },
 });

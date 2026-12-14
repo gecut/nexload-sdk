@@ -11,11 +11,16 @@ export type SmsTemplateDefinition<D extends readonly AnySmsAdapterDescriptor[] =
   optional?: readonly string[];
   /** Tokens hidden from reads and cleared after the send (OTP). */
   sensitive?: boolean;
+  /**
+   * How long a queued message stays worth sending, in ms (positive integer). Past it the message fails with `EXPIRED`
+   * and is never sent. Default: 10 minutes for a `sensitive` template, none otherwise.
+   */
+  ttlMs?: number;
   /** Mapping per provider type, validated by that descriptor's `mapping` schema. A missing type blocks activating it. */
   providers: { [K in D[number] as K["type"]]?: z.input<K["mapping"]> };
 };
 
-export type ResolvedSmsTemplate = SmsTemplateShape & { sensitive: boolean; providers: Readonly<Record<string, unknown>> };
+export type ResolvedSmsTemplate = SmsTemplateShape & { sensitive: boolean; /** Effective time to live in ms, `null` for none. */ ttlMs: number | null; providers: Readonly<Record<string, unknown>> };
 
 export type SmsTemplates<
   D extends readonly AnySmsAdapterDescriptor[] = readonly AnySmsAdapterDescriptor[],
@@ -57,12 +62,16 @@ export type SmsMessageInput<T extends AnySmsTemplates = RegisteredSmsTemplates> 
 const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
 const TOKEN_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 
+/** Time to live of a sensitive template without `ttlMs`: an OTP older than this is no use to the user. */
+export const DEFAULT_SENSITIVE_TTL_MS = 600_000;
+
 function resolveTemplate(name: string, def: SmsTemplateDefinition, byType: ReadonlyMap<string, AnySmsAdapterDescriptor>): ResolvedSmsTemplate {
   const fail: (reason: string) => never = (reason) => {
     throw new TypeError(`defineSmsTemplates: template "${name}" ${reason}`);
   };
 
   if (!NAME_PATTERN.test(name)) fail("must be kebab-case");
+  if (def.ttlMs !== undefined && !(typeof def.ttlMs === "number" && Number.isSafeInteger(def.ttlMs) && def.ttlMs > 0)) fail("has an invalid ttlMs (a positive integer in milliseconds)");
 
   const raw: Partial<SmsTemplateDefinition> = def;
   const tokens = [...(raw.tokens ?? [])];
@@ -91,7 +100,9 @@ function resolveTemplate(name: string, def: SmsTemplateDefinition, byType: Reado
     providers[type] = parsed.data;
   }
 
-  return Object.freeze({ ...shape, sensitive: def.sensitive === true, providers: Object.freeze(providers) });
+  const sensitive = def.sensitive === true;
+
+  return Object.freeze({ ...shape, sensitive, ttlMs: def.ttlMs ?? (sensitive ? DEFAULT_SENSITIVE_TTL_MS : null), providers: Object.freeze(providers) });
 }
 
 /**
