@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,14 +9,17 @@ import { createLocalReq } from "payload";
 
 import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
-import { generateSealKeyPair, mockDescriptor } from "../../dist/index.js";
+import { mockDescriptor } from "../../dist/index.js";
 import { paymentPlugin, transition } from "../../dist/payload/index.js";
 
 import { createPaymentTestPayload } from "./fixture.mjs";
 
-const keys = generateSealKeyPair();
+const keys = generateKeyPairSync("x25519", {
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+});
 const valid = {
-  sealPublicKey: { keyId: keys.keyId, publicKey: keys.publicKey },
+  sealPublicKey: keys.publicKey,
   serviceToken: "s".repeat(32),
   ownerCollection: "users",
   isAdmin: () => false,
@@ -25,13 +29,13 @@ const valid = {
 test("plugin options are validated at config time", () => {
   assert.equal(typeof paymentPlugin(valid), "function");
 
-  const other = generateSealKeyPair();
   const invalid = [
     { isAdmin: undefined },
     { ownerCollection: "" },
     { serviceToken: "short" },
-    { sealPublicKey: { keyId: other.keyId, publicKey: keys.publicKey } },
-    { sealPublicKey: { keyId: keys.keyId, publicKey: "not-a-key" } },
+    { sealPublicKey: "not-a-key" },
+    { sealPublicKey: keys.privateKey },
+    { sealPublicKey: { keyId: "x", publicKey: keys.publicKey } },
     { methodTypes: [mockDescriptor, mockDescriptor] },
     { methodTypes: [{ ...mockDescriptor, type: "card-to-card" }] },
     { attemptTtlMs: 0 },
@@ -39,6 +43,20 @@ test("plugin options are validated at config time", () => {
 
   for (const override of invalid) {
     assert.throws(() => paymentPlugin({ ...valid, ...override }), TypeError, JSON.stringify(override));
+  }
+});
+
+test("a malformed sealPublicKey is a TypeError with a fixed message that never quotes the value", () => {
+  for (const sealPublicKey of ["not-a-key", keys.privateKey, "", undefined]) {
+    assert.throws(
+      () => paymentPlugin({ ...valid, sealPublicKey }),
+      (error) => {
+        assert.equal(error instanceof TypeError, true);
+        assert.equal(error.message, "paymentPlugin: sealPublicKey must be an SPKI PEM public key.");
+
+        return true;
+      },
+    );
   }
 });
 

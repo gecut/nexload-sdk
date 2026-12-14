@@ -1,8 +1,9 @@
-import type { CollectionAfterReadHook, CollectionBeforeChangeHook, CollectionConfig } from "payload";
+import type { CollectionConfig } from "payload";
+
+import { type SealedCredentialsField, sealedCredentialsField } from "@nexload-sdk/seal/payload";
 
 import { PaymentError } from "../../core/errors.js";
-import { isSealedFor, sealCredentials } from "../../seal/seal.js";
-import { credentialsFieldComponent } from "./admin-components.js";
+import { PAYMENT_SEAL_PURPOSE } from "../../core/seal.js";
 import { ADMIN_GROUP, moneyField } from "./fields.js";
 import { CARD_TO_CARD_TYPE, type CollectionContext } from "./shared.js";
 
@@ -23,79 +24,31 @@ export function validateAdjustmentPercent(value: unknown): true | string {
   return true;
 }
 
-function isEmptyInput(value: unknown): boolean {
-  return value === undefined || value === null || value === "";
-}
-
 /**
- * Stores `credentialsInput` sealed and drops the input. Two shapes are accepted:
- * - a string: a blob the admin panel already sealed in the browser (`CredentialsField`), so CMS
- *   never sees the plaintext. Only its structure and key id can be checked here; API validates the
- *   opened credentials against the descriptor schema when it uses them.
- * - an object (Local API): validated with the selected type's descriptor schema, then sealed with
- *   the configured public key.
- *
- * An empty input keeps the stored blob unless the type changes, which clears it. Only this hook
- * writes `sealedCredentials` and `hasCredentials`.
+ * Sealed provider credentials: the shared seal field (input, stored token, flag) with one schema per
+ * method type. Card-to-card has no schema, so the field hides for it. Without any provider method
+ * type there is nothing to seal, so the collection has no credential fields.
  */
-function sealCredentialsHook(options: CollectionContext): CollectionBeforeChangeHook {
-  return ({ data, operation, originalDoc }) => {
-    const input: unknown = data.credentialsInput;
+function credentialsPart(options: CollectionContext): SealedCredentialsField | undefined {
+  if (options.methodTypes.length === 0) return undefined;
 
-    delete data.credentialsInput;
-    delete data.sealedCredentials;
-    delete data.hasCredentials;
-
-    if (isEmptyInput(input)) {
-      const typeChanged = operation === "update" && data.type !== undefined && data.type !== originalDoc?.type;
-
-      // Credentials sealed for one type are meaningless for another.
-      if (typeChanged) data.sealedCredentials = null;
-      if (operation === "create" || typeChanged) data.hasCredentials = false;
-
-      return data;
-    }
-
-    const type = (data.type ?? originalDoc?.type) as string | undefined;
-    const descriptor = options.methodTypes.find((candidate) => candidate.type === type);
-
-    // Card-to-card and unknown types have no provider credentials to seal.
-    if (!descriptor) throw new PaymentError("INVALID_CREDENTIALS", { type });
-
-    if (typeof input === "string") {
-      // No input in the details: a malformed blob may be plaintext pasted by mistake.
-      if (!isSealedFor(input, options.sealPublicKey.keyId)) throw new PaymentError("INVALID_CREDENTIALS", { type, reason: "malformed-seal" });
-
-      data.sealedCredentials = input;
-      data.hasCredentials = true;
-
-      return data;
-    }
-
-    const parsed = descriptor.credentials.safeParse(input);
-
-    if (!parsed.success) {
-      // Paths and issue codes only: issue messages and inputs may echo the secret.
-      throw new PaymentError("INVALID_CREDENTIALS", {
-        type,
-        issues: parsed.error.issues.map((issue) => ({ path: issue.path.map(String), code: issue.code })),
-      });
-    }
-
-    data.sealedCredentials = sealCredentials(parsed.data, options.sealPublicKey);
-    data.hasCredentials = true;
-
-    return data;
-  };
+  return sealedCredentialsField({
+    publicKey: options.sealPublicKey,
+    purpose: PAYMENT_SEAL_PURPOSE,
+    schemas: Object.fromEntries(options.methodTypes.map((descriptor) => [descriptor.type, descriptor.credentials])),
+    discriminatorField: "type",
+    clientComponent: "@nexload-sdk/payment/payload/client#SealedCredentialsField",
+    rejectInput: (rejection) =>
+      new PaymentError(
+        "INVALID_CREDENTIALS",
+        rejection.reason === "unknown-discriminator"
+          ? { type: rejection.discriminator }
+          : rejection.reason === "malformed-seal"
+            ? { type: rejection.discriminator, reason: "malformed-seal" }
+            : { type: rejection.discriminator, issues: rejection.issues },
+      ),
+  });
 }
-
-/** The blob never leaves CMS through Payload, whatever `overrideAccess` or `showHiddenFields` say. API gets it through operations. */
-const stripSealedCredentials: CollectionAfterReadHook = ({ doc }) => {
-  delete doc.sealedCredentials;
-  delete doc.credentialsInput;
-
-  return doc;
-};
 
 export function methodsCollection(options: CollectionContext): CollectionConfig {
   const { access } = options;
@@ -104,13 +57,14 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
     ...(options.cardToCardEnabled ? [CARD_TO_CARD_TYPE] : []),
   ];
   const isCardToCard = (data: Record<string, unknown> | undefined) => data?.type === CARD_TO_CARD_TYPE;
+  const credentials = credentialsPart(options);
 
   return {
     slug: METHODS_SLUG,
     admin: { group: ADMIN_GROUP, useAsTitle: "title", defaultColumns: ["title", "type", "mode", "isEnabled", "sortOrder"] },
     defaultSort: "sortOrder",
     access: { read: access.admin, create: access.admin, update: access.admin, delete: access.admin },
-    hooks: { beforeChange: [sealCredentialsHook(options)], afterRead: [stripSealedCredentials] },
+    hooks: credentials ? { beforeChange: [credentials.hooks.beforeChange], afterRead: [credentials.hooks.afterRead] } : {},
     fields: [
       { name: "type", type: "select", required: true, index: true, options: typeOptions },
       { name: "title", type: "text", required: true },
@@ -128,36 +82,7 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
       moneyField("minAmount"),
       moneyField("maxAmount"),
       { name: "mode", type: "select", required: true, defaultValue: "sandbox", options: ["sandbox", "live"] },
-      {
-        name: "credentialsInput",
-        type: "json",
-        // Virtual and stripped after read, so there is never a value to read. No field read access
-        // rule: the admin panel does not render a field its user cannot read.
-        virtual: true,
-        // Inline feedback in the admin form; the beforeChange hook is what refuses the save.
-        validate: (value: unknown) =>
-          typeof value !== "string" || value === "" || isSealedFor(value, options.sealPublicKey.keyId)
-            ? true
-            : "Fix the credential errors, or clear every credential to keep the stored ones.",
-        admin: {
-          condition: (data) => !isCardToCard(data),
-          description: "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",
-          components: { Field: credentialsFieldComponent(options.methodTypes, options.sealPublicKey) },
-        },
-      },
-      {
-        name: "sealedCredentials",
-        type: "text",
-        access: { read: () => false, create: () => false, update: () => false },
-        admin: { hidden: true },
-      },
-      {
-        name: "hasCredentials",
-        type: "checkbox",
-        defaultValue: false,
-        access: { create: () => false, update: () => false },
-        admin: { readOnly: true, condition: (data) => !isCardToCard(data) },
-      },
+      ...(credentials?.fields ?? []),
       {
         name: "cards",
         type: "array",

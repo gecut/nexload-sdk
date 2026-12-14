@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
@@ -7,7 +7,7 @@ import { buildConfig, createPayloadRequest, getPayload } from "payload";
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
-import { generateSealKeyPair, mockDescriptor, paymentContract } from "../../dist/index.js";
+import { mockDescriptor, paymentContract } from "../../dist/index.js";
 import { paymentPlugin } from "../../dist/payload/index.js";
 
 const OPERATIONS_BASE_PATH = "/api/operations";
@@ -28,7 +28,10 @@ export async function createPaymentTestPayload({
   collections = [],
   pluginOptions = {},
 }) {
-  const keys = generateSealKeyPair();
+  const keys = generateKeyPairSync("x25519", {
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
   const serviceToken = randomBytes(32).toString("base64url");
   const log = createTestLogger({ level: "debug" });
 
@@ -52,7 +55,7 @@ export async function createPaymentTestPayload({
     plugins: [
       ...plugins,
       paymentPlugin({
-        sealPublicKey: { keyId: keys.keyId, publicKey: keys.publicKey },
+        sealPublicKey: keys.publicKey,
         serviceToken,
         ownerCollection: "users",
         isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),

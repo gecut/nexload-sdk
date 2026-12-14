@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,8 +8,9 @@ import test from "node:test";
 import { createLocalReq } from "payload";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { createSealer } from "@nexload-sdk/seal";
 
-import { defineAdapter, defineAdapterDescriptor, isPaymentError, mockDescriptor } from "../../dist/index.js";
+import { defineAdapter, defineAdapterDescriptor, isPaymentError, mockDescriptor, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
 import { createInvoice } from "../../dist/payload/index.js";
 import { createPaymentServer } from "../../dist/server/index.js";
 import { mockAdapter } from "../../dist/server/adapters/index.js";
@@ -59,7 +61,7 @@ const log = createTestLogger({ level: "debug" });
 const scenarios = {};
 const server = createPaymentServer({
   cms: createServiceClient(payload, serviceToken),
-  sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+  sealPrivateKeys: [keys.privateKey],
   callbackUrl: CALLBACK_URL,
   resultUrl: RESULT_URL,
   adapters: [mockAdapter({ scenarios }), slowAdapter, eligibleAdapter, hangingAdapter, boomAdapter],
@@ -193,7 +195,7 @@ test("a CMS failure while recording a provider success answers pending and leave
   });
   const flaky = createPaymentServer({
     cms: { payment: failing },
-    sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+    sealPrivateKeys: [keys.privateKey],
     callbackUrl: CALLBACK_URL,
     resultUrl: RESULT_URL,
     adapters: [mockAdapter()],
@@ -249,6 +251,38 @@ test("live mode refuses test credentials and fails the attempt", async () => {
 
   assert.equal(attempt.status, "failed");
   assert.equal(attempt.failureCode, "TEST_CREDENTIALS_IN_LIVE");
+});
+
+/** Stores `token` as the method's sealed credentials, as CMS would, and starts a payment on it. */
+async function startWithStored(token) {
+  const method = await createMethod();
+  const invoice = await newInvoice();
+
+  await payload.db.updateOne({ collection: "payment-methods", where: { id: { equals: method.id } }, data: { sealedCredentials: token }, returning: false });
+
+  return { invoice, attempt: start(invoice.id, method.id) };
+}
+
+test("credentials sealed to an unknown key fail the attempt with SEAL_KEY_UNKNOWN", async () => {
+  const other = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const token = await createSealer({ publicKey: other.publicKey, purpose: PAYMENT_SEAL_PURPOSE }).seal({ merchant: MERCHANT });
+  const { invoice, attempt } = await startWithStored(token);
+
+  await assert.rejects(attempt, paymentCode("SEAL_KEY_UNKNOWN"));
+
+  const [stored] = (await payload.find({ collection: "payment-attempts", where: { invoice: { equals: invoice.id } }, depth: 0 })).docs;
+
+  assert.equal(stored.status, "failed");
+  assert.equal(stored.failureCode, "SEAL_KEY_UNKNOWN");
+});
+
+test("credentials sealed for another purpose fail the attempt with SEAL_INVALID, without the seal error as cause", async () => {
+  const token = await createSealer({ publicKey: keys.publicKey, purpose: "nexload:other" }).seal({ merchant: MERCHANT });
+  const { attempt } = await startWithStored(token);
+  const error = await attempt.catch((caught) => caught);
+
+  assert.equal(paymentCode("SEAL_INVALID")(error), true);
+  assert.equal(error.cause, undefined);
 });
 
 test("a provider request that never answers fails the attempt with GATEWAY_TIMEOUT", async () => {
@@ -416,7 +450,7 @@ test("start does not send the customer to CMS, which ignores it", async () => {
   };
   const watchedServer = createPaymentServer({
     cms: watched,
-    sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+    sealPrivateKeys: [keys.privateKey],
     callbackUrl: CALLBACK_URL,
     resultUrl: RESULT_URL,
     adapters: [mockAdapter({ scenarios })],

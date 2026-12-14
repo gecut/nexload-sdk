@@ -78,8 +78,8 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
     const endpoints = createPayloadEndpoints({
       operations: paymentContract,
       access: {
-        default: ({ req, operation }) => {
-          if (hasServiceToken(req, options.serviceToken)) return true;
+        default: async ({ req, operation }) => {
+          if (await hasServiceToken(req, options.serviceToken)) return true;
 
           log.warn({ event: "payment.service_token.rejected", operation: operation.name }, "Payment operation rejected: missing or wrong service token");
 

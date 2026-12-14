@@ -11,16 +11,16 @@ test("PaymentError carries code and Persian message", () => {
 });
 
 test("a PaymentError thrown by the ./server entry is instanceof the root entry's PaymentError", async () => {
-  const { generateSealKeyPair } = await import("../../dist/index.js");
+  const { generateKeyPairSync } = await import("node:crypto");
   const { createPaymentServer } = await import("../../dist/server/index.js");
   const { createTestLogger } = await import("@nexload-sdk/logger/testing");
-  const keys = generateSealKeyPair();
+  const keys = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
   // A defined operation error: the server entry translates it to its own bundled PaymentError.
   const defined = Object.assign(new Error("PRICE_CHANGED"), { defined: true, code: "PRICE_CHANGED" });
   const server = createPaymentServer({
     cms: { payment: { startAttempt: async () => { throw defined; } } },
     logger: createTestLogger().logger,
-    sealPrivateKeys: [{ keyId: keys.keyId, privateKey: keys.privateKey }],
+    sealPrivateKeys: [keys.privateKey],
     callbackUrl: "https://api.example.test/payment/callback",
     resultUrl: "https://shop.example.test/payment/result",
     adapters: [],

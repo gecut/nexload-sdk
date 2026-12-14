@@ -6,14 +6,21 @@ import test from "node:test";
 
 import { createLocalReq } from "payload";
 
-import { generateSealKeyPair, isPaymentError, sealCredentials } from "../../dist/index.js";
+import { generateKeyPairSync } from "node:crypto";
+
+import { createSealer } from "@nexload-sdk/seal";
+import { createOpener } from "@nexload-sdk/seal/open";
+
+import { isPaymentError, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
 import { transition } from "../../dist/payload/index.js";
-import { openCredentials } from "../../dist/server/index.js";
 
 import { createPaymentTestPayload } from "./fixture.mjs";
 
 const dir = await mkdtemp(path.join(tmpdir(), "payment-collections-"));
 const { payload, keys, serviceToken, owner, admin, client, logs } = await createPaymentTestPayload({ dir });
+const sealer = createSealer({ publicKey: keys.publicKey, purpose: PAYMENT_SEAL_PURPOSE });
+const opener = createOpener({ privateKeys: [keys.privateKey], purpose: PAYMENT_SEAL_PURPOSE });
+const openCredentials = (token) => opener.open(token);
 
 test.after(async () => {
   await payload.destroy();
@@ -78,7 +85,7 @@ test("credentials are sealed and never readable", async () => {
   const raw = await rawMethod(m.id);
 
   assert.equal(raw.credentialsInput, undefined);
-  assert.deepEqual(openCredentials(raw.sealedCredentials, [keys]), { merchant: "secret-m" });
+  assert.deepEqual(await openCredentials(raw.sealedCredentials), { merchant: "secret-m" });
 });
 
 test("non-admins cannot read methods", async () => {
@@ -118,11 +125,11 @@ test("empty credentialsInput keeps existing blob", async () => {
   const replaced = await rawMethod(m.id);
 
   assert.notEqual(replaced.sealedCredentials, before);
-  assert.deepEqual(openCredentials(replaced.sealedCredentials, [keys]), { merchant: "second" });
+  assert.deepEqual(await openCredentials(replaced.sealedCredentials), { merchant: "second" });
 });
 
 test("a blob sealed in the browser is stored as is; CMS never sees the plaintext", async () => {
-  const blob = sealCredentials({ merchant: "browser-m" }, { keyId: keys.keyId, publicKey: keys.publicKey });
+  const blob = await sealer.seal({ merchant: "browser-m" });
   const m = await payload.create({
     collection: "payment-methods",
     overrideAccess: false,
@@ -133,23 +140,22 @@ test("a blob sealed in the browser is stored as is; CMS never sees the plaintext
 
   assert.equal(raw.sealedCredentials, blob);
   assert.equal(raw.hasCredentials, true);
-  assert.deepEqual(openCredentials(raw.sealedCredentials, [keys]), { merchant: "browser-m" });
+  assert.deepEqual(await openCredentials(raw.sealedCredentials), { merchant: "browser-m" });
 });
 
-test("a pre-sealed input must be a well-formed blob for the configured key", async () => {
-  const other = generateSealKeyPair();
-  const foreign = sealCredentials({ merchant: "m" }, other);
-  const parts = sealCredentials({ merchant: "m" }, keys).split(".");
-  const truncatedNonce = [...parts.slice(0, 3), parts[3].slice(0, 8), parts[4]].join(".");
+test("a pre-sealed input must be a token for the configured key and purpose", async () => {
+  const pem = () =>
+    generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const foreignKey = await createSealer({ publicKey: pem().publicKey, purpose: PAYMENT_SEAL_PURPOSE }).seal({ merchant: "m" });
+  const foreignPurpose = await createSealer({ publicKey: keys.publicKey, purpose: "nexload:other" }).seal({ merchant: "m" });
+  const token = await sealer.seal({ merchant: "m" });
+  const parts = token.split(".");
 
-  for (const credentialsInput of ["not-a-blob", foreign, truncatedNonce, `${parts.join(".")}.extra`]) {
+  for (const credentialsInput of ["not-a-blob", foreignKey, foreignPurpose, `${parts.slice(0, 4).join(".")}`, `${token}.extra`]) {
     await assert.rejects(createMethod({ credentialsInput }), paymentCode("INVALID_CREDENTIALS"));
   }
   // Card-to-card has no provider credentials to seal.
-  await assert.rejects(
-    createMethod({ type: "card-to-card", credentialsInput: parts.join(".") }),
-    paymentCode("INVALID_CREDENTIALS"),
-  );
+  await assert.rejects(createMethod({ type: "card-to-card", credentialsInput: token }), paymentCode("INVALID_CREDENTIALS"));
 });
 
 test("changing the method type clears the stored blob", async () => {

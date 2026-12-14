@@ -1,4 +1,3 @@
-export { openCredentials } from "../seal/open.js";
 export type { CallbackResultStatus } from "./callback.js";
 export {
   createPaymentServer,
@@ -13,6 +12,6 @@ export {
   type SubmitCardToCardInput,
   type WithdrawCardToCardInput,
 } from "./create-server.js";
-export type { SealPrivateKey } from "./credentials-cache.js";
 export type { PaymentCmsClient } from "./runtime.js";
 export type { PaymentWorker, WorkerOptions } from "./worker.js";
+export type { PrivateKeyInput } from "@nexload-sdk/seal/open";

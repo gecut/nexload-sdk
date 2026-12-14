@@ -35,7 +35,7 @@ export type CollectionContext = {
   methodTypes: readonly AdapterDescriptor[];
   cardToCardEnabled: boolean;
   receiptUploadCollection: string | undefined;
-  sealPublicKey: { keyId: string; publicKey: string };
+  sealPublicKey: string;
   /** Age after which a paid invoice's pending delivery counts as overdue (the "Delivery overdue" filter). */
   overdueDeliveryMs: number;
 };

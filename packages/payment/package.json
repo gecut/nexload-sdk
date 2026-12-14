@@ -52,9 +52,6 @@
     },
     "./package.json": "./package.json"
   },
-  "bin": {
-    "nexload-payment-keygen": "./dist/cli/keygen.js"
-  },
   "files": [
     "dist",
     "README.md",
@@ -76,9 +73,7 @@
     "@nexload-sdk/logger": "workspace:^",
     "@nexload-sdk/payload-operations": "workspace:^",
     "@nexload-sdk/persian": "workspace:^",
-    "@noble/ciphers": "^2.5.0",
-    "@noble/curves": "^2.5.0",
-    "@noble/hashes": "^2.5.0"
+    "@nexload-sdk/seal": "workspace:*"
   },
   "peerDependencies": {
     "@nexload-sdk/payload-hooks": "workspace:^",

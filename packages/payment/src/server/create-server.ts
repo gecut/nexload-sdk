@@ -1,12 +1,15 @@
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
+import type { PrivateKeyInput } from "@nexload-sdk/seal/open";
+
+import { createOpener } from "@nexload-sdk/seal/open";
 
 import type { InvoiceItem, PaymentAdapter, Redirect, RequestResult } from "../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../core/status.js";
 
 import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/errors.js";
+import { PAYMENT_SEAL_PURPOSE } from "../core/seal.js";
 import { createCallbackHandler } from "./callback.js";
-import { createCredentialsCache, type SealPrivateKey } from "./credentials-cache.js";
 import { adapterErrorFields, callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
 import { createWorker, type PaymentWorker, type WorkerOptions } from "./worker.js";
 
@@ -17,7 +20,7 @@ export type Customer = { mobile: string; nationalCode?: string };
 export type PaymentServerOptions = {
   /** Operations client for `paymentContract`, sending the service token on every call. */
   cms: PaymentCmsClient;
-  sealPrivateKeys: SealPrivateKey[];
+  sealPrivateKeys: PrivateKeyInput[];
   /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */
   callbackUrl: string;
   /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */
@@ -132,7 +135,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
   const runtime: ServerRuntime = {
     cms: options.cms.payment,
     adapters: adapterRegistry(options.adapters),
-    credentials: createCredentialsCache(options.sealPrivateKeys, options.credentialsTtlMs ?? 60_000),
+    credentials: createOpener({ privateKeys: options.sealPrivateKeys, purpose: PAYMENT_SEAL_PURPOSE, cacheTtlMs: options.credentialsTtlMs ?? 60_000 }),
     callbackUrl: options.callbackUrl,
     resultUrl: options.resultUrl,
     log: options.logger.child({ module: "payment.server" }),
@@ -157,7 +160,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     try {
       if (!adapter?.eligibility) throw new PaymentError("METHOD_UNAVAILABLE", { methodId: method.methodId, reason: "no-eligibility-adapter" });
 
-      const credentials = credentialsFor(runtime, adapter, sealed);
+      const credentials = await credentialsFor(runtime, adapter, sealed);
       const check = adapter.eligibility.bind(adapter);
       // No attempt exists while listing; the adapter gets the invoice's payable amount for this method.
       const result = await withDeadline(runtime.eligibilityTimeoutMs, (signal) =>
@@ -209,7 +212,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     let credentials: Record<string, unknown>;
 
     try {
-      credentials = credentialsFor(runtime, adapter, started.sealedCredentials);
+      credentials = await credentialsFor(runtime, adapter, started.sealedCredentials);
       if (started.mode === "live" && adapter.descriptor.testCredentials?.(credentials) === true) {
         throw new PaymentError("TEST_CREDENTIALS_IN_LIVE", { attemptId });
       }

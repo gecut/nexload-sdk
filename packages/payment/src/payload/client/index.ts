@@ -6,5 +6,5 @@
  * server runtime.
  */
 export { CardReviewActions, RefundAction, TaskRetryAction } from "./actions.js";
-export { CredentialsField, type CredentialsFieldProps } from "./credentials-field.js";
 export { SavedFilters } from "./saved-filters.js";
+export { SealedCredentialsField, type SealedCredentialsFieldProps } from "@nexload-sdk/seal/payload/client";

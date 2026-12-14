@@ -53,7 +53,7 @@ function newServer(failOn = []) {
 
   return createPaymentServer({
     cms: { payment },
-    sealPrivateKeys: [{ keyId: h.keys.keyId, privateKey: h.keys.privateKey }],
+    sealPrivateKeys: [h.keys.privateKey],
     callbackUrl: CALLBACK_URL,
     resultUrl: RESULT_URL,
     adapters: [mock],

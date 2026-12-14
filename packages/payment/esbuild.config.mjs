@@ -10,7 +10,6 @@ const entries = [
   "src/server/index.ts",
   "src/server/adapters/index.ts",
   "src/testing/index.ts",
-  "src/cli/keygen.ts",
 ];
 
 createBundler(entries, "dist", process.cwd(), { platform: "neutral", outbase: "src" }, false)();

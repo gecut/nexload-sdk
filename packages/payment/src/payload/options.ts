@@ -2,11 +2,11 @@ import type { PayloadRequest } from "payload";
 
 import { type Logger, logger as rootLogger } from "@nexload-sdk/logger";
 import { money, type Money } from "@nexload-sdk/persian";
+import { createSealer } from "@nexload-sdk/seal";
 
 import type { AdapterDescriptor } from "../adapter/types.js";
 
-import { fromBase64Url } from "../seal/base64url.js";
-import { deriveKeyId } from "../seal/seal.js";
+import { PAYMENT_SEAL_PURPOSE } from "../core/seal.js";
 import { CARD_TO_CARD_TYPE, type PaymentEventName } from "./collections/shared.js";
 
 export { type PaymentEventName, paymentEventNames } from "./collections/shared.js";
@@ -19,8 +19,8 @@ export type PaymentEventHandlers = Record<
 >;
 
 export type PaymentPluginOptions = {
-  /** Public half of the API's seal key pair. CMS seals credentials with it and can never open them. */
-  sealPublicKey: { keyId: string; publicKey: string };
+  /** SPKI PEM of the API's seal public key. CMS seals credentials with it and can never open them. */
+  sealPublicKey: string;
   /** Shared secret API sends as `Authorization: Bearer <serviceToken>` on every operation call. */
   serviceToken: string;
   /** Slug of the collection invoice owners live in. */
@@ -39,7 +39,7 @@ export type PaymentPluginOptions = {
 };
 
 export type ResolvedPaymentOptions = Readonly<{
-  sealPublicKey: { keyId: string; publicKey: string };
+  sealPublicKey: string;
   serviceToken: string;
   ownerCollection: string;
   isAdmin: (req: PayloadRequest) => boolean;
@@ -57,19 +57,6 @@ const DEFAULT_ATTEMPT_TTL_MS = 30 * 60 * 1000;
 const DEFAULT_OVERDUE_DELIVERY_MS = 7 * 24 * 60 * 60 * 1000;
 const MIN_SERVICE_TOKEN_LENGTH = 32;
 
-function sealKeyMatches(key: { keyId: string; publicKey: string } | undefined): boolean {
-  if (typeof key?.keyId !== "string" || typeof key.publicKey !== "string") return false;
-
-  try {
-    const bytes = fromBase64Url(key.publicKey);
-
-    return bytes.length === 32 && deriveKeyId(bytes) === key.keyId;
-  } catch {
-    // A malformed key is reported by the caller as a TypeError.
-    return false;
-  }
-}
-
 /** Validates plugin options at config time and fills in defaults. Throws `TypeError` on misconfiguration. */
 export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPaymentOptions {
   const { sealPublicKey, serviceToken, ownerCollection, isAdmin, methodTypes } = options;
@@ -81,8 +68,12 @@ export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPa
   if (typeof serviceToken !== "string" || serviceToken.length < MIN_SERVICE_TOKEN_LENGTH) {
     throw new TypeError(`paymentPlugin requires a serviceToken of at least ${MIN_SERVICE_TOKEN_LENGTH} characters.`);
   }
-  if (!sealKeyMatches(sealPublicKey)) {
-    throw new TypeError("paymentPlugin: sealPublicKey.keyId does not match sealPublicKey.publicKey.");
+
+  try {
+    createSealer({ publicKey: sealPublicKey, purpose: PAYMENT_SEAL_PURPOSE });
+  } catch {
+    // The seal error is dropped on purpose: the value is key material.
+    throw new TypeError("paymentPlugin: sealPublicKey must be an SPKI PEM public key.");
   }
 
   const types = new Set<string>();
@@ -104,7 +95,7 @@ export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPa
   if (!(roundingStep.amount > 0)) throw new TypeError("paymentPlugin: roundingStep must be positive.");
 
   return Object.freeze({
-    sealPublicKey: { keyId: sealPublicKey.keyId, publicKey: sealPublicKey.publicKey },
+    sealPublicKey,
     serviceToken,
     ownerCollection,
     isAdmin,

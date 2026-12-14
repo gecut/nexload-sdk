@@ -56,8 +56,8 @@ type ReconcileOutcome = "recorded" | "window-missed" | "unresolved" | "adapter-m
 const UNRESOLVED_ALERT_MS = 24 * 60 * 60 * 1000;
 
 /** Asks the provider through `inquiry`, or `verify` when the adapter has none. Throws on failure or timeout. */
-function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt): Promise<VerifyResult> {
-  const credentials = credentialsFor(runtime, adapter, stuck.sealedCredentials);
+async function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt): Promise<VerifyResult> {
+  const credentials = await credentialsFor(runtime, adapter, stuck.sealedCredentials);
   const ask = (adapter.inquiry ?? adapter.verify).bind(adapter);
 
   return withDeadline(runtime.adapterTimeoutMs, (signal) =>
@@ -252,7 +252,7 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
   let credentials: Record<string, unknown>;
 
   try {
-    credentials = credentialsFor(runtime, adapter, task.sealedCredentials);
+    credentials = await credentialsFor(runtime, adapter, task.sealedCredentials);
   } catch (error) {
     // Handled: reported as the task's failure. A non-payment error may quote secret material, so only a code leaves.
     return { outcome: "failed", error: isPaymentError(error) ? error.code : "INVALID_CREDENTIALS" };

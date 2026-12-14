@@ -1,10 +1,12 @@
 import type { Logger } from "@nexload-sdk/logger";
 import type { InferOperationsClient } from "@nexload-sdk/payload-operations/client";
 import type { Money } from "@nexload-sdk/persian";
+import type { Opener } from "@nexload-sdk/seal/open";
+
+import { isSealError } from "@nexload-sdk/seal/open";
 
 import type { AdapterContext, InvoiceItem, ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/types.js";
 import type { paymentContract } from "../contract/index.js";
-import type { CredentialsCache } from "./credentials-cache.js";
 
 import { isPaymentError, PaymentError, type PaymentErrorCode, paymentErrorMessagesFa } from "../core/errors.js";
 
@@ -15,7 +17,7 @@ export type PaymentCmsClient = InferOperationsClient<typeof paymentContract>;
 export type ServerRuntime = {
   cms: PaymentCmsClient["payment"];
   adapters: ReadonlyMap<string, PaymentAdapter>;
-  credentials: CredentialsCache;
+  credentials: Pick<Opener, "open">;
   callbackUrl: string;
   resultUrl: string;
   log: Logger;
@@ -91,10 +93,21 @@ export function isTimeout(error: unknown): boolean {
  * Opens and validates a method's credentials. The schema error is dropped on purpose: its issues
  * can quote the plaintext values.
  */
-export function credentialsFor(runtime: ServerRuntime, adapter: PaymentAdapter, sealed: string | null): Record<string, unknown> {
+export async function credentialsFor(runtime: ServerRuntime, adapter: PaymentAdapter, sealed: string | null): Promise<Record<string, unknown>> {
   if (sealed === null) throw new PaymentError("INVALID_CREDENTIALS", { reason: "missing" });
 
-  const parsed = adapter.descriptor.credentials.safeParse(runtime.credentials.open(sealed));
+  let opened: unknown;
+
+  try {
+    opened = await runtime.credentials.open(sealed);
+  } catch (error) {
+    // The seal error is dropped on purpose (no cause): it stays off logs and responses.
+    if (isSealError(error)) throw new PaymentError(error.code === "SEAL_KEY_UNKNOWN" ? "SEAL_KEY_UNKNOWN" : "SEAL_INVALID");
+
+    throw error;
+  }
+
+  const parsed = adapter.descriptor.credentials.safeParse(opened);
 
   if (!parsed.success) throw new PaymentError("INVALID_CREDENTIALS", { reason: "schema" });
 

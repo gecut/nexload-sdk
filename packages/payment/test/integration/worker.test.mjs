@@ -98,7 +98,7 @@ const log = createTestLogger({ level: "debug" });
 function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
   return createPaymentServer({
     cms,
-    sealPrivateKeys: [{ keyId: h.keys.keyId, privateKey: h.keys.privateKey }],
+    sealPrivateKeys: [h.keys.privateKey],
     callbackUrl: "https://api.example.test/payment/callback",
     resultUrl: "https://shop.example.test/payment/result",
     adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter, bnplAdapter, bareAdapter, boomAdapter],

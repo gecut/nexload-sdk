@@ -69,7 +69,7 @@ async function verifyAndRecord(
   state: VerifyState,
   callback: ParsedCallback,
 ): Promise<CallbackResultStatus> {
-  const credentials = credentialsFor(runtime, adapter, state.sealedCredentials);
+  const credentials = await credentialsFor(runtime, adapter, state.sealedCredentials);
   const provider = adapter.descriptor.type;
   const startedAt = Date.now();
   let result: VerifyResult;

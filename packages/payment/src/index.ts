@@ -6,5 +6,5 @@ export * from "./contract/index.js";
 export * from "./core/errors.js";
 export { computePayable, type ComputePayableInput, type ComputePayableResult } from "./core/pricing.js";
 export * from "./core/refund.js";
+export { PAYMENT_SEAL_PURPOSE } from "./core/seal.js";
 export * from "./core/status.js";
-export { generateSealKeyPair, sealCredentials, type SealKeyPair } from "./seal/seal.js";

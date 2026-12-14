@@ -1,35 +1,33 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { z } from "zod";
 
-import { defineAdapterDescriptor, generateSealKeyPair, mockDescriptor } from "../../dist/index.js";
+import { createSealer } from "@nexload-sdk/seal";
+
+import { defineAdapterDescriptor, mockDescriptor, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
 import {
   adminActionUrl,
   adminErrorMessage,
   buildRefundBody,
-  credentialInputs,
-  credentialsState,
-  groupIssues,
-  hasStoredCredentials,
   readErrorCode,
-  readInputValue,
   readInvoiceItems,
   savedFilterHref,
-  sealCredentialInputs,
 } from "../../dist/payload/client/helpers.js";
 import { paymentPlugin } from "../../dist/payload/index.js";
-import { openCredentials } from "../../dist/server/index.js";
 
 const CLIENT = "@nexload-sdk/payment/payload/client";
-const keys = generateSealKeyPair();
+const keys = generateKeyPairSync("x25519", {
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+});
 const OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
 
 const buildConfig = (methodTypes) =>
   paymentPlugin({
-    sealPublicKey: { keyId: keys.keyId, publicKey: keys.publicKey },
+    sealPublicKey: keys.publicKey,
     serviceToken: randomBytes(32).toString("base64url"),
     ownerCollection: "users",
     isAdmin: () => true,
@@ -64,25 +62,57 @@ const collection = (slug) => config.collections.find((candidate) => candidate.sl
 const field = (slug, name) => collection(slug).fields.find((candidate) => candidate.name === name);
 
 const credentialsProps = () => field("payment-methods", "credentialsInput").admin.components.Field.clientProps;
-const sealKey = { keyId: keys.keyId, publicKey: keys.publicKey };
 
-test("credentialsInput renders CredentialsField with the public key and each type's credentials JSON Schema", () => {
+test("credentialsInput renders the seal admin component with the public key and each type's credentials JSON Schema", async () => {
   const credentials = field("payment-methods", "credentialsInput");
   const props = credentialsProps();
 
-  assert.equal(credentials.admin.components.Field.path, `${CLIENT}#CredentialsField`);
-  assert.deepEqual(props.sealPublicKey, sealKey);
-  assert.deepEqual(props.methodTypes.mock, z.toJSONSchema(mockDescriptor.credentials, { io: "input" }));
-  assert.deepEqual(props.methodTypes.strict, z.toJSONSchema(strict.credentials, { io: "input" }));
+  assert.equal(credentials.admin.components.Field.path, `${CLIENT}#SealedCredentialsField`);
+  assert.equal(props.publicKey, keys.publicKey);
+  assert.equal(props.purpose, PAYMENT_SEAL_PURPOSE);
+  assert.equal(props.discriminatorField, "type");
+  assert.equal(props.flagField, "hasCredentials");
+  assert.deepEqual(Object.keys(props.schemas).sort(), ["mock", "strict"]);
+  assert.deepEqual(props.schemas.mock, z.toJSONSchema(mockDescriptor.credentials, { io: "input" }));
+  assert.deepEqual(props.schemas.strict, z.toJSONSchema(strict.credentials, { io: "input" }));
 
-  const sealed = sealCredentialInputs({ merchant: "m" }, props.methodTypes.mock, sealKey).blob;
+  const sealed = await createSealer({ publicKey: keys.publicKey, purpose: PAYMENT_SEAL_PURPOSE }).seal({ merchant: "m" });
 
-  assert.equal(credentials.validate(sealed), true);
-  assert.equal(credentials.validate(null), true);
-  assert.equal(credentials.validate({ merchant: "local-api" }), true);
-  assert.equal(typeof credentials.validate("invalid"), "string");
+  assert.equal(await credentials.validate(sealed), true);
+  assert.equal(await credentials.validate(null), true);
+  assert.equal(await credentials.validate({ merchant: "local-api" }), true);
+  assert.equal(typeof (await credentials.validate("invalid")), "string");
   // The private key never reaches the admin config.
   assert.equal(JSON.stringify(config).includes(keys.privateKey), false);
+});
+
+test("credential fields keep their names and order, hide for card-to-card and follow the type", () => {
+  const names = collection("payment-methods").fields.map((candidate) => candidate.name);
+
+  assert.deepEqual(
+    names.filter((name) => ["credentialsInput", "sealedCredentials", "hasCredentials"].includes(name)),
+    ["credentialsInput", "sealedCredentials", "hasCredentials"],
+  );
+  assert.equal(names.indexOf("mode") + 1, names.indexOf("credentialsInput"));
+
+  const { condition } = field("payment-methods", "credentialsInput").admin;
+
+  assert.equal(condition({ type: "mock" }), true);
+  assert.equal(condition({ type: "strict" }), true);
+  assert.equal(condition({ type: "card-to-card" }), false);
+  assert.equal(field("payment-methods", "hasCredentials").admin.condition({ type: "card-to-card" }), false);
+  assert.equal(collection("payment-methods").hooks.beforeChange.length, 1);
+  assert.equal(collection("payment-methods").hooks.afterRead.length, 1);
+});
+
+test("a card-to-card-only setup has no credential fields and no seal hooks", async () => {
+  const cardOnly = await buildConfig([]);
+  const methods = cardOnly.collections.find((candidate) => candidate.slug === "payment-methods");
+  const names = methods.fields.map((candidate) => candidate.name);
+
+  for (const name of ["credentialsInput", "sealedCredentials", "hasCredentials"]) assert.equal(names.includes(name), false);
+  assert.equal((methods.hooks?.beforeChange ?? []).length, 0);
+  assert.equal((methods.hooks?.afterRead ?? []).length, 0);
 });
 
 test("review, refund and retry actions are mounted on their collections", () => {
@@ -140,8 +170,9 @@ test("payload/client bundle keeps 'use client' and imports no payload server cod
     [],
   );
   assert.equal(bundle.includes("openCredentials"), false);
+  assert.equal(bundle.includes("@nexload-sdk/seal/open"), false);
 
-  for (const name of ["CredentialsField", "CardReviewActions", "RefundAction", "TaskRetryAction", "SavedFilters"]) {
+  for (const name of ["SealedCredentialsField", "CardReviewActions", "RefundAction", "TaskRetryAction", "SavedFilters"]) {
     assert.match(bundle, new RegExp(`export\\s*\\{[^}]*\\b${name}\\b`, "s"));
   }
 });
@@ -153,93 +184,6 @@ test("config build throws, naming the method type, on a credentials schema JSON 
 
     return true;
   });
-});
-
-test("credentialInputs types each input from the JSON Schema", () => {
-  assert.deepEqual(credentialInputs(credentialsProps().methodTypes.strict), [
-    { name: "merchant", required: true, kind: "secret" },
-    { name: "secret", required: true, kind: "secret" },
-    { name: "terminal", required: true, kind: "number" },
-    { name: "mode", required: true, kind: "enum", options: ["a", "b"] },
-    { name: "trace", required: false, kind: "boolean" },
-  ]);
-});
-
-test("readInputValue: only an empty string is blank, text is kept as typed, numbers are numbers", () => {
-  assert.equal(readInputValue("secret", ""), undefined);
-  assert.equal(readInputValue("secret", "  padded  "), "  padded  ");
-  assert.equal(readInputValue("number", "42"), 42);
-  assert.equal(readInputValue("number", "4x"), "4x");
-  assert.equal(readInputValue("number", ""), undefined);
-  assert.equal(readInputValue("boolean", true), true);
-  assert.equal(readInputValue("boolean", false), false);
-  assert.equal(readInputValue("enum", "a"), "a");
-});
-
-const UUID = "123e4567-e89b-12d3-a456-426614174000";
-const VALID = { merchant: UUID, secret: "  spaced secret  ", terminal: 7, mode: "b" };
-
-test("sealCredentialInputs: a value failing a format or length rule gives issue paths and no blob", () => {
-  const schema = credentialsProps().methodTypes.strict;
-
-  assert.deepEqual(sealCredentialInputs({}, schema, sealKey), { status: "empty" });
-
-  const failed = sealCredentialInputs({ ...VALID, merchant: "not-a-uuid", secret: "short" }, schema, sealKey);
-
-  assert.equal(failed.status, "invalid");
-  assert.equal("blob" in failed, false);
-  assert.deepEqual([...new Set(failed.issues.map((issue) => issue.path))].sort(), ["merchant", "secret"]);
-
-  const missing = sealCredentialInputs({ secret: "long enough" }, schema, sealKey);
-
-  assert.deepEqual([...new Set(missing.issues.map((issue) => issue.path))].sort(), ["merchant", "mode", "terminal"]);
-});
-
-test("sealCredentialInputs: a passing value seals exactly the parsed object, untrimmed", () => {
-  const schema = credentialsProps().methodTypes.strict;
-  const sealed = sealCredentialInputs({ ...VALID, trace: false, extra: "dropped" }, schema, sealKey);
-
-  assert.equal(sealed.status, "sealed");
-  assert.equal(sealed.blob.includes("spaced"), false);
-  assert.deepEqual(openCredentials(sealed.blob, [keys]), { ...VALID, trace: false });
-});
-
-test("sealCredentialInputs: a number field must be a number within its bounds", () => {
-  const schema = credentialsProps().methodTypes.strict;
-
-  for (const terminal of [readInputValue("number", "4x"), 0, 1.5]) {
-    const result = sealCredentialInputs({ ...VALID, terminal }, schema, sealKey);
-
-    assert.equal(result.status, "invalid");
-    assert.deepEqual(result.issues.map((issue) => issue.path), ["terminal"]);
-  }
-
-  assert.equal(openCredentials(sealCredentialInputs({ ...VALID, terminal: readInputValue("number", "12") }, schema, sealKey).blob, [keys]).terminal, 12);
-});
-
-test("credentialsState: set, replacing, or new", () => {
-  assert.equal(credentialsState({ hasCredentials: true, replacing: false }), "set");
-  assert.equal(credentialsState({ hasCredentials: true, replacing: true }), "editing");
-  assert.equal(credentialsState({ hasCredentials: false, replacing: false }), "editing");
-});
-
-test("groupIssues puts each issue next to its input", () => {
-  const issues = [{ path: "merchant", message: "a" }, { path: "terminal", message: "b" }, { path: "merchant", message: "c" }, { path: "", message: "d" }];
-  const { byName, other } = groupIssues(issues, ["merchant", "terminal"]);
-
-  assert.deepEqual(byName.get("merchant"), [issues[0], issues[2]]);
-  assert.deepEqual(byName.get("terminal"), [issues[1]]);
-  assert.deepEqual(other, [issues[3]]);
-});
-
-test("hasStoredCredentials follows the saved document, also after a save that changed the type", () => {
-  assert.equal(hasStoredCredentials({ type: "mock", hasCredentials: true }, "mock"), true);
-  // Saved with a new type and fresh credentials: set at once.
-  assert.equal(hasStoredCredentials({ type: "strict", hasCredentials: true }, "strict"), true);
-  // Type changed in the form but not saved yet: the stored credentials belong to the old type.
-  assert.equal(hasStoredCredentials({ type: "mock", hasCredentials: true }, "strict"), false);
-  assert.equal(hasStoredCredentials({ type: "mock", hasCredentials: false }, "mock"), false);
-  assert.equal(hasStoredCredentials(undefined, "mock"), false);
 });
 
 test("adminErrorMessage maps endpoint codes to readable messages", () => {

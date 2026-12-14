@@ -1,20 +1,22 @@
 import type { Access, PayloadRequest } from "payload";
 
-import { sha256 } from "@noble/hashes/sha2.js";
-import { utf8ToBytes } from "@noble/hashes/utils.js";
-
 import type { CollectionAccess } from "./collections/shared.js";
 import type { ResolvedPaymentOptions } from "./options.js";
 
 const BEARER_PREFIX = "Bearer ";
 
+const encoder = new TextEncoder();
+
+async function sha256(value: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+}
+
 /**
  * Compares two strings in time independent of where they differ. Both sides are hashed first,
  * so the comparison also hides the expected length.
  */
-export function constantTimeEqual(a: string, b: string): boolean {
-  const left = sha256(utf8ToBytes(a));
-  const right = sha256(utf8ToBytes(b));
+export async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([sha256(a), sha256(b)]);
   let diff = 0;
 
   for (let i = 0; i < left.length; i++) diff |= (left[i] ?? 0) ^ (right[i] ?? 0);
@@ -23,7 +25,7 @@ export function constantTimeEqual(a: string, b: string): boolean {
 }
 
 /** True when the request carries `Authorization: Bearer <serviceToken>`. */
-export function hasServiceToken(req: PayloadRequest, serviceToken: string): boolean {
+export async function hasServiceToken(req: PayloadRequest, serviceToken: string): Promise<boolean> {
   const header = req.headers.get("authorization");
 
   if (header === null || !header.startsWith(BEARER_PREFIX)) return false;
