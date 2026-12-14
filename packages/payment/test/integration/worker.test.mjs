@@ -112,7 +112,7 @@ function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
 
 const server = newServer();
 // A long interval: tests drive passes with `tick()`.
-const worker = server.startWorker({ intervalMs: 3_600_000 });
+const worker = server.worker({ intervalMs: 3_600_000 });
 
 test.after(() => worker.stop());
 
@@ -548,7 +548,7 @@ test("stop during a pass starts no new adapter call", async () => {
     release = resolve;
   });
 
-  const stopping = newServer().startWorker({ intervalMs: 3_600_000 });
+  const stopping = newServer().worker({ intervalMs: 3_600_000 });
   const pass = stopping.tick();
 
   while (calls.cancel === before) await sleep(5);
@@ -576,8 +576,9 @@ test("stop() resolves and no pass runs after it", async () => {
       },
     },
   };
-  const looping = newServer(counted).startWorker({ intervalMs: 10 });
+  const looping = newServer(counted).worker({ intervalMs: 10 });
 
+  looping.start();
   await sleep(200);
   await looping.stop();
 
@@ -587,4 +588,31 @@ test("stop() resolves and no pass runs after it", async () => {
   await sleep(100);
   await looping.tick();
   assert.equal(passes, stoppedAt);
+});
+
+test("a worker does nothing until start() is called, and tick() still runs a pass", async () => {
+  const real = createServiceClient(h.payload, h.serviceToken);
+  let passes = 0;
+  const counted = {
+    payment: {
+      ...real.payment,
+      listStuckAttempts: (...args) => {
+        passes += 1;
+
+        return real.payment.listStuckAttempts(...args);
+      },
+    },
+  };
+  const idle = newServer(counted).worker({ intervalMs: 10 });
+
+  await sleep(100);
+  assert.equal(passes, 0, "no pass is scheduled before start()");
+
+  await idle.tick();
+  assert.equal(passes, 1);
+  await idle.stop();
+});
+
+test("server.startWorker no longer exists", () => {
+  assert.equal(server.startWorker, undefined);
 });

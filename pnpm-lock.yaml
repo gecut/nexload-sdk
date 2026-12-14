@@ -682,6 +682,9 @@ importers:
       '@nexload-sdk/payload-hooks':
         specifier: workspace:*
         version: link:../payload-hooks
+      '@nexload-sdk/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config
@@ -899,6 +902,9 @@ importers:
       '@nexload-sdk/payload-db':
         specifier: workspace:*
         version: link:../payload-db
+      '@nexload-sdk/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config

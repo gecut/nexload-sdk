@@ -22,6 +22,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - CMS makes no outbound network calls. API reaches CMS only through `paymentContract` operations mounted under `/api/operations`.
 - Entry points: `.` (contract, adapter helpers, core, `PAYMENT_SEAL_PURPOSE`), `./payload`, `./payload/client` (admin components), `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
 - Money is `Money` from `@nexload-sdk/persian` everywhere. Unit conversion happens only inside an adapter.
+- Status transitions come from the private `@nexload-sdk/payload-db`, and the worker loop, deadline, credentials opening and admin-endpoint wrapper from the private `@nexload-sdk/plugin-kit`. Both are bundled into `dist`; no public `.d.ts` or built file names them.
 - SQL database adapters only. MongoDB is unsupported because state changes are conditional UPDATEs.
 
 ## Invariants
@@ -39,7 +40,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 ## Jobs and worker
 
 - Host schedules the Payload tasks `payment-redispatch-events` and `payment-card-review-overdue`.
-- API runs one `startWorker()` per deployment: reconcile pass (`redirected` and `verifying` attempts) plus provider task pass. Task retries back off `2^tries x 30 s` through the task row's `runAfter` (set by `reportTask`, honoured by `claimTasks`), max 5 tries, lease 120 s. `stop()` starts no new provider call in a running pass; tasks it had claimed run again once their lease ends.
+- API runs one `worker()` per deployment and calls `start()` (nothing is scheduled before it; `tick()` runs one pass for cron-style hosts): reconcile pass (`redirected` and `verifying` attempts) plus provider task pass. Task retries back off `2^tries x 30 s` through the task row's `runAfter` (set by `reportTask`, honoured by `claimTasks`), max 5 tries, lease 120 s. `stop()` starts no new provider call in a running pass; tasks it had claimed run again once their lease ends.
 - For an adapter without `inquiry`, a not-paid `verify` answer inside the verify window (counted from the attempt's `createdAt`) is retryable; past the window it fails the attempt.
 - Concurrent `start` calls with one key return the redirect stored by the first attach; the losing provider request is left unused. Admin retry of a `deliver` task whose delivery already moved on is `INVALID_TRANSITION`.
 - A late or wrong-amount success on a non-BNPL gateway is not undone by the engine: the host refunds it outside the system, with `onInvoicePaidLate` as the hook. Provider refunds run as `cancel` (full) or `update` (partial) tasks; there is no `refund` task or adapter method.

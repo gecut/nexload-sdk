@@ -1,9 +1,10 @@
 import type { Plugin } from "payload";
 
 import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
+import { hasServiceToken } from "@nexload-sdk/plugin-kit/cms";
 
 import { smsContract } from "../contract/index.js";
-import { createAccess, hasServiceToken } from "./access.js";
+import { createAccess } from "./access.js";
 import { messageRetryEndpoints } from "./admin-endpoints.js";
 import { messagesCollection } from "./collections/messages.js";
 import { providersCollection } from "./collections/providers.js";

@@ -5827,8 +5827,8 @@
         "signature": "createPaymentServer(options: PaymentServerOptions) => PaymentServer",
         "description": "The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS only through the\n`paymentContract` operations client, opens sealed credentials in memory and talks to providers\nthrough the registered adapters.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 131,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L131",
+        "line": 132,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L132",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -5899,8 +5899,8 @@
         "signature": "paymentPlugin(pluginOptions: PaymentPluginOptions) => Plugin",
         "description": "Public function exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/payload/plugin.ts",
-        "line": 30,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/plugin.ts#L30",
+        "line": 31,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/plugin.ts#L31",
         "exportPaths": [
           "@nexload-sdk/payment/payload"
         ]
@@ -6031,8 +6031,8 @@
         "signature": "type CallbackResultStatus = \"paid\" | \"failed\" | \"cancelled\" | \"pending\" | \"error\";",
         "description": "The `status` query parameter of the result URL.",
         "source": "packages/payment/src/server/callback.ts",
-        "line": 8,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/callback.ts#L8",
+        "line": 10,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/callback.ts#L10",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6079,8 +6079,8 @@
         "signature": "type Customer = { mobile: string; nationalCode?: string };",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 18,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L18",
+        "line": 19,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L19",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6139,8 +6139,8 @@
         "signature": "type ListMethodsInput = { invoiceId: string; ownerId: string; customer?: Customer };",
         "description": "`ownerId` must come from the authenticated session, never from the request body.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 59,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L59",
+        "line": 60,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L60",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6151,8 +6151,8 @@
         "signature": "type ListMethodsResult = {\n  invoice: { id: string; amount: Money; status: InvoiceStatus; hasItems: boolean };\n  methods: ListedMethod[];\n};",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 53,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L53",
+        "line": 54,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L54",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6163,8 +6163,8 @@
         "signature": "type ListedMethod = {\n  methodId: string;\n  type: string;\n  title: string;\n  logoUrl?: string | undefined;\n  adjustment: { percent: number; amount: Money };\n  payable: Money;\n  requiresItems: boolean;\n  eligibilityCheck: boolean;\n  mode: \"sandbox\" | \"live\";\n  /** False when the provider's eligibility check said no, failed or timed out. */\n  available: boolean;\n};",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 39,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L39",
+        "line": 40,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L40",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6304,11 +6304,11 @@
       {
         "name": "PaymentServer",
         "category": "types",
-        "signature": "type PaymentServer = {\n  listMethods(input: ListMethodsInput): Promise<ListMethodsResult>;\n  start(input: StartInput): Promise<StartResult>;\n  handleCallback(attemptId: string, request: Request): Promise<Response>;\n  submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;\n  withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;\n  /** Starts the reconciler and task worker (spec 7.6). Run one per deployment. */\n  startWorker(options?: WorkerOptions): PaymentWorker;\n};",
+        "signature": "type PaymentServer = {\n  listMethods(input: ListMethodsInput): Promise<ListMethodsResult>;\n  start(input: StartInput): Promise<StartResult>;\n  handleCallback(attemptId: string, request: Request): Promise<Response>;\n  submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;\n  withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;\n  /** The reconciler and task worker (spec 7.6). It does nothing until `start()`; run one per deployment. */\n  worker(options?: WorkerOptions): PaymentWorker;\n};",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 90,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L90",
+        "line": 91,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L91",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6319,8 +6319,8 @@
         "signature": "type PaymentServerOptions = {\n  /** Operations client for `paymentContract`, sending the service token on every call. */\n  cms: PaymentCmsClient;\n  sealPrivateKeys: PrivateKeyInput[];\n  /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */\n  callbackUrl: string;\n  /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */\n  resultUrl: string;\n  adapters: PaymentAdapter[];\n  logger: Logger;\n  fetch?: typeof fetch;\n  /** How long opened credentials stay in memory. Default 60 s. */\n  credentialsTtlMs?: number;\n  /** Deadline for a provider `request` or `verify`. Default 15 s. */\n  adapterTimeoutMs?: number;\n  /** Deadline for a provider eligibility check while listing. Default 5 s. */\n  eligibilityTimeoutMs?: number;\n};",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 20,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L20",
+        "line": 21,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L21",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6328,11 +6328,11 @@
       {
         "name": "PaymentWorker",
         "category": "types",
-        "signature": "type PaymentWorker = {\n  /** Stops scheduling passes and resolves once a running pass has finished. */\n  stop(): Promise<void>;\n  /** Runs one reconcile pass and one task pass. Does nothing once the worker is stopped. */\n  tick(): Promise<void>;\n};",
+        "signature": "type PaymentWorker = {\n  /** Schedules a pass every `intervalMs`. Calling it twice, or after `stop()`, does nothing. */\n  start(): void;\n  /** Stops scheduling passes and resolves once a running pass has finished. */\n  stop(): Promise<void>;\n  /** Runs one reconcile pass and one task pass now (after any running pass). Does nothing once the worker is stopped. */\n  tick(): Promise<void>;\n};",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/worker.ts",
-        "line": 18,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L18",
+        "line": 20,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L20",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6415,8 +6415,8 @@
         "signature": "type StartInput = {\n  invoiceId: string;\n  methodId: string;\n  ownerId: string;\n  idempotencyKey: string;\n  expectedPayable: Money;\n  customer?: Customer;\n};",
         "description": "`ownerId` must come from the authenticated session, never from the request body.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 62,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L62",
+        "line": 63,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L63",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6427,8 +6427,8 @@
         "signature": "type StartResult =\n  | { kind: \"redirect\"; attemptId: string; redirect: Redirect }\n  | { kind: \"card-to-card\"; attemptId: string; card: { number: string; holderName: string; bankName: string }; payable: Money }\n  /** A repeated start of a card-to-card attempt the customer already submitted: no card details. */\n  | { kind: \"awaiting-review\"; attemptId: string; payable: Money };",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 71,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L71",
+        "line": 72,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L72",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6439,8 +6439,8 @@
         "signature": "type SubmitCardToCardInput = {\n  attemptId: string;\n  ownerId: string;\n  trackingCode: string;\n  payerCardLast4: string;\n  paidAt: string;\n  receiptId?: string;\n};",
         "description": "`ownerId` must come from the authenticated session, never from the request body.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 78,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L78",
+        "line": 79,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L79",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6487,8 +6487,8 @@
         "signature": "type WithdrawCardToCardInput = { attemptId: string; ownerId: string };",
         "description": "`ownerId` must come from the authenticated session, never from the request body.",
         "source": "packages/payment/src/server/create-server.ts",
-        "line": 88,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L88",
+        "line": 89,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L89",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -6499,8 +6499,8 @@
         "signature": "type WorkerOptions = {\n  /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */\n  intervalMs?: number;\n  /** How long a claimed task stays this worker's before another worker may take it. Default 120 s. */\n  leaseMs?: number;\n};",
         "description": "Public type exported by @nexload-sdk/payment.",
         "source": "packages/payment/src/server/worker.ts",
-        "line": 11,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L11",
+        "line": 13,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L13",
         "exportPaths": [
           "@nexload-sdk/payment/server"
         ]
@@ -7201,8 +7201,8 @@
         "signature": "smsPlugin(pluginOptions: SmsPluginOptions) => Plugin",
         "description": "Public function exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/payload/plugin.ts",
-        "line": 14,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/plugin.ts#L14",
+        "line": 15,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/plugin.ts#L15",
         "exportPaths": [
           "@nexload-sdk/sms/payload"
         ]
@@ -7561,8 +7561,8 @@
         "signature": "type SmsWorker = {\n  /** Schedules a pass every `intervalMs`. Calling it twice does nothing. */\n  start(): void;\n  /** Runs one pass now (after any running pass). For tests and cron-style hosts. */\n  tick(): Promise<void>;\n  /** Stops scheduling and waits for the running pass. */\n  stop(): Promise<void>;\n};",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/server/worker.ts",
-        "line": 6,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L6",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L8",
         "exportPaths": [
           "@nexload-sdk/sms/server"
         ]
@@ -7573,8 +7573,8 @@
         "signature": "type SmsWorkerOptions = { intervalMs?: number; leaseMs?: number };",
         "description": "Public type exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/server/worker.ts",
-        "line": 4,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L4",
+        "line": 6,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L6",
         "exportPaths": [
           "@nexload-sdk/sms/server"
         ]

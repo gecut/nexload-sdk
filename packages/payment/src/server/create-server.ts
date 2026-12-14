@@ -2,6 +2,7 @@ import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 import type { PrivateKeyInput } from "@nexload-sdk/seal/open";
 
+import { adapterErrorFields } from "@nexload-sdk/plugin-kit/api";
 import { createOpener } from "@nexload-sdk/seal/open";
 
 import type { InvoiceItem, PaymentAdapter, Redirect, RequestResult } from "../adapter/types.js";
@@ -10,7 +11,7 @@ import type { AttemptStatus, InvoiceStatus } from "../core/status.js";
 import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/errors.js";
 import { PAYMENT_SEAL_PURPOSE } from "../core/seal.js";
 import { createCallbackHandler } from "./callback.js";
-import { adapterErrorFields, callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
+import { callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
 import { createWorker, type PaymentWorker, type WorkerOptions } from "./worker.js";
 
 const CARD_TO_CARD_TYPE = "card-to-card";
@@ -93,8 +94,8 @@ export type PaymentServer = {
   handleCallback(attemptId: string, request: Request): Promise<Response>;
   submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;
   withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;
-  /** Starts the reconciler and task worker (spec 7.6). Run one per deployment. */
-  startWorker(options?: WorkerOptions): PaymentWorker;
+  /** The reconciler and task worker (spec 7.6). It does nothing until `start()`; run one per deployment. */
+  worker(options?: WorkerOptions): PaymentWorker;
 };
 
 type StartedAttempt = {
@@ -339,6 +340,6 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     handleCallback: createCallbackHandler(runtime),
     submitCardToCard: (input) => callCms(runtime.cms.submitCardToCard(input)),
     withdrawCardToCard: (input) => callCms(runtime.cms.withdrawCardToCard(input)),
-    startWorker: createWorker(runtime),
+    worker: createWorker(runtime),
   };
 }

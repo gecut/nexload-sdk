@@ -3,6 +3,7 @@ import type { PayloadRequest } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 
 import { endLease, withTransaction } from "@nexload-sdk/payload-db";
+import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { isHeldRetryCode, SmsError } from "../../core/errors.js";
 import { MESSAGES_SLUG } from "../collections/messages.js";
@@ -24,10 +25,6 @@ type Reported = { status: MessageStatus; applied: boolean; message?: StoredMessa
 /** Delay before try `tries + 1`: `baseDelayMs × 2^(tries − 1)` (30 s, 60 s, ... with the defaults), never longer than `maxDelayMs`. */
 export function backoffMs(tries: number, baseDelayMs: number, maxDelayMs: number): number {
   return Math.min(maxDelayMs, baseDelayMs * 2 ** Math.max(0, tries - 1));
-}
-
-function sameInstant(a: string | null | undefined, b: string): boolean {
-  return typeof a === "string" && Date.parse(a) === Date.parse(b);
 }
 
 async function apply(req: PayloadRequest, input: ReportMessageInput, options: ReportMessageOptions): Promise<Reported> {

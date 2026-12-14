@@ -157,7 +157,7 @@ The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS onl
 `paymentContract` operations client, opens sealed credentials in memory and talks to providers
 through the registered adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L131)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L132)
 
 ### `defineAdapter`
 
@@ -234,7 +234,7 @@ paymentPlugin(pluginOptions: PaymentPluginOptions) => Plugin
 
 Public function exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/plugin.ts#L30)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/plugin.ts#L31)
 
 ### `refundBreakdown`
 
@@ -656,7 +656,7 @@ type CallbackResultStatus = "paid" | "failed" | "cancelled" | "pending" | "error
 
 The `status` query parameter of the result URL.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/callback.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/callback.ts#L10)
 
 ### `ComputePayableInput`
 
@@ -718,7 +718,7 @@ type Customer = { mobile: string; nationalCode?: string };
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L19)
 
 ### `DeliveryInput`
 
@@ -786,7 +786,7 @@ type ListMethodsInput = { invoiceId: string; ownerId: string; customer?: Custome
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L59)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L60)
 
 ### `ListMethodsResult`
 
@@ -801,7 +801,7 @@ type ListMethodsResult = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L53)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L54)
 
 ### `ListedMethod`
 
@@ -825,7 +825,7 @@ type ListedMethod = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L39)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L40)
 
 ### `MarkDeliveredInput`
 
@@ -1018,8 +1018,8 @@ type PaymentServer = {
   handleCallback(attemptId: string, request: Request): Promise<Response>;
   submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;
   withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;
-  /** Starts the reconciler and task worker (spec 7.6). Run one per deployment. */
-  startWorker(options?: WorkerOptions): PaymentWorker;
+  /** The reconciler and task worker (spec 7.6). It does nothing until `start()`; run one per deployment. */
+  worker(options?: WorkerOptions): PaymentWorker;
 };
 ```
 
@@ -1027,7 +1027,7 @@ type PaymentServer = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L90)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L91)
 
 ### `PaymentServerOptions`
 
@@ -1056,15 +1056,17 @@ type PaymentServerOptions = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L20)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L21)
 
 ### `PaymentWorker`
 
 ```ts
 type PaymentWorker = {
+  /** Schedules a pass every `intervalMs`. Calling it twice, or after `stop()`, does nothing. */
+  start(): void;
   /** Stops scheduling passes and resolves once a running pass has finished. */
   stop(): Promise<void>;
-  /** Runs one reconcile pass and one task pass. Does nothing once the worker is stopped. */
+  /** Runs one reconcile pass and one task pass now (after any running pass). Does nothing once the worker is stopped. */
   tick(): Promise<void>;
 };
 ```
@@ -1073,7 +1075,7 @@ type PaymentWorker = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L20)
 
 ### `PrivateKeyInput`
 
@@ -1182,7 +1184,7 @@ type StartInput = {
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L62)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L63)
 
 ### `StartResult`
 
@@ -1198,7 +1200,7 @@ type StartResult =
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L71)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L72)
 
 ### `SubmitCardToCardInput`
 
@@ -1217,7 +1219,7 @@ type SubmitCardToCardInput = {
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L78)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L79)
 
 ### `TaskResult`
 
@@ -1279,7 +1281,7 @@ type WithdrawCardToCardInput = { attemptId: string; ownerId: string };
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L88)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L89)
 
 ### `WorkerOptions`
 
@@ -1296,7 +1298,7 @@ type WorkerOptions = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L13)
 
 ## Entrypoints and Runtime Constraints
 

@@ -64,7 +64,7 @@ function newServer(failOn = []) {
 
 const server = newServer();
 // A long interval: tests drive passes with `tick()`.
-const worker = server.startWorker({ intervalMs: 3_600_000 });
+const worker = server.worker({ intervalMs: 3_600_000 });
 
 test.after(() => worker.stop());
 

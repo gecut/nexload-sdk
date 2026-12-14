@@ -1,3 +1,5 @@
+import { createWorkerLoop } from "@nexload-sdk/plugin-kit/api";
+
 import { isSmsError } from "../core/errors.js";
 import { callCms, clipCode, deliver, immediateResult, type SmsRuntime } from "./runtime.js";
 
@@ -115,44 +117,13 @@ export function createWorker(runtime: SmsRuntime): (options?: SmsWorkerOptions) 
     assertPositiveInteger("leaseMs", leaseMs);
     if (leaseMs <= runtime.adapterTimeoutMs) throw new TypeError("SmsWorker: leaseMs must be greater than the adapter timeout.");
 
-    let stopped = false;
-    let started = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let running: Promise<void> = Promise.resolve();
-
-    const tick = (): Promise<void> => {
-      if (stopped) return running;
-
-      running = running.then(() => (stopped ? undefined : job(runtime, leaseMs, () => stopped)));
-
-      return running;
-    };
-
-    const schedule = () => {
-      timer = setTimeout(() => {
-        void tick().then(() => {
-          if (!stopped) schedule();
-        });
-      }, intervalMs);
-    };
-
-    return {
-      tick,
-      start() {
-        if (started || stopped) return;
-
-        started = true;
-        schedule();
-        runtime.log.info({ event: "sms.worker.started", intervalMs, leaseMs }, "SMS worker started");
-      },
-      async stop() {
-        if (stopped) return running;
-
-        stopped = true;
-        clearTimeout(timer);
-        await running;
-        runtime.log.info({ event: "sms.worker.stopped" }, "SMS worker stopped");
-      },
-    };
+    return createWorkerLoop({
+      intervalMs,
+      pass: (shouldStop) => job(runtime, leaseMs, shouldStop),
+      log: runtime.log,
+      events: { started: "sms.worker.started", stopped: "sms.worker.stopped", failed: "sms.messages.failed" },
+      startedFields: { intervalMs, leaseMs },
+      label: "SMS worker",
+    });
   };
 }

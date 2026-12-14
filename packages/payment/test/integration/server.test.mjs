@@ -396,7 +396,7 @@ test("a card-to-card attempt older than the attempt TTL survives a worker tick a
 
   await setAttemptColumns(result.attemptId, { expiresAt: longAgo, createdAt: longAgo, updatedAt: longAgo });
 
-  const worker = server.startWorker({ intervalMs: 3_600_000 });
+  const worker = server.worker({ intervalMs: 3_600_000 });
 
   await worker.tick();
   await worker.stop();

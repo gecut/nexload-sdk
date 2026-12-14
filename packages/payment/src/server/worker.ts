@@ -2,11 +2,13 @@ import { z } from "zod";
 
 import type { Money } from "@nexload-sdk/persian";
 
+import { adapterErrorFields, createWorkerLoop } from "@nexload-sdk/plugin-kit/api";
+
 import type { AdapterContext, InvoiceItem, PaymentAdapter, TaskResult, VerifyResult } from "../adapter/types.js";
 
 import { InvoiceItemSchema, MoneySchema } from "../contract/schemas.js";
 import { isPaymentError } from "../core/errors.js";
-import { adapterErrorFields, callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
 
 export type WorkerOptions = {
   /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */
@@ -16,9 +18,11 @@ export type WorkerOptions = {
 };
 
 export type PaymentWorker = {
+  /** Schedules a pass every `intervalMs`. Calling it twice, or after `stop()`, does nothing. */
+  start(): void;
   /** Stops scheduling passes and resolves once a running pass has finished. */
   stop(): Promise<void>;
-  /** Runs one reconcile pass and one task pass. Does nothing once the worker is stopped. */
+  /** Runs one reconcile pass and one task pass now (after any running pass). Does nothing once the worker is stopped. */
   tick(): Promise<void>;
 };
 
@@ -397,53 +401,25 @@ async function job(runtime: ServerRuntime, name: "reconcile" | "tasks", run: () 
 }
 
 /**
- * `startWorker` (spec 7.6): every `intervalMs` runs a reconcile pass over stuck attempts and a task
- * pass over queued provider tasks, one pass at a time. Run one worker per deployment; a second is
- * wasteful, not harmful, because claims are leased.
+ * The payment worker (spec 7.6): once started, every `intervalMs` runs a reconcile pass over stuck attempts and a task
+ * pass over queued provider tasks, one pass at a time. Nothing runs until `start()`. Run one worker per deployment; a
+ * second is wasteful, not harmful, because claims are leased.
  */
 export function createWorker(runtime: ServerRuntime): (options?: WorkerOptions) => PaymentWorker {
   return (options = {}) => {
     const intervalMs = options.intervalMs ?? defaultIntervalMs(runtime);
     const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let running: Promise<void> = Promise.resolve();
-    const shouldStop = () => stopped;
 
-    const pass = async () => {
-      await job(runtime, "reconcile", () => reconcilePass(runtime, shouldStop));
-      await job(runtime, "tasks", () => taskPass(runtime, leaseMs, shouldStop));
-    };
-
-    const tick = (): Promise<void> => {
-      if (stopped) return running;
-
-      running = running.then(() => (stopped ? undefined : pass()));
-
-      return running;
-    };
-
-    const schedule = () => {
-      timer = setTimeout(() => {
-        void tick().then(() => {
-          if (!stopped) schedule();
-        });
-      }, intervalMs);
-    };
-
-    schedule();
-    runtime.log.info({ event: "payment.worker.started", intervalMs, leaseMs }, "Payment worker started");
-
-    return {
-      tick,
-      async stop() {
-        if (stopped) return running;
-
-        stopped = true;
-        clearTimeout(timer);
-        await running;
-        runtime.log.info({ event: "payment.worker.stopped" }, "Payment worker stopped");
+    return createWorkerLoop({
+      intervalMs,
+      pass: async (shouldStop) => {
+        await job(runtime, "reconcile", () => reconcilePass(runtime, shouldStop));
+        await job(runtime, "tasks", () => taskPass(runtime, leaseMs, shouldStop));
       },
-    };
+      log: runtime.log,
+      events: { started: "payment.worker.started", stopped: "payment.worker.stopped", failed: "payment.worker.failed" },
+      startedFields: { intervalMs, leaseMs },
+      label: "Payment worker",
+    });
   };
 }

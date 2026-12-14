@@ -26,7 +26,7 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/server/`
 | `handleCallback(attemptId, request)` | `Response`, `303` to `resultUrl` |
 | `submitCardToCard({ attemptId, ownerId, trackingCode, payerCardLast4, paidAt, receiptId? })` | `{ status }` |
 | `withdrawCardToCard({ attemptId, ownerId })` | `{ status }` |
-| `startWorker({ intervalMs?, leaseMs? })` | `{ tick(), stop() }` |
+| `worker({ intervalMs?, leaseMs? })` | `{ start(), tick(), stop() }`; nothing runs before `start()` |
 
 `redirect` is `{ method: "GET", url }` or `{ method: "POST", url, fields }`. `customer` is `{ mobile, nationalCode? }`, used by adapters with an eligibility check (BNPL); it is never sent to CMS. Hide or disable methods with `available: false`.
 

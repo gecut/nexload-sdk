@@ -92,7 +92,8 @@ export const payment = createPaymentServer({
 });
 
 // One worker per deployment.
-export const worker = payment.startWorker();
+export const worker = payment.worker();
+worker.start();
 ```
 
 `createPaymentServer` options:
@@ -113,7 +114,7 @@ The server never gets `ownerId` from a request body. Pass the id of the authenti
 
 ### Worker
 
-`startWorker(options?)` returns `{ tick(), stop() }`. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. The window counts from the attempt's `createdAt`. For such an adapter, a `failed` or `cancelled` answer to a callback-less `verify` inside the window is recorded as retryable, because the customer may still be on the provider's page; past the window it ends the attempt. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
+`worker(options?)` returns `{ start(), tick(), stop() }`. Nothing is scheduled until `start()` (calling it twice, or after `stop()`, does nothing); `tick()` runs one pass on demand for tests and cron-style hosts. Each pass reconciles attempts stuck in `redirected` or `verifying` (through the adapter's `inquiry`, or `verify` when it has none) and runs queued provider tasks (`deliver`, `cancel`, `update`). A `redirected` attempt whose adapter has no `inquiry` and whose verify window has passed is marked `failed` with `VERIFY_WINDOW_MISSED` without a provider call. The window counts from the attempt's `createdAt`. For such an adapter, a `failed` or `cancelled` answer to a callback-less `verify` inside the window is recorded as retryable, because the customer may still be on the provider's page; past the window it ends the attempt. It also expires gateway attempts left `created` past `attemptTtlMs`; card-to-card attempts never expire this way.
 
 | Option | Default | Meaning |
 | --- | --- | --- |

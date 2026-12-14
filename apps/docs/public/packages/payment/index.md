@@ -110,7 +110,8 @@ export const payment = createPaymentServer({
   logger,
 });
 
-export const worker = payment.startWorker(); // one per deployment
+export const worker = payment.worker(); // one per deployment
+worker.start(); // nothing runs before this
 ```
 
 Mount your own routes that call `payment.listMethods`, `payment.start` and `payment.handleCallback` (GET and POST), with `ownerId` taken from the authenticated session.

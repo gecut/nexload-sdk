@@ -2,11 +2,12 @@ import type { Config, Endpoint, Plugin } from "payload";
 
 import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
+import { hasServiceToken } from "@nexload-sdk/plugin-kit/cms";
 
 import type { CollectionContext } from "./collections/shared.js";
 
 import { paymentContract } from "../contract/index.js";
-import { createAccess, hasServiceToken } from "./access.js";
+import { createAccess } from "./access.js";
 import { cardToCardReviewEndpoints, refundEndpoints, taskRetryEndpoints } from "./admin-endpoints.js";
 import { reviewOverdueTask } from "./card-to-card/jobs.js";
 import { guardReceiptCollection } from "./card-to-card/receipt-access.js";

@@ -21,7 +21,7 @@ Run the only service that talks to payment providers. It opens sealed credential
 3. Routes      authenticate → ownerId from session → listMethods / start / handleCallback /
                submitCardToCard / withdrawCardToCard
 4. Checkout    result.kind "redirect": GET → 303 Location; POST → buildRedirectForm(result.redirect)
-5. Worker      payment.startWorker() once per deployment
+5. Worker      payment.worker().start() once per deployment
 ```
 
 ## Rules that fix the usual mistakes
@@ -35,7 +35,7 @@ Run the only service that talks to payment providers. It opens sealed credential
 | Rendering the callback result yourself | `handleCallback` returns a `303` to `resultUrl` with `attemptId` and `status` (`paid`, `failed`, `cancelled`, `pending`, `error`). Show that page. |
 | Treating `pending` as failed | `pending` means the outcome is unknown. The worker reconciles it; poll or show "checking". |
 | Hand-built auto-submit form | `buildRedirectForm(redirect)`; it escapes every field. Add a CSP nonce or hash for its inline script. |
-| No worker, or one per instance | Exactly one `startWorker()` per deployment. Without it stuck payments and refunds never finish. |
+| No worker, or one per instance | Exactly one `worker()` per deployment, and call `start()`. Without it stuck payments and refunds never finish. |
 | Switching on `result.kind` with two cases | Three kinds: `redirect`, `card-to-card`, `awaiting-review`. |
 | Logging a provider error or credentials | The engine logs adapter errors as `name` and `code` only. Do not log `start`/callback inputs that hold `nationalCode` or card data. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials under the new key. |

@@ -3,6 +3,7 @@ import type { PayloadRequest } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 
 import { claimField, endLease, withTransaction } from "@nexload-sdk/payload-db";
+import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt } from "../attempts/attempt-api.js";
@@ -74,10 +75,6 @@ async function onFailed(req: PayloadRequest, task: StoredTask, error: string | n
 
 function move(req: PayloadRequest, task: StoredTask, claimedAt: string, data: { status: TaskStatus } & Record<string, unknown>): Promise<StoredTask | null> {
   return endLease<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, claimedAt, data);
-}
-
-function sameInstant(a: string | null | undefined, b: string): boolean {
-  return typeof a === "string" && Date.parse(a) === Date.parse(b);
 }
 
 async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Reported> {

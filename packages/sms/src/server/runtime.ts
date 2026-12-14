@@ -2,7 +2,7 @@ import type { Logger } from "@nexload-sdk/logger";
 import type { InferOperationsClient } from "@nexload-sdk/payload-operations/client";
 import type { Opener } from "@nexload-sdk/seal/open";
 
-import { isSealError } from "@nexload-sdk/seal/open";
+import { adapterErrorFields, createCmsCaller, isAbortLike, openCredentials, translateDefinedError, withDeadline as withKitDeadline } from "@nexload-sdk/plugin-kit/api";
 
 import type { SmsAdapter } from "../adapter/types.js";
 import type { smsContract } from "../contract/index.js";
@@ -35,28 +35,7 @@ export type SendOutcome = { kind: "sent"; messageId?: string; providerData?: unk
  * handle one error type. Anything else (network, undefined server errors) is returned unchanged.
  */
 export function toSmsError(error: unknown): unknown {
-  if (isSmsError(error) || !(error instanceof Error)) return error;
-
-  const { code, defined } = error as { code?: unknown; defined?: unknown };
-
-  if (defined === true && typeof code === "string" && Object.hasOwn(smsErrorMessagesFa, code)) {
-    return new SmsError(code as SmsErrorCode, undefined, { cause: error });
-  }
-
-  return error;
-}
-
-/**
- * The only parts of an adapter error that may be logged: its name and, when it is a short
- * upper-case code, its `code`. An adapter error's message, cause or attached payload can quote
- * credentials or provider data, so the raw error never reaches the log.
- */
-export function adapterErrorFields(error: unknown): { name: string; code?: string } {
-  if (!(error instanceof Error)) return { name: typeof error };
-
-  const code = (error as { code?: unknown }).code;
-
-  return { name: error.name, ...(typeof code === "string" && /^[A-Z][A-Z0-9_]{1,99}$/.test(code) ? { code } : {}) };
+  return translateDefinedError(error, smsErrorMessagesFa, (code: SmsErrorCode, cause) => new SmsError(code, undefined, { cause }), isSmsError);
 }
 
 /** Longest failure code and provider message id the contract accepts (`ReportResultSchema`). */
@@ -80,37 +59,20 @@ export function immediateResult(outcome: SendOutcome): { outcome: "sent"; provid
 }
 
 /** Awaits a CMS operation, translating its defined errors to `SmsError`. */
-export async function callCms<T>(operation: Promise<T>): Promise<T> {
-  try {
-    return await operation;
-  } catch (error) {
-    // Translate and rethrow; the caller decides whether and how to log.
-    throw toSmsError(error);
-  }
-}
+export const callCms = createCmsCaller(toSmsError);
 
 /**
  * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `PROVIDER_TIMEOUT` at that
  * moment, even if the adapter ignores the signal.
  */
 export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const signal = AbortSignal.timeout(ms);
-
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(new SmsError("PROVIDER_TIMEOUT", { timeoutMs: ms }));
-
-    signal.addEventListener("abort", onAbort, { once: true });
-    Promise.resolve()
-      .then(() => run(signal))
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener("abort", onAbort));
-  });
+  return withKitDeadline(ms, run, (timeoutMs) => new SmsError("PROVIDER_TIMEOUT", { timeoutMs }));
 }
 
 export function isTimeout(error: unknown): boolean {
   if (isSmsError(error)) return error.code === "PROVIDER_TIMEOUT";
 
-  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+  return isAbortLike(error);
 }
 
 /** The retry code for an adapter throw: an account problem is held (see `isHeldRetryCode`), a timeout and anything else is not. */
@@ -124,25 +86,18 @@ function retryCode(error: unknown): "PROVIDER_ACCOUNT" | "PROVIDER_TIMEOUT" | "P
  * Opens and validates a provider's credentials. The schema error is dropped on purpose: its issues
  * can quote the plaintext values.
  */
-export async function credentialsFor(runtime: SmsRuntime, adapter: SmsAdapter, sealed: string | null): Promise<Record<string, unknown>> {
-  if (sealed === null) throw new SmsError("INVALID_CREDENTIALS", { reason: "missing" });
+export function credentialsFor(runtime: SmsRuntime, adapter: SmsAdapter, sealed: string | null): Promise<Record<string, unknown>> {
+  return openCredentials({
+    opener: runtime.credentials,
+    schema: adapter.descriptor.credentials,
+    sealed,
+    fail: (code) => {
+      if (code === "INVALID_CREDENTIALS_MISSING") return new SmsError("INVALID_CREDENTIALS", { reason: "missing" });
+      if (code === "INVALID_CREDENTIALS_SCHEMA") return new SmsError("INVALID_CREDENTIALS", { reason: "schema" });
 
-  let opened: unknown;
-
-  try {
-    opened = await runtime.credentials.open(sealed);
-  } catch (error) {
-    // The seal error is dropped on purpose (no cause): it stays off logs and responses.
-    if (isSealError(error)) throw new SmsError(error.code === "SEAL_KEY_UNKNOWN" ? "SEAL_KEY_UNKNOWN" : "SEAL_INVALID");
-
-    throw error;
-  }
-
-  const parsed = adapter.descriptor.credentials.safeParse(opened);
-
-  if (!parsed.success) throw new SmsError("INVALID_CREDENTIALS", { reason: "schema" });
-
-  return parsed.data as Record<string, unknown>;
+      return new SmsError(code);
+    },
+  });
 }
 
 /**

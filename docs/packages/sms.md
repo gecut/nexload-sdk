@@ -23,7 +23,7 @@ API (createSmsServer) --smsContract + service token--> CMS
 - CMS makes no outbound network calls. API reaches CMS only through `smsContract` operations (`sms.claimMessages`, `sms.reportMessage`, `sms.getActiveProvider`, `sms.recordImmediate`) mounted under `/api/operations`.
 - CMS holds sealed tokens only. API holds the private keys and opens credentials in memory.
 - Entry points: `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server` and never calls `fetch`; `./payload/client` imports only `@payloadcms/ui`, `react` and its own helpers.
-- Lease primitives come from the private `@nexload-sdk/payload-db`, bundled into `dist`. No public `.d.ts` names it.
+- Lease primitives come from the private `@nexload-sdk/payload-db`, and the worker loop, deadline, credentials opening and admin-endpoint wrapper from the private `@nexload-sdk/plugin-kit`. Both are bundled into `dist`; no public `.d.ts` or built file names them.
 - SQL database adapters only.
 
 ## Invariants

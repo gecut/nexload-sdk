@@ -10,7 +10,7 @@ topic: optimization
 
 ## One worker per deployment
 
-`payment.startWorker()` reconciles stuck attempts and runs provider tasks. Run exactly one per deployment. Task reports are checked against the claim time, so an overlapping worker during a rollout cannot report twice, but two permanent workers only add provider load. The interval defaults to the smallest adapter `reconcileAfterMs`, floored at 30 s.
+`payment.worker().start()` reconciles stuck attempts and runs provider tasks. Run exactly one per deployment; the worker does nothing until `start()`. Task reports are checked against the claim time, so an overlapping worker during a rollout cannot report twice, but two permanent workers only add provider load. The interval defaults to the smallest adapter `reconcileAfterMs`, floored at 30 s.
 
 ## Task retries and leases
 
