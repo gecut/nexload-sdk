@@ -6,7 +6,10 @@ import type { smsContract } from "../../contract/index.js";
 import type { ResolvedSmsOptions } from "../options.js";
 
 import { isSmsError } from "../../core/errors.js";
+import { claimMessages } from "./claim-messages.js";
 import { getActiveProvider } from "./get-active-provider.js";
+import { recordImmediate, type RecordImmediateInput } from "./record-immediate.js";
+import { reportMessage, type ReportMessageInput } from "./report-message.js";
 
 type SmsOperations = typeof smsContract;
 type AnyHandler = (context: {
@@ -35,16 +38,14 @@ function withSmsErrors<H extends AnyHandler>(handler: H): H {
   }) as H;
 }
 
-const notImplemented = (): Promise<never> => Promise.reject(new Error("not implemented until Task 10"));
-
-/** Handlers for `smsContract`. Task 10 adds the other three. */
-export function createOperationHandlers(_options: ResolvedSmsOptions): CMSOperationHandlers<SmsOperations> {
+/** Handlers for `smsContract`. */
+export function createOperationHandlers(options: ResolvedSmsOptions): CMSOperationHandlers<SmsOperations> {
   return {
     sms: {
-      claimMessages: notImplemented,
-      reportMessage: notImplemented,
+      claimMessages: withSmsErrors(({ req, input }) => claimMessages(req, input as { limit: number; leaseMs: number })),
+      reportMessage: withSmsErrors(({ req, input }) => reportMessage(req, input as ReportMessageInput, options)),
       getActiveProvider: withSmsErrors(({ req }) => getActiveProvider(req)),
-      recordImmediate: notImplemented,
+      recordImmediate: withSmsErrors(({ req, input }) => recordImmediate(req, input as RecordImmediateInput, options)),
     },
   } as unknown as CMSOperationHandlers<SmsOperations>;
 }
