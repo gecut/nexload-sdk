@@ -14,6 +14,7 @@ import payloadRevalidate from "../../../../packages/payload-revalidate/package.j
 import seo from "../../../../packages/seo/package.json";
 import payment from "../../../../packages/payment/package.json";
 import seal from "../../../../packages/seal/package.json";
+import sms from "../../../../packages/sms/package.json";
 import payloadFields from "../../../../packages/payload-fields/package.json";
 import payloadOperations from "../../../../packages/payload-operations/package.json";
 import payloadSchema from "../../../../packages/payload-schema/package.json";
@@ -258,6 +259,18 @@ export const packageCatalog: readonly PackageCatalogEntry[] = [
     docsPath: "/packages/seal/",
     runtimes: ["Node.js", "Browser", "Payload CMS", "Payload Admin UI", "ESM"],
     skills: ["seal"],
+    maturity: "stable",
+    releaseStatus: "upcoming",
+  },
+  {
+    id: "sms",
+    label: "SMS",
+    manifest: sms,
+    family: "payload",
+    sourcePath: "packages/sms",
+    docsPath: "/packages/sms/",
+    runtimes: ["Payload CMS", "Node.js", "Payload Admin UI", "ESM"],
+    skills: ["sms-cms", "sms-api", "sms-adapter"],
     maturity: "stable",
     releaseStatus: "upcoming",
   },

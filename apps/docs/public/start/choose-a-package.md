@@ -23,6 +23,7 @@ Match a storefront, CMS, service or tooling problem to its smallest SDK dependen
 | Ship SEO metadata, sitemap, robots and redirects | [`@nexload-sdk/seo`](/nexload-sdk/packages/seo/) |
 | Take online payments: invoices, gateways, card-to-card, refunds | [`@nexload-sdk/payment`](/nexload-sdk/packages/payment/) |
 | Store provider credentials CMS cannot read: seal in the admin, open in the API | [`@nexload-sdk/seal`](/nexload-sdk/packages/seal/) |
+| Send transactional SMS and OTP: typed templates, queue, Kavenegar, Melipayamak | [`@nexload-sdk/sms`](/nexload-sdk/packages/sms/) |
 | Call a typed CMS operation | [`@nexload-sdk/payload-operations`](/nexload-sdk/packages/payload-operations/) |
 
 ## Observe a service

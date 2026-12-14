@@ -241,4 +241,17 @@ export const apiPackages = [
     ],
     sourcePath: "packages/seal",
   },
+  {
+    id: "sms",
+    name: "@nexload-sdk/sms",
+    entries: [
+      { exportPath: "@nexload-sdk/sms", entry: "../../packages/sms/src/index.ts" },
+      { exportPath: "@nexload-sdk/sms/payload", entry: "../../packages/sms/src/payload/index.ts" },
+      { exportPath: "@nexload-sdk/sms/payload/client", entry: "../../packages/sms/src/payload/client/index.ts" },
+      { exportPath: "@nexload-sdk/sms/server", entry: "../../packages/sms/src/server/index.ts" },
+      { exportPath: "@nexload-sdk/sms/server/adapters", entry: "../../packages/sms/src/server/adapters/index.ts" },
+      { exportPath: "@nexload-sdk/sms/testing", entry: "../../packages/sms/src/testing/index.ts" },
+    ],
+    sourcePath: "packages/sms",
+  },
 ];

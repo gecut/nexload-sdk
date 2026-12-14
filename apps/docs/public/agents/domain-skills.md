@@ -126,6 +126,17 @@ npx skills add gecut/nexload-sdk --skill payload-fields-core
 
 ***
 
+### SMS (`@nexload-sdk/sms`)
+
+* **`sms-cms`** (`--skill sms-cms`)
+  * Wires the Payload side: shared templates module, `smsPlugin`, `enqueueSms` on the request, providers and sensitive OTP templates.
+* **`sms-api`** (`--skill sms-api`)
+  * Builds the API service: `createSmsServer`, the operations client, the queue worker and `sendNow` for OTP.
+* **`sms-adapter`** (`--skill sms-adapter`)
+  * Writes provider adapters: descriptor/implementation split, failed versus thrown results, `redact` and the contract suite.
+
+***
+
 ### Sealed credentials (`@nexload-sdk/seal`)
 
 * **`seal`** (`--skill seal`)

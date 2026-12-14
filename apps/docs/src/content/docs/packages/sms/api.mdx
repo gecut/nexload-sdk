@@ -1,0 +1,49 @@
+---
+title: "API Reference & Compatibility"
+description: "Public exports, runtime constraints, error codes and logging events."
+sidebar:
+  label: "API Reference & Compatibility"
+  order: 3
+package: sms
+topic: api
+---
+
+import ApiInventory from "../../../../components/docs/ApiInventory.astro";
+
+The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
+
+<ApiInventory packageId="sms" />
+
+## Entrypoints and Runtime Constraints
+
+- **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+- **`@nexload-sdk/sms`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
+- **`@nexload-sdk/sms/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`). Never imports `./server` and never calls `fetch`.
+- **`@nexload-sdk/sms/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
+- **Database:** SQL adapters only. MongoDB is not supported.
+- **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:sms`, exported as `SMS_SEAL_PURPOSE`).
+- **Errors:** `SmsError` with `code` and Persian `messageFa`. `isSmsError(error)` and `error instanceof SmsError` both work across entry points.
+
+## Error Codes Hosts Usually Map
+
+| Code | Where | Meaning |
+| --- | --- | --- |
+| `INVALID_RECEPTOR` | `sendNow`, provider | The number is not an Iranian mobile number. |
+| `INVALID_TOKENS` | `enqueueSms`, `sendNow` | Missing or unknown token names for the template. |
+| `TEMPLATE_UNKNOWN` | `enqueueSms`, `sendNow` | The template is not in the shared module. |
+| `NO_ACTIVE_PROVIDER` | `sendNow` | No provider is active in CMS. |
+| `PROVIDER_UNMAPPED` | activation | Some template has no mapping for the provider type. |
+| `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
+| `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
+| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message). |
+
+## Logging Events Worth Alerting On
+
+Structured logs use `@nexload-sdk/logger` (children `sms.payload` on CMS and `sms.server` on API). Receptors appear only masked; tokens, credentials and provider payloads are never logged.
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `sms.service_token.rejected` | `warn` | An operations call arrived with a wrong service token. |
+| `sms.message.report_failed` | `error` | The worker could not report a result to CMS. |
+| `sms.immediate.record_failed` | `warn` | `sendNow` could not record its result; the SMS itself was sent. |
+| `sms.delivery.crashed` | `error` | Unexpected error while delivering a message. |

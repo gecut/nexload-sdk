@@ -1,6 +1,6 @@
 # Nexload SDK documentation
 
-Current-version documentation for 21 Nexload SDK packages.
+Current-version documentation for 22 Nexload SDK packages.
 
 - [packages/logger/llms.txt](/nexload-sdk/packages/logger/llms.txt)
 - [packages/persian/llms.txt](/nexload-sdk/packages/persian/llms.txt)
@@ -21,6 +21,7 @@ Current-version documentation for 21 Nexload SDK packages.
 - [packages/payload-operations/llms.txt](/nexload-sdk/packages/payload-operations/llms.txt)
 - [packages/payment/llms.txt](/nexload-sdk/packages/payment/llms.txt)
 - [packages/seal/llms.txt](/nexload-sdk/packages/seal/llms.txt)
+- [packages/sms/llms.txt](/nexload-sdk/packages/sms/llms.txt)
 - [packages/typescript-config/llms.txt](/nexload-sdk/packages/typescript-config/llms.txt)
 - [packages/eslint-config/llms.txt](/nexload-sdk/packages/eslint-config/llms.txt)
 - [llms-core.txt](/nexload-sdk/llms-core.txt)
@@ -145,6 +146,11 @@ Current-version documentation for 21 Nexload SDK packages.
 - [Production Guides & Recipes](/nexload-sdk/packages/seo/guides.md) — CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, redirects, Persian URLs, and limits. [@nexload-sdk/seo v1.1.0] [topic: guides]
 - [Overview & Quick Start](/nexload-sdk/packages/seo/index.md) — SEO contracts, Next.js metadata/sitemap/robots helpers, and a Payload CMS SEO plugin. [@nexload-sdk/seo v1.1.0] [topic: overview]
 - [seo — Optimization](/nexload-sdk/packages/seo/optimization.md) — Production choices for @nexload-sdk/seo. [@nexload-sdk/seo v1.1.0] [topic: optimization]
+- [sms — Agent usage](/nexload-sdk/packages/sms/agents.md) — Configure a coding agent for @nexload-sdk/sms. [@nexload-sdk/sms v0.0.0] [topic: agents]
+- [API Reference & Compatibility](/nexload-sdk/packages/sms/api.md) — Public exports, runtime constraints, error codes and logging events. [@nexload-sdk/sms v0.0.0] [topic: api]
+- [Production Guides & Recipes](/nexload-sdk/packages/sms/guides.md) — Templates, CMS plugin, API server and worker, providers, sensitive OTP templates, testing adapters and errors. [@nexload-sdk/sms v0.0.0] [topic: guides]
+- [Overview & Quick Start](/nexload-sdk/packages/sms/index.md) — Transactional SMS for Payload CMS: typed templates, a queue and log in Payload, provider traffic and OTP in a separate API service, with Kavenegar and Melipayamak adapters. [@nexload-sdk/sms v0.0.0] [topic: overview]
+- [sms — Optimization](/nexload-sdk/packages/sms/optimization.md) — Production choices for @nexload-sdk/sms. [@nexload-sdk/sms v0.0.0] [topic: optimization]
 - [typescript-config — Agent usage](/nexload-sdk/packages/typescript-config/agents.md) — Configure a coding agent for @nexload-sdk/typescript-config. [@nexload-sdk/typescript-config v5.9.3] [topic: agents]
 - [typescript-config — Configuration reference](/nexload-sdk/packages/typescript-config/api.md) — Exported configuration entries for @nexload-sdk/typescript-config. [@nexload-sdk/typescript-config v5.9.3] [topic: api]
 - [Configuration Guides & Recipes](/nexload-sdk/packages/typescript-config/guides.md) — Monorepo project references, overriding compiler options safely, and library declaration builds. [@nexload-sdk/typescript-config v5.9.3] [topic: guides]

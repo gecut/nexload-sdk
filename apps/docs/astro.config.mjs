@@ -194,6 +194,7 @@ export default defineConfig({
             packageSidebar("Payload Operations", "packages/payload-operations"),
             packageSidebar("Payment", "packages/payment"),
             packageSidebar("Seal", "packages/seal"),
+            packageSidebar("SMS", "packages/sms"),
           ],
         },
         {

@@ -75,7 +75,12 @@
       "@nexload-sdk/payment/testing": ["../../packages/payment/src/testing/index.ts"],
       "@nexload-sdk/seal": ["../../packages/seal/src/index.ts"],
       "@nexload-sdk/seal/open": ["../../packages/seal/src/open/index.ts"],
-      "@nexload-sdk/seal/payload": ["../../packages/seal/src/payload/index.ts"]
+      "@nexload-sdk/seal/payload": ["../../packages/seal/src/payload/index.ts"],
+      "@nexload-sdk/sms": ["../../packages/sms/src/index.ts"],
+      "@nexload-sdk/sms/payload": ["../../packages/sms/src/payload/index.ts"],
+      "@nexload-sdk/sms/server": ["../../packages/sms/src/server/index.ts"],
+      "@nexload-sdk/sms/server/adapters": ["../../packages/sms/src/server/adapters/index.ts"],
+      "@nexload-sdk/sms/testing": ["../../packages/sms/src/testing/index.ts"]
     }
   },
   "include": ["*.ts"]

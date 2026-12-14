@@ -23,6 +23,7 @@ const packageRoutes = {
   "payload-operations": "payload-operations",
   payment: "payment",
   seal: "seal",
+  sms: "sms",
   "payload-schema": "payload-schema",
 };
 
