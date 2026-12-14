@@ -1,0 +1,69 @@
+export type SmsErrorCode =
+  | "INVALID_CREDENTIALS"
+  | "SEAL_INVALID"
+  | "SEAL_KEY_UNKNOWN"
+  | "NO_ACTIVE_PROVIDER"
+  | "PROVIDER_UNMAPPED"
+  | "PROVIDER_ERROR"
+  | "PROVIDER_TIMEOUT"
+  | "INVALID_RECEPTOR"
+  | "INVALID_TOKENS"
+  | "TEMPLATE_UNKNOWN"
+  | "MESSAGE_NOT_FOUND"
+  | "INVALID_TRANSITION";
+
+export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
+  INVALID_CREDENTIALS: "اطلاعات اتصال به سرویس پیامک نامعتبر است.",
+  SEAL_INVALID: "اطلاعات رمزنگاری‌شده سرویس پیامک معتبر نیست.",
+  SEAL_KEY_UNKNOWN: "کلید رمزنگاری اطلاعات سرویس پیامک شناخته نشد.",
+  NO_ACTIVE_PROVIDER: "هیچ سرویس پیامک فعالی تنظیم نشده است.",
+  PROVIDER_UNMAPPED: "الگوی همه پیامک‌ها برای این سرویس پیامک تعریف نشده است.",
+  PROVIDER_ERROR: "سرویس پیامک با خطا مواجه شد.",
+  PROVIDER_TIMEOUT: "سرویس پیامک در زمان مقرر پاسخ نداد.",
+  INVALID_RECEPTOR: "شماره گیرنده معتبر نیست.",
+  INVALID_TOKENS: "مقادیر الگوی پیامک ناقص یا نامعتبر است.",
+  TEMPLATE_UNKNOWN: "الگوی پیامک شناخته نشد.",
+  MESSAGE_NOT_FOUND: "پیامک پیدا نشد.",
+  INVALID_TRANSITION: "تغییر وضعیت درخواستی مجاز نیست.",
+};
+
+/**
+ * Duck type for a SMS error: an `Error` named `SmsError` whose `code` is a known code.
+ * Entry points are bundled separately, so each holds its own SmsError class; a plain prototype
+ * check would miss an error thrown by another entry.
+ */
+function looksLikeSmsError(value: unknown): boolean {
+  if (!(value instanceof Error) || value.name !== "SmsError") return false;
+
+  const code = (value as { code?: unknown }).code;
+
+  return typeof code === "string" && Object.hasOwn(smsErrorMessagesFa, code);
+}
+
+export class SmsError extends Error {
+  /** `instanceof SmsError` holds across entry points too (see `isSmsError`). */
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return looksLikeSmsError(value);
+  }
+
+  readonly code: SmsErrorCode;
+  readonly messageFa: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(code: SmsErrorCode, details?: Record<string, unknown>, options?: { cause?: unknown }) {
+    super(code, options);
+    this.name = "SmsError";
+    this.code = code;
+    this.messageFa = smsErrorMessagesFa[code];
+    if (details !== undefined) this.details = details;
+  }
+}
+
+export function isSmsError(value: unknown): value is SmsError {
+  return looksLikeSmsError(value);
+}
+
+/** True for a string that is one of the package's error codes (a provider's own failure code is not). */
+export function isSmsErrorCode(value: unknown): value is SmsErrorCode {
+  return typeof value === "string" && Object.hasOwn(smsErrorMessagesFa, value);
+}
