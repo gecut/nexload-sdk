@@ -1,0 +1,100 @@
+{
+  "name": "@nexload-sdk/seal",
+  "version": "0.0.0",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gecut/nexload-sdk.git",
+    "directory": "packages/seal"
+  },
+  "license": "MIT",
+  "type": "module",
+  "description": "Seal JSON values to a project public key (JWE, X25519) so only the private-key holder can open them, with a Payload sealed-credentials field.",
+  "keywords": [
+    "seal",
+    "jwe",
+    "jose",
+    "x25519",
+    "credentials",
+    "payload",
+    "payload-cms",
+    "nexload",
+    "sdk"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./open": {
+      "types": "./dist/open/index.d.ts",
+      "import": "./dist/open/index.js",
+      "default": "./dist/open/index.js"
+    },
+    "./payload": {
+      "types": "./dist/payload/index.d.ts",
+      "import": "./dist/payload/index.js",
+      "default": "./dist/payload/index.js"
+    },
+    "./payload/client": {
+      "types": "./dist/payload/client/index.d.ts",
+      "import": "./dist/payload/client/index.js",
+      "default": "./dist/payload/client/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "package.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "lint": "eslint src",
+    "test": "pnpm build && node --test test/unit/*.test.mjs"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "peerDependencies": {
+    "@payloadcms/ui": ">=3.85.0 <4.0.0",
+    "payload": ">=3.85.0 <4.0.0",
+    "react": "^19.0.1 || ^19.1.2 || ^19.2.1",
+    "zod": ">=4.2.0 <5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@payloadcms/ui": {
+      "optional": true
+    },
+    "payload": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nexload-sdk/bundler": "workspace:*",
+    "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/ui": "3.86.0",
+    "@types/node": "catalog:",
+    "@types/react": "^19.2.7",
+    "eslint": "catalog:",
+    "payload": "3.86.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "typescript": "catalog:",
+    "zod": "4.4.3"
+  }
+}
