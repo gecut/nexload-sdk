@@ -48,7 +48,7 @@
     "test": "pnpm build && node --test tests/unit/*.test.mjs",
     "test:types": "tsc --project tests/types/tsconfig.json",
     "test:sqlite": "pnpm build && node --test tests/integration/sqlite.test.mjs",
-    "test:postgres": "pnpm build && node --test tests/integration/postgres.test.mjs",
+    "test:postgres": "pnpm build && node --test --test-force-exit tests/integration/postgres.test.mjs",
     "test:consumer": "pnpm build && node tests/consumer-smoke.mjs 3.86.0 4.4.3",
     "test:compat": "pnpm build && node tests/consumer-smoke.mjs",
     "prepack": "node ../../scripts/skills/pack.mjs"
