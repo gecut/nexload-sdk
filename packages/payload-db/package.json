@@ -32,5 +32,8 @@
     "eslint": "catalog:",
     "payload": "3.86.0",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "to-snake-case": "1.0.0"
   }
 }

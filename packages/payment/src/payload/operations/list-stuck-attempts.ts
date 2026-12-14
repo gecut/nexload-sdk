@@ -3,7 +3,7 @@ import type { PayloadRequest } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
-import { holdRow, transition } from "@nexload-sdk/payload-db";
+import { touchRow, transition } from "@nexload-sdk/payload-db";
 
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
@@ -130,7 +130,7 @@ export async function listStuckAttempts(
     if (!method) {
       methodMissing += 1;
       // Touch it, or it keeps its oldest-first slot and starves newer stuck attempts.
-      await holdRow(req, ATTEMPTS_SLUG, attempt.id, WAITING);
+      await touchRow(req, ATTEMPTS_SLUG, attempt.id, WAITING);
       options.logger.error(
         { event: "payment.attempt.method_missing", attemptId: String(attempt.id), provider: attempt.methodSnapshot.type, outcome: "failure" },
         "Stuck attempt has no method to reconcile with; it needs an admin",

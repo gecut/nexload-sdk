@@ -1,4 +1,5 @@
 import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from "payload";
+import toSnakeCase from "to-snake-case";
 
 type Condition = unknown;
 
@@ -41,7 +42,7 @@ type Target = { adapter: DrizzleAdapter; db: DrizzleDb; table: Record<string, un
 /** The collection's table and the database handle of the request's transaction (or the pool when there is none). */
 async function resolveTarget(req: PayloadRequest, collection: string): Promise<Target> {
   const adapter = drizzleAdapter(req);
-  const tableName = adapter.tableNameMap.get(collection.replaceAll("-", "_"));
+  const tableName = adapter.tableNameMap.get(toSnakeCase(collection));
   const table = tableName === undefined ? undefined : adapter.tables[tableName];
 
   if (!table) throw new TypeError(`transition: no table for collection "${collection}".`);
@@ -96,14 +97,29 @@ function claimStatus(req: PayloadRequest, collection: string, id: string | numbe
  * `updatedAt`) where `id` matches and the status is one of `statuses`. A concurrent holder waits
  * until this transaction ends, then re-checks the status, so reads after the hold see every change
  * committed before it. Returns whether the row was held (false: missing or in another status).
+ * Throws a `TypeError` when the request has no open transaction, because the write would release
+ * at once and hold nothing. To only bump `updatedAt`, use `touchRow`.
  */
 export async function holdRow(req: PayloadRequest, collection: string, id: string | number, statuses: readonly string[]): Promise<boolean> {
-  const { adapter, db, table } = await resolveTarget(req, collection);
+  if (req.transactionID === undefined) throw new TypeError("holdRow needs an open transaction (req.transactionID).");
+
+  return touchRow(req, collection, id, statuses);
+}
+
+/**
+ * Bumps `updatedAt` where `id` matches and the status is one of `statuses`, as one conditional
+ * update. Needs no transaction and holds nothing once the statement ends. Returns whether a row
+ * changed (false: missing or in another status).
+ */
+export async function touchRow(req: PayloadRequest, collection: string, id: string | number, statuses: readonly string[]): Promise<boolean> {
+  const target = await resolveTarget(req, collection);
+  const { adapter, db, table } = target;
+  const column = columnOf(target, collection, "status");
   const { and, equals, in: inList } = adapter.operators;
   const rows = await db
     .update(table)
     .set({ updatedAt: new Date().toISOString() })
-    .where(and(equals(table.id, id), inList(table.status, [...statuses])))
+    .where(and(equals(table.id, id), inList(column, [...statuses])))
     .returning({ id: table.id });
 
   return rows.length > 0;
@@ -115,7 +131,10 @@ export async function holdRow(req: PayloadRequest, collection: string, id: strin
  * Returns whether this caller won the claim. `updatedAt` is left as it is.
  */
 export async function claimLease(req: PayloadRequest, collection: string, id: string | number, now: Date, leaseCutoff: Date): Promise<boolean> {
-  const { adapter, db, table } = await resolveTarget(req, collection);
+  const target = await resolveTarget(req, collection);
+  const { adapter, db, table } = target;
+  const statusColumn = columnOf(target, collection, "status");
+  const claimedAtColumn = columnOf(target, collection, "claimedAt");
   const { and, equals, less_than: lessThan, or } = adapter.operators;
   const rows = await db
     .update(table)
@@ -123,7 +142,7 @@ export async function claimLease(req: PayloadRequest, collection: string, id: st
     .where(
       and(
         equals(table.id, id),
-        or(equals(table.status, "queued"), and(equals(table.status, "claimed"), lessThan(table.claimedAt, leaseCutoff.toISOString()))),
+        or(equals(statusColumn, "queued"), and(equals(statusColumn, "claimed"), lessThan(claimedAtColumn, leaseCutoff.toISOString()))),
       ),
     )
     .returning({ id: table.id });
@@ -149,7 +168,7 @@ export async function claimUnset(
   const { adapter, db, table } = target;
   const column = columnOf(target, collection, field);
   const { and, equals, in: inList, isNull } = adapter.operators;
-  const conditions = [equals(table.id, id), isNull(column), ...(statuses === undefined ? [] : [inList(table.status, [...statuses])])];
+  const conditions = [equals(table.id, id), isNull(column), ...(statuses === undefined ? [] : [inList(columnOf(target, collection, "status"), [...statuses])])];
   const rows = await db
     .update(table)
     .set({ [field]: value })
@@ -164,6 +183,9 @@ export async function claimUnset(
  * conditional update that also requires `claimedAt` to equal the lease the caller holds. Returns the
  * updated document, or `null` when the row is no longer claimed under that lease (it ran out and
  * another worker claimed it, or it moved on). Joins the request's transaction or opens its own.
+ * The raw status update runs before the Payload update, so collection hooks see the new `status`
+ * in `originalDoc`. Without adapter transactions (`transactionOptions: false`) the status update
+ * and the data update are two commits.
  */
 export async function endLease<S extends string, TDoc = Record<string, unknown>>(
   req: PayloadRequest,
@@ -173,12 +195,15 @@ export async function endLease<S extends string, TDoc = Record<string, unknown>>
   data: { status: S } & Record<string, unknown>,
 ): Promise<TDoc | null> {
   return withTransaction(req, async () => {
-    const { adapter, db, table } = await resolveTarget(req, collection);
+    const target = await resolveTarget(req, collection);
+    const { adapter, db, table } = target;
+    const statusColumn = columnOf(target, collection, "status");
+    const claimedAtColumn = columnOf(target, collection, "claimedAt");
     const { and, equals } = adapter.operators;
     const rows = await db
       .update(table)
       .set({ status: data.status })
-      .where(and(equals(table.id, id), equals(table.status, "claimed"), equals(table.claimedAt, claimedAt)))
+      .where(and(equals(table.id, id), equals(statusColumn, "claimed"), equals(claimedAtColumn, claimedAt)))
       .returning({ id: table.id });
 
     if (rows.length === 0) return null;
@@ -191,6 +216,9 @@ export async function endLease<S extends string, TDoc = Record<string, unknown>>
  * Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,
  * as one conditional update. Returns the updated document, or `null` when the status had already
  * moved (another request won the race). Joins the request's transaction or opens its own.
+ * The raw status update runs before the Payload update, so collection hooks see the new `status`
+ * in `originalDoc`. Without adapter transactions (`transactionOptions: false`) the status update
+ * and the data update are two commits.
  */
 export async function transition<S extends string, TDoc = Record<string, unknown>>(
   req: PayloadRequest,

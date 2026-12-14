@@ -11,7 +11,8 @@ Rule for consumers: no public `.d.ts` may reference `@nexload-sdk/payload-db`. W
 | Function | What it does |
 | --- | --- |
 | `claimField(req, collection, id, field, from, to)` | Sets `field` to `to` where it holds one of `from`. Returns whether a row changed. |
-| `holdRow(req, collection, id, statuses)` | Locks a row in one of `statuses` for the rest of the request's transaction. |
+| `holdRow(req, collection, id, statuses)` | Holds a row in one of `statuses` until the request's transaction ends. Throws a `TypeError` when there is no open transaction. |
+| `touchRow(req, collection, id, statuses)` | Bumps `updatedAt` on a row in one of `statuses`. Needs no transaction and holds nothing. |
 | `claimLease(req, collection, id, now, leaseCutoff)` | Claims a `queued` row, or a `claimed` row whose lease ran out. |
 | `claimUnset(req, collection, id, field, value, statuses?)` | Sets `field` only while it is empty, so one caller wins. |
 | `endLease(req, collection, id, claimedAt, data)` | Ends a lease only if the caller still holds it, then applies `data`. |
