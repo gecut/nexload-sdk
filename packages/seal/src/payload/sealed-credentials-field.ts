@@ -79,6 +79,166 @@ function isEmptyInput(value: unknown): boolean {
   return value === undefined || value === null || value === "";
 }
 
+/** Resolved options every helper below works from. */
+type FieldContext = {
+  options: SealedCredentialsFieldOptions;
+  sealer: Sealer;
+  discriminatorField: string;
+  inputField: string;
+  sealedField: string;
+  flagField: string;
+  reject: (rejection: CredentialsInputRejection) => Error;
+  schemaFor: (value: unknown) => z.ZodType | undefined;
+  hasSchema: (data: Data) => boolean;
+};
+
+const MALFORMED_INPUT_MESSAGE = "Fix the credential errors, or clear every credential to keep the stored ones.";
+const MISCONFIGURED_KEY_MESSAGE = "The seal public key is misconfigured on the server. Contact the developer.";
+
+function resolveContext(options: SealedCredentialsFieldOptions): FieldContext {
+  if (Object.keys(options.schemas).length === 0) throw new TypeError("sealedCredentialsField: schemas must hold at least one schema");
+
+  const discriminatorField = options.discriminatorField ?? "type";
+  const schemaFor = (value: unknown): z.ZodType | undefined =>
+    typeof value === "string" && Object.hasOwn(options.schemas, value) ? options.schemas[value] : undefined;
+
+  return {
+    options,
+    sealer: createSealer({ publicKey: options.publicKey, purpose: options.purpose }),
+    discriminatorField,
+    inputField: options.inputField ?? "credentialsInput",
+    sealedField: options.sealedField ?? "sealedCredentials",
+    flagField: options.flagField ?? "hasCredentials",
+    reject: options.rejectInput ?? defaultRejection,
+    schemaFor,
+    hasSchema: (data) => schemaFor(data?.[discriminatorField]) !== undefined,
+  };
+}
+
+/** With no input: keep the stored token, unless the discriminator changed, which clears it. */
+function applyEmptyInput(ctx: FieldContext, data: Record<string, unknown>, operation: string, originalDoc: Data): void {
+  const next = data[ctx.discriminatorField];
+  const changed = operation === "update" && next !== undefined && next !== originalDoc?.[ctx.discriminatorField];
+
+  // Credentials sealed for one discriminator value are meaningless for another.
+  if (changed) data[ctx.sealedField] = null;
+  if (operation === "create" || changed) data[ctx.flagField] = false;
+}
+
+/** The token to store for a non-empty input, or the refusal `ctx.reject` builds. */
+async function tokenFor(ctx: FieldContext, input: unknown, discriminator: string | undefined, schema: z.ZodType): Promise<string> {
+  if (typeof input === "string") {
+    // A token the browser sealed. Only its header can be checked here; API validates what it opens.
+    if (!(await ctx.sealer.isSealed(input))) throw ctx.reject({ reason: "malformed-seal", discriminator });
+
+    return input;
+  }
+
+  const parsed = schema.safeParse(input);
+
+  if (!parsed.success) {
+    throw ctx.reject({
+      reason: "schema",
+      discriminator,
+      issues: parsed.error.issues.map((issue) => ({ path: issue.path.map(String), code: issue.code })),
+    });
+  }
+
+  return ctx.sealer.seal(parsed.data);
+}
+
+function beforeChangeHook(ctx: FieldContext): CollectionBeforeChangeHook {
+  return async ({ data, operation, originalDoc }) => {
+    const input: unknown = data[ctx.inputField];
+
+    delete data[ctx.inputField];
+    delete data[ctx.sealedField];
+    delete data[ctx.flagField];
+
+    if (isEmptyInput(input)) {
+      applyEmptyInput(ctx, data, operation, originalDoc);
+
+      return data;
+    }
+
+    const value: unknown = data[ctx.discriminatorField] ?? originalDoc?.[ctx.discriminatorField];
+    const discriminator = typeof value === "string" ? value : undefined;
+    const schema = ctx.schemaFor(discriminator);
+
+    if (!schema) throw ctx.reject({ reason: "unknown-discriminator", discriminator });
+
+    data[ctx.sealedField] = await tokenFor(ctx, input, discriminator, schema);
+    data[ctx.flagField] = true;
+
+    return data;
+  };
+}
+
+/** The token never leaves CMS through Payload, whatever `overrideAccess` or `showHiddenFields` say. */
+function afterReadHook(ctx: FieldContext): CollectionAfterReadHook {
+  return ({ doc }) => {
+    delete doc[ctx.sealedField];
+    delete doc[ctx.inputField];
+
+    return doc;
+  };
+}
+
+/** Inline feedback in the admin form; the beforeChange hook is what refuses the save. */
+async function validateInput(sealer: Sealer, value: unknown): Promise<string | true> {
+  if (typeof value !== "string" || value === "") return true;
+
+  try {
+    return (await sealer.isSealed(value)) ? true : MALFORMED_INPUT_MESSAGE;
+  } catch {
+    // The configured public key does not import; the beforeChange hook surfaces the SealError.
+    return MISCONFIGURED_KEY_MESSAGE;
+  }
+}
+
+function inputFieldConfig(ctx: FieldContext): Field {
+  const { options, sealer } = ctx;
+  const schemas = Object.fromEntries(Object.entries(options.schemas).map(([key, schema]) => [key, jsonSchemaOf(key, schema)]));
+
+  return {
+    name: ctx.inputField,
+    type: "json",
+    label: options.label ?? "Credentials",
+    // Virtual and stripped after read, so there is never a value to read.
+    virtual: true,
+    validate: (value: unknown) => validateInput(sealer, value),
+    admin: {
+      condition: (data) => ctx.hasSchema(data),
+      description: options.description ?? "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",
+      components: {
+        Field: {
+          path: options.clientComponent ?? CLIENT_COMPONENT,
+          clientProps: { publicKey: options.publicKey, purpose: sealer.purpose, schemas, discriminatorField: ctx.discriminatorField, flagField: ctx.flagField },
+        },
+      },
+    },
+  };
+}
+
+function fieldConfigs(ctx: FieldContext): Field[] {
+  return [
+    inputFieldConfig(ctx),
+    {
+      name: ctx.sealedField,
+      type: "text",
+      access: { read: () => false, create: () => false, update: () => false },
+      admin: { hidden: true },
+    },
+    {
+      name: ctx.flagField,
+      type: "checkbox",
+      defaultValue: false,
+      access: { create: () => false, update: () => false },
+      admin: { readOnly: true, condition: (data) => ctx.hasSchema(data) },
+    },
+  ];
+}
+
 /**
  * Payload pieces for credentials only the API can read. The admin panel validates input against the
  * discriminator's schema and seals it in the browser; the Local API may pass an object, which is
@@ -86,121 +246,7 @@ function isEmptyInput(value: unknown): boolean {
  * strips the sealed value; read it server-side through the database adapter (`req.payload.db`).
  */
 export function sealedCredentialsField(options: SealedCredentialsFieldOptions): SealedCredentialsField {
-  const sealer = createSealer({ publicKey: options.publicKey, purpose: options.purpose });
-  const discriminatorField = options.discriminatorField ?? "type";
-  const inputField = options.inputField ?? "credentialsInput";
-  const sealedField = options.sealedField ?? "sealedCredentials";
-  const flagField = options.flagField ?? "hasCredentials";
-  const reject = options.rejectInput ?? defaultRejection;
-  const keys = Object.keys(options.schemas);
+  const ctx = resolveContext(options);
 
-  if (keys.length === 0) throw new TypeError("sealedCredentialsField: schemas must hold at least one schema");
-
-  const jsonSchemas = Object.fromEntries(keys.map((key) => [key, jsonSchemaOf(key, options.schemas[key] as z.ZodType)]));
-  const schemaFor = (value: unknown): z.ZodType | undefined =>
-    typeof value === "string" && Object.hasOwn(options.schemas, value) ? options.schemas[value] : undefined;
-  const hasSchema = (data: Data) => schemaFor(data?.[discriminatorField]) !== undefined;
-
-  const beforeChange: CollectionBeforeChangeHook = async ({ data, operation, originalDoc }) => {
-    const input: unknown = data[inputField];
-
-    delete data[inputField];
-    delete data[sealedField];
-    delete data[flagField];
-
-    if (isEmptyInput(input)) {
-      const changed = operation === "update" && data[discriminatorField] !== undefined && data[discriminatorField] !== originalDoc?.[discriminatorField];
-
-      // Credentials sealed for one discriminator value are meaningless for another.
-      if (changed) data[sealedField] = null;
-      if (operation === "create" || changed) data[flagField] = false;
-
-      return data;
-    }
-
-    const value: unknown = data[discriminatorField] ?? originalDoc?.[discriminatorField];
-    const discriminator = typeof value === "string" ? value : undefined;
-    const schema = schemaFor(discriminator);
-
-    if (!schema) throw reject({ reason: "unknown-discriminator", discriminator });
-
-    if (typeof input === "string") {
-      // A token the browser sealed. Only its header can be checked here; API validates what it opens.
-      if (!(await sealer.isSealed(input))) throw reject({ reason: "malformed-seal", discriminator });
-
-      data[sealedField] = input;
-      data[flagField] = true;
-
-      return data;
-    }
-
-    const parsed = schema.safeParse(input);
-
-    if (!parsed.success) {
-      throw reject({
-        reason: "schema",
-        discriminator,
-        issues: parsed.error.issues.map((issue) => ({ path: issue.path.map(String), code: issue.code })),
-      });
-    }
-
-    data[sealedField] = await sealer.seal(parsed.data);
-    data[flagField] = true;
-
-    return data;
-  };
-
-  /** The token never leaves CMS through Payload, whatever `overrideAccess` or `showHiddenFields` say. */
-  const afterRead: CollectionAfterReadHook = ({ doc }) => {
-    delete doc[sealedField];
-    delete doc[inputField];
-
-    return doc;
-  };
-
-  const fields: Field[] = [
-    {
-      name: inputField,
-      type: "json",
-      label: options.label ?? "Credentials",
-      // Virtual and stripped after read, so there is never a value to read.
-      virtual: true,
-      // Inline feedback in the admin form; the beforeChange hook is what refuses the save.
-      validate: async (value: unknown) => {
-        if (typeof value !== "string" || value === "") return true;
-
-        try {
-          return (await sealer.isSealed(value)) ? true : "Fix the credential errors, or clear every credential to keep the stored ones.";
-        } catch {
-          // The configured public key does not import; the beforeChange hook surfaces the SealError.
-          return "The seal public key is misconfigured on the server. Contact the developer.";
-        }
-      },
-      admin: {
-        condition: (data) => hasSchema(data),
-        description: options.description ?? "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",
-        components: {
-          Field: {
-            path: options.clientComponent ?? CLIENT_COMPONENT,
-            clientProps: { publicKey: options.publicKey, purpose: sealer.purpose, schemas: jsonSchemas, discriminatorField, flagField },
-          },
-        },
-      },
-    },
-    {
-      name: sealedField,
-      type: "text",
-      access: { read: () => false, create: () => false, update: () => false },
-      admin: { hidden: true },
-    },
-    {
-      name: flagField,
-      type: "checkbox",
-      defaultValue: false,
-      access: { create: () => false, update: () => false },
-      admin: { readOnly: true, condition: (data) => hasSchema(data) },
-    },
-  ];
-
-  return { fields, hooks: { beforeChange, afterRead }, sealer };
+  return { fields: fieldConfigs(ctx), hooks: { beforeChange: beforeChangeHook(ctx), afterRead: afterReadHook(ctx) }, sealer: ctx.sealer };
 }
