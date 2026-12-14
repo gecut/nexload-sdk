@@ -45,7 +45,7 @@ export type OperationOptions = ReportMessageOptions & { templates: AnySmsTemplat
 export function createOperationHandlers(options: OperationOptions): CMSOperationHandlers<SmsOperations> {
   return {
     sms: {
-      claimMessages: withSmsErrors(({ req, input }) => claimMessages(req, input as { limit: number; leaseMs: number })),
+      claimMessages: withSmsErrors(({ req, input }) => claimMessages(req, input as { limit: number; leaseMs: number }, options)),
       reportMessage: withSmsErrors(({ req, input }) => reportMessage(req, input as ReportMessageInput, options)),
       getActiveProvider: withSmsErrors(({ req }) => getActiveProvider(req)),
       recordImmediate: withSmsErrors(({ req, input }) => recordImmediate(req, input as RecordImmediateInput, options)),

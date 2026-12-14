@@ -1,5 +1,5 @@
 import { isSmsError } from "../core/errors.js";
-import { adapterErrorFields, callCms, deliver, type SmsRuntime } from "./runtime.js";
+import { callCms, clipCode, deliver, immediateResult, type SmsRuntime } from "./runtime.js";
 
 export type SmsWorkerOptions = { intervalMs?: number; leaseMs?: number };
 
@@ -15,29 +15,58 @@ export type SmsWorker = {
 const DEFAULT_INTERVAL_MS = 10_000;
 const DEFAULT_LEASE_MS = 60_000;
 const MAX_BATCH = 20;
+/** Time one message may need after its send for the report to CMS, counted into the batch budget. */
+const REPORT_ALLOWANCE_MS = 1_000;
 
-/** Messages per pass: the whole batch must finish inside one lease, even if every send hits the timeout. */
-export function batchSize(leaseMs: number, adapterTimeoutMs: number): number {
-  return Math.max(1, Math.min(MAX_BATCH, Math.floor(leaseMs / adapterTimeoutMs) - 1));
+/** Messages per pass: the whole batch must finish inside one lease, even if every send hits the timeout and every report takes its allowance. */
+function batchSize(leaseMs: number, adapterTimeoutMs: number): number {
+  return Math.max(1, Math.min(MAX_BATCH, Math.floor(leaseMs / (adapterTimeoutMs + REPORT_ALLOWANCE_MS)) - 1));
 }
 
-type PassCounts = { claimed: number; sent: number; failed: number; retry: number };
+type PassCounts = { claimed: number; sent: number; failed: number; retry: number; skipped: number };
 
-async function pass(runtime: SmsRuntime, leaseMs: number): Promise<PassCounts> {
+type ReportInput = Parameters<SmsRuntime["cms"]["reportMessage"]>[0];
+
+/**
+ * Reports a result to CMS. The provider has accepted a `sent` message, so when CMS refuses the report because of the provider
+ * data (validation, size, a value that cannot be serialized) it is reported once more without it: a lost report would get the
+ * message sent again when its lease runs out. A defined CMS error (message gone) is not retried.
+ */
+async function report(runtime: SmsRuntime, input: ReportInput): Promise<{ status: string }> {
+  try {
+    return await callCms(runtime.cms.reportMessage(input));
+  } catch (error) {
+    if (isSmsError(error) || input.result.outcome !== "sent" || input.result.providerData === undefined) throw error;
+
+    runtime.log.warn({ event: "sms.message.report_retried", messageId: input.messageId, err: error, outcome: "retry" }, "CMS refused the SMS report; reporting again without the provider data");
+
+    const { providerData: _dropped, ...result } = input.result;
+
+    return callCms(runtime.cms.reportMessage({ ...input, result }));
+  }
+}
+
+async function pass(runtime: SmsRuntime, leaseMs: number, shouldStop: () => boolean): Promise<PassCounts> {
   const { provider, messages } = await callCms(runtime.cms.claimMessages({ limit: batchSize(leaseMs, runtime.adapterTimeoutMs), leaseMs }));
-  const counts: PassCounts = { claimed: messages.length, sent: 0, failed: 0, retry: 0 };
+  const counts: PassCounts = { claimed: messages.length, sent: 0, failed: 0, retry: 0, skipped: 0 };
 
   if (provider === null) return counts;
 
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
+    // Shutdown: no new provider call. The unstarted messages stay claimed and are claimed again once their lease runs out.
+    if (shouldStop()) {
+      counts.skipped = messages.length - index;
+      break;
+    }
+
     const outcome = await deliver(runtime, provider, message);
     const result =
       outcome.kind === "sent"
-        ? { outcome: "sent" as const, ...(outcome.messageId === undefined ? {} : { providerMessageId: outcome.messageId }), ...(outcome.providerData === undefined ? {} : { providerData: outcome.providerData }) }
-        : { outcome: outcome.kind, code: outcome.code };
+        ? immediateResult(outcome)
+        : { outcome: outcome.kind, code: clipCode(outcome.code) };
 
     try {
-      const { status } = await callCms(runtime.cms.reportMessage({ messageId: message.messageId, claimedAt: message.claimedAt, providerId: provider.providerId, providerType: provider.providerType, result }));
+      const { status } = await report(runtime, { messageId: message.messageId, claimedAt: message.claimedAt, providerId: provider.providerId, providerType: provider.providerType, result } as ReportInput);
 
       // Count what CMS stored: a retry on the last try is stored as failed.
       counts[status === "sent" ? "sent" : status === "failed" ? "failed" : "retry"] += 1;
@@ -48,7 +77,7 @@ async function pass(runtime: SmsRuntime, leaseMs: number): Promise<PassCounts> {
         continue;
       }
       // The lease expires and the message is claimed again; the pass goes on with the next one.
-      runtime.log.error({ event: "sms.message.report_failed", messageId: message.messageId, ...adapterErrorFields(error), outcome: "failure" }, "Could not report the SMS result to CMS");
+      runtime.log.error({ event: "sms.message.report_failed", messageId: message.messageId, err: error, outcome: "failure" }, "Could not report the SMS result to CMS");
     }
   }
 
@@ -56,16 +85,16 @@ async function pass(runtime: SmsRuntime, leaseMs: number): Promise<PassCounts> {
 }
 
 /** One pass as a job: one summary on success (debug when idle), one error on failure. */
-async function job(runtime: SmsRuntime, leaseMs: number): Promise<void> {
+async function job(runtime: SmsRuntime, leaseMs: number, shouldStop: () => boolean): Promise<void> {
   const startedAt = Date.now();
 
   try {
-    const counts = await pass(runtime, leaseMs);
+    const counts = await pass(runtime, leaseMs, shouldStop);
 
     runtime.log[counts.claimed === 0 ? "debug" : "info"]({ event: "sms.messages.completed", ...counts, durationMs: Date.now() - startedAt, outcome: "success" }, "SMS pass completed");
   } catch (error) {
     // Outermost job boundary: log once; the next pass runs on schedule.
-    runtime.log.error({ event: "sms.messages.failed", ...adapterErrorFields(error), durationMs: Date.now() - startedAt, outcome: "failure" }, "SMS pass failed");
+    runtime.log.error({ event: "sms.messages.failed", err: error, durationMs: Date.now() - startedAt, outcome: "failure" }, "SMS pass failed");
   }
 }
 
@@ -94,7 +123,7 @@ export function createWorker(runtime: SmsRuntime): (options?: SmsWorkerOptions) 
     const tick = (): Promise<void> => {
       if (stopped) return running;
 
-      running = running.then(() => (stopped ? undefined : job(runtime, leaseMs)));
+      running = running.then(() => (stopped ? undefined : job(runtime, leaseMs, () => stopped)));
 
       return running;
     };

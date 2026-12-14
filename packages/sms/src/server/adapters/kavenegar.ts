@@ -75,8 +75,9 @@ export const kavenegarAdapter = defineSmsAdapter(kavenegarDescriptor, {
     const data = (await response.json().catch(() => null)) as KavenegarBody | null;
     const status = typeof data?.return?.status === "number" ? data.return.status : response.status;
 
-    if (status === 200) {
-      const id = data?.entries?.[0]?.messageid;
+    // Accepted only when Kavenegar says so itself: a 200 from a proxy or an answer in another shape is not a delivery.
+    if (data?.return?.status === 200) {
+      const id = data.entries?.[0]?.messageid;
 
       return { status: "sent", ...(id === undefined || id === null ? {} : { messageId: String(id) }), providerData: data };
     }

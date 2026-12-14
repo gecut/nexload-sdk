@@ -24,6 +24,7 @@ const errorDefinitions: Record<SmsErrorCode, ErrorDefinition> = {
   MESSAGE_NOT_FOUND: { message: "SMS message not found.", status: 404 },
   INVALID_TRANSITION: { message: "Status transition is not allowed.", status: 409 },
   PROVIDER_ACCOUNT: { message: "SMS provider account has a problem (credit, key or username).", status: 502 },
+  CLAIM_LIMIT: { message: "SMS message was claimed too many times without a report.", status: 409 },
 };
 
 function errorsFor<const K extends SmsErrorCode>(...codes: K[]): { [P in K]: ErrorDefinition } {

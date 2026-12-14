@@ -16,6 +16,7 @@ export type StoredMessage = {
   status: MessageStatus;
   tries: number;
   heldTries?: number | null;
+  claims?: number | null;
   claimedAt?: string | null;
   nextAttemptAt?: string | null;
 };

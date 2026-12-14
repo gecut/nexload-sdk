@@ -11,7 +11,8 @@ export type SmsErrorCode =
   | "TEMPLATE_UNKNOWN"
   | "MESSAGE_NOT_FOUND"
   | "INVALID_TRANSITION"
-  | "PROVIDER_ACCOUNT";
+  | "PROVIDER_ACCOUNT"
+  | "CLAIM_LIMIT";
 
 export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
   INVALID_CREDENTIALS: "اطلاعات اتصال به سرویس پیامک نامعتبر است.",
@@ -27,6 +28,7 @@ export const smsErrorMessagesFa: Record<SmsErrorCode, string> = {
   MESSAGE_NOT_FOUND: "پیامک پیدا نشد.",
   INVALID_TRANSITION: "تغییر وضعیت درخواستی مجاز نیست.",
   PROVIDER_ACCOUNT: "حساب سرویس پیامک مشکل دارد (اعتبار، کلید یا نام کاربری).",
+  CLAIM_LIMIT: "تعداد دفعات پردازش این پیامک از حد مجاز گذشت.",
 };
 
 /**

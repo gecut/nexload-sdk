@@ -35,11 +35,12 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 | Two workers, or none | One `worker().start()` per deployment. A second is wasteful but safe: claims are leased. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials. |
 | Logging the code, the full phone number or a provider response | Log the template, provider and masked receptor (`maskReceptor`). Never log tokens or credentials. |
-| `adapterTimeoutMs` larger than the worker lease | `leaseMs` (default 60 s) must exceed `adapterTimeoutMs` (default 5 s); the batch is `floor(lease / timeout) - 1`. |
+| `adapterTimeoutMs` larger than the worker lease | `leaseMs` (default 60 s) must exceed `adapterTimeoutMs` (default 5 s); the batch is `floor(lease / (timeout + 1 s)) - 1`. |
 
 ## Delivery
 
 - Pass: claim, send one at a time, report each. Permanent rejections fail the message; thrown errors, timeouts, a missing adapter or mapping and credentials that do not open are retried with backoff (30 s, 60 s), at most 3 tries.
+- A message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`; `worker.stop()` starts no new provider call, so unstarted messages wait for their lease.
 - Delivery is at-least-once: a provider can receive a duplicate when a lease expires or a send times out.
 - A provider setup problem (`PROVIDER_ACCOUNT`, credentials, seal key, mapping) holds queued messages without spending tries, so they go out once an admin fixes it.
 

@@ -42,8 +42,11 @@ API (createSmsServer) --smsContract + service token--> CMS
 - API runs one `sms.worker().start()` per deployment (or calls `tick()` from its scheduler).
 - Pass: `claimMessages` (due `queued` rows and `claimed` rows with an expired lease, oldest first, each claimed with `claimLease`), `deliver` (template and tokens check, adapter and mapping lookup, credentials open, send with a deadline), `reportMessage`.
 - Outcomes: unknown template or invalid tokens or a permanent provider rejection fail the message; a thrown adapter error and a timeout are retried up to `maxTries`; a provider setup problem (`PROVIDER_ACCOUNT`, `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED`) is held: it backs off up to `retry.maxHeldDelayMs` (10 min) without spending a try, counted in `heldTries`.
-- Backoff `baseDelayMs x 2^(tries - 1)` (30 s, 60 s), at most 3 tries, stored in `nextAttemptAt` so the claim filters on it.
-- Lease 60 s, interval 10 s, adapter timeout 5 s, batch `min(20, floor(lease / timeout) - 1)` = 11, sequential sends, so a batch finishes inside one lease even if every send times out.
+- Backoff `baseDelayMs x 2^(tries - 1)` (30 s, 60 s), capped at `retry.maxDelayMs` (10 min), at most 3 tries (`retry.maxTries` accepts 1 to 20), stored in `nextAttemptAt` so the claim filters on it.
+- `claims` counts claims since the last report; a report or an admin retry resets it. A row claimed `maxTries + 5` times without a report is set `failed` (`CLAIM_LIMIT`) by `claimMessages` instead of being claimed, so a report that always fails never re-sends forever.
+- The worker clips the provider failure code to 100 and the message id to 200 characters before reporting; a report CMS refuses is sent once more without `providerData`. A throwing adapter `redact` drops the provider answer and still reports `sent`.
+- `stop()` sets a flag the pass checks before each message: no new provider call starts after it. Unstarted messages stay claimed until their lease runs out.
+- Lease 60 s, interval 10 s, adapter timeout 5 s, batch `min(20, floor(lease / (timeout + 1 s report allowance)) - 1)` = 9, sequential sends, so a batch finishes inside one lease even if every send times out and every report takes a second.
 - `sendNow` sends immediately (OTP) and records the result with `recordImmediate`.
 
 ## Change checklist

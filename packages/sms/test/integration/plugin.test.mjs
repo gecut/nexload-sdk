@@ -13,6 +13,7 @@ const valid = { sealPublicKey: keys.publicKey, serviceToken: "s".repeat(32), isA
 
 test("plugin options are validated at config time", () => {
   assert.equal(typeof smsPlugin(valid), "function");
+  assert.equal(typeof smsPlugin({ ...valid, retry: { maxTries: 20, baseDelayMs: 1000, maxDelayMs: 1000 } }), "function");
 
   const invalid = [
     { isAdmin: undefined },
@@ -25,6 +26,8 @@ test("plugin options are validated at config time", () => {
     { retry: { maxTries: 0 } },
     { retry: { maxTries: 1.5 } },
     { retry: { baseDelayMs: 0 } },
+    { retry: { maxTries: 21 } },
+    { retry: { baseDelayMs: 1000, maxDelayMs: 999 } },
   ];
 
   for (const override of invalid) assert.throws(() => smsPlugin({ ...valid, ...override }), TypeError, JSON.stringify(Object.keys(override)));

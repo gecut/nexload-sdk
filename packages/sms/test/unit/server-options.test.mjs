@@ -27,3 +27,13 @@ test("one SmsError class across entries", async () => {
   assert.equal(typeof server.createSmsServer, "function");
   assert.equal(isSmsError(new SmsError("PROVIDER_ERROR")), true);
 });
+
+test("batch budget counts report time", async () => {
+  const limits = [];
+  const cms = { sms: { claimMessages: async ({ limit }) => (limits.push(limit), { provider: null, messages: [] }) } };
+  const server = createSmsServer({ ...valid, cms, adapterTimeoutMs: 5_000 });
+
+  await server.worker({ leaseMs: 60_000 }).tick();
+  // floor(60 000 / (5 000 + 1 000 report allowance)) - 1
+  assert.deepEqual(limits, [9]);
+});

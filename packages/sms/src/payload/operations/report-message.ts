@@ -17,18 +17,13 @@ export type ReportResult =
 
 export type ReportMessageInput = { messageId: string; claimedAt: string; providerId: string; providerType: string; result: ReportResult };
 
-export type ReportMessageOptions = { maxTries: number; baseDelayMs: number; maxHeldDelayMs: number; logger: Logger };
+export type ReportMessageOptions = { maxTries: number; baseDelayMs: number; maxDelayMs: number; maxHeldDelayMs: number; logger: Logger };
 
 type Reported = { status: MessageStatus; applied: boolean; message?: StoredMessage };
 
-/** Delay before try `tries + 1`: `baseDelayMs × 2^(tries − 1)` (30 s, 60 s, ... with the defaults). */
-export function backoffMs(tries: number, baseDelayMs: number): number {
-  return baseDelayMs * 2 ** Math.max(0, tries - 1);
-}
-
-/** Delay before held retry `heldTries`: the same doubling as `backoffMs`, never longer than `maxHeldDelayMs`. */
-export function heldBackoffMs(heldTries: number, baseDelayMs: number, maxHeldDelayMs: number): number {
-  return Math.min(maxHeldDelayMs, backoffMs(heldTries, baseDelayMs));
+/** Delay before try `tries + 1`: `baseDelayMs × 2^(tries − 1)` (30 s, 60 s, ... with the defaults), never longer than `maxDelayMs`. */
+export function backoffMs(tries: number, baseDelayMs: number, maxDelayMs: number): number {
+  return Math.min(maxDelayMs, baseDelayMs * 2 ** Math.max(0, tries - 1));
 }
 
 function sameInstant(a: string | null | undefined, b: string): boolean {
@@ -55,9 +50,9 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
     // A setup problem, not this message's: wait and try again without spending a try.
     const heldTries = (message.heldTries ?? 0) + 1;
 
-    data = { status: "queued", heldTries, claimedAt: null, nextAttemptAt: new Date(now.getTime() + heldBackoffMs(heldTries, options.baseDelayMs, options.maxHeldDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
+    data = { status: "queued", heldTries, claims: 0, claimedAt: null, nextAttemptAt: new Date(now.getTime() + backoffMs(heldTries, options.baseDelayMs, options.maxHeldDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
   } else if (result.outcome === "retry" && tries < options.maxTries) {
-    data = { status: "queued", tries, claimedAt: null, nextAttemptAt: new Date(now.getTime() + backoffMs(tries, options.baseDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
+    data = { status: "queued", tries, claims: 0, claimedAt: null, nextAttemptAt: new Date(now.getTime() + backoffMs(tries, options.baseDelayMs, options.maxDelayMs)).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider };
   } else {
     data = { status: "failed", tries, lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider, ...cleared };
   }

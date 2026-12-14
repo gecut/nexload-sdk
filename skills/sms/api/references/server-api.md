@@ -25,4 +25,4 @@ Source of truth: `packages/sms/README.md` and `packages/sms/src/server/`. In a c
 
 ## Log events
 
-`sms.worker.started`, `sms.worker.stopped`, `sms.messages.completed`, `sms.messages.failed`, `sms.message.report_failed`, `sms.provider.sent`, `sms.provider.refused`, `sms.provider.send_failed`, `sms.delivery.crashed`, `sms.immediate.record_failed`.
+`sms.worker.started`, `sms.worker.stopped`, `sms.messages.completed`, `sms.messages.failed`, `sms.message.report_failed`, `sms.message.report_retried`, `sms.provider.redact_failed`, `sms.provider.sent`, `sms.provider.refused`, `sms.provider.send_failed`, `sms.delivery.crashed`, `sms.immediate.record_failed`.

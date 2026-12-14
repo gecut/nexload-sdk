@@ -59,6 +59,26 @@ export function adapterErrorFields(error: unknown): { name: string; code?: strin
   return { name: error.name, ...(typeof code === "string" && /^[A-Z][A-Z0-9_]{1,99}$/.test(code) ? { code } : {}) };
 }
 
+/** Longest failure code and provider message id the contract accepts (`ReportResultSchema`). */
+const MAX_CODE_LENGTH = 100;
+const MAX_MESSAGE_ID_LENGTH = 200;
+
+/** A provider's failure code or retry code cut to what the contract accepts, so one odd answer cannot make its own report fail. */
+export function clipCode(code: string): string {
+  return code.slice(0, MAX_CODE_LENGTH);
+}
+
+/** The result of `deliver` as a `sent` or `failed` contract result, with the provider's strings cut to the contract's limits. */
+export function immediateResult(outcome: SendOutcome): { outcome: "sent"; providerMessageId?: string; providerData?: unknown } | { outcome: "failed"; code: string } {
+  if (outcome.kind !== "sent") return { outcome: "failed", code: clipCode(outcome.code) };
+
+  return {
+    outcome: "sent",
+    ...(outcome.messageId === undefined ? {} : { providerMessageId: outcome.messageId.slice(0, MAX_MESSAGE_ID_LENGTH) }),
+    ...(outcome.providerData === undefined ? {} : { providerData: outcome.providerData }),
+  };
+}
+
 /** Awaits a CMS operation, translating its defined errors to `SmsError`. */
 export async function callCms<T>(operation: Promise<T>): Promise<T> {
   try {
@@ -126,6 +146,22 @@ export async function credentialsFor(runtime: SmsRuntime, adapter: SmsAdapter, s
 }
 
 /**
+ * The provider's answer without secrets, ready to store. The provider has accepted the message by now, so a throwing
+ * `redact` must not turn into a retry (a second SMS): the answer is dropped and the failure logged.
+ */
+function redacted(runtime: SmsRuntime, adapter: SmsAdapter, raw: unknown, fields: Record<string, unknown>): { providerData?: unknown } {
+  if (raw === undefined) return {};
+
+  try {
+    return { providerData: adapter.redact(raw) };
+  } catch (error) {
+    runtime.log.warn({ event: "sms.provider.redact_failed", ...fields, error: adapterErrorFields(error), outcome: "failure" }, "Adapter redact failed; the provider answer is not stored");
+
+    return {};
+  }
+}
+
+/**
  * Sends one message through the provider and classifies the result (decision D10). Never throws.
  * Logs carry the template, provider and masked receptor only: never tokens or credentials.
  */
@@ -184,7 +220,7 @@ export async function deliver(runtime: SmsRuntime, provider: DeliveryProvider, m
         return {
           kind: "sent",
           ...(result.messageId === undefined ? {} : { messageId: result.messageId }),
-          ...(result.providerData === undefined ? {} : { providerData: adapter.redact(result.providerData) }),
+          ...redacted(runtime, adapter, result.providerData, fields),
         };
       }
 

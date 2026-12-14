@@ -10,7 +10,7 @@ import { isSmsErrorCode, SmsError } from "../core/errors.js";
 import { normalizeReceptor } from "../core/receptor.js";
 import { SMS_SEAL_PURPOSE } from "../core/seal.js";
 import { checkTokens, redactTokens } from "../core/templates.js";
-import { adapterErrorFields, callCms, deliver, type DeliveryProvider, type SmsCmsClient, type SmsRuntime } from "./runtime.js";
+import { callCms, deliver, type DeliveryProvider, immediateResult, type SmsCmsClient, type SmsRuntime } from "./runtime.js";
 import { createWorker, type SmsWorker, type SmsWorkerOptions } from "./worker.js";
 
 export type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
@@ -113,10 +113,7 @@ export function createSmsServer<T extends AnySmsTemplates>(options: SmsServerOpt
 
     const provider = await activeProvider();
     const outcome = await deliver(runtime, provider, { template: template.name, receptor, tokens });
-    const result =
-      outcome.kind === "sent"
-        ? { outcome: "sent" as const, ...(outcome.messageId === undefined ? {} : { providerMessageId: outcome.messageId }), ...(outcome.providerData === undefined ? {} : { providerData: outcome.providerData }) }
-        : { outcome: "failed" as const, code: outcome.code };
+    const result = immediateResult(outcome);
 
     try {
       await callCms(
@@ -131,7 +128,7 @@ export function createSmsServer<T extends AnySmsTemplates>(options: SmsServerOpt
       );
     } catch (error) {
       // The send already happened: a missing log row must not fail it.
-      runtime.log.error({ event: "sms.immediate.record_failed", template: template.name, ...adapterErrorFields(error), outcome: "failure" }, "Could not record the immediate SMS");
+      runtime.log.error({ event: "sms.immediate.record_failed", template: template.name, err: error, outcome: "failure" }, "Could not record the immediate SMS");
     }
 
     if (outcome.kind === "sent") return outcome.messageId === undefined ? {} : { messageId: outcome.messageId };

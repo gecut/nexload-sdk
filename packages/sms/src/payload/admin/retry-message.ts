@@ -21,6 +21,7 @@ export function retryMessage(req: PayloadRequest, messageId: string): Promise<{ 
       status: "queued",
       tries: 0,
       heldTries: 0,
+      claims: 0,
       claimedAt: null,
       nextAttemptAt: new Date().toISOString(),
       lastError: null,

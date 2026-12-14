@@ -39,6 +39,8 @@ runSmsAdapterContract(test, {
     { name: "418 (credit) is an account problem", http: [{ method: "POST", url: URL, response: refused(418) }], expectError: { code: "PROVIDER_ACCOUNT" } },
     { name: "403 (wrong API key) is an account problem", http: [{ method: "POST", url: URL, response: refused(403) }], expectError: { code: "PROVIDER_ACCOUNT" } },
     { name: "429 (rate limit) is transient", http: [{ method: "POST", url: URL, response: refused(429) }], expectError: { code: "PROVIDER_ERROR" } },
+    { name: "a non-JSON 200 body is transient, not sent", http: [{ method: "POST", url: URL, response: { status: 200, body: "<html>proxy</html>" } }], expectError: { code: "PROVIDER_ERROR" } },
+    { name: "a JSON 200 body without a return status is transient, not sent", http: [{ method: "POST", url: URL, response: { status: 200, body: { entries: [] } } }], expectError: { code: "PROVIDER_ERROR" } },
     { name: "a non-JSON 500 is transient", http: [{ method: "POST", url: URL, response: { status: 500, body: "oops" } }], expectError: { code: "PROVIDER_ERROR" } },
   ],
 });

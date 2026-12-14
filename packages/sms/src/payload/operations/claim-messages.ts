@@ -1,11 +1,18 @@
 import type { PayloadRequest } from "payload";
 
-import { claimLease } from "@nexload-sdk/payload-db";
+import type { Logger } from "@nexload-sdk/logger";
+
+import { claimLease, endLease } from "@nexload-sdk/payload-db";
 
 import { MESSAGES_SLUG } from "../collections/messages.js";
-import { type ActiveProvider, readActiveProvider, type StoredMessage } from "../messages/rows.js";
+import { type ActiveProvider, type MessageStatus, readActiveProvider, type StoredMessage } from "../messages/rows.js";
 
 export type ClaimedMessage = { messageId: string; template: string; receptor: string; tokens: Record<string, string>; tries: number; claimedAt: string };
+
+export type ClaimMessagesOptions = { maxTries: number; logger: Logger };
+
+/** Claims beyond `maxTries` a message may take without a report (crashes, lost reports) before it fails with `CLAIM_LIMIT`. */
+export const MAX_CLAIM_OVERRUN = 5;
 
 function readTokens(value: unknown): Record<string, string> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return {};
@@ -16,9 +23,11 @@ function readTokens(value: unknown): Record<string, string> {
 /**
  * `sms.claimMessages`: up to `limit` messages that are `queued` and due (`nextAttemptAt` passed), or `claimed` with a
  * lease older than `leaseMs`, oldest first, each claimed with a conditional update so two workers never hold one row.
- * Returns the active provider once; without one nothing is claimed.
+ * Returns the active provider once; without one nothing is claimed. Each claim counts in `claims`, which a report resets: a
+ * message whose reports never arrive (the same failure every time) stops being sent after `maxTries + MAX_CLAIM_OVERRUN`
+ * claims and ends as `failed` with `CLAIM_LIMIT`.
  */
-export async function claimMessages(req: PayloadRequest, input: { limit: number; leaseMs: number }): Promise<{ provider: ActiveProvider | null; messages: ClaimedMessage[] }> {
+export async function claimMessages(req: PayloadRequest, input: { limit: number; leaseMs: number }, options: ClaimMessagesOptions): Promise<{ provider: ActiveProvider | null; messages: ClaimedMessage[] }> {
   const provider = await readActiveProvider(req);
 
   if (!provider) return { provider: null, messages: [] };
@@ -41,10 +50,23 @@ export async function claimMessages(req: PayloadRequest, input: { limit: number;
     overrideAccess: true,
   });
   const messages: ClaimedMessage[] = [];
+  const claimLimit = options.maxTries + MAX_CLAIM_OVERRUN;
 
   for (const message of candidates.docs as unknown as StoredMessage[]) {
     // Losing a claim means another worker took the message: skip it.
     if (!(await claimLease(req, MESSAGES_SLUG, message.id, now, leaseCutoff))) continue;
+
+    const claims = message.claims ?? 0;
+
+    if (claims >= claimLimit) {
+      // The claim is ours, so only we end it: the row fails instead of going out again.
+      const failed = await endLease<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, now.toISOString(), { status: "failed", lastError: "CLAIM_LIMIT", ...(message.sensitive === true ? { tokens: null } : {}) });
+
+      if (failed) options.logger.warn({ event: "sms.message.claim_limit_reached", messageId: String(message.id), template: message.template, claims, outcome: "failure" }, "SMS failed: claimed too many times without a report");
+      continue;
+    }
+
+    await req.payload.update({ collection: MESSAGES_SLUG as never, id: message.id, data: { claims: claims + 1 } as never, req, overrideAccess: true, depth: 0 });
     messages.push({
       messageId: String(message.id),
       template: message.template,
