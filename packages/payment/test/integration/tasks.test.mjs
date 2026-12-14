@@ -19,6 +19,9 @@ const claim = (leaseMs = 60_000) => h.client.payment.claimTasks({ limit: 50, lea
 const report = (taskId, outcome, extra = {}) => h.client.payment.reportTask({ taskId, outcome, ...extra }, auth);
 const stuck = () => h.client.payment.listStuckAttempts({ limit: 100 }, auth).then((r) => r.attempts);
 const eventsFor = (invoiceId, name) => h.find("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: name } }] });
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+/** Makes a backed-off task due now. */
+const makeDue = (taskId) => h.setColumns("payment-tasks", taskId, { runAfter: ago(1_000) });
 const delivery = { deliveredAt: new Date("2026-12-01T10:00:00.000Z"), invoiceNumber: "INV-1", products: ["کتاب"] };
 
 /** A paid `mock-deliver` invoice whose delivery is `pending`. */
@@ -127,6 +130,7 @@ test("reportTask retry five times fails the task: delivery failed, onTaskFailed;
     assert.ok(claimed, `claim ${i + 1}`);
     assert.equal(claimed.tries, i);
     statuses.push((await report(taskId, "retry", { claimedAt: claimed.claimedAt, error: "timeout" })).status);
+    await makeDue(taskId);
   }
 
   assert.deepEqual(statuses, ["queued", "queued", "queued", "queued", "failed"]);
@@ -167,6 +171,7 @@ test("admin retry of a superseded deliver task is refused", async () => {
     const claimed = (await claim()).find((t) => t.taskId === taskId);
 
     await report(taskId, "retry", { claimedAt: claimed.claimedAt, error: "timeout" });
+    await makeDue(taskId);
   }
   assert.equal((await h.getInvoice(invoiceId)).delivery.status, "failed");
 
@@ -179,6 +184,44 @@ test("admin retry of a superseded deliver task is refused", async () => {
   assert.equal((await h.adminPost("payment-tasks", "retry", taskId, h.admin)).status, 409);
   assert.equal((await queuedDeliveries()).length, 1);
   assert.equal((await h.find("payment-tasks", { id: { equals: task.id } }))[0].status, "failed");
+});
+
+test("a retry backs the task off in CMS: runAfter moves out by 2^tries x 30 s and claims skip it until then", async () => {
+  const { task } = await deliverTask();
+  const taskId = String(task.id);
+  const claimed = (await claim()).find((t) => t.taskId === taskId);
+
+  assert.ok(claimed);
+
+  const reportedAt = Date.now();
+
+  await report(taskId, "retry", { claimedAt: claimed.claimedAt, error: "timeout" });
+
+  const [stored] = await h.find("payment-tasks", { id: { equals: task.id } });
+  const wait = Date.parse(stored.runAfter) - reportedAt;
+
+  assert.equal(stored.status, "queued");
+  assert.ok(wait >= 59_000 && wait <= 65_000, `first retry waits about 60 s, got ${wait} ms`);
+  assert.equal((await claim()).some((t) => t.taskId === taskId), false);
+
+  await makeDue(taskId);
+
+  assert.equal((await claim()).some((t) => t.taskId === taskId), true);
+});
+
+test("backed-off tasks do not hold claim slots", async () => {
+  const { attemptId } = await h.redirected();
+  const later = new Date(Date.now() + 3_600_000).toISOString();
+
+  for (let i = 0; i < 30; i += 1) {
+    await h.payload.create({ collection: "payment-tasks", data: { kind: "cancel", attempt: Number(attemptId), status: "queued", tries: 1, payload: {}, runAfter: later } });
+  }
+
+  const fresh = await h.payload.create({ collection: "payment-tasks", data: { kind: "cancel", attempt: Number(attemptId), status: "queued", tries: 0, payload: {} } });
+  const claimed = await h.client.payment.claimTasks({ limit: 20, leaseMs: 60_000 }, auth).then((r) => r.tasks);
+
+  assert.equal(claimed.some((t) => t.taskId === String(fresh.id)), true);
+  assert.equal(claimed.every((t) => t.tries === 0), true, "no backed-off task is claimed");
 });
 
 test("a report for a task that is no longer claimed returns its status unchanged", async () => {

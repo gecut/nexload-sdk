@@ -32,8 +32,6 @@ const DEFAULT_LEASE_MS = 120_000;
 const RECONCILE_BATCH = 50;
 /** Upper bound on tasks claimed per pass; the lease caps it lower (see `taskBatch`). */
 const TASK_BATCH = 20;
-/** A task that has run `tries` times waits `2^tries × 30 s` after its last report before it runs again. */
-const BACKOFF_BASE_MS = 30_000;
 
 const DeliverPayloadSchema = z.object({ deliveredAt: z.iso.datetime(), invoiceNumber: z.string(), products: z.array(z.string()) });
 const AmountPayloadSchema = z.object({ amount: MoneySchema.optional(), items: z.array(InvoiceItemSchema).optional() });
@@ -42,12 +40,6 @@ function defaultIntervalMs(runtime: ServerRuntime): number {
   const thresholds = [...runtime.adapters.values()].map((adapter) => adapter.descriptor.timing.reconcileAfterMs);
 
   return Math.max(MIN_INTERVAL_MS, thresholds.length > 0 ? Math.min(...thresholds) : MIN_INTERVAL_MS);
-}
-
-function backoffElapsed(task: Pick<ClaimedTask, "tries" | "updatedAt">, now: number): boolean {
-  if (task.tries <= 0) return true;
-
-  return now >= Date.parse(task.updatedAt) + 2 ** task.tries * BACKOFF_BASE_MS;
 }
 
 type ReconcileOutcome = "recorded" | "window-missed" | "unresolved" | "adapter-missing" | "skipped";
@@ -181,7 +173,7 @@ type TaskCall = { amount: Money; items?: InvoiceItem[]; run: (ctx: AdapterContex
 /**
  * Picks the adapter capability a task kind runs and reads its payload. Returns a string error code
  * when the task can never run (no capability, bad payload); the task then fails without a provider
- * call. `settle` has no adapter method: immediate settle lives inside `verify` (spec 7.2 step 8).
+ * call.
  */
 function taskCall(adapter: PaymentAdapter, task: ClaimedTask): TaskCall | string {
   if (task.kind === "deliver") {
@@ -217,14 +209,6 @@ function taskCall(adapter: PaymentAdapter, task: ClaimedTask): TaskCall | string
       if (!amount || !items) return "INVALID_TASK_PAYLOAD";
 
       return { amount, items, run: update };
-    }
-    case "refund": {
-      const refund = adapter.refund?.bind(adapter);
-
-      if (!refund) return "METHOD_UNAVAILABLE";
-      if (!amount) return "INVALID_TASK_PAYLOAD";
-
-      return { amount: task.payable, run: (ctx) => refund({ ...ctx, refund: { amount } }) };
     }
     default:
       return "METHOD_UNAVAILABLE";
@@ -320,12 +304,21 @@ function bump(counts: PassCounts, key: string): void {
   counts[key] = (counts[key] ?? 0) + 1;
 }
 
-/** One reconcile pass over the stuck attempts CMS lists. A failure on one attempt does not stop the rest. */
-async function reconcilePass(runtime: ServerRuntime): Promise<PassCounts> {
+/**
+ * One reconcile pass over the stuck attempts CMS lists. A failure on one attempt does not stop the
+ * rest. Once `shouldStop` says so, no further attempt is asked of its provider; the rest stay stuck
+ * for the next worker.
+ */
+async function reconcilePass(runtime: ServerRuntime, shouldStop: () => boolean): Promise<PassCounts> {
   const { attempts } = await callCms(runtime.cms.listStuckAttempts({ limit: RECONCILE_BATCH }));
   const counts: PassCounts = { scanned: attempts.length };
 
   for (const stuck of attempts) {
+    if (shouldStop()) {
+      bump(counts, "abandoned");
+      continue;
+    }
+
     try {
       bump(counts, await reconcileAttempt(runtime, stuck));
     } catch (error) {
@@ -350,16 +343,17 @@ function taskBatch(runtime: ServerRuntime, leaseMs: number): number {
 }
 
 /**
- * One task pass: claims tasks under a lease, runs those past their backoff and reports each. A
- * task still backing off stays claimed until its lease runs out, then is claimed again.
+ * One task pass: claims the due tasks under a lease (CMS keeps retrying ones out until their
+ * backoff has run) and runs and reports each. Once `shouldStop` says so, no further task is run;
+ * the ones left stay claimed until their lease runs out, then another worker takes them.
  */
-async function taskPass(runtime: ServerRuntime, leaseMs: number): Promise<PassCounts> {
+async function taskPass(runtime: ServerRuntime, leaseMs: number, shouldStop: () => boolean): Promise<PassCounts> {
   const { tasks } = await callCms(runtime.cms.claimTasks({ limit: taskBatch(runtime, leaseMs), leaseMs }));
   const counts: PassCounts = { claimed: tasks.length };
 
   for (const task of tasks) {
-    if (!backoffElapsed(task, Date.now())) {
-      bump(counts, "backedOff");
+    if (shouldStop()) {
+      bump(counts, "abandoned");
       continue;
     }
 
@@ -414,10 +408,11 @@ export function createWorker(runtime: ServerRuntime): (options?: WorkerOptions) 
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running: Promise<void> = Promise.resolve();
+    const shouldStop = () => stopped;
 
     const pass = async () => {
-      await job(runtime, "reconcile", () => reconcilePass(runtime));
-      await job(runtime, "tasks", () => taskPass(runtime, leaseMs));
+      await job(runtime, "reconcile", () => reconcilePass(runtime, shouldStop));
+      await job(runtime, "tasks", () => taskPass(runtime, leaseMs, shouldStop));
     };
 
     const tick = (): Promise<void> => {

@@ -8,7 +8,10 @@ import { ADMIN_GROUP, jsonField, readOnlyDate } from "./fields.js";
 
 export const TASKS_SLUG = "payment-tasks";
 
-/** Outbound provider work CMS cannot do itself; API's worker claims it with a lease on `claimedAt`. */
+/**
+ * Outbound provider work CMS cannot do itself; API's worker claims it with a lease on `claimedAt`.
+ * `runAfter` is when the task may next be claimed: a retry pushes it out, so a backed-off task never holds a claim slot.
+ */
 export function tasksCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: TASKS_SLUG,
@@ -20,6 +23,13 @@ export function tasksCollection({ access }: CollectionContext): CollectionConfig
       jsonField("payload"),
       { name: "status", type: "select", required: true, defaultValue: "queued", index: true, options: ["queued", "claimed", "succeeded", "failed"] },
       readOnlyDate("claimedAt", { index: true }),
+      {
+        name: "runAfter",
+        type: "date",
+        index: true,
+        defaultValue: () => new Date().toISOString(),
+        admin: { readOnly: true, date: { pickerAppearance: "dayAndTime" } },
+      },
       { name: "tries", type: "number", required: true, defaultValue: 0, min: 0, admin: { readOnly: true } },
       { name: "lastError", type: "text", admin: { readOnly: true } },
       jsonField("result"),

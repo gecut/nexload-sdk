@@ -16,6 +16,8 @@ import { loadTask, refundIdOf, type StoredTask, type TaskStatus } from "../tasks
 export const MAX_TASK_TRIES = 5;
 
 const MAX_ERROR_LENGTH = 500;
+/** A task that has run `tries` times waits `2^tries x 30 s` before it may be claimed again. */
+const BACKOFF_BASE_MS = 30_000;
 
 export type ReportTaskInput = {
   taskId: string;
@@ -96,7 +98,9 @@ async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Repor
     const tries = task.tries + 1;
 
     if (input.outcome === "retry" && tries < MAX_TASK_TRIES) {
-      moved = await move(req, task, input.claimedAt, { status: "queued", tries, claimedAt: null, lastError: error });
+      const runAfter = new Date(Date.now() + 2 ** tries * BACKOFF_BASE_MS).toISOString();
+
+      moved = await move(req, task, input.claimedAt, { status: "queued", tries, claimedAt: null, runAfter, lastError: error });
     } else {
       moved = await move(req, task, input.claimedAt, { status: "failed", tries, lastError: error, ...result });
       if (moved) await onFailed(req, moved, error, input.result);
@@ -113,7 +117,8 @@ async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Repor
  * - `succeeded`: task `succeeded`; a provider refund becomes `succeeded` and updates the invoice's
  *   refund fields with its event; a Delivery sets `delivery.status = delivered` and writes
  *   `onInvoiceDelivered`.
- * - `retry`: task back to `queued` with `tries + 1`, for the worker to claim again.
+ * - `retry`: task back to `queued` with `tries + 1` and `runAfter` pushed out by `2^tries x 30 s`;
+ *   `claimTasks` does not return it before then.
  * - `failed`, or a retry that reaches `MAX_TASK_TRIES`: task `failed`; its refund or delivery
  *   becomes `failed`, and `onTaskFailed` is written. An admin can retry it from the panel.
  *

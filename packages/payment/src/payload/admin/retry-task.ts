@@ -25,6 +25,7 @@ export function retryTask(req: PayloadRequest, taskId: string, options: { method
       status: "queued",
       tries: 0,
       claimedAt: null,
+      runAfter: new Date().toISOString(),
       lastError: null,
     });
 

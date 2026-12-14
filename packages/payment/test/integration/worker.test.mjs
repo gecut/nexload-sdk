@@ -41,6 +41,8 @@ const mock = mockAdapter({ scenarios });
 const calls = { verify: 0, cancel: 0, deliver: [] };
 /** What each `mock-cancel` call does: a TaskResult status, or `throw`. */
 const cancelPlan = [];
+/** While set, `mock-cancel` calls wait on it. */
+const gate = { promise: undefined };
 const impl = { request: mock.request, parseCallback: mock.parseCallback, redact: mock.redact };
 const noInquiryAdapter = defineAdapter(noInquiry, {
   ...impl,
@@ -56,6 +58,7 @@ const cancelAdapter = defineAdapter(cancelType, {
   inquiry: mock.inquiry,
   cancel: async () => {
     calls.cancel += 1;
+    await gate.promise;
 
     const next = cancelPlan.shift() ?? "succeeded";
 
@@ -150,8 +153,8 @@ async function paidInvoice(type) {
   return attempt;
 }
 
-/** Backdates a task's last report by `ms`, with its claim lease long run out. */
-const ageTask = (id, ms) => h.setColumns("payment-tasks", id, { updatedAt: ago(ms), claimedAt: ago(600_000) });
+/** Moves a queued task's `runAfter` to `ms` from now (negative: due already). */
+const runTaskIn = (id, ms) => h.setColumns("payment-tasks", id, { runAfter: new Date(Date.now() + ms).toISOString() });
 
 test("an attempt left verifying after the API died is paid after one tick", async () => {
   const { attemptId, invoiceId } = await abandonedVerifying();
@@ -331,7 +334,7 @@ test("a provider refund's cancel task succeeds and the invoice becomes refunded"
   assert.equal(JSON.stringify(log.entries).includes(MERCHANT), false, "credentials never reach the log");
 });
 
-test("a thrown task is retried, backed off by 2^tries x 30 s from its last report", async () => {
+test("a thrown task is retried, backed off in CMS by 2^tries x 30 s", async () => {
   const { invoiceId, attemptId } = await paidInvoice("mock-cancel");
 
   cancelPlan.push("throw", "succeeded");
@@ -348,16 +351,20 @@ test("a thrown task is retried, backed off by 2^tries x 30 s from its last repor
   assert.equal(task.tries, 1);
   assert.equal(task.lastError, "GATEWAY_ERROR");
 
-  // Inside the 60 s backoff: claimed, but the provider is not called.
+  const wait = Date.parse(task.runAfter) - Date.now();
+
+  assert.ok(wait > 50_000 && wait <= 60_000, `runAfter is about 60 s out, got ${wait} ms`);
+
+  // Inside the backoff CMS does not hand the task out at all, so the provider is not called.
+  await worker.tick();
+  assert.equal(calls.cancel, before + 1);
+  assert.equal((await getTask(task.id)).status, "queued");
+
+  await runTaskIn(task.id, 59_000);
   await worker.tick();
   assert.equal(calls.cancel, before + 1);
 
-  // 59 s after the report, with the lease run out: still backed off.
-  await ageTask(task.id, 59_000);
-  await worker.tick();
-  assert.equal(calls.cancel, before + 1);
-
-  await ageTask(task.id, 61_000);
+  await runTaskIn(task.id, -1_000);
   await worker.tick();
   assert.equal(calls.cancel, before + 2);
   task = await getTask(task.id);
@@ -380,7 +387,7 @@ test("a pending task result is a retry; a failed result fails the task and the r
   const refused = await paidInvoice("mock-cancel");
 
   await refund(refused.invoiceId, { baseAmount: money(1_000_000), reason: "Order cancelled", mode: "provider" });
-  // The first invoice's task is backed off; only the new one reaches the provider.
+  // The first invoice's task is backed off in CMS; only the new one reaches the provider.
   cancelPlan.push("failed");
   await worker.tick();
 
@@ -523,6 +530,36 @@ test("a thrown inquiry or task is logged as the error's name and code only", asy
   assert.deepEqual(inquiry.error, { name: "Error" });
   assert.deepEqual(task.error, { name: "Error", code: "ECONNRESET" });
   assert.equal(JSON.stringify(entries).includes(MERCHANT), false);
+});
+
+test("stop during a pass starts no new adapter call", async () => {
+  // Three queued cancels; the first call blocks until released.
+  const paid = [await paidInvoice("mock-cancel"), await paidInvoice("mock-cancel"), await paidInvoice("mock-cancel")];
+
+  // Created after every pass above, which would have run them.
+  for (const { attemptId } of paid) {
+    await h.payload.create({ collection: "payment-tasks", data: { kind: "cancel", attempt: Number(attemptId), status: "queued", tries: 0, payload: { reason: "stop-test" } } });
+  }
+
+  const before = calls.cancel;
+  let release;
+
+  gate.promise = new Promise((resolve) => {
+    release = resolve;
+  });
+
+  const stopping = newServer().startWorker({ intervalMs: 3_600_000 });
+  const pass = stopping.tick();
+
+  while (calls.cancel === before) await sleep(5);
+
+  const stopped = stopping.stop();
+
+  release();
+  gate.promise = undefined;
+  await Promise.all([pass, stopped]);
+
+  assert.equal(calls.cancel, before + 1, "the batch is abandoned after the call in flight");
 });
 
 test("stop() resolves and no pass runs after it", async () => {

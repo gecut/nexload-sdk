@@ -49,8 +49,9 @@ export async function loadAttempts(req: PayloadRequest, ids: readonly (string | 
 
 /**
  * `claimTasks` (spec 7.6): picks up to `limit` tasks that are `queued`, or `claimed` with a lease
- * older than `leaseMs` (the worker that held it stopped), oldest first, and claims each with a
- * conditional update so two workers never hold one task. Each claimed task carries what the worker
+ * older than `leaseMs` (the worker that held it stopped), and due, oldest first, and claims each with a
+ * conditional update so two workers never hold one task. A task still inside its retry backoff
+ * (`runAfter` in the future) is not picked. Each claimed task carries what the worker
  * needs to run the adapter: the attempt's type, authority, `providerRef` and payable amount, and the method's mode
  * and sealed credentials blob (never opened here), and the `claimedAt` of its lease, which
  * `reportTask` checks so only the current lease holder's report counts. A task whose method was deleted is still
@@ -62,7 +63,10 @@ export async function claimTasks(req: PayloadRequest, input: { limit: number; le
   const candidates = await req.payload.find({
     collection: TASKS_SLUG as never,
     where: {
-      or: [{ status: { equals: "queued" } }, { and: [{ status: { equals: "claimed" } }, { claimedAt: { less_than: leaseCutoff.toISOString() } }] }],
+      and: [
+        { or: [{ status: { equals: "queued" } }, { and: [{ status: { equals: "claimed" } }, { claimedAt: { less_than: leaseCutoff.toISOString() } }] }] },
+        { runAfter: { less_than_equal: now.toISOString() } },
+      ],
     },
     sort: "createdAt",
     limit: input.limit,
