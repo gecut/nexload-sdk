@@ -6,15 +6,20 @@ import test from "node:test";
 
 import { createLocalReq } from "payload";
 
-import { createInvoice } from "../../dist/payload/index.js";
+import { createTestLogger } from "@nexload-sdk/logger/testing";
 
-import { createPaymentTestPayload } from "./fixture.mjs";
+import { defineAdapter, mockDescriptor } from "../../dist/index.js";
+import { createInvoice } from "../../dist/payload/index.js";
+import { createPaymentServer } from "../../dist/server/index.js";
+import { mockAdapter } from "../../dist/server/adapters/index.js";
+
+import { createPaymentTestPayload, createServiceClient } from "./fixture.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
 // SQLite runs without transactions here (libsql fails concurrent ones with SQLITE_BUSY); the unique
 // `idempotencyScope` index still decides the race.
 const dir = await mkdtemp(path.join(tmpdir(), "payment-start-race-"));
-const { payload, owner, client, serviceToken } = await createPaymentTestPayload({ dir, transactions: false });
+const { payload, owner, client, serviceToken, keys } = await createPaymentTestPayload({ dir, transactions: false });
 
 test.after(async () => {
   await payload.destroy();
@@ -55,4 +60,49 @@ test("concurrent attaches of different authorities: exactly one wins", async () 
     authorities.map((authority) => (authority === stored.authority ? "fulfilled" : "rejected")),
   );
   for (const r of results.filter((r) => r.status === "rejected")) assert.equal(r.reason?.code ?? r.reason?.cause?.code, "INVALID_TRANSITION");
+});
+
+test("concurrent start with one key returns the same redirect to both", async () => {
+  const mock = mockAdapter();
+  let requests = 0;
+  // Every provider request answers a different authority, as real gateways do.
+  const unique = defineAdapter({ ...mockDescriptor, capabilities: { inquiry: true } }, {
+    request: async (ctx) => {
+      requests += 1;
+
+      const authority = `AUTH-${requests}-${ctx.attempt.id}`;
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      return { authority, redirect: { method: "GET", url: `https://mock.test/pay/${authority}` } };
+    },
+    verify: mock.verify,
+    inquiry: mock.inquiry,
+    parseCallback: mock.parseCallback,
+    redact: mock.redact,
+  });
+  const server = createPaymentServer({
+    cms: createServiceClient(payload, serviceToken),
+    sealPrivateKeys: [keys.privateKey],
+    callbackUrl: "https://api.example.test/payment/callback",
+    resultUrl: "https://shop.example.test/payment/result",
+    adapters: [unique],
+    logger: createTestLogger({ level: "debug" }).logger,
+  });
+  const method = await payload.create({
+    collection: "payment-methods",
+    data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "merchant-race" } },
+  });
+  const invoice = await createInvoice(await createLocalReq({}, payload), { ref: { type: "order", id: "race-3" }, owner: owner.id, amount: money(1_000_000) });
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId: String(owner.id), idempotencyKey: "same-key", expectedPayable: money(1_000_000) };
+  const [first, second] = await Promise.all([server.start(input), server.start(input)]);
+
+  assert.equal(requests, 2, "both starts reached the provider, so the attach really raced");
+  assert.equal(first.kind, "redirect");
+  assert.deepEqual(second, first);
+
+  const stored = await payload.findByID({ collection: "payment-attempts", id: first.attemptId });
+
+  assert.equal(stored.status, "redirected");
+  assert.equal(stored.redirect.url, first.redirect.url);
 });

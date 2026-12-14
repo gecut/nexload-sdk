@@ -16,8 +16,8 @@ import { refundIdOf, type StoredTask, type TaskStatus } from "../tasks/queue.js"
  * `tries` reset, and what it works for back to waiting: a provider refund `failed → queued`, its
  * task kind and payload rebuilt from the invoice as it stands now (refused with
  * `REFUND_EXCEEDS_PAID` if refunds recorded since leave no room), a Delivery
- * `delivery.status failed → queued`. One transaction. A task in any other status is
- * `INVALID_TRANSITION`.
+ * `delivery.status failed → queued`. One transaction. A task in any other status, or a deliver task
+ * whose delivery is no longer `failed` (a newer task owns it), is `INVALID_TRANSITION`.
  */
 export function retryTask(req: PayloadRequest, taskId: string, options: { methodTypes: readonly AdapterDescriptor[] }): Promise<{ status: TaskStatus }> {
   return withTransaction(req, async () => {
@@ -41,7 +41,10 @@ export function retryTask(req: PayloadRequest, taskId: string, options: { method
     if (task.kind === "deliver") {
       const attempt = await loadAttempt(req, String(task.attempt));
 
-      await claimField(req, INVOICES_SLUG, attempt.invoice, "delivery_status", ["failed"], "queued");
+      // Lost when the delivery moved on: a newer deliver task owns it, so this one must not run too.
+      if (!(await claimField(req, INVOICES_SLUG, attempt.invoice, "delivery_status", ["failed"], "queued"))) {
+        throw new PaymentError("INVALID_TRANSITION", { taskId, reason: "delivery-not-failed" });
+      }
     }
 
     return { status: task.status };

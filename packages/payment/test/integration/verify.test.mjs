@@ -354,6 +354,31 @@ test("requiresItems mismatch queues cancel task", async () => {
   assert.equal(tasks[0].status, "queued");
 });
 
+test("wrong-amount success on an ended attempt queues a cancel", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
+  const { attemptId } = await h.verifying({ type: "mock-bnpl", items });
+
+  await h.payload.update({ collection: "payment-attempts", id: attemptId, data: { status: "expired" } });
+
+  assert.equal((await h.record(attemptId, paid(money(999_000)))).attemptStatus, "expired");
+
+  const tasks = await h.find("payment-tasks", { attempt: { equals: attemptId } });
+
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].kind, "cancel");
+  assert.deepEqual(tasks[0].payload.amount, money(999_000));
+
+  const rows = await h.find("payment-verifications", { attempt: { equals: attemptId } });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].outcome, "failed");
+  assert.equal(rows[0].verifiedAmount.amount, 999_000);
+
+  // The same report again queues no second cancel.
+  await h.record(attemptId, paid(money(999_000)));
+  assert.equal((await h.find("payment-tasks", { attempt: { equals: attemptId } })).length, 1);
+});
+
 test("requiresItems late success queues cancel task", async () => {
   const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
   const { attemptId, invoiceId } = await h.verifying({ type: "mock-bnpl", items });

@@ -38,7 +38,7 @@ const hangingDescriptor = defineAdapterDescriptor({ ...mockDescriptor, type: "mo
 
 /** A type whose adapter calls throw an error quoting a secret, when `boom` says so. */
 const boomDescriptor = defineAdapterDescriptor({ ...mockDescriptor, type: "mock-boom", capabilities: { eligibility: true } });
-const boom = { request: false, verify: false };
+const boom = { request: false, verify: false, parse: false };
 
 const never = () => new Promise(() => {});
 const base = mockAdapter();
@@ -51,6 +51,7 @@ const boomAdapter = defineAdapter(boomDescriptor, {
   ...baseImpl,
   request: (ctx) => (boom.request ? Promise.reject(leak()) : base.request(ctx)),
   verify: (ctx) => (boom.verify ? Promise.reject(leak()) : base.verify(ctx)),
+  parseCallback: (request) => (boom.parse ? Promise.reject(leak()) : base.parseCallback(request)),
   eligibility: () => Promise.reject(leak()),
 });
 
@@ -527,6 +528,30 @@ test("adapter errors are logged as name and code only, never their message or pa
     assert.equal("err" in entry, false, `${event} carries no raw error`);
     assert.deepEqual(entry.error, { name: "Error", code: "E_PROVIDER" }, event);
   }
+  assert.equal(JSON.stringify(entries).includes(MERCHANT), false);
+});
+
+test("parseCallback throw is logged without the raw error", async () => {
+  const method = await createMethod({ type: "mock-boom", title: "Boom parse" });
+  const invoice = await newInvoice();
+  const { attemptId } = await start(invoice.id, method.id);
+  const before = log.entries.length;
+
+  boom.parse = true;
+
+  const response = await callback(attemptId, { status: "success", authority: `mock-${attemptId}` });
+
+  boom.parse = false;
+
+  assertResult(response, attemptId, "error");
+  assert.equal((await getAttempt(attemptId)).status, "redirected");
+
+  const entries = log.entries.slice(before);
+  const parseFailed = entries.find((entry) => entry.event === "payment.callback.parse_failed");
+
+  assert.ok(parseFailed, "the parse failure is logged");
+  assert.deepEqual(parseFailed.error, { name: "Error", code: "E_PROVIDER" });
+  assert.equal(entries.some((entry) => "err" in entry), false, "no entry carries the raw error");
   assert.equal(JSON.stringify(entries).includes(MERCHANT), false);
 });
 

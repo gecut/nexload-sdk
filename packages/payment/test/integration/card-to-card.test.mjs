@@ -385,3 +385,10 @@ test("the database refuses one receipt on two attempts, and attempts without a r
   assert.equal((await getAttempt(second.attemptId)).receipt ?? null, null);
   assert.ok((await find("payment-attempts", { receipt: { exists: false } })).length >= 2, "many attempts keep no receipt");
 });
+
+test("card-to-card submit and withdraw answer NOT_OWNER for a missing attempt", async () => {
+  const missing = "999999";
+
+  await assert.rejects(submit({ attemptId: missing, ownerId, trackingCode: "T", payerCardLast4: "1234", paidAt: new Date().toISOString() }), operationCode("NOT_OWNER"));
+  await assert.rejects(withdraw({ attemptId: missing, ownerId }), operationCode("NOT_OWNER"));
+});

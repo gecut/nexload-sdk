@@ -199,8 +199,24 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     return { invoice: listed.invoice, methods };
   }
 
+  /** The redirect another start of the same key stored, read through the idempotent `startAttempt`. */
+  async function attachedRedirect(attemptId: string, input: StartInput): Promise<Redirect | undefined> {
+    const current = await callCms(
+      runtime.cms.startAttempt({
+        invoiceId: input.invoiceId,
+        methodId: input.methodId,
+        ownerId: input.ownerId,
+        idempotencyKey: input.idempotencyKey,
+        expectedPayable: input.expectedPayable,
+      }),
+    );
+
+    return current.attemptId === attemptId && current.status === "redirected" ? current.redirect : undefined;
+  }
+
   /** Opens the credentials, asks the provider for a payment and attaches its authority (spec 7.2 steps 3 to 5). */
-  async function requestRedirect(started: StartedAttempt, customer: Customer | undefined): Promise<StartResult> {
+  async function requestRedirect(started: StartedAttempt, input: StartInput): Promise<StartResult> {
+    const { customer } = input;
     const { attemptId, methodType: provider } = started;
     const adapter = runtime.adapters.get(provider);
 
@@ -252,14 +268,30 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     }
 
     // If this fails the attempt stays `created`; the customer never gets the redirect and the reconciler expires it.
-    await callCms(
-      runtime.cms.attachAuthority({
-        attemptId,
-        authority: requested.authority,
-        redirect: requested.redirect,
-        ...(requested.providerRef === undefined ? {} : { providerRef: requested.providerRef }),
-      }),
-    );
+    try {
+      await callCms(
+        runtime.cms.attachAuthority({
+          attemptId,
+          authority: requested.authority,
+          redirect: requested.redirect,
+          ...(requested.providerRef === undefined ? {} : { providerRef: requested.providerRef }),
+        }),
+      );
+    } catch (error) {
+      if (!isPaymentError(error) || error.code !== "INVALID_TRANSITION") throw error;
+
+      // A concurrent start with the same key attached first: answer with the redirect it stored, so both callers get one.
+      const stored = await attachedRedirect(attemptId, input);
+
+      if (!stored) throw error;
+
+      runtime.log.warn(
+        { event: "payment.attempt.start_raced", attemptId, provider, outcome: "retry" },
+        "Concurrent start attached first; returning the stored redirect (the provider payment requested here is left unused)",
+      );
+
+      return { kind: "redirect", attemptId, redirect: stored };
+    }
     runtime.log.info(
       { event: "payment.attempt.redirected", attemptId, provider, durationMs: Date.now() - startedAt, outcome: "success" },
       "Payment attempt redirected to the provider",
@@ -298,7 +330,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     if (started.status === "redirected" && started.redirect) return { kind: "redirect", attemptId, redirect: started.redirect };
     if (started.status !== "created") throw new PaymentError("INVALID_TRANSITION", { attemptId, status: started.status });
 
-    return requestRedirect(started, input.customer);
+    return requestRedirect(started, input);
   }
 
   return {

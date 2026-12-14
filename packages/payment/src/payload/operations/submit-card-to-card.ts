@@ -6,7 +6,7 @@ import { transition, withTransaction } from "@nexload-sdk/payload-db";
 
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
-import { PaymentError } from "../../core/errors.js";
+import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { claimReceipt } from "../card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
@@ -32,11 +32,14 @@ export type SubmitCardToCardInput = {
 };
 
 /**
- * Loads a card-to-card attempt for its invoice's owner. Missing invoices and other owners both raise
- * `NOT_OWNER`; a gateway attempt is `INVALID_TRANSITION`.
+ * Loads a card-to-card attempt for its invoice's owner. Missing attempts, missing invoices and other
+ * owners all raise `NOT_OWNER`; a gateway attempt is `INVALID_TRANSITION`.
  */
 export async function loadOwnedCardAttempt(req: PayloadRequest, attemptId: string, ownerId: string): Promise<{ attempt: StoredAttempt; invoice: Invoice }> {
-  const attempt = await loadAttempt(req, attemptId);
+  const attempt = await loadAttempt(req, attemptId).catch((error: unknown) => {
+    // Same answer as another owner's attempt, so ids cannot be probed.
+    throw isPaymentError(error) && error.code === "ATTEMPT_NOT_FOUND" ? new PaymentError("NOT_OWNER", { attemptId }) : error;
+  });
   const invoice = await loadOwnedInvoice(req, String(attempt.invoice), ownerId);
 
   if (attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE) {

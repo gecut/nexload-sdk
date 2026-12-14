@@ -159,6 +159,28 @@ test("reportTask retry five times fails the task: delivery failed, onTaskFailed;
   assert.equal((await h.adminPost("payment-tasks", "retry", taskId, h.admin)).status, 409);
 });
 
+test("admin retry of a superseded deliver task is refused", async () => {
+  const { task, invoiceId, attemptId } = await deliverTask();
+  const taskId = String(task.id);
+
+  for (let i = 0; i < 5; i += 1) {
+    const claimed = (await claim()).find((t) => t.taskId === taskId);
+
+    await report(taskId, "retry", { claimedAt: claimed.claimedAt, error: "timeout" });
+  }
+  assert.equal((await h.getInvoice(invoiceId)).delivery.status, "failed");
+
+  // The host marks it delivered again: a second deliver task now owns the delivery.
+  await markDelivered(await h.req(), invoiceId, delivery);
+
+  const queuedDeliveries = () => h.find("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "deliver" } }, { status: { equals: "queued" } }] });
+
+  assert.equal((await queuedDeliveries()).length, 1);
+  assert.equal((await h.adminPost("payment-tasks", "retry", taskId, h.admin)).status, 409);
+  assert.equal((await queuedDeliveries()).length, 1);
+  assert.equal((await h.find("payment-tasks", { id: { equals: task.id } }))[0].status, "failed");
+});
+
 test("a report for a task that is no longer claimed returns its status unchanged", async () => {
   const { task } = await deliverTask();
   const taskId = String(task.id);
@@ -191,7 +213,7 @@ test("listStuckAttempts honours each type's reconcileAfterMs and verifyDeadlineM
   assert.equal(fastRow.pastVerifyDeadline, false);
   assert.equal(typeof fastRow.sealedCredentials, "string");
 
-  await h.setColumns("payment-attempts", slowOne.attemptId, { updatedAt: ago(700_000) });
+  await h.setColumns("payment-attempts", slowOne.attemptId, { updatedAt: ago(700_000), createdAt: ago(700_000) });
   ids = (await stuck()).map((a) => a.attemptId);
   assert.equal(ids.includes(slowOne.attemptId), true);
   assert.equal((await stuck()).find((a) => a.attemptId === slowOne.attemptId).pastVerifyDeadline, true);

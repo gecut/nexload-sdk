@@ -136,7 +136,19 @@ async function resolve(runtime: ServerRuntime, attemptId: string, request: Reque
 
   if (!adapter) throw new Error(`No adapter registered for method type "${peeked.methodType}"`);
 
-  const callback = await adapter.parseCallback(request);
+  let callback: ParsedCallback;
+
+  try {
+    callback = await adapter.parseCallback(request);
+  } catch (error) {
+    // Handled: nothing was changed and the browser is answered `error`. Only name and code leave: the error may quote provider data.
+    runtime.log.warn(
+      { event: "payment.callback.parse_failed", error: adapterErrorFields(error), attemptId, provider: peeked.methodType, outcome: "failure" },
+      "Adapter could not parse the callback; nothing was changed",
+    );
+
+    return "error";
+  }
 
   if (callback.authority !== undefined && callback.authority !== peeked.authority) {
     // Neither authority is logged: both are provider transaction tokens.

@@ -165,6 +165,12 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
   }
   if (result.status === "pending" || result.status === "retryable") return leaveUnresolved(runtime, adapter, stuck, result.failureCode ?? "PENDING");
 
+  // Without inquiry this is `verify` asked without a callback: while the window is open, "not paid" may only mean
+  // the customer is still on the provider's page, so it is not final. Past the window the answer stands.
+  if (!adapter.inquiry && !stuck.pastVerifyDeadline && (result.status === "failed" || result.status === "cancelled")) {
+    return leaveUnresolved(runtime, adapter, stuck, result.failureCode ?? "NOT_PAID");
+  }
+
   await callCms(runtime.cms.recordVerification({ attemptId, result: toReport(adapter, result) }));
 
   return "recorded";

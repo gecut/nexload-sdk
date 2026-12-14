@@ -30,6 +30,9 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - `startAttempt` refuses `PRICE_CHANGED` when the payable amount moved after listing, and `IDEMPOTENCY_CONFLICT` when a key is reused for another method.
 - A callback whose parsed `authority` differs from the stored one changes no state and redirects with `status=error`.
 - A provider success must carry `verifiedAmount`. Without it the answer is retryable, never a mismatch. `AMOUNT_MISMATCH` compares after unit conversion.
+- A wrong-amount success for an attempt that already ended (failed, cancelled, expired) still writes a failed verification row and, for a BNPL type, queues one `cancel` for the amount the provider holds. The attempt keeps its status.
+- `submitCardToCard` and `withdrawCardToCard` answer `NOT_OWNER` for a missing attempt, the same as for another owner's, so ids cannot be probed.
+- A callback whose adapter `parseCallback` throws redirects with `status=error`; only the error name and code are logged.
 - Events are at-least-once. A failing handler never rolls back payment state.
 - Credentials are sealed to the API public key with `@nexload-sdk/seal` (JWE, purpose `nexload:payment`). CMS stores the token only; the admin panel seals in the browser, the Local API path seals server-side. API opens through `createOpener`; a seal failure surfaces as `SEAL_KEY_UNKNOWN` or `SEAL_INVALID`, never with the seal error attached.
 
@@ -37,6 +40,8 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 
 - Host schedules the Payload tasks `payment-redispatch-events` and `payment-card-review-overdue`.
 - API runs one `startWorker()` per deployment: reconcile pass (`redirected` and `verifying` attempts) plus provider task pass. Task retries back off `2^tries x 30 s`, max 5 tries, lease 120 s.
+- For an adapter without `inquiry`, a not-paid `verify` answer inside the verify window (counted from the attempt's `createdAt`) is retryable; past the window it fails the attempt.
+- Concurrent `start` calls with one key return the redirect stored by the first attach; the losing provider request is left unused. Admin retry of a `deliver` task whose delivery already moved on is `INVALID_TRANSITION`.
 - Gateway `created` attempts expire after `attemptTtlMs`. Card-to-card attempts never expire by TTL; they end by submit, withdraw, review or invoice cancel.
 - Attempts the reconciler cannot serve (method deleted, no API adapter) are touched and logged at error (`payment.attempt.method_missing`, `payment.attempt.adapter_missing`), so they never block newer ones.
 

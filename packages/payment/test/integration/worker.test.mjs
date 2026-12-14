@@ -114,7 +114,8 @@ const worker = server.startWorker({ intervalMs: 3_600_000 });
 test.after(() => worker.stop());
 
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
-const backdate = (id, ms) => h.setColumns("payment-attempts", id, { updatedAt: ago(ms) });
+/** Ages an attempt: the verify window counts from `createdAt`, the reconcile wait from `updatedAt`. */
+const backdate = (id, ms) => h.setColumns("payment-attempts", id, { updatedAt: ago(ms), createdAt: ago(ms) });
 const verificationsOf = (attemptId) => h.find("payment-verifications", { attempt: { equals: attemptId } });
 const tasksOf = (attemptId) => h.find("payment-tasks", { attempt: { equals: attemptId } });
 const getTask = (id) => h.payload.findByID({ collection: "payment-tasks", id, depth: 0 });
@@ -224,6 +225,30 @@ test("a verifying attempt with no inquiry past its verify window is verified onc
 
   assert.equal((await h.getAttempt(attemptId)).status, "paid");
   assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+});
+
+test("without inquiry, a not-paid answer inside the verify window is retryable; past it the attempt fails", async () => {
+  const { attemptId } = await h.redirected({ type: "mock-noinq", methodData: { credentialsInput } });
+
+  scenarios[attemptId] = "failed";
+
+  // The customer may still be on the provider's page: a callback-less verify that says not paid is not final.
+  for (let pass = 0; pass < 2; pass += 1) {
+    await h.setColumns("payment-attempts", attemptId, { updatedAt: ago(120_000) });
+    await worker.tick();
+
+    assert.equal((await h.getAttempt(attemptId)).status, "verifying", `pass ${pass + 1}`);
+    assert.equal((await verificationsOf(attemptId)).length, 0);
+  }
+
+  // Touching `updatedAt` on every retry must not push the window back: it counts from `createdAt`.
+  await h.setColumns("payment-attempts", attemptId, { updatedAt: ago(120_000), createdAt: ago(700_000) });
+  await worker.tick();
+
+  const attempt = await h.getAttempt(attemptId);
+
+  assert.equal(attempt.status, "failed");
+  assert.equal(attempt.failureCode, "mock-failed");
 });
 
 test("a BNPL amount mismatch queues a cancel for the verified amount, and the worker sends it", async () => {

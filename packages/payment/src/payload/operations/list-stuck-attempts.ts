@@ -80,7 +80,8 @@ async function expireCreated(req: PayloadRequest, now: Date, limit: number): Pro
 /**
  * `listStuckAttempts` (spec 7.6): attempts in `redirected` / `verifying` untouched for longer than
  * their own adapter's `timing.reconcileAfterMs`, oldest first, up to `limit`. `pastVerifyDeadline`
- * says the provider's verify window (`verifyDeadlineMs`) has elapsed too. Each row carries the
+ * says the provider's verify window (`verifyDeadlineMs`) has elapsed too, counted from `createdAt`:
+ * a retry moves `updatedAt`, which must not push the window back. Each row carries the
  * method's mode and raw sealed credentials blob, read in one query. Types the plugin no longer
  * registers are skipped. An attempt whose method was deleted (nothing to call the provider with) is
  * not returned: its `updatedAt` is touched so the oldest-first scan reaches newer attempts next pass,
@@ -147,7 +148,7 @@ export async function listStuckAttempts(
       payable: readMoney(attempt.payableAmount),
       mode: method.mode,
       sealedCredentials: method.sealedCredentials,
-      pastVerifyDeadline: new Date(attempt.updatedAt).getTime() < now.getTime() - descriptor.timing.verifyDeadlineMs,
+      pastVerifyDeadline: new Date(attempt.createdAt).getTime() < now.getTime() - descriptor.timing.verifyDeadlineMs,
       createdAt: new Date(attempt.createdAt).toISOString(),
     });
   }
