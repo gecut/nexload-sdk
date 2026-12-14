@@ -837,6 +837,64 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  packages/sms:
+    dependencies:
+      '@nexload-sdk/logger':
+        specifier: workspace:^
+        version: link:../logger
+      '@nexload-sdk/payload-operations':
+        specifier: workspace:^
+        version: link:../payload-operations
+      '@nexload-sdk/persian':
+        specifier: workspace:^
+        version: link:../persian
+      '@nexload-sdk/seal':
+        specifier: workspace:*
+        version: link:../seal
+    devDependencies:
+      '@nexload-sdk/bundler':
+        specifier: workspace:*
+        version: link:../../tools/bundler
+      '@nexload-sdk/eslint-config':
+        specifier: workspace:*
+        version: link:../../tools/eslint-config
+      '@nexload-sdk/payload-db':
+        specifier: workspace:*
+        version: link:../payload-db
+      '@nexload-sdk/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@payloadcms/db-sqlite':
+        specifier: 3.86.0
+        version: 3.86.0(@types/pg@8.20.0)(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(pg@8.20.0)
+      '@payloadcms/ui':
+        specifier: 3.86.0
+        version: 3.86.0(@types/react@19.2.7)(monaco-editor@0.55.1)(next@16.2.12(@playwright/test@1.56.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.97.0))(payload@3.86.0(graphql@16.12.0)(typescript@5.9.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.0.3
+      '@types/react':
+        specifier: ^19.2.7
+        version: 19.2.7
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.2
+      payload:
+        specifier: 3.86.0
+        version: 3.86.0(graphql@16.12.0)(typescript@5.9.3)
+      react:
+        specifier: ^19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: ^19.2.3
+        version: 19.2.3(react@19.2.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
   tools/bundler:
     dependencies:
       esbuild:

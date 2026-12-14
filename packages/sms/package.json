@@ -1,0 +1,113 @@
+{
+  "name": "@nexload-sdk/sms",
+  "version": "0.0.0",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gecut/nexload-sdk.git",
+    "directory": "packages/sms"
+  },
+  "license": "MIT",
+  "type": "module",
+  "description": "Transactional SMS: typed templates, Payload plugin (providers, queue and log), API server with worker and immediate sends, Kavenegar and Melipayamak adapters.",
+  "keywords": [
+    "sms",
+    "otp",
+    "kavenegar",
+    "melipayamak",
+    "payload",
+    "payload-cms",
+    "iran",
+    "nexload",
+    "sdk"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./payload": {
+      "types": "./dist/payload/index.d.ts",
+      "import": "./dist/payload/index.js",
+      "default": "./dist/payload/index.js"
+    },
+    "./payload/client": {
+      "types": "./dist/payload/client/index.d.ts",
+      "import": "./dist/payload/client/index.js",
+      "default": "./dist/payload/client/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
+    },
+    "./server/adapters": {
+      "types": "./dist/server/adapters/index.d.ts",
+      "import": "./dist/server/adapters/index.js",
+      "default": "./dist/server/adapters/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "package.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "lint": "eslint src",
+    "test": "pnpm build && node --test test/unit/*.test.mjs",
+    "test:integration": "pnpm build && node --test --test-force-exit test/integration/*.test.mjs"
+  },
+  "dependencies": {
+    "@nexload-sdk/logger": "workspace:^",
+    "@nexload-sdk/payload-operations": "workspace:^",
+    "@nexload-sdk/persian": "workspace:^",
+    "@nexload-sdk/seal": "workspace:*"
+  },
+  "peerDependencies": {
+    "@payloadcms/ui": ">=3.85.0 <4.0.0",
+    "payload": ">=3.85.0 <4.0.0",
+    "react": "^19.0.1 || ^19.1.2 || ^19.2.1",
+    "zod": ">=4.2.0 <5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@payloadcms/ui": {
+      "optional": true
+    },
+    "payload": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nexload-sdk/bundler": "workspace:*",
+    "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/payload-db": "workspace:*",
+    "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/db-sqlite": "3.86.0",
+    "@payloadcms/ui": "3.86.0",
+    "@types/node": "catalog:",
+    "@types/react": "^19.2.7",
+    "eslint": "catalog:",
+    "payload": "3.86.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "typescript": "catalog:",
+    "zod": "4.4.3"
+  }
+}
