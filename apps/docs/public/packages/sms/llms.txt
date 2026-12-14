@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/sms.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/agents/
 ## Install matching skills
 
@@ -78,7 +78,7 @@ Write an SMS adapter for <provider> from its docs with the sms-adapter skill, wi
 Public exports, runtime constraints, error codes and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/api/
 The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
 
@@ -1114,7 +1114,7 @@ Structured logs use `@nexload-sdk/logger` (children `sms.payload` on CMS and `sm
 Templates, CMS plugin, API server and worker, providers, sensitive OTP templates, testing adapters and errors.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/guides/
 The package runs on two services. CMS (Payload) owns providers, the queue and the log, and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `smsContract` operations with a service token. Generate one X25519 seal key pair first with the `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); SMS seals under the purpose `nexload:sms`.
 
@@ -1351,15 +1351,15 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 Transactional SMS for Payload CMS: typed templates, a queue and log in Payload, provider traffic and OTP in a separate API service, with Kavenegar and Melipayamak adapters.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/
 **Package:** `@nexload-sdk/sms`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Transactional SMS: typed templates, Payload plugin (providers, queue and log), API server with worker and immediate sends, Kavenegar and Melipayamak adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/sms)
+[npm](https://www.npmjs.com/package/@nexload-sdk/sms) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/sms)
 
 `@nexload-sdk/sms` is split across two services. **CMS** (Payload) owns state: providers, the message queue and log, and the retry admin action; it makes no outbound network calls. **API** (any Node server) owns provider traffic: a leased worker sends queued messages and `sendNow` sends OTP immediately. API reaches CMS only through typed `smsContract` operations with a service token. Provider credentials are sealed with the API's public key by `@nexload-sdk/seal` (purpose `nexload:sms`), so CMS and its database can never read them.
 
@@ -1475,7 +1475,7 @@ Queue from CMS with `enqueueSms(req, { template, to, tokens })` on the request t
 Production choices for @nexload-sdk/sms.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 

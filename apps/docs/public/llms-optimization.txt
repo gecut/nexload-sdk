@@ -467,7 +467,7 @@ Custom schema transforms are not codec-safe for `z.encode`. Use `.refine()` or `
 Production choices for @nexload-sdk/payment.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
 ## One worker per deployment
 
@@ -529,7 +529,7 @@ Timezone conversion in `./date` and `./relative` requires host `Intl` timezone d
 Production choices for @nexload-sdk/seal.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
@@ -587,7 +587,7 @@ In `app/[...path]/page.tsx`, both `generateMetadata` and the page component call
 Production choices for @nexload-sdk/sms.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 

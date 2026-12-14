@@ -969,7 +969,7 @@ Review my @nexload-sdk/payload-schema integration against the optimization page.
 Configure a coding agent for @nexload-sdk/payment.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/agents/
 ## Install matching skills
 
@@ -1089,7 +1089,7 @@ Review my @nexload-sdk/persian integration against the optimization page. Identi
 Configure a coding agent for @nexload-sdk/seal.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/agents/
 ## Install matching skills
 
@@ -1181,7 +1181,7 @@ Review my @nexload-sdk/seo setup for Persian URLs, noindex vs robots.txt, and si
 Configure a coding agent for @nexload-sdk/sms.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/agents/
 ## Install matching skills
 

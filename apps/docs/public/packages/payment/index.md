@@ -3,15 +3,15 @@
 Payment engine for Payload CMS: invoices, verified payments, refunds, events and card-to-card, with provider traffic in a separate API service.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/
 **Package:** `@nexload-sdk/payment`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Payment engine: core contracts, Payload plugin, API server and gateway adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payment)
+[npm](https://www.npmjs.com/package/@nexload-sdk/payment) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payment)
 
 `@nexload-sdk/payment` is a payment engine split across two services. **CMS** (Payload) owns state: payment methods, invoices, attempts, verifications, refunds, tasks and events, and it makes no outbound network calls. **API** (any Node server) owns provider traffic and reaches CMS only through typed `paymentContract` operations, authenticated with a service token. Provider credentials are sealed with the API's public key, so CMS and its database can never read them.
 

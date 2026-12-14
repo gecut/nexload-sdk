@@ -3,7 +3,7 @@
 Templates, CMS plugin, API server and worker, providers, sensitive OTP templates, testing adapters and errors.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/guides/
 The package runs on two services. CMS (Payload) owns providers, the queue and the log, and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `smsContract` operations with a service token. Generate one X25519 seal key pair first with the `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); SMS seals under the purpose `nexload:sms`.
 

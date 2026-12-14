@@ -7016,7 +7016,7 @@ Choose SKU and enter `ab`. The canonical output is `"AB"`.
 Configure a coding agent for @nexload-sdk/payment.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/agents/
 ## Install matching skills
 
@@ -7091,7 +7091,7 @@ Write a gateway adapter for <provider> from its docs with the payment-adapter sk
 Public exports, runtime constraints, error codes and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/api/
 The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
 
@@ -8433,7 +8433,7 @@ Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and
 CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs and custom adapters.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/guides/
 The engine runs on two services. CMS (Payload) owns payment state and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate one X25519 seal key pair first with the two `openssl` commands in the [seal guide](/packages/seal/guides/); CMS gets the public key (`NEXLOAD_SEAL_PUBLIC_KEY`), API gets the private key (`NEXLOAD_SEAL_PRIVATE_KEY`). Payment seals under the purpose `nexload:payment`; the same pair can serve other nexload packages in the project.
 
@@ -8775,15 +8775,15 @@ An admin refunds an invoice from the admin panel. Provider refunds need the desc
 Payment engine for Payload CMS: invoices, verified payments, refunds, events and card-to-card, with provider traffic in a separate API service.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/
 **Package:** `@nexload-sdk/payment`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Payment engine: core contracts, Payload plugin, API server and gateway adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payment)
+[npm](https://www.npmjs.com/package/@nexload-sdk/payment) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payment)
 
 `@nexload-sdk/payment` is a payment engine split across two services. **CMS** (Payload) owns state: payment methods, invoices, attempts, verifications, refunds, tasks and events, and it makes no outbound network calls. **API** (any Node server) owns provider traffic and reaches CMS only through typed `paymentContract` operations, authenticated with a service token. Provider credentials are sealed with the API's public key, so CMS and its database can never read them.
 
@@ -8913,7 +8913,7 @@ Mount your own routes that call `payment.listMethods`, `payment.start` and `paym
 Production choices for @nexload-sdk/payment.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
 ## One worker per deployment
 
@@ -8946,7 +8946,7 @@ Tests run on SQLite with transactions off; locking and the single-success guaran
 Configure a coding agent for @nexload-sdk/seal.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/agents/
 ## Install matching skills
 
@@ -8991,7 +8991,7 @@ Rotate our NEXLOAD_SEAL key pair without breaking stored credentials, using the 
 Public exports, runtime constraints and error codes.
 
 **Topic:** api
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/api/
 The inventory is generated from the package source exports across `.`, `./open`, `./payload` and `./payload/client`.
 
@@ -9361,7 +9361,7 @@ Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealEr
 Keys, sealing and opening, key rotation, the Payload sealed-credentials field and reading tokens server-side.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/guides/
 ## Keys and environment
 
@@ -9487,15 +9487,15 @@ const token = (doc as { sealedCredentials?: string | null } | null)?.sealedCrede
 Seal JSON values to a project public key so only the API opens them; JWE with purpose binding, key rotation and a Payload sealed-credentials field.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/
 **Package:** `@nexload-sdk/seal`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Seal JSON values to a project public key (JWE, X25519) so only the private-key holder can open them, with a Payload sealed-credentials field.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seal)
+[npm](https://www.npmjs.com/package/@nexload-sdk/seal) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seal)
 
 `@nexload-sdk/seal` keeps secrets that CMS must store but never read. The admin browser and CMS seal with the project **public** key; only the API, which holds the **private** key, opens. The format is standard JWE compact (`ECDH-ES` + `A256GCM`, X25519) via `jose`. A `purpose` per consumer stops a value sealed for one package from opening in another.
 
@@ -9572,7 +9572,7 @@ const value = await opener.open(token); // parse with your zod schema
 Production choices for @nexload-sdk/seal.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
@@ -10599,7 +10599,7 @@ In `app/[...path]/page.tsx`, both `generateMetadata` and the page component call
 Configure a coding agent for @nexload-sdk/sms.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/agents/
 ## Install matching skills
 
@@ -10674,7 +10674,7 @@ Write an SMS adapter for <provider> from its docs with the sms-adapter skill, wi
 Public exports, runtime constraints, error codes and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/api/
 The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
 
@@ -11710,7 +11710,7 @@ Structured logs use `@nexload-sdk/logger` (children `sms.payload` on CMS and `sm
 Templates, CMS plugin, API server and worker, providers, sensitive OTP templates, testing adapters and errors.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/guides/
 The package runs on two services. CMS (Payload) owns providers, the queue and the log, and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `smsContract` operations with a service token. Generate one X25519 seal key pair first with the `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); SMS seals under the purpose `nexload:sms`.
 
@@ -11947,15 +11947,15 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 Transactional SMS for Payload CMS: typed templates, a queue and log in Payload, provider traffic and OTP in a separate API service, with Kavenegar and Melipayamak adapters.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/
 **Package:** `@nexload-sdk/sms`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Transactional SMS: typed templates, Payload plugin (providers, queue and log), API server with worker and immediate sends, Kavenegar and Melipayamak adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/sms)
+[npm](https://www.npmjs.com/package/@nexload-sdk/sms) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/sms)
 
 `@nexload-sdk/sms` is split across two services. **CMS** (Payload) owns state: providers, the message queue and log, and the retry admin action; it makes no outbound network calls. **API** (any Node server) owns provider traffic: a leased worker sends queued messages and `sendNow` sends OTP immediately. API reaches CMS only through typed `smsContract` operations with a service token. Provider credentials are sealed with the API's public key by `@nexload-sdk/seal` (purpose `nexload:sms`), so CMS and its database can never read them.
 
@@ -12071,7 +12071,7 @@ Queue from CMS with `enqueueSms(req, { template, to, tokens })` on the request t
 Production choices for @nexload-sdk/sms.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 

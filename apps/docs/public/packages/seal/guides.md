@@ -3,7 +3,7 @@
 Keys, sealing and opening, key rotation, the Payload sealed-credentials field and reading tokens server-side.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/guides/
 ## Keys and environment
 

@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/payment.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/agents/
 ## Install matching skills
 

@@ -3,15 +3,15 @@
 Seal JSON values to a project public key so only the API opens them; JWE with purpose binding, key rotation and a Payload sealed-credentials field.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/
 **Package:** `@nexload-sdk/seal`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Seal JSON values to a project public key (JWE, X25519) so only the private-key holder can open them, with a Payload sealed-credentials field.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seal)
+[npm](https://www.npmjs.com/package/@nexload-sdk/seal) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/seal)
 
 `@nexload-sdk/seal` keeps secrets that CMS must store but never read. The admin browser and CMS seal with the project **public** key; only the API, which holds the **private** key, opens. The format is standard JWE compact (`ECDH-ES` + `A256GCM`, X25519) via `jose`. A `purpose` per consumer stops a value sealed for one package from opening in another.
 

@@ -3,15 +3,15 @@
 Transactional SMS for Payload CMS: typed templates, a queue and log in Payload, provider traffic and OTP in a separate API service, with Kavenegar and Melipayamak adapters.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/
 **Package:** `@nexload-sdk/sms`
 
-**Workspace version:** `0.0.0` (unreleased)
+**Workspace version:** `0.1.0`
 
 Transactional SMS: typed templates, Payload plugin (providers, queue and log), API server with worker and immediate sends, Kavenegar and Melipayamak adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/tree/main/packages/sms)
+[npm](https://www.npmjs.com/package/@nexload-sdk/sms) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/sms)
 
 `@nexload-sdk/sms` is split across two services. **CMS** (Payload) owns state: providers, the message queue and log, and the retry admin action; it makes no outbound network calls. **API** (any Node server) owns provider traffic: a leased worker sends queued messages and `sendNow` sends OTP immediately. API reaches CMS only through typed `smsContract` operations with a service token. Provider credentials are sealed with the API's public key by `@nexload-sdk/seal` (purpose `nexload:sms`), so CMS and its database can never read them.
 

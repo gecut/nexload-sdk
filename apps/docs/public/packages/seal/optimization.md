@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/seal.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 

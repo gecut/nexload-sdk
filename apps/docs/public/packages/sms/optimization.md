@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/sms.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/sms` v0.0.0
+**Package:** `@nexload-sdk/sms` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 

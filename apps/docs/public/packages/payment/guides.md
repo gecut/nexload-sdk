@@ -3,7 +3,7 @@
 CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs and custom adapters.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payment` v0.0.0
+**Package:** `@nexload-sdk/payment` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/guides/
 The engine runs on two services. CMS (Payload) owns payment state and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate one X25519 seal key pair first with the two `openssl` commands in the [seal guide](/packages/seal/guides/); CMS gets the public key (`NEXLOAD_SEAL_PUBLIC_KEY`), API gets the private key (`NEXLOAD_SEAL_PRIVATE_KEY`). Payment seals under the purpose `nexload:payment`; the same pair can serve other nexload packages in the project.
 

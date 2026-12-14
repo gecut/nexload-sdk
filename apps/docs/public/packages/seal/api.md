@@ -3,7 +3,7 @@
 Public exports, runtime constraints and error codes.
 
 **Topic:** api
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/api/
 The inventory is generated from the package source exports across `.`, `./open`, `./payload` and `./payload/client`.
 

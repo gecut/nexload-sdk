@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/seal.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/seal` v0.0.0
+**Package:** `@nexload-sdk/seal` v0.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/agents/
 ## Install matching skills
 
