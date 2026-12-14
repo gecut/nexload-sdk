@@ -73,7 +73,7 @@
     "@nexload-sdk/logger": "workspace:^",
     "@nexload-sdk/payload-operations": "workspace:^",
     "@nexload-sdk/persian": "workspace:^",
-    "@nexload-sdk/seal": "workspace:*"
+    "@nexload-sdk/seal": "workspace:^"
   },
   "peerDependencies": {
     "@nexload-sdk/payload-hooks": "workspace:^",

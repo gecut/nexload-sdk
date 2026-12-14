@@ -667,7 +667,7 @@ importers:
         specifier: workspace:^
         version: link:../persian
       '@nexload-sdk/seal':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../seal
     devDependencies:
       '@nexload-sdk/bundler':
@@ -890,7 +890,7 @@ importers:
         specifier: workspace:^
         version: link:../persian
       '@nexload-sdk/seal':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../seal
     devDependencies:
       '@nexload-sdk/bundler':
