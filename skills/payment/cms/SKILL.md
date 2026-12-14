@@ -15,8 +15,8 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 ## Decision flow
 
 ```
-1. Keys        npx nexload-payment-keygen → PAYMENT_SEAL_PUBLIC_KEY + PAYMENT_SEAL_KEY_ID to CMS env;
-               PAYMENT_SEAL_PRIVATE_KEY to API env only. PAYMENT_SERVICE_TOKEN (≥32 chars) to both.
+1. Keys        openssl X25519 pair (see the seal skill) → NEXLOAD_SEAL_PUBLIC_KEY (PEM) to CMS env;
+               NEXLOAD_SEAL_PRIVATE_KEY to API env only. PAYMENT_SERVICE_TOKEN (≥32 chars) to both.
 2. Database    SQL adapter (Postgres / SQLite). MongoDB → stop and tell the user: unsupported.
 3. Plugin      paymentPlugin({ sealPublicKey, serviceToken, ownerCollection, isAdmin, methodTypes,
                cardToCard?, receiptUploadCollection?, events? }) from "@nexload-sdk/payment/payload".
@@ -31,7 +31,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 
 | Mistake | Do this instead |
 |---|---|
-| Putting `PAYMENT_SEAL_PRIVATE_KEY` in the CMS env | CMS gets only `sealPublicKey: { keyId, publicKey }`. The private key lives only in API. |
+| Putting `NEXLOAD_SEAL_PRIVATE_KEY` in the CMS env | CMS gets only `sealPublicKey` (SPKI PEM string). The private key lives only in API. |
 | Calling a provider, or `fetch`, from a Payload hook | CMS never makes outbound calls. Queue work; the API worker runs it. |
 | Creating the invoice after the order commits | `createInvoice(req, ...)` with the same `req`, inside the order's transaction. |
 | Sending `items` that do not add up | Sum of `quantity × unitPrice` must equal `amount`, or `ITEMS_SUM_MISMATCH`. |
@@ -60,7 +60,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 
 ## Credentials
 
-Admins enter provider credentials on a payment method. The browser validates them against the adapter's schema and seals them; CMS stores only the blob. A credentials schema that cannot be converted to JSON Schema makes the config build throw: that is an adapter problem (`payment-adapter`), not a CMS one.
+Admins enter provider credentials on a payment method. The browser validates them against the adapter's schema and seals them under purpose `nexload:payment` (`@nexload-sdk/seal`); CMS stores only the sealed token. A credentials schema that cannot be converted to JSON Schema makes the config build throw: that is an adapter problem (`payment-adapter`), not a CMS one.
 
 ## Reference routing
 

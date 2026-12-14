@@ -6,7 +6,7 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/payload/
 
 | Option | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `sealPublicKey` | yes | none | `{ keyId, publicKey }`. `TypeError` when the key id does not match the key. |
+| `sealPublicKey` | yes | none | SPKI PEM public key. `TypeError` when it is not one. Sealed under purpose `nexload:payment`. |
 | `serviceToken` | yes | none | At least 32 characters. API sends `Authorization: Bearer <token>`. |
 | `ownerCollection` | yes | none | Collection that owns invoices. |
 | `isAdmin` | yes | none | `(req) => boolean`. Payment admin check. |

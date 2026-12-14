@@ -38,10 +38,10 @@
       "id": 4,
       "category": "security",
       "prompt": "Rotate the payment seal key pair.",
-      "expected_output": "New key pair; CMS gets the new public key and id; API lists both old and new in sealPrivateKeys until admins re-enter credentials.",
+      "expected_output": "New key pair; CMS gets the new public key; API lists both old and new in sealPrivateKeys until admins re-enter credentials.",
       "expectations": [
         "Keeps the old private key in sealPrivateKeys during rotation.",
-        "Gives CMS only the new public key and key id.",
+        "Gives CMS only the new public key.",
         "Says admins must re-enter credentials so they are sealed with the new key."
       ]
     }

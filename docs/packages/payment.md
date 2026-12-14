@@ -8,7 +8,7 @@ Payment engine for Payload CMS projects. Source of truth: `packages/payment/src/
 | --- | --- |
 | Invoices, attempts, verifications, refunds, tasks and events as Payload collections (`payment-*`). | Orders, carts, fulfilment. The host reacts to events and calls `createInvoice` / `markDelivered`. |
 | Provider calls through adapters, on the API side only. | Real gateway adapters. Only `mock` ships; each gateway is a follow-up with the contract suite as its gate. |
-| Sealed provider credentials. | Key storage. The host keeps the private key in API env. |
+| Sealed provider credentials, through `@nexload-sdk/seal` (purpose `nexload:payment`). | Key storage. The host keeps the private key in API env. |
 | Card-to-card review in the admin panel. | Receipt upload route. The host uploads to its own collection. |
 
 ## Boundaries
@@ -20,7 +20,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 ```
 
 - CMS makes no outbound network calls. API reaches CMS only through `paymentContract` operations mounted under `/api/operations`.
-- Entry points: `.` (contract, adapter helpers, core, seal), `./payload`, `./payload/client` (admin components), `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
+- Entry points: `.` (contract, adapter helpers, core, `PAYMENT_SEAL_PURPOSE`), `./payload`, `./payload/client` (admin components), `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
 - Money is `Money` from `@nexload-sdk/persian` everywhere. Unit conversion happens only inside an adapter.
 - SQL database adapters only. MongoDB is unsupported because state changes are conditional UPDATEs.
 
@@ -31,7 +31,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - A callback whose parsed `authority` differs from the stored one changes no state and redirects with `status=error`.
 - A provider success must carry `verifiedAmount`. Without it the answer is retryable, never a mismatch. `AMOUNT_MISMATCH` compares after unit conversion.
 - Events are at-least-once. A failing handler never rolls back payment state.
-- Credentials are sealed to the API public key. CMS stores the blob only; the admin panel seals in the browser, the Local API path seals server-side.
+- Credentials are sealed to the API public key with `@nexload-sdk/seal` (JWE, purpose `nexload:payment`). CMS stores the token only; the admin panel seals in the browser, the Local API path seals server-side. API opens through `createOpener`; a seal failure surfaces as `SEAL_KEY_UNKNOWN` or `SEAL_INVALID`, never with the seal error attached.
 
 ## Jobs and worker
 

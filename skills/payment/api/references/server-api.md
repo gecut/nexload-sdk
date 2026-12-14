@@ -7,7 +7,7 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/server/`
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `cms` | required | Operations client for `paymentContract`, sending the service token. |
-| `sealPrivateKeys` | required | `[{ keyId, privateKey }]`. List old keys during rotation. |
+| `sealPrivateKeys` | required | PKCS#8 PEM strings, or `{ pem, kid }`. List old keys after the new one during rotation. |
 | `callbackUrl` | required | Absolute. Each attempt returns to `<callbackUrl>/<attemptId>`. |
 | `resultUrl` | required | Absolute. Browser lands here after a callback. |
 | `adapters` | required | `mockAdapter()` from `./server/adapters`, or your own. One type twice throws. |

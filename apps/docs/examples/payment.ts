@@ -20,7 +20,7 @@ import { z } from "zod";
 // ============================================================================
 
 export const payment = paymentPlugin({
-  sealPublicKey: { keyId: "k1", publicKey: "<PAYMENT_SEAL_PUBLIC_KEY>" },
+  sealPublicKey: "<NEXLOAD_SEAL_PUBLIC_KEY, SPKI PEM>",
   serviceToken: "<PAYMENT_SERVICE_TOKEN, at least 32 characters>",
   ownerCollection: "users",
   isAdmin: (req) => Boolean((req.user as { roles?: string[] } | null)?.roles?.includes("admin")),
@@ -57,7 +57,7 @@ const cms = createOperationsClient({
 
 export const server = createPaymentServer({
   cms,
-  sealPrivateKeys: [{ keyId: "k1", privateKey: "<PAYMENT_SEAL_PRIVATE_KEY>" }],
+  sealPrivateKeys: ["<NEXLOAD_SEAL_PRIVATE_KEY, PKCS#8 PEM>"],
   callbackUrl: "https://api.example.com/payment/callback",
   resultUrl: "https://shop.example.com/payment/result",
   adapters: [mockAdapter()],

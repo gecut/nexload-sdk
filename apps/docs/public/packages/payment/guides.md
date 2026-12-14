@@ -5,7 +5,7 @@ CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card,
 **Topic:** guides
 **Package:** `@nexload-sdk/payment` v0.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/guides/
-The engine runs on two services. CMS (Payload) owns payment state and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate the seal keys first with `npx nexload-payment-keygen`; CMS gets the public key and key id, API gets the private key.
+The engine runs on two services. CMS (Payload) owns payment state and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate one X25519 seal key pair first with the two `openssl` commands in the [seal guide](/packages/seal/guides/); CMS gets the public key (`NEXLOAD_SEAL_PUBLIC_KEY`), API gets the private key (`NEXLOAD_SEAL_PRIVATE_KEY`). Payment seals under the purpose `nexload:payment`; the same pair can serve other nexload packages in the project.
 
 ## CMS setup
 
@@ -18,10 +18,7 @@ export default buildConfig({
   // ...
   plugins: [
     paymentPlugin({
-      sealPublicKey: {
-        keyId: process.env.PAYMENT_SEAL_KEY_ID!,
-        publicKey: process.env.PAYMENT_SEAL_PUBLIC_KEY!,
-      },
+      sealPublicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
       serviceToken: process.env.PAYMENT_SERVICE_TOKEN!,
       ownerCollection: "users",
       isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
@@ -42,7 +39,7 @@ Options:
 
 | Option | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `sealPublicKey` | yes | none | `{ keyId, publicKey }`. Throws `TypeError` when the key id does not match the key. |
+| `sealPublicKey` | yes | none | SPKI PEM public key. Throws `TypeError` when it is not one. |
 | `serviceToken` | yes | none | At least 32 characters. |
 | `ownerCollection` | yes | none | Slug of the collection that owns invoices. No guest checkout. |
 | `isAdmin` | yes | none | Decides who is a payment admin. |
@@ -63,7 +60,7 @@ Migrations: if you run Postgres with migrations, generate one when you first ins
 
 ### Credentials in the admin panel
 
-Admins enter provider credentials on a payment method. The browser checks them against the adapter's credentials schema, seals them with `sealPublicKey` and sends only the sealed blob; CMS stores it without ever seeing the plaintext. CMS checks the blob's structure and key id.
+Admins enter provider credentials on a payment method. The browser checks them against the adapter's credentials schema, seals them with `sealPublicKey` and sends only the sealed token (a JWE); CMS stores it without ever seeing the plaintext. CMS checks the token's header: algorithm, key id and purpose. The field and hooks come from `sealedCredentialsField` of `@nexload-sdk/seal`; run `payload generate:importmap` so the admin panel finds `@nexload-sdk/payment/payload/client#SealedCredentialsField`. With no provider method types (card-to-card only) the credential fields are not added.
 
 Writing credentials through the Local API with an object value works too: CMS then validates them with the real zod schema and seals them server-side.
 
@@ -87,9 +84,7 @@ const cms = createOperationsClient({
 
 export const payment = createPaymentServer({
   cms,
-  sealPrivateKeys: [
-    { keyId: process.env.PAYMENT_SEAL_KEY_ID!, privateKey: process.env.PAYMENT_SEAL_PRIVATE_KEY! },
-  ],
+  sealPrivateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
   callbackUrl: process.env.PAYMENT_CALLBACK_URL!,
   resultUrl: process.env.PAYMENT_RESULT_URL!,
   adapters: [mockAdapter()],
@@ -105,7 +100,7 @@ export const worker = payment.startWorker();
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `cms` | required | Operations client for `paymentContract`, sending the service token. |
-| `sealPrivateKeys` | required | Private keys by key id. List old keys to keep old credentials readable during rotation. |
+| `sealPrivateKeys` | required | PKCS#8 PEM private keys (`string`, or `{ pem, kid }` to pin the key id). List old keys after the new one during rotation. A token no key matches fails with `SEAL_KEY_UNKNOWN`; any other seal failure is `SEAL_INVALID`. |
 | `callbackUrl`, `resultUrl` | required | Absolute URLs. |
 | `adapters` | required | Registered adapters. Registering one type twice throws. |
 | `logger` | required | A `@nexload-sdk/logger` logger. |

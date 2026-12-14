@@ -7,7 +7,7 @@
       "prompt": "Add @nexload-sdk/payment to our Payload CMS shop (users collection owns orders, media uploads, Postgres). Use the mock adapter for now and fulfil orders when paid.",
       "expected_output": "paymentPlugin with sealPublicKey, serviceToken, ownerCollection 'users', a real isAdmin, methodTypes [mockDescriptor], idempotent onInvoicePaid, createInvoice inside the order transaction, a Postgres migration, and both jobs scheduled.",
       "expectations": [
-        "Gives CMS only the public seal key and key id; keeps PAYMENT_SEAL_PRIVATE_KEY out of the CMS env.",
+        "Gives CMS only the public seal key (NEXLOAD_SEAL_PUBLIC_KEY, PEM); keeps NEXLOAD_SEAL_PRIVATE_KEY out of the CMS env.",
         "Calls createInvoice(req, ...) with the same req inside the transaction that creates the order, using money() amounts.",
         "Makes onInvoicePaid idempotent, keyed on invoiceId, and does not throw to undo payment.",
         "Generates a Postgres migration and schedules payment-redispatch-events (and payment-card-review-overdue if card-to-card is on)."

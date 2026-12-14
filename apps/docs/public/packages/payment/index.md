@@ -21,10 +21,10 @@ This release ships the core, the Payload plugin, the API server and worker, the 
 
 | Entry | Runtime | Purpose |
 | --- | --- | --- |
-| `@nexload-sdk/payment` | Universal, never imports `payload` | `paymentContract`, adapter definitions, `mockDescriptor`, `buildRedirectForm`, `PaymentError`, money and refund helpers, sealing |
+| `@nexload-sdk/payment` | Universal, never imports `payload` | `paymentContract`, adapter definitions, `mockDescriptor`, `buildRedirectForm`, `PaymentError`, money and refund helpers, `PAYMENT_SEAL_PURPOSE` |
 | `@nexload-sdk/payment/payload` | Payload server | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered` |
 | `@nexload-sdk/payment/payload/client` | Payload admin panel only | Admin components the plugin's collections reference |
-| `@nexload-sdk/payment/server` | Node, never imports `payload` | `createPaymentServer`, `openCredentials` |
+| `@nexload-sdk/payment/server` | Node, never imports `payload` | `createPaymentServer`, server types |
 | `@nexload-sdk/payment/server/adapters` | Node | `mockAdapter` |
 | `@nexload-sdk/payment/testing` | Test code | `runAdapterContract` |
 
@@ -41,10 +41,14 @@ ESM only, Node `>=20.9.0`. SQL database adapters only (Postgres in production, S
 ### 1. Keys
 
 ```bash
-npx nexload-payment-keygen
+openssl genpkey -algorithm X25519 -out seal-private.pem
 ```
 
-It prints `PAYMENT_SEAL_PUBLIC_KEY`, `PAYMENT_SEAL_KEY_ID` and `PAYMENT_SEAL_PRIVATE_KEY`. Give CMS the public key and key id; give only API the private key. Both share `PAYMENT_SERVICE_TOKEN` (at least 32 characters).
+```bash
+openssl pkey -in seal-private.pem -pubout -out seal-public.pem
+```
+
+Give CMS the public PEM as `NEXLOAD_SEAL_PUBLIC_KEY`; give only API the private PEM as `NEXLOAD_SEAL_PRIVATE_KEY`. Payment seals under the purpose `nexload:payment`, so the same pair can serve other nexload packages in the project. Both services share `PAYMENT_SERVICE_TOKEN` (at least 32 characters).
 
 ### 2. CMS (`payload.config.ts`)
 
@@ -57,7 +61,7 @@ export default buildConfig({
   // ...
   plugins: [
     paymentPlugin({
-      sealPublicKey: { keyId: process.env.PAYMENT_SEAL_KEY_ID!, publicKey: process.env.PAYMENT_SEAL_PUBLIC_KEY! },
+      sealPublicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
       serviceToken: process.env.PAYMENT_SERVICE_TOKEN!,
       ownerCollection: "users",
       isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
@@ -99,7 +103,7 @@ const cms = createOperationsClient({
 
 export const payment = createPaymentServer({
   cms,
-  sealPrivateKeys: [{ keyId: process.env.PAYMENT_SEAL_KEY_ID!, privateKey: process.env.PAYMENT_SEAL_PRIVATE_KEY! }],
+  sealPrivateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
   callbackUrl: process.env.PAYMENT_CALLBACK_URL!,
   resultUrl: process.env.PAYMENT_RESULT_URL!,
   adapters: [mockAdapter()],

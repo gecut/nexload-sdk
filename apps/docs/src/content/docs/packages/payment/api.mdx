@@ -21,7 +21,7 @@ The inventory is generated from the package source exports across `.`, `./payloa
 - **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
 - **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
 - **Database:** SQL adapters only. MongoDB is not supported.
-- **Bin:** `nexload-payment-keygen` prints a seal key pair.
+- **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.
 - **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points.
 
 ## Error Codes Hosts Usually Map

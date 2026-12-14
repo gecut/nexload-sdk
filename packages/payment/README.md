@@ -34,7 +34,7 @@ The engine splits the work across two services:
 - **CMS** (Payload) owns state: methods, invoices, attempts, verifications, refunds, tasks and events. It makes no outbound network calls.
 - **API** (any Node server) owns provider traffic. It reaches CMS only through the `paymentContract` operations, authenticated with a service token.
 
-Provider credentials are sealed with the API's public key, so CMS and its database can never read them.
+Provider credentials are sealed with the API's public key by [`@nexload-sdk/seal`](../seal/README.md), so CMS and its database can never read them.
 
 This release ships the core, the Payload plugin, the API server, the card-to-card flow and the `mock` adapter. Real gateway adapters (Zibal, Zarinpal and others) are not in this package yet; you can write your own, see [Custom adapter](#custom-adapter).
 
@@ -64,20 +64,23 @@ The package reads no environment variables itself. These names are the conventio
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
-| `PAYMENT_SEAL_PUBLIC_KEY` | CMS | Public half of the seal key pair (`sealPublicKey.publicKey`). |
-| `PAYMENT_SEAL_KEY_ID` | CMS and API | Key id (`sealPublicKey.keyId`, `sealPrivateKeys[].keyId`). |
-| `PAYMENT_SEAL_PRIVATE_KEY` | API only | Private half. Never give it to CMS. |
+| `NEXLOAD_SEAL_PUBLIC_KEY` | CMS | SPKI PEM of the seal public key (`sealPublicKey`). |
+| `NEXLOAD_SEAL_PRIVATE_KEY` | API only | PKCS#8 PEM of the private key (`sealPrivateKeys`). Never give it to CMS. |
 | `PAYMENT_SERVICE_TOKEN` | CMS and API | Shared secret, at least 32 characters. API sends it as `Authorization: Bearer <token>`. |
 | `PAYMENT_CALLBACK_URL` | API | Base of the provider return URL. Each attempt returns to `<callbackUrl>/<attemptId>`. |
 | `PAYMENT_RESULT_URL` | API | Host page the browser lands on after a callback. |
 
-Generate a seal key pair:
+Generate a seal key pair once per project (X25519):
 
 ```bash
-npx nexload-payment-keygen
+openssl genpkey -algorithm X25519 -out seal-private.pem
 ```
 
-It prints `PAYMENT_SEAL_PUBLIC_KEY`, `PAYMENT_SEAL_KEY_ID` and `PAYMENT_SEAL_PRIVATE_KEY` lines for your env file.
+```bash
+openssl pkey -in seal-private.pem -pubout -out seal-public.pem
+```
+
+Payment seals under the purpose `nexload:payment` (`PAYMENT_SEAL_PURPOSE`). The same key pair can be shared with other nexload packages in the project: a value sealed for another purpose never opens as payment credentials. A PEM on one line with literal `\n` sequences is accepted. See [`@nexload-sdk/seal`](../seal/README.md) for key rotation.
 
 ## CMS setup
 
@@ -90,10 +93,7 @@ export default buildConfig({
   // ...
   plugins: [
     paymentPlugin({
-      sealPublicKey: {
-        keyId: process.env.PAYMENT_SEAL_KEY_ID!,
-        publicKey: process.env.PAYMENT_SEAL_PUBLIC_KEY!,
-      },
+      sealPublicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
       serviceToken: process.env.PAYMENT_SERVICE_TOKEN!,
       ownerCollection: "users",
       isAdmin: (req) => Boolean(req.user?.roles?.includes("admin")),
@@ -114,7 +114,7 @@ Options:
 
 | Option | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `sealPublicKey` | yes | none | `{ keyId, publicKey }`. Throws `TypeError` when the key id does not match the key. |
+| `sealPublicKey` | yes | none | SPKI PEM public key. Throws `TypeError` when it is not one. |
 | `serviceToken` | yes | none | At least 32 characters. |
 | `ownerCollection` | yes | none | Slug of the collection that owns invoices. No guest checkout. |
 | `isAdmin` | yes | none | Decides who is a payment admin. |
@@ -135,11 +135,11 @@ Migrations: if you run Postgres with migrations, generate one when you first ins
 
 ### Credentials in the admin panel
 
-Admins enter provider credentials on a payment method. The browser checks them against the adapter's credentials schema, seals them with `sealPublicKey` and sends only the sealed blob; CMS stores it without ever seeing the plaintext. CMS checks the blob's structure and key id.
+Admins enter provider credentials on a payment method. The browser checks them against the adapter's credentials schema, seals them with `sealPublicKey` and sends only the sealed token (a JWE); CMS stores it without ever seeing the plaintext. CMS checks the token's header: algorithm, key id and purpose.
 
 Writing credentials through the Local API with an object value works too: CMS then validates them with the real zod schema and seals them server-side.
 
-For the admin panel path, the credentials schema is converted with `z.toJSONSchema(..., { io: "input" })` and rebuilt with `z.fromJSONSchema`. `.refine` and transforms do not survive that round trip, so keep credential schemas to flat primitives and enums. A schema that cannot be converted makes the plugin config build throw. Nested objects and nullable props are not editable in the panel. API parses the opened credentials with the real schema when it uses them.
+For the admin panel path, the credentials schema is converted with `z.toJSONSchema(..., { io: "input" })` and rebuilt with `z.fromJSONSchema`. `.refine` and transforms do not survive that round trip, so keep credential schemas to flat primitives and enums. A schema that cannot be converted makes the plugin config build throw. With no provider method types (card-to-card only) the credential fields are not added. The field and its hooks come from `sealedCredentialsField` of `@nexload-sdk/seal`; run `payload generate:importmap` so the admin panel finds `@nexload-sdk/payment/payload/client#SealedCredentialsField`. Nested objects and nullable props are not editable in the panel. API parses the opened credentials with the real schema when it uses them.
 
 ## API setup
 
@@ -159,9 +159,7 @@ const cms = createOperationsClient({
 
 export const payment = createPaymentServer({
   cms,
-  sealPrivateKeys: [
-    { keyId: process.env.PAYMENT_SEAL_KEY_ID!, privateKey: process.env.PAYMENT_SEAL_PRIVATE_KEY! },
-  ],
+  sealPrivateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
   callbackUrl: process.env.PAYMENT_CALLBACK_URL!,
   resultUrl: process.env.PAYMENT_RESULT_URL!,
   adapters: [mockAdapter()],
@@ -177,7 +175,7 @@ export const worker = payment.startWorker();
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `cms` | required | Operations client for `paymentContract`, sending the service token. |
-| `sealPrivateKeys` | required | Private keys by key id. List old keys to keep old credentials readable during rotation. |
+| `sealPrivateKeys` | required | PKCS#8 PEM private keys (`string`, or `{ pem, kid }` to pin the key id). List old keys after the new one during rotation. A token that no key matches fails with `SEAL_KEY_UNKNOWN`; any other seal failure is `SEAL_INVALID`. |
 | `callbackUrl`, `resultUrl` | required | Absolute URLs. |
 | `adapters` | required | Registered adapters. Registering one type twice throws. |
 | `logger` | required | A `@nexload-sdk/logger` logger. |
@@ -419,14 +417,12 @@ An admin refunds an invoice from the admin panel. Provider refunds need the desc
 
 | Import path | Exports | Runtime |
 | --- | --- | --- |
-| `@nexload-sdk/payment` | `paymentContract`, `defineAdapter`, `defineAdapterDescriptor`, `mockDescriptor`, `buildRedirectForm`, `PaymentError` and error codes, `computePayable`, refund and status helpers, `generateSealKeyPair`, `sealCredentials`, adapter types | Universal, never imports `payload` |
+| `@nexload-sdk/payment` | `paymentContract`, `defineAdapter`, `defineAdapterDescriptor`, `mockDescriptor`, `buildRedirectForm`, `PaymentError` and error codes, `computePayable`, refund and status helpers, `PAYMENT_SEAL_PURPOSE`, adapter types | Universal, never imports `payload` |
 | `@nexload-sdk/payment/payload` | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered`, `transition`, event and option types | Payload server only |
-| `@nexload-sdk/payment/payload/client` | Admin components referenced by the plugin's collections | Payload admin panel only |
-| `@nexload-sdk/payment/server` | `createPaymentServer`, `openCredentials`, server types | Node, never imports `payload` |
+| `@nexload-sdk/payment/payload/client` | Admin components referenced by the plugin's collections, including `SealedCredentialsField` re-exported from `@nexload-sdk/seal` | Payload admin panel only |
+| `@nexload-sdk/payment/server` | `createPaymentServer`, server types (including `PrivateKeyInput`) | Node, never imports `payload` |
 | `@nexload-sdk/payment/server/adapters` | `mockAdapter` | Node |
 | `@nexload-sdk/payment/testing` | `runAdapterContract` | Test code |
-
-The package also installs the `nexload-payment-keygen` binary.
 
 The `mock` adapter (`mockAdapter({ scenarios, refundScenarios })`) is deterministic. Its scenarios are `paid` (default), `failed`, `cancelled`, `pending`, `timeout` and `mismatch`, keyed by attempt id.
 
@@ -444,6 +440,7 @@ The `mock` adapter (`mockAdapter({ scenarios, refundScenarios })`) is determinis
 - Operation datetimes must be UTC `Z` times.
 - Invoice `ref.id` is stored as `ref.refId`, an invoice item `id` as `itemId`, and a method `logo` is a URL text field.
 - After switching the CMS public key, admins re-enter credentials so they are sealed with the new key. Keep old private keys in `sealPrivateKeys` until then.
+- Opened credentials are cached in API memory for `credentialsTtlMs`; a re-sealed value is a new token, so new credentials are never served from a stale entry.
 
 ## Related packages
 

@@ -21,21 +21,6 @@ Approve or reject a card-to-card submission waiting for review.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/actions.tsx#L55)
 
-### `CredentialsField`
-
-```ts
-CredentialsField({ path, field, sealPublicKey, methodTypes, readOnly }: CredentialsFieldProps) => JSX.Element | null
-```
-
-**Exported from:** `@nexload-sdk/payment/payload/client`
-
-Write-only credentials input for `payment-methods`. The typed values live only in this
-component's state. They are checked against the method type's full credentials schema and, only
-when they pass, sealed in the browser with the API's public key; only the sealed blob goes into
-the form (`credentialsInput`), so neither Payload form state nor CMS ever holds the plaintext.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/credentials-field.tsx#L67)
-
 ### `RefundAction`
 
 ```ts
@@ -60,6 +45,21 @@ Preset filter links above a list table. The links are built after mount: the ove
 depends on the current time, which would differ between server render and hydration.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/saved-filters.tsx#L9)
+
+### `SealedCredentialsField`
+
+```ts
+SealedCredentialsField({ path, field, publicKey, purpose, schemas, discriminatorField, flagField, readOnly }: SealedCredentialsFieldProps) => JSX.Element | null
+```
+
+**Exported from:** `@nexload-sdk/payment/payload/client`
+
+Write-only credentials input. The typed values live only in this component's state. They are
+checked against the selected schema and, only when they pass, sealed in the browser with the
+project public key; only the token goes into the form, so neither Payload form state nor CMS ever
+holds the plaintext.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/client/sealed-credentials-field.tsx#L82)
 
 ### `TaskRetryAction`
 
@@ -157,7 +157,7 @@ The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS onl
 `paymentContract` operations client, opens sealed credentials in memory and talks to providers
 through the registered adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L128)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L131)
 
 ### `defineAdapter`
 
@@ -182,18 +182,6 @@ defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescriptor<C>) => Reado
 Public function exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/adapter/define.ts#L9)
-
-### `generateSealKeyPair`
-
-```ts
-generateSealKeyPair() => SealKeyPair
-```
-
-**Exported from:** `@nexload-sdk/payment`
-
-Public function exported by @nexload-sdk/payment.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L27)
 
 ### `isPaymentError`
 
@@ -236,18 +224,6 @@ Public function exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/adapters/mock.ts#L30)
 
-### `openCredentials`
-
-```ts
-openCredentials(blob: string, keys: Array<{ keyId: string; privateKey: string; }>) => unknown
-```
-
-**Exported from:** `@nexload-sdk/payment/server`
-
-Public function exported by @nexload-sdk/payment.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/open.ts#L9)
-
 ### `paymentPlugin`
 
 ```ts
@@ -286,18 +262,6 @@ runAdapterContract(t: typeof nodeTest, options: RunAdapterContractOptions) => vo
 Public function exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L70)
-
-### `sealCredentials`
-
-```ts
-sealCredentials(plain: unknown, key: { keyId: string; publicKey: string; }) => string
-```
-
-**Exported from:** `@nexload-sdk/payment`
-
-Public function exported by @nexload-sdk/payment.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L33)
 
 ### `transition`
 
@@ -400,6 +364,19 @@ MoneySchema: z.ZodObject<{ amount: z.ZodNumber; unit: z.ZodEnum<{ IRR: "IRR"; IR
 Public constant exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/contract/schemas.ts#L3)
+
+### `PAYMENT_SEAL_PURPOSE`
+
+```ts
+PAYMENT_SEAL_PURPOSE: "nexload:payment"
+```
+
+**Exported from:** `@nexload-sdk/payment`
+
+Seal purpose of payment credentials. CMS seals and API opens with this same value, so a value
+sealed for another nexload package never opens as payment credentials.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/core/seal.ts#L5)
 
 ### `ProviderRefSchema`
 
@@ -735,22 +712,6 @@ Public type exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/invoices/invoice-api.ts#L24)
 
-### `CredentialsFieldProps`
-
-```ts
-type CredentialsFieldProps = JSONFieldClientProps & {
-  sealPublicKey: SealPublicKey;
-  /** Credentials JSON Schema per method type, built by the plugin from each descriptor. */
-  methodTypes: Record<string, CredentialsJsonSchema>;
-};
-```
-
-**Exported from:** `@nexload-sdk/payment/payload/client`
-
-Public type exported by @nexload-sdk/payment.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/client/credentials-field.tsx#L20)
-
 ### `Customer`
 
 ```ts
@@ -761,7 +722,7 @@ type Customer = { mobile: string; nationalCode?: string };
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L18)
 
 ### `DeliveryInput`
 
@@ -829,7 +790,7 @@ type ListMethodsInput = { invoiceId: string; ownerId: string; customer?: Custome
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L56)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L59)
 
 ### `ListMethodsResult`
 
@@ -844,7 +805,7 @@ type ListMethodsResult = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L50)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L53)
 
 ### `ListedMethod`
 
@@ -868,7 +829,7 @@ type ListedMethod = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L36)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L39)
 
 ### `MarkDeliveredInput`
 
@@ -962,7 +923,7 @@ type PaymentCmsClient = InferOperationsClient<typeof paymentContract>;
 
 The operations client API uses to reach CMS, authenticated with the service token (for example through `baseInit`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/runtime.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/runtime.ts#L14)
 
 ### `PaymentErrorCode`
 
@@ -1041,8 +1002,8 @@ Public type exported by @nexload-sdk/payment.
 
 ```ts
 type PaymentPluginOptions = {
-  /** Public half of the API's seal key pair. CMS seals credentials with it and can never open them. */
-  sealPublicKey: { keyId: string; publicKey: string };
+  /** SPKI PEM of the API's seal public key. CMS seals credentials with it and can never open them. */
+  sealPublicKey: string;
   /** Shared secret API sends as `Authorization: Bearer <serviceToken>` on every operation call. */
   serviceToken: string;
   /** Slug of the collection invoice owners live in. */
@@ -1085,7 +1046,7 @@ type PaymentServer = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L87)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L90)
 
 ### `PaymentServerOptions`
 
@@ -1093,7 +1054,7 @@ Public type exported by @nexload-sdk/payment.
 type PaymentServerOptions = {
   /** Operations client for `paymentContract`, sending the service token on every call. */
   cms: PaymentCmsClient;
-  sealPrivateKeys: SealPrivateKey[];
+  sealPrivateKeys: PrivateKeyInput[];
   /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */
   callbackUrl: string;
   /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */
@@ -1114,7 +1075,7 @@ type PaymentServerOptions = {
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L17)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L20)
 
 ### `PaymentWorker`
 
@@ -1132,6 +1093,18 @@ type PaymentWorker = {
 Public type exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/worker.ts#L18)
+
+### `PrivateKeyInput`
+
+```ts
+type PrivateKeyInput = string | { pem: string; kid: string };
+```
+
+**Exported from:** `@nexload-sdk/payment/server`
+
+A PKCS#8 PEM private key, or one pinned to its expected `kid` (RFC 7638 thumbprint).
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/open/opener.ts#L10)
 
 ### `Redirect`
 
@@ -1191,29 +1164,25 @@ Public type exported by @nexload-sdk/payment.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/testing/index.ts#L24)
 
-### `SealKeyPair`
+### `SealedCredentialsFieldProps`
 
 ```ts
-type SealKeyPair = { keyId: string; publicKey: string; privateKey: string };
+type SealedCredentialsFieldProps = JSONFieldClientProps & {
+  /** SPKI PEM public key; set by `sealedCredentialsField`. */
+  publicKey: string;
+  purpose: string;
+  /** Credentials JSON Schema per discriminator value. */
+  schemas: Record<string, CredentialsJsonSchema>;
+  discriminatorField: string;
+  flagField: string;
+};
 ```
 
-**Exported from:** `@nexload-sdk/payment`
+**Exported from:** `@nexload-sdk/payment/payload/client`
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/seal/seal.ts#L12)
-
-### `SealPrivateKey`
-
-```ts
-type SealPrivateKey = { keyId: string; privateKey: string };
-```
-
-**Exported from:** `@nexload-sdk/payment/server`
-
-Public type exported by @nexload-sdk/payment.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/credentials-cache.ts#L3)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/client/sealed-credentials-field.tsx#L21)
 
 ### `StartInput`
 
@@ -1232,7 +1201,7 @@ type StartInput = {
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L59)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L62)
 
 ### `StartResult`
 
@@ -1248,7 +1217,7 @@ type StartResult =
 
 Public type exported by @nexload-sdk/payment.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L68)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L71)
 
 ### `SubmitCardToCardInput`
 
@@ -1267,7 +1236,7 @@ type SubmitCardToCardInput = {
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L75)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L78)
 
 ### `TaskResult`
 
@@ -1329,7 +1298,7 @@ type WithdrawCardToCardInput = { attemptId: string; ownerId: string };
 
 `ownerId` must come from the authenticated session, never from the request body.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L85)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/server/create-server.ts#L88)
 
 ### `WorkerOptions`
 
@@ -1355,7 +1324,7 @@ Public type exported by @nexload-sdk/payment.
 * **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
 * **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
 * **Database:** SQL adapters only. MongoDB is not supported.
-* **Bin:** `nexload-payment-keygen` prints a seal key pair.
+* **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.
 * **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points.
 
 ## Error Codes Hosts Usually Map
