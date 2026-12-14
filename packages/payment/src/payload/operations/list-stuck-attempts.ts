@@ -3,13 +3,14 @@ import type { PayloadRequest } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
+import { holdRow, transition } from "@nexload-sdk/payload-db";
+
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { holdRow, transition } from "../db/transitions.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
 import { relationId } from "./start-attempt.js";

@@ -1,5 +1,7 @@
 import type { PayloadRequest } from "payload";
 
+import { transition, withTransaction } from "@nexload-sdk/payload-db";
+
 import type { Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
@@ -7,7 +9,6 @@ import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { assertPaymentPathOpen, isAttemptExpired, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { transition, withTransaction } from "../db/transitions.js";
 import { loadInvoice } from "../invoices/invoice-api.js";
 
 export type AttachAuthorityInput = {

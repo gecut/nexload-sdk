@@ -1,0 +1,25 @@
+# @nexload-sdk/payload-db
+
+**Internal and unpublished (`"private": true`).** Atomic status transitions and lease claims on Payload's SQL adapters (`@payloadcms/db-postgres`, `@payloadcms/db-sqlite`).
+
+`@nexload-sdk/payment` and `@nexload-sdk/sms` list this package under `devDependencies`. The repo bundler externalizes only `dependencies` and `peerDependencies`, so its code is bundled into each consumer's `dist`; consumers never install it.
+
+Rule for consumers: no public `.d.ts` may reference `@nexload-sdk/payload-db`. Wrap a helper in your own typed function when you need to expose it.
+
+## Exports
+
+| Function | What it does |
+| --- | --- |
+| `claimField(req, collection, id, field, from, to)` | Sets `field` to `to` where it holds one of `from`. Returns whether a row changed. |
+| `holdRow(req, collection, id, statuses)` | Locks a row in one of `statuses` for the rest of the request's transaction. |
+| `claimLease(req, collection, id, now, leaseCutoff)` | Claims a `queued` row, or a `claimed` row whose lease ran out. |
+| `claimUnset(req, collection, id, field, value, statuses?)` | Sets `field` only while it is empty, so one caller wins. |
+| `endLease(req, collection, id, claimedAt, data)` | Ends a lease only if the caller still holds it, then applies `data`. |
+| `transition(req, collection, id, from, data)` | Moves `status` from one of `from` to `data.status` and applies `data`. |
+| `withTransaction(req, work)` | Runs `work` on the request's transaction, opening and committing one when there is none. |
+
+Every helper runs on the request's transaction when there is one. Any other database adapter throws a `TypeError`.
+
+## Runtime constraints
+
+Payload server only. Requires a SQL database adapter.

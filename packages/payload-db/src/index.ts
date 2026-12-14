@@ -30,7 +30,7 @@ function drizzleAdapter(req: PayloadRequest): DrizzleAdapter {
   const db = req.payload.db as unknown as Partial<DrizzleAdapter>;
 
   if (!db.drizzle || !db.tables || !db.tableNameMap || !db.operators) {
-    throw new TypeError("@nexload-sdk/payment requires a SQL database adapter (@payloadcms/db-postgres or @payloadcms/db-sqlite).");
+    throw new TypeError("This operation requires a SQL database adapter (@payloadcms/db-postgres or @payloadcms/db-sqlite).");
   }
 
   return db as DrizzleAdapter;

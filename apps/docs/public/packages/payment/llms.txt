@@ -348,9 +348,13 @@ transition<S extends string, TDoc = Record<string, unknown>>(req: PayloadRequest
 
 Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,
 as one conditional update. Returns the updated document, or `null` when the status had already
-moved (another request won the race). Joins the request's transaction or opens its own.
+moved (another request won the race). Joins the request's transaction or opens its own. Needs a
+SQL database adapter (`@payloadcms/db-postgres` or `@payloadcms/db-sqlite`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/db/transitions.ts#L195)
+Declared here, not re-exported, so the public types never reference the internal
+`@nexload-sdk/payload-db` package, which consumers do not install.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/transition.ts#L14)
 
 ## Classes
 

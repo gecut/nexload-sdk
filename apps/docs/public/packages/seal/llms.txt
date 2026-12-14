@@ -121,7 +121,7 @@ discriminator's schema and seals it in the browser; the Local API may pass an ob
 validated and sealed here. Only the hooks write the sealed and flag fields, and every Payload read
 strips the sealed value; read it server-side through the database adapter (`req.payload.db`).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L88)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L248)
 
 ## Classes
 

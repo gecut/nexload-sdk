@@ -1,8 +1,9 @@
 import type { Access, AccessArgs, AccessResult, CollectionConfig, Field, PayloadRequest, Where } from "payload";
 
+import { claimUnset } from "@nexload-sdk/payload-db";
+
 import { PaymentError } from "../../core/errors.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
-import { claimUnset } from "../db/transitions.js";
 
 /** Hidden field the plugin adds to the host receipt collection: the invoice owner a receipt was submitted by. */
 export const RECEIPT_OWNER_FIELD = "paymentOwner";

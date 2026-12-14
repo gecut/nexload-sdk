@@ -2,12 +2,13 @@ import type { PayloadRequest, TaskConfig } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
+import { claimUnset, withTransaction } from "@nexload-sdk/payload-db";
+
 import type { StoredAttempt } from "../attempts/attempt-api.js";
 
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { claimUnset, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 
 export const REVIEW_OVERDUE_TASK_SLUG = "payment-card-review-overdue";

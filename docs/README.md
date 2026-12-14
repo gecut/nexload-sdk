@@ -43,7 +43,7 @@ A module that a client must be able to switch on or tune ships its own global (o
 | `@nexload-sdk/logger` v5 (base for every module) | Done | `packages/logger/README.md` |
 | `@nexload-sdk/payload-preset` + `auditPlugin` in `payload-hooks` | Ready to execute | `docs/superpowers/plans/2026-11-23-payload-preset.md` |
 | `@nexload-sdk/payment` (core, Payload plugin, API server, card-to-card, `mock` adapter) | Done. Gateway adapters (zibal, zarinpal, snapppay, digipay, behpardakht) are follow-up plans | `docs/packages/payment.md`, `docs/superpowers/specs/2026-12-12-payment-engine-design.md` |
-| `@nexload-sdk/seal` (sealer, opener, Payload sealed-credentials field) | Done. Payment migration is a follow-up plan | `docs/packages/seal.md`, `docs/superpowers/specs/2026-12-14-seal-design.md` |
+| `@nexload-sdk/seal` (sealer, opener, Payload sealed-credentials field) | Done. Payment migrated to it | `docs/packages/seal.md`, `docs/superpowers/specs/2026-12-14-seal-design.md` |
 | SMS transport + delivery queue | Parked | `docs/superpowers/specs/2026-11-22-sms-module-design.md` |
 | Phone OTP, orders and inventory, discounts, outbox | Candidates, not designed | `docs/research/recurring-patterns/SYNTHESIS.md` |
 

@@ -2,13 +2,14 @@ import type { PayloadRequest } from "payload";
 
 import type { Money } from "@nexload-sdk/persian";
 
+import { transition } from "@nexload-sdk/payload-db";
+
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { transition } from "../db/transitions.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRow, relationId } from "./start-attempt.js";
 

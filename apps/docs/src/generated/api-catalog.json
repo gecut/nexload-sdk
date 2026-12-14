@@ -5933,10 +5933,10 @@
         "name": "transition",
         "category": "functions",
         "signature": "transition<S extends string, TDoc = Record<string, unknown>>(req: PayloadRequest, collection: string, id: string | number, from: S | readonly S[], data: { status: S; } & Record<string, unknown>) => Promise<TDoc | null>",
-        "description": "Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,\nas one conditional update. Returns the updated document, or `null` when the status had already\nmoved (another request won the race). Joins the request's transaction or opens its own.",
-        "source": "packages/payment/src/payload/db/transitions.ts",
-        "line": 195,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/db/transitions.ts#L195",
+        "description": "Moves a document from one of the `from` statuses to `data.status` and applies the rest of `data`,\nas one conditional update. Returns the updated document, or `null` when the status had already\nmoved (another request won the race). Joins the request's transaction or opens its own. Needs a\nSQL database adapter (`@payloadcms/db-postgres` or `@payloadcms/db-sqlite`).\n\nDeclared here, not re-exported, so the public types never reference the internal\n`@nexload-sdk/payload-db` package, which consumers do not install.",
+        "source": "packages/payment/src/payload/transition.ts",
+        "line": 14,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payment/src/payload/transition.ts#L14",
         "exportPaths": [
           "@nexload-sdk/payment/payload"
         ]
@@ -6605,8 +6605,8 @@
         "signature": "sealedCredentialsField(options: SealedCredentialsFieldOptions) => SealedCredentialsField",
         "description": "Payload pieces for credentials only the API can read. The admin panel validates input against the\ndiscriminator's schema and seals it in the browser; the Local API may pass an object, which is\nvalidated and sealed here. Only the hooks write the sealed and flag fields, and every Payload read\nstrips the sealed value; read it server-side through the database adapter (`req.payload.db`).",
         "source": "packages/seal/src/payload/sealed-credentials-field.ts",
-        "line": 88,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L88",
+        "line": 248,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L248",
         "exportPaths": [
           "@nexload-sdk/seal/payload"
         ]

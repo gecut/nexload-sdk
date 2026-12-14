@@ -2,11 +2,12 @@ import type { PayloadRequest } from "payload";
 
 import type { Money } from "@nexload-sdk/persian";
 
+import { claimLease } from "@nexload-sdk/payload-db";
+
 import type { StoredAttempt } from "../attempts/attempt-api.js";
 
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
-import { claimLease } from "../db/transitions.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
 import { type StoredTask, type TaskKind } from "../tasks/queue.js";

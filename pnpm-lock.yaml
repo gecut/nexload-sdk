@@ -326,6 +326,30 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  packages/payload-db:
+    devDependencies:
+      '@nexload-sdk/bundler':
+        specifier: workspace:*
+        version: link:../../tools/bundler
+      '@nexload-sdk/eslint-config':
+        specifier: workspace:*
+        version: link:../../tools/eslint-config
+      '@nexload-sdk/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.0.3
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.2
+      payload:
+        specifier: 3.86.0
+        version: 3.86.0(graphql@16.12.0)(typescript@5.9.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
   packages/payload-editor:
     devDependencies:
       '@nexload-sdk/bundler':
@@ -648,6 +672,9 @@ importers:
       '@nexload-sdk/eslint-config':
         specifier: workspace:*
         version: link:../../tools/eslint-config
+      '@nexload-sdk/payload-db':
+        specifier: workspace:*
+        version: link:../payload-db
       '@nexload-sdk/payload-hooks':
         specifier: workspace:*
         version: link:../payload-hooks

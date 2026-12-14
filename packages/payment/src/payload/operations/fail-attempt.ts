@@ -1,11 +1,12 @@
 import type { PayloadRequest } from "payload";
 
+import { transition, withTransaction } from "@nexload-sdk/payload-db";
+
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
-import { transition, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 
 /** Attempts API can still fail before verification starts; later failures go through `recordVerification`. */

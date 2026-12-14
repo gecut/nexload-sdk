@@ -2,6 +2,8 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
+import { transition, withTransaction } from "@nexload-sdk/payload-db";
+
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
@@ -10,7 +12,6 @@ import { claimReceipt } from "../card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
-import { transition, withTransaction } from "../db/transitions.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
 import { storedId } from "./start-attempt.js";

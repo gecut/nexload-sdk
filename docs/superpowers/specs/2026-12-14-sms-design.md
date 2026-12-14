@@ -292,13 +292,15 @@ Already in place: per-message `provider`, transient vs permanent results, a mapp
 template. Failover adds `priority` on providers and lets the worker try the next provider after a
 transient failure.
 
-## Open decision
+## Shared lease primitives (decided 2026-12-14)
 
-The lease primitives (`claimLease`, `endLease`, `transition`, `withTransaction` in
-`packages/payment/src/payload/db/transitions.ts`) are generic drizzle helpers. Only their error text
-names payment. SMS needs the same. Copying ~230 lines of concurrency code would fork it. Proposal:
-move them to a shared place both packages import, as a small refactor of payment done first (like
-seal was).
+The lease primitives (`claimLease`, `endLease`, `claimField`, `claimUnset`, `holdRow`, `transition`,
+`withTransaction`, formerly `packages/payment/src/payload/db/transitions.ts`) move to
+`packages/payload-db` (`@nexload-sdk/payload-db`), a **private, unpublished** workspace package.
+Payment and sms list it under `devDependencies` (`workspace:*`); the repo bundler externalizes only
+`dependencies` and `peerDependencies`, so its code is bundled into each consumer's `dist` and
+consumers never install it. Rule: no public `.d.ts` of payment or sms may reference
+`@nexload-sdk/payload-db` (checked by a test). This refactor of payment lands before sms.
 
 ## Left to the builder
 

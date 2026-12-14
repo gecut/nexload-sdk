@@ -99,6 +99,7 @@
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/payload-db": "workspace:*",
     "@nexload-sdk/payload-hooks": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
     "@payloadcms/db-sqlite": "3.86.0",
