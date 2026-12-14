@@ -6566,8 +6566,8 @@
         "signature": "class SealError",
         "description": "Public classe exported by @nexload-sdk/seal.",
         "source": "packages/seal/src/core/errors.ts",
-        "line": 26,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/errors.ts#L26",
+        "line": 29,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/errors.ts#L29",
         "exportPaths": [
           "@nexload-sdk/seal",
           "@nexload-sdk/seal/open"
@@ -6592,8 +6592,8 @@
         "signature": "SealedCredentialsField({ path, field, publicKey, purpose, schemas, discriminatorField, flagField, readOnly }: SealedCredentialsFieldProps) => JSX.Element | null",
         "description": "Write-only credentials input. The typed values live only in this component's state. They are\nchecked against the selected schema and, only when they pass, sealed in the browser with the\nproject public key; only the token goes into the form, so neither Payload form state nor CMS ever\nholds the plaintext.",
         "source": "packages/seal/src/payload/client/sealed-credentials-field.tsx",
-        "line": 76,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/client/sealed-credentials-field.tsx#L76",
+        "line": 82,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/client/sealed-credentials-field.tsx#L82",
         "exportPaths": [
           "@nexload-sdk/seal/payload/client"
         ]
@@ -6628,8 +6628,8 @@
         "signature": "isSealError(value: unknown) => value is SealError",
         "description": "Public function exported by @nexload-sdk/seal.",
         "source": "packages/seal/src/core/errors.ts",
-        "line": 41,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/errors.ts#L41",
+        "line": 45,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/errors.ts#L45",
         "exportPaths": [
           "@nexload-sdk/seal",
           "@nexload-sdk/seal/open"
@@ -6750,8 +6750,8 @@
         "signature": "type SealedCredentialsFieldProps = JSONFieldClientProps & {\n  /** SPKI PEM public key; set by `sealedCredentialsField`. */\n  publicKey: string;\n  purpose: string;\n  /** Credentials JSON Schema per discriminator value. */\n  schemas: Record<string, CredentialsJsonSchema>;\n  discriminatorField: string;\n  flagField: string;\n};",
         "description": "Public type exported by @nexload-sdk/seal.",
         "source": "packages/seal/src/payload/client/sealed-credentials-field.tsx",
-        "line": 20,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/client/sealed-credentials-field.tsx#L20",
+        "line": 21,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/client/sealed-credentials-field.tsx#L21",
         "exportPaths": [
           "@nexload-sdk/seal/payload/client"
         ]

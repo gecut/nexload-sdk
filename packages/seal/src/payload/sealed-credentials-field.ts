@@ -159,10 +159,16 @@ export function sealedCredentialsField(options: SealedCredentialsFieldOptions): 
       // Virtual and stripped after read, so there is never a value to read.
       virtual: true,
       // Inline feedback in the admin form; the beforeChange hook is what refuses the save.
-      validate: async (value: unknown) =>
-        typeof value !== "string" || value === "" || (await sealer.isSealed(value))
-          ? true
-          : "Fix the credential errors, or clear every credential to keep the stored ones.",
+      validate: async (value: unknown) => {
+        if (typeof value !== "string" || value === "") return true;
+
+        try {
+          return (await sealer.isSealed(value)) ? true : "Fix the credential errors, or clear every credential to keep the stored ones.";
+        } catch {
+          // The configured public key does not import; the beforeChange hook surfaces the SealError.
+          return "The seal public key is misconfigured on the server. Contact the developer.";
+        }
+      },
       admin: {
         condition: (data) => hasSchema(data),
         description: options.description ?? "Write-only. Sealed in the browser; leave empty to keep the stored credentials.",

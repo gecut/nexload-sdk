@@ -10,13 +10,16 @@ const MESSAGES: Record<SealErrorCode, string> = {
   SEAL_PURPOSE_MISMATCH: "The sealed value was sealed for another purpose.",
 };
 
+/** Shared across separately bundled entry points (and package copies), unlike the class itself. */
+const BRAND = Symbol.for("@nexload-sdk/seal/SealError");
+
 /**
- * Duck type for a seal error: an `Error` named `SealError` whose `code` is a known code. Entry points
- * are bundled separately, so each holds its own SealError class; a plain prototype check would miss
- * an error thrown by another entry.
+ * Brand check for a seal error: an `Error` carrying the registry brand and a known `code`. Entry
+ * points are bundled separately, so each holds its own SealError class; a plain prototype check would
+ * miss an error thrown by another entry, and a name check would accept foreign errors.
  */
 function looksLikeSealError(value: unknown): boolean {
-  if (!(value instanceof Error) || value.name !== "SealError") return false;
+  if (!(value instanceof Error) || (value as { [BRAND]?: unknown })[BRAND] !== true) return false;
 
   const code = (value as { code?: unknown }).code;
 
@@ -35,6 +38,7 @@ export class SealError extends Error {
     super(MESSAGES[code], options);
     this.name = "SealError";
     this.code = code;
+    Object.defineProperty(this, BRAND, { value: true });
   }
 }
 

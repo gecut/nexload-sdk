@@ -3,6 +3,7 @@ import type { JSONFieldClientProps } from "payload";
 import { Button, FieldDescription, FieldError, useDocumentInfo, useField, useFormFields } from "@payloadcms/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { isSealError } from "../../core/errors.js";
 import { createSealer } from "../../seal/sealer.js";
 import {
   checkCredentialInputs,
@@ -38,6 +39,11 @@ type InputProps = {
 const SEAL_FAILED: CredentialIssue = {
   path: "",
   message: "This browser could not seal the credentials. Sealing needs WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+).",
+};
+
+const SEAL_KEY_MISCONFIGURED: CredentialIssue = {
+  path: "",
+  message: "The seal public key is misconfigured on the server. Contact the developer.",
 };
 
 /** One credential input, typed by its JSON Schema: checkbox, select, number or password. */
@@ -129,8 +135,8 @@ export function SealedCredentialsField({ path, field, publicKey, purpose, schema
       (token) => {
         if (current === run.current) setValue(token);
       },
-      () => {
-        if (current === run.current) setIssues([SEAL_FAILED]);
+      (error: unknown) => {
+        if (current === run.current) setIssues([isSealError(error) && error.code === "SEAL_KEY_INVALID" ? SEAL_KEY_MISCONFIGURED : SEAL_FAILED]);
       },
     );
   };

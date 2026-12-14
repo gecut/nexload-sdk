@@ -16,11 +16,17 @@ test("SealError carries code, name and a fixed message", () => {
   assert.ok(isSealError(error));
 });
 
-test("instanceof works on a duck-typed error from another bundle copy", () => {
-  const foreign = Object.assign(new Error("x"), { name: "SealError", code: "SEAL_INVALID" });
-  assert.ok(foreign instanceof SealError);
-  assert.ok(isSealError(foreign));
-  assert.ok(!(Object.assign(new Error("x"), { name: "SealError", code: "NOPE" }) instanceof SealError));
+test("instanceof works on a branded error from another bundle copy", () => {
+  const otherCopy = Object.assign(new Error("x"), { name: "SealError", code: "SEAL_INVALID" });
+  Object.defineProperty(otherCopy, Symbol.for("@nexload-sdk/seal/SealError"), { value: true });
+  assert.ok(otherCopy instanceof SealError);
+  assert.ok(isSealError(otherCopy));
+});
+
+test("an unbranded look-alike is not a SealError", () => {
+  const lookAlike = Object.assign(new Error("x"), { name: "SealError", code: "SEAL_INVALID" });
+  assert.ok(!(lookAlike instanceof SealError));
+  assert.ok(!isSealError(lookAlike));
   assert.ok(!isSealError({ name: "SealError", code: "SEAL_INVALID" }));
 });
 
