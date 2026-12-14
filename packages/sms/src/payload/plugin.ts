@@ -1,0 +1,41 @@
+import type { Plugin } from "payload";
+
+import { createPayloadEndpoints } from "@nexload-sdk/payload-operations/server";
+
+import { smsContract } from "../contract/index.js";
+import { createAccess, hasServiceToken } from "./access.js";
+import { messagesCollection } from "./collections/messages.js";
+import { providersCollection } from "./collections/providers.js";
+import { createOperationHandlers } from "./operations/index.js";
+import { resolveSmsOptions, type SmsPluginOptions } from "./options.js";
+import { SMS_RUNTIME_KEY } from "./runtime.js";
+
+export function smsPlugin(pluginOptions: SmsPluginOptions): Plugin {
+  const options = resolveSmsOptions(pluginOptions);
+  const access = createAccess(options);
+  const log = options.logger;
+
+  return (config) => {
+    const context = { access, providerTypes: options.providerTypes, templates: options.templates, sealPublicKey: options.sealPublicKey, logger: log };
+    const endpoints = createPayloadEndpoints({
+      operations: smsContract,
+      access: {
+        default: async ({ req, operation }) => {
+          if (await hasServiceToken(req, options.serviceToken)) return true;
+
+          log.warn({ event: "sms.service_token.rejected", operation: operation.name }, "SMS operation rejected: missing or wrong service token");
+
+          return false;
+        },
+      },
+      handlers: createOperationHandlers(options),
+    });
+
+    return {
+      ...config,
+      collections: [...(config.collections ?? []), providersCollection(context), messagesCollection(context)],
+      endpoints: [...(config.endpoints ?? []), ...endpoints],
+      custom: { ...config.custom, [SMS_RUNTIME_KEY]: { templates: options.templates, logger: log } },
+    };
+  };
+}
