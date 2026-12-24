@@ -64,6 +64,13 @@ test('an amount with letters is refused as a whole, never cut to its first digit
   assert.equal(view.state.value, null);
 });
 
+test('a money field mounted with an unreadable entry shows the word', async () => {
+  const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
+  const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, { value: UNREADABLE_ENTRY });
+  view.all(); // The input takes the value over in an effect after the first render.
+  assert.equal(view.find('input').props.value, UNREADABLE_ENTRY);
+});
+
 test('money cell safely handles invalid and overflowing values', async () => {
   const props = { currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, displayCurrency: 'IRR', display: {} };
   for (const cellData of [1.5, Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER, NaN, Infinity]) {

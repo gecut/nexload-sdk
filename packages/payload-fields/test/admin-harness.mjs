@@ -83,12 +83,13 @@ export async function mountAdmin(file, exportName, props, initial = {}) {
   const react = createReact();
   const modules = { "@payloadcms/ui": createUI(state), react: react.hooks };
   const mount = mounts.push(modules) - 1;
-  const source = readFileSync(new URL(`../dist/admin/${file}.js`, import.meta.url), "utf8")
+  const built = new URL(`../dist/admin/${file}.js`, import.meta.url);
+  const source = readFileSync(built, "utf8")
     .replace('import "react-day-picker/style.css";', "")
     .replace(/from "([^"]+)"/g, (_, specifier) => {
       const url = specifier in modules
         ? stubModule(mount, specifier, Object.keys(modules[specifier]))
-        : import.meta.resolve(specifier);
+        : specifier.startsWith(".") ? new URL(specifier, built).href : import.meta.resolve(specifier);
 
       return `from ${JSON.stringify(url)}`;
     });

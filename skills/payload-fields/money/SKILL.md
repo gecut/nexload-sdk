@@ -54,7 +54,7 @@ Read money source/Admin component, tests, package README/export map, target fiel
 
 ## Security and edge cases
 
-Reject unsafe integers, float storage, implicit/double conversion, conflicting native Payload min/max overrides, and unreviewed currency changes. `parseMoneyToMinorUnits` does not enforce `allowNegative`; field validation does. Partial invalid Admin text may temporarily be a string so server validation must remain authoritative.
+Reject unsafe integers, float storage, implicit/double conversion, conflicting native Payload min/max overrides, and unreviewed currency changes. `parseMoneyToMinorUnits` does not enforce `allowNegative`; field validation does. The Admin input sends `UNREADABLE_ENTRY` in place of a text it cannot parse, never the text itself, so server validation must remain authoritative.
 
 ## Verification
 
