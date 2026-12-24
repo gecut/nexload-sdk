@@ -42,6 +42,13 @@ test('Jalali date cell forwards Payload cell props', async () => {
   assert.equal(result.props.link, true);
   assert.equal(result.props.linkURL, '/item');
   assert.equal(result.props.onClick, onClick);
+
+  const cell = (field) => JalaliDateCell({ cellData: '2026-12-23T11:00:00.000Z', display: { timeStyle: 'short' }, field }).props;
+  const dated = cell({ name: 'createdAt', type: 'date', admin: { className: 'x' } });
+  assert.deepEqual(dated.field, { name: 'createdAt', type: 'text', admin: { className: 'x' } });
+  assert.equal(dated.cellData, '۲ دی ۱۴۰۵، ۱۴:۳۰');
+  // A consumer that already passes a text field as a workaround keeps working.
+  assert.deepEqual(cell({ name: 'createdAt', type: 'text', admin: {} }).field, { name: 'createdAt', type: 'text', admin: {} });
 });
 
 test('Jalali date field keeps validation callback stable between unchanged renders', () => {
