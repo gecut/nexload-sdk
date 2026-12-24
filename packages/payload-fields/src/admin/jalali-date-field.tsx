@@ -98,7 +98,7 @@ export const JalaliDateFieldComponent = ({
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const calendar = useRef<HTMLDivElement>(null);
-  const scrollDelay = useRef(0);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const openingClicksGoOn = useRef(false);
   const lastActionWasTouch = useRef(false);
   const validate = useCallback(
@@ -142,19 +142,11 @@ export const JalaliDateFieldComponent = ({
     window.addEventListener("keydown", closeOnEscape, { capture: true, });
 
     return () => {
+      clearTimeout(scrollTimer.current);
       window.removeEventListener("keydown", closeOnEscape, { capture: true, });
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("focusin", closeOutside);
     };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    // The calendar can open below the edge of the window.
-    const timer = setTimeout(() => calendar.current?.scrollIntoView({ block: "nearest", }), scrollDelay.current);
-
-    return () => clearTimeout(timer);
   }, [open]);
 
   // An unreadable text must not cost the day or the time that the field already had.
@@ -178,17 +170,22 @@ export const JalaliDateFieldComponent = ({
   const calendarId = `${inputId}-calendar`;
   const hasCalendar = appearance !== "timeOnly";
 
-  const openCalendar = (delay: number) => {
+  const openCalendar = () => {
     if (open || !hasCalendar || locked) return;
-    scrollDelay.current = delay;
     openingClicksGoOn.current = true;
     lastActionWasTouch.current = false;
     setBrowsed(null);
     setOpen(true);
   };
 
-  // The calendar can come under the pointer, for example at the end of a slow triple click on the input. That click
-  // would then choose a day, or take the focus there. `detail` counts them; a new click starts at one.
+  // The calendar can open below the edge of the window.
+  const scrollToCalendar = (delay: number) => {
+    clearTimeout(scrollTimer.current);
+    scrollTimer.current = setTimeout(() => calendar.current?.scrollIntoView({ block: "nearest", }), delay);
+  };
+
+  // If the calendar comes under the pointer in the middle of a double or triple click on the input, the next click
+  // would choose a day, or take the focus there. `detail` counts them; a new click starts at one.
   const isOpeningClick = ({ detail, }: MouseEvent) => {
     if (detail <= 1) openingClicksGoOn.current = false;
 
@@ -252,10 +249,15 @@ export const JalaliDateFieldComponent = ({
                 setDraft({ text: input, value: next, });
                 setValue(next);
               }}
-              // Before a double click is over, the page must not move: its second click would land on something else.
-              onClick={() => openCalendar(DOUBLE_CLICK_MS)}
+              onClick={() => {
+                openCalendar();
+                // While a double or triple click goes on, the page must not move: the next click would land on something else.
+                scrollToCalendar(DOUBLE_CLICK_MS);
+              }}
               onKeyDown={(event) => {
-                if (event.key === "ArrowDown") openCalendar(0);
+                if (event.key !== "ArrowDown") return;
+                openCalendar();
+                scrollToCalendar(0);
               }}
               placeholder={pattern}
               readOnly={locked}

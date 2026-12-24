@@ -158,6 +158,21 @@ test("a calendar that a click opens scrolls into view once, after a double click
   assert.equal(scrolled.length, 1);
 });
 
+test("every further click on the input puts the scroll off, so a slow triple click stays on the input", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  const scrolled = watchScroll(view);
+  const { onClick } = view.find("input").props;
+  for (let click = 2; click <= 3; click++) {
+    mock.timers.tick(300);
+    onClick();
+  }
+  mock.timers.tick(499);
+  assert.deepEqual(scrolled, []);
+  mock.timers.tick(1);
+  assert.equal(scrolled.length, 1);
+});
+
 test("a calendar that a key opens scrolls into view at once", async () => {
   const view = await mountDate("dayOnly");
   view.find("input").props.onKeyDown({ key: "ArrowDown" });
