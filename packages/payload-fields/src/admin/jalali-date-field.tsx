@@ -210,6 +210,7 @@ export const JalaliDateFieldComponent = ({
 
                 const currentDay = appearance === "timeOnly" ? dateText ?? formatJalaliPattern(new Date(), dateFormat, { timeZone, }) : null;
                 const next = parseInput(input, appearance, timeZone, currentDay) ?? UNREADABLE_ENTRY;
+
                 if (next !== UNREADABLE_ENTRY) setBrowsed(null);
 
                 setDraft({ text: input, value: next, });
