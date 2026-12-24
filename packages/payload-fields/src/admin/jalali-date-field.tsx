@@ -27,6 +27,7 @@ import type { JalaliPickerAppearance } from "../date/picker-types";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
 import { toStoredJalaliInstant } from "../date/index";
 import { resolveLanguage, t } from "../i18n/messages";
+import { DOUBLE_CLICK_MS } from "../internal/double-click";
 import { fieldLabel } from "../internal/field-label";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 
@@ -102,6 +103,7 @@ export const JalaliDateFieldComponent = ({
   const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const openedAt = useRef(0);
   const lastActionWasTouch = useRef(false);
   const validate = useCallback(
     (currentValue: string | null | undefined) => currentValue === UNREADABLE_ENTRY ? invalidMessage : true,
@@ -173,6 +175,7 @@ export const JalaliDateFieldComponent = ({
 
   const openCalendar = () => {
     if (open || !hasCalendar || locked) return;
+    openedAt.current = Date.now();
     setBrowsed(null);
     setOpen(true);
   };
@@ -183,6 +186,8 @@ export const JalaliDateFieldComponent = ({
   };
 
   const chooseDay = (date: Date) => {
+    // A calendar that scrolled into view can be under the pointer, and a double click on the input would choose a day.
+    if (Date.now() - openedAt.current < DOUBLE_CLICK_MS) return;
     setDraft(null);
     const picked = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
     setValue(toStoredJalaliInstant({ ...picked, hour: parts?.hour, minute: parts?.minute, }, appearance, timeZone));
