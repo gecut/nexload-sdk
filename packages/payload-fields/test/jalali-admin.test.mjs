@@ -150,7 +150,7 @@ const showCalendar = (view, top, { innerHeight = 900, position = "absolute" } = 
   return side;
 };
 
-test("the calendar opens below the input when it fits there, otherwise on the side with more room", async () => {
+test("the calendar opens below the input when it fits there, otherwise above", async () => {
   for (const [top, side, room] of [
     [100, "below", "below"],
     [452, "below", "just enough below, with the space of the consumer"],
@@ -163,11 +163,12 @@ test("the calendar opens below the input when it fits there, otherwise on the si
   }
 });
 
-test("a calendar that fits on no side opens above only when there is more room", async () => {
-  for (const [top, side] of [[129, "below"], [130, "below"], [131, "above"]]) {
+test("a calendar that fits on no side opens below, where the page can scroll to it", async () => {
+  // It needs 408 px. In this window there is more room above in every row.
+  for (const [top, side] of [[300, "below"], [407, "below"], [408, "above"]]) {
     const view = await mountDate("dayOnly");
     open(view);
-    assert.equal(showCalendar(view, top, { innerHeight: 300 }), side);
+    assert.equal(showCalendar(view, top, { innerHeight: 500 }), side);
   }
 });
 

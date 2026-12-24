@@ -62,14 +62,18 @@ function lastCalendarMonth (stored: JalaliDay | undefined, yearsAhead: number, t
     : { year: lastYear, month: 12, day: 1, });
 }
 
-/** Where the calendar has room in the window. Expects it below the input, so the space that a consumer puts between counts. */
+/**
+ * Above the input only when the calendar fits there and not below. When it fits nowhere it stays below: the page can scroll
+ * to what is below the window, but not to what is above its own beginning.
+ * Expects the calendar below the input, so the space that a consumer puts between counts.
+ */
 function calendarSide (input: HTMLElement, calendar: HTMLElement): CalendarSide {
   // In the flow of the page the calendar always follows the input.
   if (getComputedStyle(calendar).position === "static") return "below";
   const { top, bottom, } = input.getBoundingClientRect();
-  const fitsBelow = calendar.getBoundingClientRect().bottom <= window.innerHeight;
+  const end = calendar.getBoundingClientRect().bottom;
 
-  return !fitsBelow && top > window.innerHeight - bottom ? "above" : "below";
+  return end > window.innerHeight && end - bottom <= top ? "above" : "below";
 }
 
 function parseInput (
