@@ -125,6 +125,20 @@ test("a click or the down arrow opens the calendar", async () => {
   }
 });
 
+test("a calendar that opens scrolls into view, once and only as far as needed", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  const scrolled = [];
+  const { ref } = byClass(view, "calendar").props;
+  ref({ scrollIntoView: (options) => { scrolled.push(options); } });
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
+
+  // React calls a ref again only when it is another function.
+  view.find(DayPicker).props.onMonthChange(new Date(2025, 11, 22, 12));
+  assert.equal(byClass(view, "calendar").props.ref, ref);
+  ref(null);
+});
+
 test("a time has no calendar", async () => {
   const view = await mountDate("timeOnly");
   for (const name of ["role", "aria-haspopup", "aria-expanded", "aria-controls"]) {

@@ -82,6 +82,12 @@ function parseInput (
     : parsed.toISOString();
 }
 
+// The calendar can open below the edge of the window. Outside the component this ref stays the same function,
+// so React calls it only when the calendar appears.
+function revealCalendar (calendar: HTMLDivElement | null): void {
+  calendar?.scrollIntoView({ block: "nearest", });
+}
+
 export const JalaliDateFieldComponent = ({
   field, path: providedPath, appearance, display, timeZone = display.timeZone ?? TEHRAN_TIME_ZONE,
   calendarYearsAhead = 0, readOnly: readOnlyProp,
@@ -240,6 +246,7 @@ export const JalaliDateFieldComponent = ({
                 aria-label={t(lang, "ui.calendar")}
                 className="jalali-date-field__calendar"
                 id={calendarId}
+                ref={revealCalendar}
                 role="dialog"
                 style={{
                   position: "var(--jalali-date-calendar-position, absolute)" as "absolute",

@@ -9,7 +9,7 @@
 
 ## Calendar
 
-- The calendar is closed at first. A click on the input or `ArrowDown` opens it; focus alone does not.
+- The calendar is closed at first. A click on the input or `ArrowDown` opens it; focus alone does not. When it opens outside the visible area, the page or the drawer scrolls just far enough to show it; the focus stays in the input.
 - A chosen day sets the value, closes the calendar and returns the focus to the input. `Escape` also returns the focus, and neither a drawer around the form nor its focus trap hears it: while the calendar is open, the field listens on `window` in the capture phase. A click or the focus outside closes it.
 - An open calendar shows the month of the last readable date and follows it while somebody types. The arrows and the dropdowns count until the date changes or the calendar opens again.
 - A second click on the chosen day keeps the date. Only the clear button or an empty input gives `null`.

@@ -148,7 +148,7 @@ For Admin CSS, the text has the class `slug-field-component__text`.
 
 ### Jalali calendar (`calendarYearsAhead`)
 
-The calendar opens on a click or with the down arrow key, and ends with the current Jalali year. `calendarYearsAhead` offers later years; it does not limit typed dates (use `max` for that):
+The calendar opens on a click or with the down arrow key, scrolls into view when it opens below the edge of the window, and ends with the current Jalali year. `calendarYearsAhead` offers later years; it does not limit typed dates (use `max` for that):
 
 ```ts
 jalaliDateField({ name: "deadline", pickerAppearance: "dayAndTime", calendarYearsAhead: 1 });

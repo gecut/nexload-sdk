@@ -18,6 +18,7 @@
 ## Calendar
 
 - closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
+- opening it at the lower edge scrolls it into view, in a page and in a drawer; nothing moves when it is visible already or shows another month;
 - a chosen day sets the value, closes it and returns the focus;
 - `Escape` closes an open calendar and stops the event before a capture listener on `document` (the focus trap of a drawer) hears it; when closed it does nothing, so a drawer still closes;
 - a click between the buttons (a weekday heading) keeps the focus in the calendar, so `Escape` still closes the calendar and not the drawer;
