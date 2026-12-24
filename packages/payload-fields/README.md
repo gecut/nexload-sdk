@@ -129,7 +129,7 @@ Register `payloadFieldsPlugin()` in `payload.config.ts` if clients submit money 
 
 ### Slug button and follow rule (`labels`, `regenerateOnSourceChange`)
 
-The Admin shows the slug as text with one button. The button opens the input, and there it builds the slug from the source. Typing or building takes the lock off, so the new slug survives the save and no longer follows the source. `labels` names the two actions.
+The Admin shows the slug as text with one button. The button opens the input, and there it builds the slug from the source; it is switched off while the source gives no slug, for example an empty title. Typing or building takes the lock off, so the new slug survives the save and no longer follows the source. `labels` names the two actions.
 
 A new document always builds its slug. Later, a locked slug follows its source, unless `regenerateOnSourceChange` is `false` or a function that returns `false`. The function gets the document as it was before the save (the latest draft):
 

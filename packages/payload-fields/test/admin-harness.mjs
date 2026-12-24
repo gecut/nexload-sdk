@@ -83,7 +83,7 @@ function createUI(state) {
     },
     useForm: () => ({
       dispatchFields: dispatch,
-      getDataByPath: (path) => path.split(".").reduce((node, key) => node?.[key], state.data),
+      getDataByPath: (path) => state.fields[path]?.value,
     }),
     useFormFields: (select) => select([state.fields, dispatch]),
     useTranslation: () => ({ i18n: { language: state.language ?? "fa" } }),
@@ -98,7 +98,7 @@ const flatten = (node) => Children.toArray(node).flatMap((child) =>
  * Every `all()` or `find()` renders the component once; child components are not rendered.
  */
 export async function mountAdmin(file, exportName, props, initial = {}) {
-  const state = { value: undefined, field: {}, data: {}, fields: {}, dispatched: [], ...initial };
+  const state = { value: undefined, field: {}, fields: {}, dispatched: [], ...initial };
   const react = createReact();
   const modules = { "@payloadcms/ui": createUI(state), react: react.hooks };
   const mount = mounts.push(modules) - 1;

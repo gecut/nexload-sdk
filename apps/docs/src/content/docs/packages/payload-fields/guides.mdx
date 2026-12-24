@@ -43,7 +43,7 @@ const fields = [
 - An unlocked slug never follows the source.
 
 ### Slug in the Admin Form
-- The slug is plain text (`—` when it is empty) with one button. The button opens the input, and there it builds the slug from the source field, or asks the `generator`. An empty source changes nothing.
+- The slug is plain text (`—` when it is empty) with one button. The button opens the input, and there it builds the slug from the source field, or asks the `generator`. While the source is empty, that button is switched off.
 - Typing a slug or building it sets `slugLock` to `false`, so the server keeps the new slug.
 - `labels` names the two actions: `{ change: { fa, en }, generate: { fa, en } }`. Each one is optional.
 - A read-only field shows the text without a button.

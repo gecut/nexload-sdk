@@ -41,7 +41,7 @@ It does not lowercase Latin, guarantee non-empty output, check uniqueness, resol
 
 ## Admin control
 
-The field starts closed, whatever lock is stored: the slug as text (`slug-field-component__text`, `—` when empty) and one button. The first click only opens the input, and for 500 ms after it the button does nothing, so a double click cannot change the slug. After that the button builds the slug from the source, with `formatSlug` in the browser or with the registered `generator`. A source that gives no slug changes nothing.
+The field starts closed, whatever lock is stored: the slug as text (`slug-field-component__text`, `—` when empty) and one button. The first click only opens the input, and for 500 ms after it the button does nothing, so a double click cannot change the slug. After that the button builds the slug from the source, with `formatSlug` in the browser or with the registered `generator`. While the source gives no slug (empty, or without a letter or digit), the button that builds it is switched off; the button that opens the input is not.
 
 Typing and building set the lock to false, and it stays false. With an active lock and an unchanged source the server would return the stored slug, and the new one would be lost.
 

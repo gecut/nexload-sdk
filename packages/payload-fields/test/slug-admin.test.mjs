@@ -8,14 +8,14 @@ const change = "تغییر لینک";
 const generate = "ساخت خودکار از عنوان";
 const unlock = { type: "UPDATE", path: "slugLock", value: false };
 
-const mountSlug = (state = {}, props = {}) => mountAdmin("slug-field", "SlugFieldComponent", {
+const mountSlug = ({ title = "کلاه نمدی", fields = { slugLock: { value: true } }, ...state } = {}, props = {}) => mountAdmin("slug-field", "SlugFieldComponent", {
   field: { name: "slug", label: "لینک", required: true, admin: { description: "نشانی این صفحه در سایت" } },
   labels: { change: { fa: change, en: "Change link" }, generate: { fa: generate, en: "Build from the title" } },
   lockName: "slugLock",
   path: "slug",
   source: "title",
   ...props,
-}, { value: "کهنه", data: { title: "کلاه نمدی" }, fields: { slugLock: { value: true } }, ...state });
+}, { value: "کهنه", fields: { title: { value: title }, ...fields }, ...state });
 
 const text = (view) => view.all().find((element) => element.props.className === "slug-field-component__text")?.props.children;
 const buttons = (view) => view.all().filter((element) => element.type.name === "Button");
@@ -146,14 +146,33 @@ test("the second click of a double click changes nothing", async () => {
   assert.equal(view.state.value, "کلاه-نمدی");
 });
 
-test("a title without a letter or digit changes nothing", async () => {
-  for (const title of ["", "  ", null, undefined, "!!!"]) {
-    const view = await mountSlug({ data: { title } });
-    open(view);
-    press(view);
-    assert.equal(view.state.value, "کهنه");
-    assert.deepEqual(view.state.dispatched, []);
+test("a title without a letter or digit switches off only the button that builds the slug", async () => {
+  for (const title of ["", "  ", null, "!!!"]) {
+    for (const generator of [undefined, "ai"]) {
+      const view = await mountSlug({ title }, { generator });
+      assert.equal(buttons(view)[0].props.disabled, false); // The slug can still be typed.
+      open(view);
+      assert.deepEqual(names(view), [generate]);
+      assert.equal(buttons(view)[0].props.disabled, true);
+      press(view);
+      assert.equal(view.state.value, "کهنه");
+      assert.deepEqual(view.state.dispatched, []);
+
+      view.state.fields = fieldReducer(view.state.fields, { type: "UPDATE", path: "title", value: "کلاه" });
+      assert.equal(buttons(view)[0].props.disabled, false);
+    }
   }
+  const view = await mountSlug({ fields: { title: undefined, slugLock: { value: true } } });
+  open(view);
+  assert.equal(buttons(view)[0].props.disabled, true);
+});
+
+test("the button reads a source in a group", async () => {
+  const view = await mountSlug({ fields: { "seo.title": { value: "کلاه" }, slugLock: { value: true } } }, { source: "seo.title" });
+  open(view);
+  assert.equal(buttons(view)[0].props.disabled, false);
+  press(view);
+  assert.equal(view.state.value, "کلاه");
 });
 
 test("a generator on the server returns the slug", async (t) => {

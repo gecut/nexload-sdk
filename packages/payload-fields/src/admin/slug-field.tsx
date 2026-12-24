@@ -18,6 +18,10 @@ type Props = { source: string, lockName: string, generator?: string, labels?: Sl
 // The button that builds the slug takes the place of the one that opens it, so a double click would press both.
 const DOUBLE_CLICK_MS = 500;
 
+function slugOfSource (sourceValue: unknown): string {
+  return typeof sourceValue === "string" ? formatSlug(sourceValue) : "";
+}
+
 export const SlugFieldComponent = ({
   field, path: providedPath, source, lockName, generator, labels, readOnly: readOnlyProp,
 }: TextFieldClientProps & Props) => {
@@ -41,6 +45,8 @@ export const SlugFieldComponent = ({
   // A late autosave answer keeps the mark of the changed slug, a form that is filled again loses it.
   // Like the server: everything except false is an active lock.
   const lockedAfterChange = useFormFields(([fields]) => Boolean(fields[path]?.isModified) && fields[lockPath]?.value !== false);
+  // A boolean, like the selector above: what somebody types in other fields changes nothing here.
+  const nothingToBuild = useFormFields(([fields]) => editing && !slugOfSource(fields[source]?.value));
 
   useEffect(() => {
     if (editing) inputRef.current?.focus();
@@ -85,7 +91,7 @@ export const SlugFieldComponent = ({
   const generate = () => {
     if (Date.now() - openedAt.current < DOUBLE_CLICK_MS) return;
     const sourceValue: unknown = getDataByPath(source);
-    const slug = typeof sourceValue === "string" ? formatSlug(sourceValue) : "";
+    const slug = slugOfSource(sourceValue);
 
     if (!slug) return;
     if (generator) void requestSlug(sourceValue as string);
@@ -113,7 +119,7 @@ export const SlugFieldComponent = ({
           <Button
             // "Edit" alone does not say what it edits.
             aria-label={!editing && !changeText && label ? `${t(lang, "ui.edit")} ${label}` : undefined}
-            buttonStyle="none" disabled={disabled || busy} onClick={editing ? generate : openInput}
+            buttonStyle="none" disabled={disabled || busy || nothingToBuild} onClick={editing ? generate : openInput}
             type="button"
           >
             {editing ? labels?.generate?.[lang] ?? t(lang, "ui.generateSlug") : changeText ?? t(lang, "ui.edit")}
