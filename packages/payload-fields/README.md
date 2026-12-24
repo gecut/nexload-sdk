@@ -127,6 +127,25 @@ Register `payloadFieldsPlugin()` in `payload.config.ts` if clients submit money 
 | `iranAddressField(options)` | `group` | Province, city, line, postalCode, recipient | Native group with 31 provinces |
 | `searchKeyField(options)` | `text` | Normalized Persian search key (`toSearchIndexText` of `sources`) | Hidden, read-only, indexed |
 
+### Slug button and follow rule (`labels`, `regenerateOnSourceChange`)
+
+The Admin shows the slug as text with one button. The button opens the input, and there it builds the slug from the source. Typing or building takes the lock off, so the new slug survives the save and no longer follows the source. `labels` names the two actions.
+
+A new document always builds its slug. Later, a locked slug follows its source, unless `regenerateOnSourceChange` is `false` or a function that returns `false`. The function gets the document as it was before the save (the latest draft):
+
+```ts
+...slugField({
+  source: "title",
+  regenerateOnSourceChange: (storedDocument) => !storedDocument.publishedAt,
+  labels: {
+    change: { fa: "تغییر لینک", en: "Change link" },
+    generate: { fa: "ساخت خودکار از عنوان", en: "Build from the title" },
+  },
+}),
+```
+
+For Admin CSS, the text has the class `slug-field-component__text`.
+
 ### Jalali calendar (`calendarYearsAhead`)
 
 The calendar opens on a click or with the down arrow key, and ends with the current Jalali year. `calendarYearsAhead` offers later years; it does not limit typed dates (use `max` for that):
@@ -210,7 +229,7 @@ For large tables in production, create the index with `CREATE INDEX CONCURRENTLY
 | Subpath | Key exports | Summary |
 | --- | --- | --- |
 | `@nexload-sdk/payload-fields` | All field factories, `withJalaliTimestamps`, `payloadFieldsPlugin`, `PAYLOAD_FIELDS_PLUGIN_ORDER`, `UNREADABLE_ENTRY`, `IRR`, `IRT`, `resolveCurrency`, `parseMoneyToMinorUnits`, `formatMoney`, `formatJalaliDate`, `toStoredJalaliInstant`, and option types | Main server/config entry |
-| `@nexload-sdk/payload-fields/slug` | `slugField`, `formatSlug`, `SlugFieldOptions`, `SlugFieldResult` | Standalone slug factory & formatter |
+| `@nexload-sdk/payload-fields/slug` | `slugField`, `formatSlug`, `SlugFieldOptions`, `SlugFieldResult`, `SlugFollowRule` | Standalone slug factory & formatter |
 | `@nexload-sdk/payload-fields/search` | `searchKeyField`, `SearchKeyFieldOptions` | Hidden indexed Persian search key field |
 | `@nexload-sdk/payload-fields/date` | `jalaliDateField`, `jalaliDateRangeField`, `withJalaliTimestamps`, `toStoredJalaliInstant`, `formatJalaliDate` | Standalone Jalali date utilities |
 | `@nexload-sdk/payload-fields/money` | `moneyField`, `IRR`, `IRT`, `resolveCurrency`, `parseMoneyToMinorUnits`, `formatMoney` | Standalone money field & helpers |

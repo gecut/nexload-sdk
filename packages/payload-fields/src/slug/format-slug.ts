@@ -2,11 +2,14 @@ import type { FieldHook } from "payload";
 
 import { slugify } from "@nexload-sdk/persian/text";
 
+/** Whether a locked slug follows its source; a function is asked with the document as it was before the save. */
+export type SlugFollowRule = boolean | ((storedDocument: Record<string, unknown>) => boolean);
+
 export type SlugHookOptions = {
   name: string
   lockName: string
   source: string
-  regenerateOnSourceChange: boolean
+  regenerateOnSourceChange: SlugFollowRule
 };
 
 function getPath (
@@ -32,6 +35,10 @@ function hasPath (
 
     return true;
   });
+}
+
+function followsSource (rule: SlugFollowRule, storedDocument: Record<string, unknown> = {}): boolean {
+  return typeof rule === "function" ? rule(storedDocument) : rule;
 }
 
 export const formatSlug: (value: string) => string = slugify;
@@ -64,7 +71,7 @@ export const formatSlugHook = (options: SlugHookOptions): FieldHook => ({
       originalDoc, options.source
     );
 
-  if (lock !== false && typeof source === "string" && source.trim() && (operation === "create" || (options.regenerateOnSourceChange && sourceChanged))) {
+  if (lock !== false && typeof source === "string" && source.trim() && (operation === "create" || (sourceChanged && followsSource(options.regenerateOnSourceChange, originalDoc)))) {
     return formatSlug(source);
   }
 

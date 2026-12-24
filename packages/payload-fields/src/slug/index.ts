@@ -3,7 +3,7 @@ import type { CheckboxField, FieldHook, TextField, TextFieldSingleValidation } f
 import { text } from "payload/shared";
 
 import { assertProtected } from "../internal/protect";
-import { formatSlugHook } from "./format-slug";
+import { formatSlugHook, type SlugFollowRule } from "./format-slug";
 
 export type SlugFieldOptions = {
   unique?: boolean
@@ -11,7 +11,9 @@ export type SlugFieldOptions = {
   lockName?: string
   source?: string
   generator?: string
-  regenerateOnSourceChange?: boolean
+  regenerateOnSourceChange?: SlugFollowRule
+  /** Texts of the one button in the Admin: `change` opens the slug, `generate` builds it from the source. */
+  labels?: { change?: { fa: string, en: string }, generate?: { fa: string, en: string } }
   overrides?: { slug?: Partial<TextField>, lock?: Partial<CheckboxField> }
 };
 
@@ -74,7 +76,7 @@ export function slugField (options: SlugFieldOptions = {}): SlugFieldResult {
         ...slugOverrides.admin?.components,
         Field: {
           path: "@nexload-sdk/payload-fields/admin/slug-field#SlugFieldComponent",
-          clientProps: { source, lockName, generator: options.generator, },
+          clientProps: { source, lockName, generator: options.generator, ...(options.labels ? { labels: options.labels, } : {}), },
         },
       },
     },

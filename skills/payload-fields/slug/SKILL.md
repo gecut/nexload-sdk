@@ -47,7 +47,7 @@ Read `src/slug/index.ts`, `format-slug.ts`, `src/admin/slug-field.tsx`, `src/plu
 - `slugField` returns `[slug, lock]` and must be spread into collection fields.
 - Lock localization exactly matches slug localization; it is not inferred from the source.
 - Lock is active unless its resolved value is exactly false.
-- Locked create/update derives from a non-empty changed source; clearing preserves the previous slug.
+- Locked create derives from a non-empty source; locked update does so only for a changed source, when the follow rule (`regenerateOnSourceChange`) allows it. Clearing preserves the previous slug.
 - Unlocked manual strings are normalized; package normalization runs last.
 - Generator implementation and request stay server-side; client props contain only the key.
 - Endpoint checks auth before access, resolves own registered keys only, and normalizes final output.

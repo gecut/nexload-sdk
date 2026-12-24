@@ -16,6 +16,9 @@
 - locked update regenerates only on source change;
 - unchanged source preserves prior slug;
 - `regenerateOnSourceChange: false` preserves prior slug;
+- a follow rule gets the stored document, also when this save sets the field that the rule reads;
+- a follow rule is not asked on create, without the lock, or with an unchanged or cleared source;
+- a document that saved itself before it had a source gets its slug with the source;
 - empty-string, null, and explicit undefined clearing preserve exact custom prior slug;
 - unlocked manual string normalizes;
 - dot-path source reads data/originalDoc correctly;
@@ -39,4 +42,4 @@ Cover Persian/Arabic letter variants, Persian/Arabic digits, diacritics, Unicode
 
 ## Admin
 
-Test locked read-only text, sibling lock toggle, generator disabled states, request URL/body, busy reset, non-2xx/malformed response feedback, read-only behavior, localization, and nested field paths. Add one real Payload Admin browser smoke after component tests.
+Test the closed text, the one button and its labels, that opening changes neither value nor lock, that typing and building set the value and take the sibling lock off, an empty source, a saving form, error/description/required display, request URL/body, busy reset, non-2xx/malformed response feedback, read-only behavior, localization, and nested field paths. Add one real Payload Admin browser smoke after component tests.

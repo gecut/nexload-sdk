@@ -20,12 +20,14 @@ Slug localization is enabled only by `overrides.slug.localized === true`. Lock l
 Lock is active unless the resolved lock value is exactly false.
 
 - create + locked + non-empty string source: return normalized source;
-- update + locked + source changed + non-empty + regeneration enabled: regenerate;
+- update + locked + source changed + non-empty + the follow rule says yes: regenerate;
 - update + locked otherwise: preserve previous slug;
 - source changed to empty string or null: preserve previous slug;
-- regeneration disabled: preserve previous locked slug on source edits;
+- the follow rule says no: preserve previous locked slug on source edits;
 - unlocked + string manual value: normalize the manual value;
 - unlocked + non-string: return unchanged.
+
+The follow rule is `regenerateOnSourceChange` (type `SlugFollowRule`, default `true`): a boolean, or a function of the stored document. The function gets the whole document as it was before the save (the latest draft), not the incoming data, and must return its answer synchronously. It is asked only on an update with an active lock and a changed, non-empty source. Create always builds the slug.
 
 Dot-path source lookup works on `data` and `originalDoc`. Explicitly present null/undefined is a clear, not fallback to the old source.
 
@@ -37,6 +39,14 @@ Consumer `beforeValidate` hooks run first; package synchronization/normalization
 
 It does not lowercase Latin, guarantee non-empty output, check uniqueness, resolve collisions, or enforce reserved words. Implement those separately with explicit persistence/access semantics.
 
+## Admin control
+
+The field starts closed, whatever lock is stored: the slug as text (`slug-field-component__text`, `—` when empty) and one button. The first click only opens the input. After that the button builds the slug from the source, with `formatSlug` in the browser or with the registered `generator`. A source that gives no slug changes nothing.
+
+Typing and building set the lock to false, and it stays false. With an active lock and an unchanged source the server would return the stored slug, and the new one would be lost.
+
+`labels: { change?: { fa, en }, generate?: { fa, en } }` names the two actions. Only `labels`, `source`, `lockName` and the generator key reach client props; the follow rule stays on the server.
+
 ## Nested Admin caveat
 
-The lock path is sibling-relative to the slug field. Admin generator source uses `getDataByPath(source)` as supplied and is not automatically parent-relative. Test nested collection/group/array paths in the real form.
+The lock path is sibling-relative to the slug field. The Admin button reads its source with `getDataByPath(source)` as supplied, which is not automatically parent-relative. Test nested collection/group/array paths in the real form.
