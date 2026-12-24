@@ -10,7 +10,7 @@
 - the clear button calls `setValue(null)`; a second click on the chosen day does not clear;
 - `readOnly` shows text (or `—`) without input, calendar and clear button;
 - `disabled` from `useField` (loading, saving) keeps the input as read-only and does not open the calendar;
-- label targets a real input.
+- label targets a real input; with `readOnly` its target is the text.
 
 ## Calendar
 
@@ -33,7 +33,7 @@
 
 - Persian versus Latin digits affect digits only;
 - timezone changes formatted output without mutating storage;
-- null/invalid field display is empty;
+- null/invalid field display is empty, and an em dash with `readOnly`;
 - null/invalid cell display is an em dash;
 - timezone/control mismatch is either prevented or documented.
 
