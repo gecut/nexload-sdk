@@ -78,7 +78,7 @@ Domain-specific skills for building robust enterprise CMS solutions with Payload
   * Builds reusable semantic field factories with validation hooks, database indexing, and custom Admin UI controls.
 
 * **`payload-fields-slug`** (`--skill payload-fields-slug`)
-  * Creates managed, collision-resistant Unicode slugs for internationalized content with lock/unlock modes.
+  * Creates managed, collision-resistant Unicode slugs for internationalized content that follow their source until an editor changes them.
 
 * **`payload-fields-jalali-date`** (`--skill payload-fields-jalali-date`)
   * Manages Persian/Jalali solar calendar dates, formatting, and dual-calendar storage in Payload CMS.

@@ -15,7 +15,7 @@ Production-grade semantic field factories and Admin integrations for Payload CMS
 
 `@nexload-sdk/payload-fields` provides production-hardened semantic field factories, Admin UI integrations, and validation for Payload CMS 3:
 
-1. **Managed Unicode Slugs**: Collision-resistant (`-2`, `-3`), multi-lingual slug generation with an automatic lock toggle.
+1. **Managed Unicode Slugs**: Collision-resistant (`-2`, `-3`), multi-lingual slug generation that follows its source until someone changes the slug.
 2. **Jalali Solar Dates & Ranges**: ISO datetime storage with interactive Persian Solar calendar datepickers and list cells (`Asia/Tehran` noon storage for date-only modes).
 3. **Safe-Integer Money Fields**: Floating-point-free financial storage in integer minor units (Rials, Tomans) with formatted Admin UI inputs and currency conversion.
 4. **Iranian Identity & Contact**: Checksum-validated national codes, legal IDs, postal codes, landlines, and mobile numbers (national or E.164 format).
@@ -83,7 +83,7 @@ pnpm add @nexload-sdk/payload-schema zod
 | **Payload CMS** | `>=3.85.0 <4.0.0` | Core headless CMS |
 | **React / React-DOM** | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Matches Payload 3 Admin UI runtime |
 | **Module Format** | ESM only | Server & Admin Import Map safe |
-| **Optional Peers** | `@nexload-sdk/payload-schema` `>=2.0.0 <4.0.0`, `zod` `>=4.1.0 <5.0.0` | Only needed when importing `./schema` |
+| **Optional Peers** | `@nexload-sdk/payload-schema` `>=3.0.0`, `zod` `>=4.1.0 <5.0.0` | Only needed when importing `./schema` |
 
 ***
 
@@ -95,7 +95,7 @@ pnpm add @nexload-sdk/payload-schema zod
 
 * Slugs are unique by default (`unique: true`). Top-level slug collisions automatically receive numeric suffixes (`-2`, `-3`) in the active locale.
 * **Scope note:** Slug uniqueness collision resolution only applies to top-level slug fields. Slugs placed inside arrays or groups receive character formatting only.
-* `slugLock` defaults to `true`. When locked, changing the source field will not mutate an existing slug, protecting indexed URLs.
+* `slugLock` defaults to `true`. A locked slug follows its source field; pass `regenerateOnSourceChange: false` or a function of the stored document to protect indexed URLs. A slug that someone changes in the Admin is unlocked and never follows.
 
 ### 2. Jalali Dates & Ranges
 

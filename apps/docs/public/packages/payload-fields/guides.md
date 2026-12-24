@@ -20,7 +20,7 @@ const fields = [
       slug: {
         admin: {
           position: "sidebar",
-          description: "Auto-generated from title. Unlock to manually edit.",
+          description: "Built from the title. Use the button to change it.",
         },
       },
     },
@@ -37,8 +37,18 @@ const fields = [
 ### Slug Locking Mechanism
 
 * When a document is created, `slugLock` defaults to `true`.
-* Editing the source field updates `slug` while locked.
-* Once locked documents are published, unlocking allows manual editing. While unlocked, source edits never change the slug. A locked slug follows source edits unless you pass `regenerateOnSourceChange: false`.
+* Creating a document always builds the slug from the source field.
+* A locked slug follows later source edits unless you pass `regenerateOnSourceChange: false`. Pass a function to decide per document. It gets the document as it was before the save (the latest draft), for example `(storedDocument) => !storedDocument.publishedAt` to keep the slug after the first publication.
+* An unlocked slug never follows the source.
+* An update that does not send `slugLock` uses the stored one. To set a slug through the API while the stored lock is on, send `slugLock: false` with it; without it the slug stays as it was.
+
+### Slug in the Admin Form
+
+* The slug is plain text (`—` when it is empty) with one button. The button opens the input, and there it builds the slug from the source field, or asks the `generator`. While the source is empty, that button is switched off.
+* Typing a slug or building it sets `slugLock` to `false`, so the server keeps the new slug.
+* `labels` names the two actions: `{ change: { fa, en }, generate: { fa, en } }`. Each one is optional.
+* A read-only field shows the text without a button.
+* Class for your admin CSS: `slug-field-component__text`.
 
 ***
 
@@ -54,6 +64,7 @@ const fields = [
     name: "eventDate",
     pickerAppearance: "dayAndTime", // Options: "dayOnly" | "dayAndTime" | "monthOnly" | "timeOnly"
     timeZone: "Asia/Tehran", // Default timezone
+    calendarYearsAhead: 1, // The calendar also offers the next Jalali year (default 0)
   }),
   jalaliDateRangeField({
     start: "registrationStart",
@@ -64,6 +75,17 @@ const fields = [
 // Adds virtual read-only createdAtJalali and updatedAtJalali fields
 export const collectionFields = withJalaliTimestamps(fields);
 ```
+
+### Calendar in the Admin Form
+
+* The calendar opens on a click on the input or with the down arrow key. A chosen day, Escape, or a click or focus outside closes it. Inside a drawer the first Escape closes only the calendar, and the focus stays in the drawer.
+* A chosen day gives the focus back to the input. After a double click on a day, the second click does not press what lay under the calendar. After a choice with a finger the focus stays outside the input, so a phone does not open its keyboard again.
+* The calendar opens below the input when it fits there in the window, and above it when it fits only there. Above, it must also fit in a scroll box around the field, for example the sidebar of a document. When it fits on neither side, it opens below, where staff can still reach all of it. The page and the input stay where they are, and every month shows six weeks, so the month arrows do not move either. The side is chosen at each opening and stays until the calendar closes. A bar that is fixed to the top of the window counts as free room.
+* It ends with the current Jalali year. `calendarYearsAhead` (a non-negative integer, also on `jalaliDateRangeField`) adds later years. A later stored date stays reachable, and staff can always type a later date.
+* A read-only field shows the formatted date as plain text, or `—` when it is empty.
+* The calendar floats over the content around the input. Where a container cuts it off, set `--jalali-date-calendar-position: static` in your admin CSS. It then always stands below the input and pushes the content down.
+* `data-side` on `jalali-date-field__calendar` is `below` or `above`. Use it for space between input and calendar: `margin-block-start` below, `margin-block-end` above.
+* Classes for your admin CSS: `jalali-date-field__control`, `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` and `jalali-date-field__clear`.
 
 ### Date Storage Guarantees
 
@@ -97,7 +119,7 @@ const fields = [
 
 ### API Strings & Plugin Requirement
 
-* In the Admin UI, users type numbers with Persian or Latin digits and thousands grouping.
+* In the Admin UI, users type numbers with Persian or Latin digits and thousands grouping. A text that is no amount, such as `125هزار`, gets a message at the field while somebody types, and the server refuses the save.
 * In REST, GraphQL, and Local API calls, values are stored as integers.
 * **Critical Requirement:** `payloadFieldsPlugin()` is **REQUIRED** if money values are sent as strings through REST or Local API (e.g. `"۱۲۳٬۴۵۶"` or `"123456"`). Payload's core runs `parseFloat()` on number fields before field hooks run, which corrupts Persian digits. The plugin registers a `beforeOperation` hook that normalizes string values to safe integers before Payload processes them.
 

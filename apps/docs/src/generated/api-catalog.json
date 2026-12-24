@@ -2754,8 +2754,8 @@
         "signature": "IRR: Readonly<MoneyCurrencyDefinition>",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 35,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L35",
+        "line": 37,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L37",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -2767,8 +2767,8 @@
         "signature": "IRT: Readonly<MoneyCurrencyDefinition>",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 36,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L36",
+        "line": 38,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L38",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -2789,11 +2789,11 @@
       {
         "name": "JalaliDateFieldComponent",
         "category": "constants",
-        "signature": "JalaliDateFieldComponent({ field, path: providedPath, appearance, display, timeZone, readOnly, }: DateFieldClientProps & Props) => JSX.Element",
+        "signature": "JalaliDateFieldComponent({ field, path: providedPath, appearance, display, timeZone, calendarYearsAhead, readOnly: readOnlyProp, }: DateFieldClientProps & Props) => JSX.Element",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/admin/jalali-date-field.tsx",
-        "line": 61,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-field.tsx#L61",
+        "line": 142,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-field.tsx#L142",
         "exportPaths": [
           "@nexload-sdk/payload-fields/admin/jalali-date-field"
         ]
@@ -2804,8 +2804,8 @@
         "signature": "MoneyCell({ currency, display, displayCurrency, ...props }: DefaultCellComponentProps & Props) => JSX.Element",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/admin/money-cell.tsx",
-        "line": 12,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-cell.tsx#L12",
+        "line": 11,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-cell.tsx#L11",
         "exportPaths": [
           "@nexload-sdk/payload-fields/admin/money-cell"
         ]
@@ -2813,11 +2813,11 @@
       {
         "name": "MoneyFieldComponent",
         "category": "constants",
-        "signature": "MoneyFieldComponent({ field, path, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => JSX.Element",
+        "signature": "MoneyFieldComponent({ field, path: providedPath, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => JSX.Element",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/admin/money-field.tsx",
-        "line": 13,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-field.tsx#L13",
+        "line": 16,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-field.tsx#L16",
         "exportPaths": [
           "@nexload-sdk/payload-fields/admin/money-field"
         ]
@@ -2837,19 +2837,31 @@
       {
         "name": "SlugFieldComponent",
         "category": "constants",
-        "signature": "SlugFieldComponent({ field, path, source, lockName, generator, readOnly, }: TextFieldClientProps & Props) => JSX.Element",
+        "signature": "SlugFieldComponent({ field, path: providedPath, source, lockName, generator, labels, readOnly: readOnlyProp, }: TextFieldClientProps & Props) => JSX.Element",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/admin/slug-field.tsx",
-        "line": 14,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/slug-field.tsx#L14",
+        "line": 25,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/slug-field.tsx#L25",
         "exportPaths": [
           "@nexload-sdk/payload-fields/admin/slug-field"
         ]
       },
       {
+        "name": "UNREADABLE_ENTRY",
+        "category": "constants",
+        "signature": "UNREADABLE_ENTRY: \"ناخوانا\"",
+        "description": "The date and money fields put this word into the form state in place of a text they cannot read.\nIt holds no digit, so the server cannot take a part of it for a value: it refuses the save and names the field.",
+        "source": "packages/payload-fields/src/internal/unreadable-entry.ts",
+        "line": 5,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/internal/unreadable-entry.ts#L5",
+        "exportPaths": [
+          "@nexload-sdk/payload-fields"
+        ]
+      },
+      {
         "name": "ValidatedTextFieldComponent",
         "category": "constants",
-        "signature": "ValidatedTextFieldComponent({ field, path, readOnly, kind, }: TextFieldClientProps & { kind: ValidatedTextKind; }) => JSX.Element",
+        "signature": "ValidatedTextFieldComponent({ field, path: providedPath, readOnly, kind, }: TextFieldClientProps & { kind: ValidatedTextKind; }) => JSX.Element",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/admin/validated-text-field.tsx",
         "line": 10,
@@ -2864,8 +2876,8 @@
         "signature": "formatSlug(value: string) => string",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/slug/format-slug.ts",
-        "line": 37,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L37",
+        "line": 44,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L44",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/slug"
@@ -2877,8 +2889,8 @@
         "signature": "formatSlugHook(options: SlugHookOptions) => FieldHook",
         "description": "Public constant exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/slug/format-slug.ts",
-        "line": 39,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L39",
+        "line": 46,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L46",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/slug"
@@ -2927,8 +2939,8 @@
         "signature": "formatMoney(value: number | null | undefined, currency: MoneyCurrency, display?: MoneyDisplayOptions) => string | null",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 82,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L82",
+        "line": 84,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L84",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -2976,8 +2988,8 @@
         "signature": "jalaliDateField(options: JalaliDateFieldOptions) => DateField",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/date/index.ts",
-        "line": 67,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L67",
+        "line": 78,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L78",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/date"
@@ -2986,11 +2998,11 @@
       {
         "name": "jalaliDateRangeField",
         "category": "functions",
-        "signature": "jalaliDateRangeField(options?: { start?: string; end?: string; pickerAppearance?: JalaliPickerAppearance; timeZone?: string; required?: boolean; labels?: { start?: { fa: string; en: string; }; end?: { fa: string; en: string; }; }; }) => RowField",
+        "signature": "jalaliDateRangeField(options?: { start?: string; end?: string; pickerAppearance?: JalaliPickerAppearance; timeZone?: string; calendarYearsAhead?: number; required?: boolean; labels?: { start?: { fa: string; en: string; }; end?: { fa: string; en: string; }; }; }) => RowField",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/date/index.ts",
-        "line": 142,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L142",
+        "line": 161,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L161",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/date"
@@ -3026,8 +3038,8 @@
         "signature": "moneyField(options: MoneyFieldOptions) => NumberField",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 98,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L98",
+        "line": 100,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L100",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3051,8 +3063,8 @@
         "signature": "parseMoneyToMinorUnits(input: string, currency: MoneyCurrency) => number",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 56,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L56",
+        "line": 58,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L58",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3088,8 +3100,8 @@
         "signature": "resolveCurrency(currency: MoneyCurrency) => MoneyCurrencyDefinition",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 38,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L38",
+        "line": 40,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L40",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3126,8 +3138,8 @@
         "signature": "slugField(options?: SlugFieldOptions) => SlugFieldResult",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/slug/index.ts",
-        "line": 20,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L20",
+        "line": 22,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L22",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/slug"
@@ -3151,8 +3163,8 @@
         "signature": "toStoredJalaliInstant(picked: { year: number; month: number; day: number; hour?: number; minute?: number; }, appearance: JalaliPickerAppearance, timeZone?: string) => string",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/date/index.ts",
-        "line": 33,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L33",
+        "line": 37,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L37",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/date"
@@ -3164,8 +3176,8 @@
         "signature": "withJalaliTimestamps<T extends Field[]>(fields: T, options?: JalaliTimestampsOptions) => Field[]",
         "description": "Public function exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/date/index.ts",
-        "line": 178,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L178",
+        "line": 198,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L198",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/date"
@@ -3247,11 +3259,11 @@
       {
         "name": "JalaliDateFieldOptions",
         "category": "types",
-        "signature": "type JalaliDateFieldOptions = {\n  name: string\n  pickerAppearance?: JalaliPickerAppearance\n  display?: JalaliDateDisplayOptions\n  timeZone?: string\n  min?: string\n  max?: string\n  label?: { fa: string, en: string }\n  required?: boolean\n  overrides?: Partial<DateField>\n};",
+        "signature": "type JalaliDateFieldOptions = {\n  name: string\n  pickerAppearance?: JalaliPickerAppearance\n  display?: JalaliDateDisplayOptions\n  timeZone?: string\n  min?: string\n  max?: string\n  /** Jalali years after the current one that the Admin calendar offers. Default `0`. Typed dates are not limited. */\n  calendarYearsAhead?: number\n  label?: { fa: string, en: string }\n  required?: boolean\n  overrides?: Partial<DateField>\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/date/index.ts",
-        "line": 15,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L15",
+        "line": 17,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L17",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/date"
@@ -3289,8 +3301,8 @@
         "signature": "type JalaliTimestampsOptions = {\n  createdAt?: boolean\n  updatedAt?: boolean\n  display?: JalaliDateDisplayOptions\n  overrides?: { createdAt?: Partial<TextField>, updatedAt?: Partial<TextField> }\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/date/index.ts",
-        "line": 26,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L26",
+        "line": 30,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L30",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/date"
@@ -3326,8 +3338,8 @@
         "signature": "type MoneyCurrency = \"IRR\" | \"IRT\" | MoneyCurrencyDefinition;",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 15,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L15",
+        "line": 17,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L17",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3339,8 +3351,8 @@
         "signature": "type MoneyCurrencyDefinition = {\n  code: string\n  label: string\n  fractionDigits: number\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 10,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L10",
+        "line": 12,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L12",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3352,8 +3364,8 @@
         "signature": "type MoneyDisplayOptions = {\n  locale?: string\n  digits?: \"persian\" | \"latin\"\n  grouping?: boolean\n  showCurrency?: boolean\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 16,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L16",
+        "line": 18,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L18",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3365,8 +3377,8 @@
         "signature": "type MoneyFieldOptions = {\n  name: string\n  currency: MoneyCurrency\n  minMinorUnits?: number\n  maxMinorUnits?: number\n  allowNegative?: boolean\n  display?: MoneyDisplayOptions\n  displayCurrency?: \"IRR\" | \"IRT\"\n  label?: { fa: string, en: string }\n  required?: boolean\n  overrides?: Partial<NumberField>\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/money/index.ts",
-        "line": 22,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L22",
+        "line": 24,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L24",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/money"
@@ -3436,7 +3448,7 @@
       {
         "name": "SlugFieldOptions",
         "category": "types",
-        "signature": "type SlugFieldOptions = {\n  unique?: boolean\n  name?: string\n  lockName?: string\n  source?: string\n  generator?: string\n  regenerateOnSourceChange?: boolean\n  overrides?: { slug?: Partial<TextField>, lock?: Partial<CheckboxField> }\n};",
+        "signature": "type SlugFieldOptions = {\n  unique?: boolean\n  name?: string\n  lockName?: string\n  source?: string\n  generator?: string\n  regenerateOnSourceChange?: SlugFollowRule\n  /** Texts of the one button in the Admin: `change` opens the slug, `generate` builds it from the source. */\n  labels?: { change?: { fa: string, en: string }, generate?: { fa: string, en: string } }\n  overrides?: { slug?: Partial<TextField>, lock?: Partial<CheckboxField> }\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/slug/index.ts",
         "line": 8,
@@ -3452,8 +3464,21 @@
         "signature": "type SlugFieldResult = readonly [TextField, CheckboxField];",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/slug/index.ts",
-        "line": 18,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L18",
+        "line": 20,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L20",
+        "exportPaths": [
+          "@nexload-sdk/payload-fields",
+          "@nexload-sdk/payload-fields/slug"
+        ]
+      },
+      {
+        "name": "SlugFollowRule",
+        "category": "types",
+        "signature": "type SlugFollowRule = boolean | ((storedDocument: Record<string, unknown>) => boolean);",
+        "description": "Whether a locked slug follows its source; a function is asked with the document as it was before the save.",
+        "source": "packages/payload-fields/src/slug/format-slug.ts",
+        "line": 6,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L6",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/slug"
@@ -3510,11 +3535,11 @@
       {
         "name": "SlugHookOptions",
         "category": "types",
-        "signature": "type SlugHookOptions = {\n  name: string\n  lockName: string\n  source: string\n  regenerateOnSourceChange: boolean\n};",
+        "signature": "type SlugHookOptions = {\n  name: string\n  lockName: string\n  source: string\n  regenerateOnSourceChange: SlugFollowRule\n};",
         "description": "Public type exported by @nexload-sdk/payload-fields.",
         "source": "packages/payload-fields/src/slug/format-slug.ts",
-        "line": 5,
-        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L5",
+        "line": 8,
+        "sourceUrl": "https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L8",
         "exportPaths": [
           "@nexload-sdk/payload-fields",
           "@nexload-sdk/payload-fields/slug"
