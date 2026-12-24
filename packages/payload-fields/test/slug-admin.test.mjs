@@ -100,19 +100,36 @@ test("an autosave answer that comes after the change does not undo it", async ()
   }
 });
 
-test("a lock that comes back with another slug stays on", async () => {
-  const view = await mountSlug();
-  view.all();
-  assert.deepEqual(view.state.dispatched, []); // Nobody changed the slug.
+test("the lock stays on when Payload fills the form again", async () => {
+  // Another version of the document can have the same slug.
+  for (const slug of ["کهنه", "کلاه-نمدی"]) {
+    const view = await mountSlug();
+    view.all();
+    assert.deepEqual(view.state.dispatched, []); // Nobody changed the slug.
 
+    open(view);
+    press(view);
+    view.all();
+    view.state.fields = fieldReducer(view.state.fields, {
+      type: "REPLACE_STATE",
+      state: { slug: { value: slug, initialValue: slug }, slugLock: { value: true, initialValue: true } },
+    });
+    view.state.value = slug;
+    view.all();
+    assert.equal(view.state.value, slug);
+    assert.equal(view.state.fields.slugLock.value, true);
+    assert.deepEqual(view.state.dispatched, [unlock]); // Only the press.
+  }
+});
+
+test("a late autosave answer changes nothing in a form that became read-only", async () => {
+  const view = await mountSlug({ fields: { slug: { value: "کهنه" }, slugLock: { value: true } } });
   open(view);
   press(view);
-  // Payload fills the form again, for example with the published version.
-  view.state.fields = { slug: { value: "کهنه" }, slugLock: { value: true } };
-  view.state.value = "کهنه";
-  view.all();
-  assert.equal(view.state.value, "کهنه");
+  view.props.readOnly = true; // Another person took the document over.
+  answerAutosave(view, { slug: "کهنه", slugLock: true });
   assert.equal(view.state.fields.slugLock.value, true);
+  assert.deepEqual(view.state.dispatched, [unlock]);
 });
 
 test("the second click of a double click changes nothing", async () => {

@@ -33,8 +33,9 @@ export const SlugFieldComponent = ({
   const editing = open && !readOnly;
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const lockPath = [...path.split(".").slice(0, -1), lockName].join(".");
+  // A late autosave answer keeps the mark of the changed slug, a form that is filled again loses it.
   // Like the server: everything except false is an active lock.
-  const locked = useFormFields(([fields]) => fields[lockPath]?.value !== false);
+  const lockedAfterChange = useFormFields(([fields]) => Boolean(fields[path]?.isModified) && fields[lockPath]?.value !== false);
 
   useEffect(() => {
     if (editing) inputRef.current?.focus();
@@ -51,8 +52,8 @@ export const SlugFieldComponent = ({
   // The answer of an autosave that was sent before the change brings the active lock back, and the next save would
   // then lose the chosen slug. A layout effect repairs that before another save can read the form.
   useLayoutEffect(() => {
-    if (locked && chosenSlug.current !== null && value === chosenSlug.current) changeSlug(chosenSlug.current);
-  }, [locked, value]);
+    if (lockedAfterChange && !readOnly && chosenSlug.current !== null && value === chosenSlug.current) changeSlug(chosenSlug.current);
+  }, [lockedAfterChange, value]);
 
   const requestSlug = async (sourceValue: string) => {
     setBusy(true);

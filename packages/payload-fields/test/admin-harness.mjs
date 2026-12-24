@@ -112,5 +112,5 @@ export async function mountAdmin(file, exportName, props, initial = {}) {
   const find = (type) => all().find((element) =>
     element.type === type || (typeof element.type === "function" && element.type.name === type));
 
-  return { all, find, state };
+  return { all, find, props, state };
 }

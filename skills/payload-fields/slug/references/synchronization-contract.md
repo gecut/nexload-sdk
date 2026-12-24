@@ -45,7 +45,7 @@ The field starts closed, whatever lock is stored: the slug as text (`slug-field-
 
 Typing and building set the lock to false, and it stays false. With an active lock and an unchanged source the server would return the stored slug, and the new one would be lost.
 
-An autosave does not disable the form, so its answer can arrive after the change and bring the active lock back: Payload keeps only the field that changed last. While the form still shows the chosen slug, the component takes the lock off again. It leaves the lock alone when the form shows another slug, for example after Payload fills the form with another version. If somebody edits another field before that answer arrives, Payload also puts the sent slug back in the form, as it does for every field; the slug must then be changed again.
+An autosave does not disable the form, so its answer can arrive after the change and bring the active lock back: Payload keeps only the field that changed last. While the form still shows the chosen slug and marks it as changed (`isModified`), the component takes the lock off again. It leaves the lock alone in a read-only form, and after Payload fills the form again, for example with the published version, even if that version has the same slug. If somebody edits another field before that answer arrives, Payload also puts the sent slug back in the form, as it does for every field; the slug must then be changed again.
 
 `labels: { change?: { fa, en }, generate?: { fa, en } }` names the two actions. Only `labels`, `source`, `lockName` and the generator key reach client props; the follow rule stays on the server.
 
