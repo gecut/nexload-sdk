@@ -35,6 +35,12 @@ test("payload itself stays out of the browser", async () => {
   assert.equal(moneyField({ name: "price", currency: "IRT" }).validate(1.5, args), "Amount must be an integer.");
 });
 
+test("the server entries load payload only on demand", () => {
+  for (const file of ["index.js", "date/index.js", "money/index.js", "schema/index.js"]) {
+    assert.doesNotMatch(readFileSync(new URL(`../dist/${file}`, import.meta.url), "utf8"), /from ["']payload["']/, file);
+  }
+});
+
 test("normalizes Unicode slugs", () => {
   assert.equal(formatSlug("  كِتاب_جدید 😀 ۱۲ "), "کتاب-جدید-12");
 });
