@@ -18,8 +18,9 @@
 ## Calendar
 
 - closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
-- it opens below the input when it fits there, above only when it fits there completely, otherwise below, also when there is more room above; the side stays until it closes, and a second opening decides again;
+- it opens below the input when it fits there, above only when it fits there completely, otherwise below, also when there is more room above; a scroll box around the field, like the sidebar of a document, limits the room above; the side stays until it closes, and a second opening decides again;
 - opening moves nothing: the page, the drawer and the input are at the same place before and after, and the first painted frame shows the final side;
+- in the sidebar of a document, at every height of the window, the month arrows can be reached;
 - with `--jalali-date-calendar-position: static` it stands below the input at every place in the window;
 - above the input the month arrows stay at their place through months of five and six weeks;
 - every click of a double or slow triple click on an input at the lower edge reaches the input, also when it is wider than the calendar and buttons stand above and below;

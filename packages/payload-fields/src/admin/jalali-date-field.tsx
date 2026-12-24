@@ -63,9 +63,20 @@ function lastCalendarMonth (stored: JalaliDay | undefined, yearsAhead: number, t
     : { year: lastYear, month: 12, day: 1, });
 }
 
+/** The upper edge of the visible area. A scroll box around the field, like the sidebar of a document, begins below the window's. */
+function visibleTop (input: HTMLElement): number {
+  let limit = 0;
+
+  for (let box = input.parentElement; box; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY !== "visible") limit = Math.max(limit, box.getBoundingClientRect().top);
+  }
+
+  return limit;
+}
+
 /**
  * Above the input only when the calendar fits there and not below. When it fits nowhere it stays below: the page can scroll
- * to what is below the window, but not to what is above its own beginning.
+ * to what is below the window, but not to what is above its own beginning. The same is true of a scroll box.
  * Expects the calendar below the input, so the space that a consumer puts between counts.
  */
 function calendarSide (input: HTMLElement, calendar: HTMLElement): CalendarSide {
@@ -74,7 +85,7 @@ function calendarSide (input: HTMLElement, calendar: HTMLElement): CalendarSide 
   const { top, bottom, } = input.getBoundingClientRect();
   const end = calendar.getBoundingClientRect().bottom;
 
-  return end > window.innerHeight && end - bottom <= top ? "above" : "below";
+  return end > window.innerHeight && end - bottom <= top - visibleTop(input) ? "above" : "below";
 }
 
 function parseInput (

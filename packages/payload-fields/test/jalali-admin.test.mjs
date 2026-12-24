@@ -142,12 +142,18 @@ test("a click or the down arrow opens the calendar", async () => {
 });
 
 // Puts the input at `top` in the window and hands over the box that the page shows for the open calendar, 400 px high and
-// 8 px below the input. Returns the side on which the calendar then stands.
-const showCalendar = (view, top, { innerHeight = 900, position = "absolute" } = {}) => {
+// 8 px below the input. `around` are the tops of the scroll boxes around the field, the nearest first. Returns the side on
+// which the calendar then stands.
+const showCalendar = (view, top, { innerHeight = 900, position = "absolute", around = [] } = {}) => {
   window.innerHeight = innerHeight;
-  globalThis.getComputedStyle = () => ({ position });
+  globalThis.getComputedStyle = ({ overflowY = "visible" }) => ({ position, overflowY });
+  // Between the boxes stand elements that do not scroll.
+  const parentElement = around.reduceRight((parent, boxTop) => ({
+    parentElement: { overflowY: "auto", parentElement: parent, getBoundingClientRect: () => ({ top: boxTop }) },
+    getBoundingClientRect: () => ({ top: top - 20 }),
+  }), null);
   const bottom = top + 40;
-  view.find("input").props.ref.current = { focus: () => {}, getBoundingClientRect: () => ({ top, bottom }) };
+  view.find("input").props.ref.current = { focus: () => {}, parentElement, getBoundingClientRect: () => ({ top, bottom }) };
   byClass(view, "calendar").props.ref({ getBoundingClientRect: () => ({ top: bottom + 8, bottom: bottom + 408 }) });
   const { style, "data-side": side } = byClass(view, "calendar").props;
   assert.deepEqual([style.insetBlockStart, style.insetBlockEnd], side === "above" ? [undefined, "100%"] : ["100%", undefined]);
@@ -174,6 +180,23 @@ test("a calendar that fits on no side opens below, where the page can scroll to 
     const view = await mountDate("dayOnly");
     open(view);
     assert.equal(showCalendar(view, top, { innerHeight: 500 }), side);
+  }
+});
+
+test("a scroll box around the field, like the sidebar of a document, limits the room above", async () => {
+  // The calendar needs 408 px, and there is none below.
+  for (const [top, around, side] of [
+    [520, [112], "above"],
+    [519, [112], "below"],
+    // Scrolled away over the edge of the window, which then is the limit.
+    [408, [-300], "above"],
+    [407, [-300], "below"],
+    // A box inside another one: the outer one cuts the calendar off as well.
+    [519, [-300, 112], "below"],
+  ]) {
+    const view = await mountDate("dayOnly");
+    open(view);
+    assert.equal(showCalendar(view, top, { innerHeight: 600, around }), side, `${top} in ${around}`);
   }
 });
 
