@@ -443,3 +443,63 @@ test("a save that does not touch an old or a localized value is not refused", as
     await refuses(save({ end: { fa: storedDate } }), ["end"]);
   });
 });
+
+test("a save without the slug lock uses the stored lock", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-slug-lock-test-"));
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [
+        { slug: "tags", fields: [{ name: "title", type: "text" }, ...slugField()] },
+        {
+          slug: "articles",
+          versions: { drafts: true },
+          fields: [
+            { name: "title", type: "text", localized: true },
+            ...slugField({ overrides: { slug: { localized: true }, lock: { localized: true, disableDuplicate: true } } }),
+          ],
+        },
+      ],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      localization: { defaultLocale: "fa", locales: ["fa", "en"], fallback: true },
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  for (const [collection, draft] of [["tags", false], ["articles", true]]) {
+    await t.test(collection, async () => {
+      const typed = async (title) => {
+        const { id } = await payload.create({ collection, data: { title }, draft });
+        await payload.update({ collection, id, data: { slug: `typed ${title}`, slugLock: false }, draft });
+
+        return id;
+      };
+      const save = async (id, data, options) => {
+        const { slug, slugLock } = await payload.update({ collection, id, data, draft, ...options });
+
+        return [slug, slugLock];
+      };
+
+      const id = await typed("one");
+      assert.deepEqual(await save(id, { title: "two" }), ["typed-one", false]);
+      assert.deepEqual(await save(id, { slug: "second" }), ["second", false]);
+      const { docs } = await payload.update({ collection, where: { id: { equals: id } }, data: { title: "three" }, draft });
+      assert.equal(docs[0].slug, "second");
+      assert.deepEqual(await save(id, { title: "four", slugLock: true }), ["four", true]);
+      assert.deepEqual(await save(id, { slug: "third" }), ["four", true]);
+    });
+  }
+
+  await t.test("another locale and a copy have a lock of their own", async () => {
+    const collection = "articles";
+    const { id } = await payload.create({ collection, data: { title: "یک", slug: "دستی", slugLock: false }, draft: true, locale: "fa" });
+    assert.equal((await payload.findByID({ collection, id, draft: true, locale: "fa" })).slug, "دستی");
+    assert.equal((await payload.update({ collection, id, data: { title: "one" }, draft: true, locale: "en" })).slug, "one");
+    assert.equal((await payload.duplicate({ collection, id, data: { title: "دو" }, draft: true, locale: "fa" })).slug, "دو");
+  });
+});

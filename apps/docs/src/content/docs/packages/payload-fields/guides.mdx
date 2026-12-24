@@ -41,6 +41,7 @@ const fields = [
 - Creating a document always builds the slug from the source field.
 - A locked slug follows later source edits unless you pass `regenerateOnSourceChange: false`. Pass a function to decide per document. It gets the document as it was before the save (the latest draft), for example `(storedDocument) => !storedDocument.publishedAt` to keep the slug after the first publication.
 - An unlocked slug never follows the source.
+- An update that does not send `slugLock` uses the stored one. To set a slug through the API while the stored lock is on, send `slugLock: false` with it; without it the slug stays as it was.
 
 ### Slug in the Admin Form
 - The slug is plain text (`—` when it is empty) with one button. The button opens the input, and there it builds the slug from the source field, or asks the `generator`. While the source is empty, that button is switched off.

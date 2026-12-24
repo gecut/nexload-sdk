@@ -144,6 +144,8 @@ A new document always builds its slug. Later, a locked slug follows its source, 
 }),
 ```
 
+An update that does not send the lock, for example a partial update through the API, uses the stored one. So an unlocked slug stays as it is when only the title changes, and a new slug without the lock is stored. While the stored lock is on, a new slug is ignored: send `slugLock: false` with it.
+
 For Admin CSS, the text has the class `slug-field-component__text`.
 
 ### Jalali calendar (`calendarYearsAhead`)

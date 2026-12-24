@@ -51,7 +51,9 @@ export const formatSlugHook = (options: SlugHookOptions): FieldHook => ({
   previousSiblingDoc,
   value,
 }) => {
-  const lock = siblingData?.[options.lockName] ?? data?.[options.lockName];
+  // On a create the stored document can only be the source of a copy, and its lock is not the lock of the new one.
+  const storedSibling = operation === "update" ? previousSiblingDoc ?? originalDoc : undefined;
+  const lock = siblingData?.[options.lockName] ?? data?.[options.lockName] ?? storedSibling?.[options.lockName];
   const previousSlug = previousSiblingDoc?.[options.name] ?? originalDoc?.[options.name];
   const sourceChanged = hasPath(
     data, options.source

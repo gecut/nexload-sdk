@@ -70,3 +70,36 @@ test('the Admin gets the labels and never the follow rule', () => {
   }
   assert.equal('labels' in clientProps(slugField()[0]), false);
 });
+
+test('an update without the lock uses the stored lock', async () => {
+  const typed = { title: 'کهنه', slug: 'لینک-من', slugLock: false };
+  // Payload gives the hook the stored slug when the save does not hold one.
+  const save = (stored, data, rest) => {
+    const [slug] = slugField({ unique: false });
+
+    return slug.hooks.beforeValidate.at(-1)({
+      operation: 'update', data, siblingData: data, originalDoc: stored, previousSiblingDoc: stored, value: data.slug ?? stored.slug, ...rest,
+    });
+  };
+
+  assert.equal(await save(typed, { title: 'نو' }), 'لینک-من');
+  assert.equal(await save(typed, { slug: 'لینک دوم' }), 'لینک-دوم');
+  assert.equal(await save(typed, { title: 'نو' }, { previousSiblingDoc: undefined }), 'لینک-من');
+
+  // A lock in the save wins, and a stored lock that is on or missing keeps the slug locked.
+  assert.equal(await save(typed, { title: 'نو', slugLock: true }), 'نو');
+  for (const slugLock of [true, undefined]) {
+    assert.equal(await save({ ...typed, slugLock }, { title: 'نو' }), 'نو');
+    assert.equal(await save({ ...typed, slugLock }, { slug: 'لینک دوم' }), 'لینک-من');
+  }
+
+  // A new row has no stored lock; the one of the document belongs to another slug.
+  const row = { title: 'ردیف', slug: 'از ردیف' };
+  assert.equal(await save(typed, { title: 'نو', rows: [row] }, { siblingData: row, previousSiblingDoc: {}, value: row.slug }), 'نو');
+});
+test('a create never uses the lock of the document it copies', async () => {
+  const [slug] = slugField({ unique: false });
+  const source = { title: 'کهنه', slug: 'لینک-من', slugLock: false };
+  const data = { title: 'نو' };
+  assert.equal(await slug.hooks.beforeValidate.at(-1)({ operation: 'create', data, siblingData: data, originalDoc: source, previousSiblingDoc: source, value: 'لینک-من' }), 'نو');
+});

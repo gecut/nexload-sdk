@@ -21,6 +21,8 @@
 - a document that saved itself before it had a source gets its slug with the source;
 - empty-string, null, and explicit undefined clearing preserve exact custom prior slug;
 - unlocked manual string normalizes;
+- an update without the lock uses the stored lock: a new source keeps an unlocked slug, and a new slug is stored;
+- a create does not use the lock of the document it copies;
 - dot-path source reads data/originalDoc correctly;
 - nested Admin source and sibling lock paths match the intended form.
 

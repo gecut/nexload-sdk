@@ -17,7 +17,7 @@ Slug localization is enabled only by `overrides.slug.localized === true`. Lock l
 
 ## Hook transitions
 
-Lock is active unless the resolved lock value is exactly false.
+Lock is active unless the resolved lock value is exactly false. The lock of the incoming data counts first. An update without it, such as a partial update through the API, uses the lock of the stored document or row; without that one too, the lock is active. A create never looks at a stored lock, because on a duplicate the stored document is the source of the copy.
 
 - create + locked + non-empty string source: return normalized source;
 - update + locked + source changed + non-empty + the follow rule says yes: regenerate;
@@ -26,6 +26,8 @@ Lock is active unless the resolved lock value is exactly false.
 - the follow rule says no: preserve previous locked slug on source edits;
 - unlocked + string manual value: normalize the manual value;
 - unlocked + non-string: return unchanged.
+
+To set a slug through the API while the stored lock is on, send the lock as `false` in the same save. Without it the save succeeds and keeps the previous slug.
 
 The follow rule is `regenerateOnSourceChange` (type `SlugFollowRule`, default `true`): a boolean, or a function of the stored document. The function gets the whole document as it was before the save (the latest draft), not the incoming data, and must return its answer synchronously. It is asked only on an update with an active lock and a changed, non-empty source. Create always builds the slug.
 
