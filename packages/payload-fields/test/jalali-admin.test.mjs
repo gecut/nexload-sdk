@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { mock } from "node:test";
 
 import { gregorianToJalali, toJalali } from "@nexload-sdk/persian/date";
 import { DayPicker } from "react-day-picker/persian";
@@ -18,10 +18,23 @@ const mountDate = async (appearance, state = {}, props = {}) => {
     path: "startsAt",
     ...props,
   }, { value: stored, ...state });
-  // The open calendar listens on the document.
+  // The open calendar listens on the document and on the window.
   globalThis.document = new EventTarget();
+  globalThis.window = new EventTarget();
 
   return view;
+};
+
+// Sends a key press on the way of a browser, in the capture phase: the window first, then the document.
+const pressKey = (key, target) => {
+  let stopped = false;
+  const event = () => Object.defineProperties(new Event("keydown"), {
+    key: { value: key },
+    target: { value: target },
+    stopImmediatePropagation: { value: () => { stopped = true; } },
+  });
+  window.dispatchEvent(event());
+  if (!stopped) document.dispatchEvent(event());
 };
 
 const type = (view, text) => view.find("input").props.onChange({ target: { value: text } });
@@ -136,31 +149,37 @@ test("a chosen day sets the value, closes the calendar and gives the focus back"
   assert.equal(focused, 1);
 });
 
-test("Escape closes only an open calendar", async () => {
+test("Escape closes only an open calendar, before the focus trap of a drawer sees the key", async () => {
   const view = await mountDate("dayOnly");
+  const inside = {};
+  const trapped = [];
   let focused = 0;
-  let stopped = 0;
+  // `focus-trap` listens here, before every handler of React. On Escape it lets the focus out of the drawer.
+  document.addEventListener("keydown", (event) => { trapped.push(event.key); }, true);
+  const capture = mock.method(window, "addEventListener");
   view.find("input").props.ref.current = { focus: () => { focused += 1; } };
-  const press = (key) => byClass(view, "control").props.onKeyDown({
-    key,
-    nativeEvent: { stopImmediatePropagation: () => { stopped += 1; } },
-  });
+  byClass(view, "control").props.ref.current = { contains: (target) => target === inside };
 
-  press("Escape");
-  assert.equal(stopped, 0);
+  pressKey("Escape", inside);
+  assert.deepEqual(trapped.splice(0), ["Escape"]);
 
   open(view);
-  press("Tab");
   assert.ok(view.find(DayPicker));
-  assert.equal(stopped, 0);
+  // Without the capture phase the window would come after the document.
+  assert.deepEqual(capture.mock.calls[0].arguments[2], { capture: true });
+  pressKey("Tab", inside);
+  pressKey("Escape", {});
+  assert.deepEqual(trapped.splice(0), ["Tab", "Escape"]);
+  assert.ok(view.find(DayPicker));
 
-  press("Escape");
+  pressKey("Escape", inside);
+  assert.deepEqual(trapped, []);
   assert.equal(view.find(DayPicker), undefined);
-  assert.equal(stopped, 1);
   assert.equal(focused, 1);
 
-  press("Escape");
-  assert.equal(stopped, 1);
+  pressKey("Escape", inside);
+  assert.deepEqual(trapped, ["Escape"]);
+  assert.equal(focused, 1);
 });
 
 test("a click on an empty part of the calendar keeps the focus inside, so Escape still reaches it", async () => {

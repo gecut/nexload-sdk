@@ -76,7 +76,7 @@ export const collectionFields = withJalaliTimestamps(fields);
 ```
 
 ### Calendar in the Admin Form
-- The calendar opens on a click on the input or with the down arrow key. A chosen day, Escape, or a click or focus outside closes it.
+- The calendar opens on a click on the input or with the down arrow key. A chosen day, Escape, or a click or focus outside closes it. Inside a drawer the first Escape closes only the calendar, and the focus stays in the drawer.
 - It ends with the current Jalali year. `calendarYearsAhead` (a non-negative integer, also on `jalaliDateRangeField`) adds later years. A later stored date stays reachable, and staff can always type a later date.
 - A read-only field shows the formatted date as plain text, or `—` when it is empty.
 - The calendar floats over the content below. Where a container cuts it off, set `--jalali-date-calendar-position: static` in your admin CSS, and it pushes the content down instead.

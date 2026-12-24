@@ -112,6 +112,11 @@ export const JalaliDateFieldComponent = ({
     if (value !== UNREADABLE_ENTRY) lastReadable.current = value;
   }, [value]);
 
+  const closeCalendar = () => {
+    setOpen(false);
+    inputRef.current?.focus();
+  };
+
   useEffect(() => {
     if (!open) return;
 
@@ -119,10 +124,20 @@ export const JalaliDateFieldComponent = ({
       if (!control.current?.contains(event.target as Node)) setOpen(false);
     };
 
+    // The focus trap of a drawer hears Escape on the document, before React, and then lets the focus out of the drawer.
+    // Only a capture listener on the window comes earlier.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !control.current?.contains(event.target as Node)) return;
+      event.stopImmediatePropagation();
+      closeCalendar();
+    };
+
     document.addEventListener("pointerdown", closeOutside);
     document.addEventListener("focusin", closeOutside);
+    window.addEventListener("keydown", closeOnEscape, { capture: true, });
 
     return () => {
+      window.removeEventListener("keydown", closeOnEscape, { capture: true, });
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("focusin", closeOutside);
     };
@@ -155,11 +170,6 @@ export const JalaliDateFieldComponent = ({
     setOpen(true);
   };
 
-  const closeCalendar = () => {
-    setOpen(false);
-    inputRef.current?.focus();
-  };
-
   const clear = () => {
     setDraft(null);
     setValue(null);
@@ -182,12 +192,6 @@ export const JalaliDateFieldComponent = ({
         : (
           <div
             className="jalali-date-field__control"
-            onKeyDown={(event) => {
-              if (!open || event.key !== "Escape") return;
-              // A drawer listens for the same key on the document and would close as well.
-              event.nativeEvent.stopImmediatePropagation();
-              closeCalendar();
-            }}
             ref={control}
             style={{ position: "relative", }}
           >
