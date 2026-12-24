@@ -92,6 +92,14 @@ test('a money field mounted with a number that is no amount says so and keeps th
   }
 });
 
+test('a money field that the config makes read-only is locked', async () => {
+  const props = { path: 'price', currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: {} };
+  const locked = async (extra) => (await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, ...extra }, { value: 100 })).find('input').props.readOnly;
+  for (const readOnly of [undefined, false, true]) assert.equal(await locked({ field: { admin: { readOnly: true } }, readOnly }), true);
+  assert.equal(await locked({ field: {}, readOnly: true }), true);
+  assert.ok(!await locked({ field: { admin: {} }, readOnly: false }));
+});
+
 test('money cell safely handles invalid and overflowing values', async () => {
   const props = { currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, displayCurrency: 'IRR', display: {} };
   for (const cellData of [1.5, Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER, NaN, Infinity]) {

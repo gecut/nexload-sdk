@@ -18,8 +18,10 @@ type Props = { source: string, lockName: string, generator?: string, labels?: Sl
 const DOUBLE_CLICK_MS = 500;
 
 export const SlugFieldComponent = ({
-  field, path: providedPath, source, lockName, generator, labels, readOnly,
+  field, path: providedPath, source, lockName, generator, labels, readOnly: readOnlyProp,
 }: TextFieldClientProps & Props) => {
+  // Payload passes only the lock from the permissions as a prop.
+  const readOnly = readOnlyProp || field.admin?.readOnly;
   const { i18n } = useTranslation();
   const lang = resolveLanguage(i18n.language);
   const { value, setValue, path, showError, errorMessage, disabled, } = useField<string | null>({ potentiallyStalePath: providedPath, });

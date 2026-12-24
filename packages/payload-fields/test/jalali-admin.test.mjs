@@ -251,6 +251,15 @@ test("a read-only date is plain text", async () => {
   assert.equal(byClass(empty, "text").props.children, "—");
 });
 
+test("a date that the config makes read-only is plain text", async () => {
+  // Payload passes only the lock from the permissions as a prop, a consumer can pass it as well.
+  for (const readOnly of [undefined, false, true]) {
+    const view = await mountDate("dayOnly", {}, { field: { name: "startsAt", admin: { readOnly: true } }, readOnly });
+    assert.ok(byClass(view, "text"));
+    for (const type of ["input", "button"]) assert.equal(view.find(type), undefined);
+  }
+});
+
 test("a field that waits for a save keeps its input", async () => {
   const view = await mountDate("dayAndTime", { field: { disabled: true } });
   assert.equal(view.find("input").props.readOnly, true);

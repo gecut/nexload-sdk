@@ -184,6 +184,14 @@ test("a read-only slug is text without a button", async () => {
   assert.equal(view.find("TextInput"), undefined);
 });
 
+test("a slug that the config makes read-only is text without a button", async () => {
+  for (const readOnly of [undefined, false, true]) {
+    const view = await mountSlug({}, { field: { name: "slug", admin: { readOnly: true } }, readOnly });
+    assert.equal(text(view), "کهنه");
+    assert.deepEqual(names(view), []);
+  }
+});
+
 test("a form that is saving keeps the input and its button, both switched off", async () => {
   const view = await mountSlug();
   press(view);

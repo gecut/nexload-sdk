@@ -83,8 +83,10 @@ function parseInput (
 
 export const JalaliDateFieldComponent = ({
   field, path: providedPath, appearance, display, timeZone = display.timeZone ?? TEHRAN_TIME_ZONE,
-  calendarYearsAhead = 0, readOnly,
+  calendarYearsAhead = 0, readOnly: readOnlyProp,
 }: DateFieldClientProps & Props) => {
+  // Payload passes only the lock from the permissions as a prop.
+  const readOnly = readOnlyProp || field.admin?.readOnly;
   const { i18n, } = useTranslation();
   const lang = resolveLanguage(i18n.language);
   const invalidMessage = t(lang, "date.invalid");

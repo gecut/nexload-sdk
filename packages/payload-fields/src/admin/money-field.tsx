@@ -16,6 +16,8 @@ type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; 
 export const MoneyFieldComponent = ({ field, path, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => {
   const { i18n } = useTranslation();
   const { value, setValue, showError, errorMessage, disabled } = useField<number | string | null>({ path });
+  // Payload passes only the lock from the permissions as a prop.
+  const locked = readOnly || field.admin?.readOnly || disabled;
   const [input, setInput] = useState("");
   const lastSetValue = useRef<{ value: number | string | null } | null>(null);
   const shownCurrency = displayCurrency ?? currency;
@@ -62,7 +64,7 @@ export const MoneyFieldComponent = ({ field, path, currency, display, displayCur
     <FieldLabel htmlFor={inputId} path={path} label={field.label} required={field.required} localized={field.localized} />
     {/* FieldError also reads the error of its path from the form state, so a damaged amount takes the path away. */}
     <FieldError path={damaged ? "" : path} message={errorMessage} showError={showError && !damaged} />
-    <input aria-describedby={damaged ? damagedId : undefined} aria-invalid={Boolean(damaged || showError)} id={inputId} inputMode="decimal" onChange={(event) => change(event.target.value)} onBlur={blur} readOnly={readOnly || disabled} value={input} />
+    <input aria-describedby={damaged ? damagedId : undefined} aria-invalid={Boolean(damaged || showError)} id={inputId} inputMode="decimal" onChange={(event) => change(event.target.value)} onBlur={blur} readOnly={locked} value={input} />
     <span>{resolveCurrency(shownCurrency).label}</span>
     {damaged && <p id={damagedId} role="alert">{t(i18n.language, "money.unreadable")}</p>}
     <FieldDescription path={path} description={field.admin?.description} />

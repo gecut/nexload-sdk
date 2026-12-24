@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mountAdmin } from './admin-harness.mjs';
 
 // Stub only the UI module: its Node entry loads browser-only CSS.
 const stub = 'data:text/javascript,' + encodeURIComponent('export function DefaultCell() {}');
@@ -29,6 +30,16 @@ test('label targets Payload input id for nested paths', () => {
   assert.match(source, /htmlFor=\{`field-\$\{path\.replace\(\/\\\.\/g, "__"\)\}`\}/);
 });
 
+const mountText = (state, props) => mountAdmin('validated-text-field', 'ValidatedTextFieldComponent', {
+  field: { name: 'mobile' }, kind: 'mobile', path: 'mobile', ...props,
+}, state);
+
+test('a text field that the config makes read-only is locked', async () => {
+  const locked = async (props) => (await mountText({}, props)).find('TextInput').props.readOnly;
+  for (const readOnly of [undefined, false, true]) assert.equal(await locked({ field: { admin: { readOnly: true } }, readOnly }), true);
+  assert.equal(await locked({ readOnly: true }), true);
+  assert.ok(!await locked({ field: { admin: {} }, readOnly: false }));
+});
 
 test('Jalali date cell forwards Payload cell props', async () => {
   const source = readFileSync(new URL('../dist/admin/jalali-date-cell.js', import.meta.url), 'utf8')
