@@ -200,6 +200,17 @@ test("a scroll box around the field, like the sidebar of a document, limits the 
   }
 });
 
+test("a calendar is closed when the field was read-only for a moment", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  assert.ok(view.find(DayPicker));
+  view.props.readOnly = true;
+  assert.ok(byClass(view, "text"));
+  view.props.readOnly = false;
+  assert.equal(view.find(DayPicker), undefined);
+  assert.equal(view.find("input").props["aria-expanded"], false);
+});
+
 test("a calendar that opens again looks for its place again", async () => {
   const view = await mountDate("dayOnly");
   open(view);

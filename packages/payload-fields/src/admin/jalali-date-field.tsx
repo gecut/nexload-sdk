@@ -144,6 +144,9 @@ export const JalaliDateFieldComponent = ({
     if (value !== UNREADABLE_ENTRY) lastReadable.current = value;
   }, [value]);
 
+  // A read-only field has no calendar, and an open one must not come back unmeasured when the field can be edited again.
+  if (open && readOnly) setOpen(false);
+
   const closeCalendar = (nextFocus: HTMLElement | null = inputRef.current) => {
     setOpen(false);
     nextFocus?.focus();
