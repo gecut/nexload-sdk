@@ -10,6 +10,8 @@ import { mountAdmin } from "./admin-harness.mjs";
 
 const stored = "2025-09-24T06:45:00.000Z"; // 1404/07/02 10:15 in Tehran
 
+mock.timers.enable({ apis: ["setTimeout"] });
+
 const mountDate = async (appearance, state = {}, props = {}) => {
   const view = await mountAdmin("jalali-date-field", "JalaliDateFieldComponent", {
     appearance,
@@ -136,18 +138,51 @@ test("a click or the down arrow opens the calendar", async () => {
   }
 });
 
-test("a calendar that opens scrolls into view, once and only as far as needed", async () => {
+// Stands for the box in the page and collects its scrolls.
+const watchScroll = (view) => {
+  const scrolled = [];
+  byClass(view, "calendar").props.ref.current = { scrollIntoView: (options) => { scrolled.push(options); } };
+
+  return scrolled;
+};
+
+test("a calendar that a click opens scrolls into view once, after a double click is over", async () => {
   const view = await mountDate("dayOnly");
   open(view);
-  const scrolled = [];
-  const { ref } = byClass(view, "calendar").props;
-  ref({ scrollIntoView: (options) => { scrolled.push(options); } });
+  const scrolled = watchScroll(view);
+  mock.timers.tick(499);
+  assert.deepEqual(scrolled, []);
+  mock.timers.tick(1);
   assert.deepEqual(scrolled, [{ block: "nearest" }]);
+  mock.timers.tick(1000);
+  assert.equal(scrolled.length, 1);
+});
 
-  // React calls a ref again only when it is another function.
-  view.find(DayPicker).props.onMonthChange(new Date(2025, 11, 22, 12));
-  assert.equal(byClass(view, "calendar").props.ref, ref);
-  ref(null);
+test("a calendar that a key opens scrolls into view at once", async () => {
+  const view = await mountDate("dayOnly");
+  view.find("input").props.onKeyDown({ key: "ArrowDown" });
+  const scrolled = watchScroll(view);
+  mock.timers.tick(0);
+  assert.equal(scrolled.length, 1);
+});
+
+test("a calendar that closes before does not scroll the page", async () => {
+  const inside = {};
+  for (const close of [
+    () => pressKey("Escape", inside),
+    () => document.dispatchEvent(new Event("pointerdown")),
+    (view) => view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12)),
+  ]) {
+    const view = await mountDate("dayOnly");
+    byClass(view, "control").props.ref.current = { contains: (target) => target === inside };
+    open(view);
+    const scrolled = watchScroll(view);
+    mock.timers.tick(300);
+    close(view);
+    assert.equal(view.find(DayPicker), undefined);
+    mock.timers.tick(1000);
+    assert.deepEqual(scrolled, []);
+  }
 });
 
 test("a time has no calendar", async () => {

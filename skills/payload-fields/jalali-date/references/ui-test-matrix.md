@@ -18,8 +18,9 @@
 ## Calendar
 
 - closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
-- opening it at the lower edge scrolls it into view, in a page and in a drawer; nothing moves when it is visible already or shows another month;
-- a double or triple click on an input at the lower edge neither chooses the day that the scroll brings under the pointer nor moves the focus there, so typed text reaches the input; a new click, a click with `detail` 0 and Enter choose a day at once;
+- opening it at the lower edge scrolls it into view, in a page and in a drawer: at once after `ArrowDown`, 500 ms after a click, and not when it closes before; nothing moves when it is visible already or shows another month;
+- both clicks of a double click on an input at the lower edge reach the input, also when it is wider than the calendar and a button stands below;
+- the clicks that go on from the one that opened the calendar neither choose a day under the pointer nor move the focus there; a new click, a click with `detail` 0 and Enter choose a day at once;
 - a chosen day sets the value, closes it and returns the focus;
 - after a choice by touch the focus is on the control and not in the input; after a mouse, a pen or a key it is in the input, also on a device with a touch screen;
 - `Escape` closes an open calendar and stops the event before a capture listener on `document` (the focus trap of a drawer) hears it; when closed it does nothing, so a drawer still closes;

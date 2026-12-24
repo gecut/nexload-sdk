@@ -27,6 +27,7 @@ import type { JalaliPickerAppearance } from "../date/picker-types";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
 import { toStoredJalaliInstant } from "../date/index";
 import { resolveLanguage, t } from "../i18n/messages";
+import { DOUBLE_CLICK_MS } from "../internal/double-click";
 import { fieldLabel } from "../internal/field-label";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 
@@ -82,12 +83,6 @@ function parseInput (
     : parsed.toISOString();
 }
 
-// The calendar can open below the edge of the window. Outside the component this ref stays the same function,
-// so React calls it only when the calendar appears.
-function revealCalendar (calendar: HTMLDivElement | null): void {
-  calendar?.scrollIntoView({ block: "nearest", });
-}
-
 export const JalaliDateFieldComponent = ({
   field, path: providedPath, appearance, display, timeZone = display.timeZone ?? TEHRAN_TIME_ZONE,
   calendarYearsAhead = 0, readOnly: readOnlyProp,
@@ -102,6 +97,8 @@ export const JalaliDateFieldComponent = ({
   const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const calendar = useRef<HTMLDivElement>(null);
+  const scrollDelay = useRef(0);
   const openingClicksGoOn = useRef(false);
   const lastActionWasTouch = useRef(false);
   const validate = useCallback(
@@ -151,6 +148,15 @@ export const JalaliDateFieldComponent = ({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    // The calendar can open below the edge of the window.
+    const timer = setTimeout(() => calendar.current?.scrollIntoView({ block: "nearest", }), scrollDelay.current);
+
+    return () => clearTimeout(timer);
+  }, [open]);
+
   // An unreadable text must not cost the day or the time that the field already had.
   const readable = unreadable ? lastReadable.current : value;
   const locked = readOnly || disabled;
@@ -172,16 +178,17 @@ export const JalaliDateFieldComponent = ({
   const calendarId = `${inputId}-calendar`;
   const hasCalendar = appearance !== "timeOnly";
 
-  const openCalendar = () => {
+  const openCalendar = (delay: number) => {
     if (open || !hasCalendar || locked) return;
+    scrollDelay.current = delay;
     openingClicksGoOn.current = true;
     lastActionWasTouch.current = false;
     setBrowsed(null);
     setOpen(true);
   };
 
-  // A calendar that scrolls into view can come under the pointer. The next clicks of a double or triple click on the
-  // input would then choose a day, or take the focus there. `detail` counts them; a new click starts at one.
+  // The calendar can come under the pointer, for example at the end of a slow triple click on the input. That click
+  // would then choose a day, or take the focus there. `detail` counts them; a new click starts at one.
   const isOpeningClick = ({ detail, }: MouseEvent) => {
     if (detail <= 1) openingClicksGoOn.current = false;
 
@@ -245,9 +252,10 @@ export const JalaliDateFieldComponent = ({
                 setDraft({ text: input, value: next, });
                 setValue(next);
               }}
-              onClick={openCalendar}
+              // Before a double click is over, the page must not move: its second click would land on something else.
+              onClick={() => openCalendar(DOUBLE_CLICK_MS)}
               onKeyDown={(event) => {
-                if (event.key === "ArrowDown") openCalendar();
+                if (event.key === "ArrowDown") openCalendar(0);
               }}
               placeholder={pattern}
               readOnly={locked}
@@ -269,7 +277,7 @@ export const JalaliDateFieldComponent = ({
                   if (isOpeningClick(event)) event.preventDefault();
                 }}
                 onPointerDown={(event) => { lastActionWasTouch.current = event.pointerType === "touch"; }}
-                ref={revealCalendar}
+                ref={calendar}
                 role="dialog"
                 style={{
                   position: "var(--jalali-date-calendar-position, absolute)" as "absolute",

@@ -10,13 +10,11 @@ import { type ChangeEvent, type RefObject, useEffect, useLayoutEffect, useRef, u
 import type { SlugFieldOptions } from "../slug";
 
 import { resolveLanguage, t } from "../i18n/messages";
+import { DOUBLE_CLICK_MS } from "../internal/double-click";
 import { fieldLabel } from "../internal/field-label";
 import { formatSlug } from "../slug/format-slug";
 
 type Props = { source: string, lockName: string, generator?: string, labels?: SlugFieldOptions["labels"] };
-
-// The button that builds the slug takes the place of the one that opens it, so a double click would press both.
-const DOUBLE_CLICK_MS = 500;
 
 function slugOfSource (sourceValue: unknown): string {
   return typeof sourceValue === "string" ? formatSlug(sourceValue) : "";
@@ -89,6 +87,7 @@ export const SlugFieldComponent = ({
   };
 
   const generate = () => {
+    // This button takes the place of the one that opens the input, so a double click would press both.
     if (Date.now() - openedAt.current < DOUBLE_CLICK_MS) return;
     const sourceValue: unknown = getDataByPath(source);
     const slug = slugOfSource(sourceValue);
