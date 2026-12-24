@@ -38,6 +38,9 @@ type Props = {
 
 type Draft = { text: string, value: string };
 
+// The month that the arrows or the dropdowns chose, for as long as the date stays the same.
+type BrowsedMonth = { month: Date, date: string | null | undefined };
+
 type JalaliDay = { year: number, month: number, day: number };
 
 // DayPicker uses browser-local dates to represent calendar days.
@@ -87,6 +90,7 @@ export const JalaliDateFieldComponent = ({
   const invalidMessage = t(lang, "date.invalid");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [open, setOpen] = useState(false);
+  const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const validate = useCallback(
@@ -130,6 +134,7 @@ export const JalaliDateFieldComponent = ({
   const dateText = formatJalaliPattern(readable, dateFormat, { timeZone, });
   const parts = readable && dateText ? toJalali(readable, { timeZone, }) : undefined;
   const selected = parts ? toCalendarDate(parts) : undefined;
+  const month = browsed && browsed.date === readable ? browsed.month : selected ?? new Date();
   const activeDraft = draft?.value === value ? draft : null;
   const valueText = readOnly
     ? formatJalaliDate(value, display)
@@ -141,7 +146,9 @@ export const JalaliDateFieldComponent = ({
   const hasCalendar = appearance !== "timeOnly";
 
   const openCalendar = () => {
-    if (hasCalendar && !locked) setOpen(true);
+    if (open || !hasCalendar || locked) return;
+    setBrowsed(null);
+    setOpen(true);
   };
 
   const closeCalendar = () => {
@@ -203,6 +210,8 @@ export const JalaliDateFieldComponent = ({
 
                 const currentDay = appearance === "timeOnly" ? dateText ?? formatJalaliPattern(new Date(), dateFormat, { timeZone, }) : null;
                 const next = parseInput(input, appearance, timeZone, currentDay) ?? UNREADABLE_ENTRY;
+                if (next !== UNREADABLE_ENTRY) setBrowsed(null);
+
                 setDraft({ text: input, value: next, });
                 setValue(next);
               }}
@@ -229,17 +238,21 @@ export const JalaliDateFieldComponent = ({
                   insetInlineStart: 0,
                   zIndex: "var(--z-popup)",
                   background: "var(--theme-elevation-0)",
+                  outline: "none",
                 }}
+                // A click between the buttons must keep the focus in here, or Escape goes to the drawer instead.
+                tabIndex={-1}
               >
                 <DayPicker
                   captionLayout="dropdown"
-                  defaultMonth={selected}
                   dir={lang === "fa" ? "rtl" : "ltr"}
                   disabled={locked}
                   endMonth={lastCalendarMonth(parts, calendarYearsAhead, timeZone)}
                   locale={lang === "fa" ? faIR : enUS}
                   mode="single"
+                  month={month}
                   numerals={display.digits === "latin" ? "latn" : "arabext"}
+                  onMonthChange={(next) => setBrowsed({ month: next, date: readable, })}
                   onSelect={locked ? undefined : chooseDay}
                   required
                   selected={selected}

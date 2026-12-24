@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { gregorianToJalali } from "@nexload-sdk/persian/date";
+import { gregorianToJalali, toJalali } from "@nexload-sdk/persian/date";
 import { DayPicker } from "react-day-picker/persian";
 
 import { messages } from "../dist/i18n/messages.js";
@@ -163,6 +163,52 @@ test("Escape closes only an open calendar", async () => {
   assert.equal(stopped, 1);
 });
 
+test("a click on an empty part of the calendar keeps the focus inside, so Escape still reaches it", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  assert.equal(byClass(view, "calendar").props.tabIndex, -1);
+  assert.equal(byClass(view, "calendar").props.style.outline, "none");
+});
+
+test("an open calendar follows the last readable date, and the arrows between two dates", async () => {
+  const view = await mountDate("dayAndTime");
+  const month = () => { const { year, month } = jalali(view.find(DayPicker).props.month); return [year, month]; };
+  const browse = () => view.find(DayPicker).props.onMonthChange(new Date(2025, 11, 22, 12));
+  open(view);
+  assert.deepEqual(month(), [1404, 7]);
+
+  browse();
+  assert.deepEqual(month(), [1404, 10]);
+  open(view); // A second click on the input does not start over.
+  assert.deepEqual(month(), [1404, 10]);
+  type(view, "1403/02");
+  assert.deepEqual(month(), [1404, 10]);
+
+  type(view, "1403/02/15 08:00");
+  assert.deepEqual(month(), [1403, 2]);
+  type(view, "1403/02/15 08:");
+  assert.deepEqual(month(), [1403, 2]);
+
+  browse();
+  type(view, "1403/03/15 08:00");
+  type(view, "1403/02/15 08:00");
+  assert.deepEqual(month(), [1403, 2]);
+
+  browse();
+  view.state.value = stored; // The form can also change the value.
+  assert.deepEqual(month(), [1404, 7]);
+});
+
+test("a calendar that opens again starts at the date", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  view.find(DayPicker).props.onMonthChange(new Date(2025, 11, 22, 12));
+  document.dispatchEvent(new Event("pointerdown"));
+  assert.equal(view.find(DayPicker), undefined);
+  open(view);
+  assert.deepEqual(jalali(view.find(DayPicker).props.month), { year: 1404, month: 7, day: 2 });
+});
+
 test("a pointer or the focus outside closes the calendar", async () => {
   for (const name of ["pointerdown", "focusin"]) {
     const view = await mountDate("dayOnly");
@@ -187,7 +233,7 @@ test("the calendar ends with Esfand of the last offered year", async () => {
 
     return jalali(view.find(DayPicker).props.endMonth);
   };
-  const { year } = jalali(new Date());
+  const { year } = toJalali(new Date(), { timeZone: "Asia/Tehran" });
 
   assert.deepEqual(await lastMonth(), { year, month: 12, day: 1 });
   assert.deepEqual(await lastMonth({ value: null }, { calendarYearsAhead: 1 }), { year: year + 1, month: 12, day: 1 });

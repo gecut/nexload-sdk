@@ -11,6 +11,7 @@
 
 - The calendar is closed at first. A click on the input or `ArrowDown` opens it; focus alone does not.
 - A chosen day sets the value, closes the calendar and returns the focus to the input. `Escape` also returns the focus, and does not reach a drawer around the form. A click or the focus outside closes it.
+- An open calendar shows the month of the last readable date and follows it while somebody types. The arrows and the dropdowns count until the date changes or the calendar opens again.
 - A second click on the chosen day keeps the date. Only the clear button or an empty input gives `null`.
 - The last month is Esfand of the current Jalali year plus `calendarYearsAhead` (default `0`, a non-negative integer). The browser computes it, so it stays right after Nowruz. A later stored date widens the range to its month. The option limits the calendar only: typed dates and `max` are separate.
 - The calendar floats over the content below. Set the CSS variable `--jalali-date-calendar-position: static` where a container cuts it off; it then pushes the content down.

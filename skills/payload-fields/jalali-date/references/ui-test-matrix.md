@@ -17,6 +17,8 @@
 - closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
 - a chosen day sets the value, closes it and returns the focus;
 - `Escape` closes an open calendar and stops the event once; when closed it does nothing, so a drawer still closes;
+- a click between the buttons (a weekday heading) keeps the focus in the calendar, so `Escape` still closes the calendar and not the drawer;
+- the month follows the last readable date, also while typing, and otherwise the arrows and dropdowns;
 - `pointerdown` and `focusin` outside close it, inside they do not;
 - the last month follows `calendarYearsAhead`, and a later stored date widens the range.
 
