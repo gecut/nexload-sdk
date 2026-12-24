@@ -198,6 +198,19 @@ test("a click without a pointer, from a key or assistive technology, chooses a d
   assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
 });
 
+test("a touch in an earlier calendar does not count for the next one", async () => {
+  const view = await mountDate("dayOnly");
+  const focused = [];
+  view.find("input").props.ref.current = { focus: () => { focused.push("input"); } };
+  byClass(view, "control").props.ref.current = { focus: () => { focused.push("control"); } };
+  open(view);
+  byClass(view, "calendar").props.onPointerDown({ pointerType: "touch" });
+  view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+  open(view);
+  clickDay(view, 0);
+  assert.deepEqual(focused, ["control", "input"]);
+});
+
 test("a day chosen with a finger leaves the input without the focus, so a phone keeps its keyboard closed", async () => {
   const press = (pointerType) => (calendar) => calendar.onPointerDown({ pointerType });
   const key = (calendar) => calendar.onKeyDown({ key: "Enter" });

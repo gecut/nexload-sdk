@@ -175,6 +175,7 @@ export const JalaliDateFieldComponent = ({
   const openCalendar = () => {
     if (open || !hasCalendar || locked) return;
     openingClicksGoOn.current = true;
+    lastActionWasTouch.current = false;
     setBrowsed(null);
     setOpen(true);
   };
