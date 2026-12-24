@@ -9,7 +9,7 @@ import {
   useField,
   useTranslation,
 } from "@payloadcms/ui";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "react-day-picker/style.css";
 import { DayPicker, enUS, faIR } from "react-day-picker/persian";
 
@@ -27,6 +27,7 @@ import type { JalaliPickerAppearance } from "../date/picker-types";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
 import { toStoredJalaliInstant } from "../date/index";
 import { resolveLanguage, t } from "../i18n/messages";
+import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 
 type Props = {
   appearance: JalaliPickerAppearance
@@ -34,7 +35,7 @@ type Props = {
   timeZone?: string
 };
 
-type Draft = { text: string, value: string | null | undefined, invalid: boolean };
+type Draft = { text: string, value: string };
 
 function parseInput (
   text: string, appearance: JalaliPickerAppearance, timeZone: string, currentDay: string | null
@@ -66,28 +67,37 @@ export const JalaliDateFieldComponent = ({
   const invalidMessage = t(lang, "date.invalid");
   const [draft, setDraft] = useState<Draft | null>(null);
   const validate = useCallback(
-    (currentValue: string | null | undefined) => draft?.invalid && draft.value === currentValue ? invalidMessage : true,
-    [draft, invalidMessage]
+    (currentValue: string | null | undefined) => currentValue === UNREADABLE_ENTRY ? invalidMessage : true,
+    [invalidMessage]
   );
-  const { value, setValue, path, showError, errorMessage, disabled, } = useField<string | null>({
+  const { value, initialValue, setValue, path, showError, errorMessage, disabled, } = useField<string | null>({
     potentiallyStalePath: providedPath,
     validate,
   });
+  const unreadable = value === UNREADABLE_ENTRY;
+  // Payload unmounts the field of a hidden tab, so after a remount only the initial value is left to read.
+  const lastReadable = useRef(unreadable ? initialValue : value);
 
+  useEffect(() => {
+    if (value !== UNREADABLE_ENTRY) lastReadable.current = value;
+  }, [value]);
+
+  // An unreadable text must not cost the day or the time that the field already had.
+  const readable = unreadable ? lastReadable.current : value;
   const locked = readOnly || disabled;
   const dateFormat = "yyyy/MM/dd";
   const timeFormat = "HH:mm";
   const pattern = appearance === "timeOnly" ? timeFormat : appearance === "dayAndTime" ? `${dateFormat} ${timeFormat}` : dateFormat;
-  const dateText = formatJalaliPattern(value, dateFormat, { timeZone, });
-  const parts = value && dateText ? toJalali(value, { timeZone, }) : undefined;
+  const dateText = formatJalaliPattern(readable, dateFormat, { timeZone, });
+  const parts = readable && dateText ? toJalali(readable, { timeZone, }) : undefined;
   const gregorian = parts ? jalaliToGregorian(parts.year, parts.month, parts.day) : undefined;
   // DayPicker uses browser-local dates to represent calendar days.
   const selected = gregorian ? new Date(gregorian.year, gregorian.month - 1, gregorian.day, 12) : undefined;
   const activeDraft = draft?.value === value ? draft : null;
-  const invalid = !locked && activeDraft?.invalid;
-  const text = readOnly
-    ? formatJalaliDate(value, display) ?? ""
-    : activeDraft?.text ?? formatJalaliPattern(value, pattern, { timeZone, digits: display.digits, }) ?? "";
+  const valueText = readOnly
+    ? formatJalaliDate(value, display)
+    : activeDraft?.text ?? formatJalaliPattern(value, pattern, { timeZone, digits: display.digits, });
+  const text = valueText ?? (unreadable ? UNREADABLE_ENTRY : "");
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const errorId = `${inputId}-invalid`;
 
@@ -105,16 +115,17 @@ export const JalaliDateFieldComponent = ({
   };
 
   return (
-    <div className={`field-type jalali-date-field${showError || invalid ? " error" : ""}`}>
+    <div className={`field-type jalali-date-field${showError || unreadable ? " error" : ""}`}>
       <FieldLabel htmlFor={inputId} label={field.label} localized={field.localized} path={path} required={field.required} />
-      <FieldError message={errorMessage} path={path} showError={showError} />
+      {/* FieldError also reads the error of its path from the form state, so an unreadable entry takes the path away. */}
+      <FieldError message={errorMessage} path={unreadable ? "" : path} showError={showError && !unreadable} />
       <input
-        aria-describedby={invalid ? errorId : undefined}
-        aria-invalid={Boolean(invalid || showError)}
+        aria-describedby={unreadable ? errorId : undefined}
+        aria-invalid={Boolean(unreadable || showError)}
         dir="ltr"
         id={inputId}
         onBlur={() => {
-          if (!activeDraft?.invalid) setDraft(null);
+          if (!unreadable) setDraft(null);
         }}
         onChange={(event) => {
           const input = event.target.value;
@@ -127,16 +138,16 @@ export const JalaliDateFieldComponent = ({
           }
 
           const currentDay = appearance === "timeOnly" ? dateText ?? formatJalaliPattern(new Date(), dateFormat, { timeZone, }) : null;
-          const instant = parseInput(input, appearance, timeZone, currentDay);
-          setDraft({ text: input, value: instant ?? value, invalid: instant === null, });
-          if (instant !== null || !activeDraft?.invalid) setValue(instant ?? value);
+          const next = parseInput(input, appearance, timeZone, currentDay) ?? UNREADABLE_ENTRY;
+          setDraft({ text: input, value: next, });
+          setValue(next);
         }}
         placeholder={pattern}
         readOnly={locked}
         type="text"
         value={text}
       />
-      {invalid && <p id={errorId} role="alert">{invalidMessage}</p>}
+      {unreadable && <p id={errorId} role="alert">{invalidMessage}</p>}
       <FieldDescription description={field.admin?.description} path={path} />
       {appearance !== "timeOnly" && (
         <DayPicker
@@ -152,7 +163,7 @@ export const JalaliDateFieldComponent = ({
           showOutsideDays
         />
       )}
-      {!locked && (value || activeDraft) && (
+      {!locked && value && (
         <button onClick={() => chooseDay(undefined)} type="button">{t(lang, "ui.clear")}</button>
       )}
     </div>

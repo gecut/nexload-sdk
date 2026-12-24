@@ -53,6 +53,6 @@ test('Jalali date cell forwards Payload cell props', async () => {
 
 test('Jalali date field keeps validation callback stable between unchanged renders', () => {
   const source = readFileSync(new URL('../src/admin/jalali-date-field.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const validate = useCallback\([\s\S]*?\[draft, invalidMessage\]\s*\)/);
+  assert.match(source, /const validate = useCallback\([\s\S]*?\[invalidMessage\]\s*\)/);
   assert.match(source, /useField<string \| null>\(\{[\s\S]*?\bvalidate,/);
 });

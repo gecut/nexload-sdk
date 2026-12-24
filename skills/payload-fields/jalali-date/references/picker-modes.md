@@ -4,8 +4,8 @@
 |---|---:|---:|---|
 | `dayOnly` | yes | no | selected local day at exact noon |
 | `monthOnly` | yes | no | Jalali first day of selected month at exact noon |
-| `dayAndTime` | yes | yes | selected DayPicker Date or edited local hours/minutes |
-| `timeOnly` | no | yes | edits existing date, or current date when empty |
+| `dayAndTime` | yes | yes | chosen or typed day and time, in the field's timezone |
+| `timeOnly` | no | yes | typed time on the last readable day, or on the current day when empty |
 
 ## Day only
 
@@ -21,10 +21,16 @@ The current UI still renders a single-day calendar and normalizes any chosen day
 
 ## Day and time
 
-Calendar and time controls are visible. Current calendar selection saves the Date emitted by DayPicker and may reset a previously edited time. Do not claim time preservation across date changes without a component test and corresponding implementation.
+The calendar and one text input (`yyyy/MM/dd HH:mm`) are visible. Choosing a day keeps the time of the last readable value, also while the input holds a half-typed text.
 
 ## Time only
 
-Calendar is hidden. Existing values retain their date context when hours/minutes change. When empty, controls display 00:00 but the first edit starts from current Date and can preserve current unedited parts. Treat this as a known behavior gap until made deterministic.
+The calendar is hidden. The input takes `HH:mm`, and the day comes from the last readable value. An empty field takes the current day in the field's timezone.
 
-Current number inputs rely on HTML min/max; native Date can roll invalid ranges and `NaN` can break ISO conversion. Validate/clamp in code before presenting the mode as hardened.
+## Unreadable text
+
+A text that the field cannot read (`1404/07`, `11:`, an impossible date) puts `UNREADABLE_ENTRY` (`"ناخوانا"`, exported from the package root) into the form state. The typed text stays visible with one `role="alert"` message, and the server refuses the save with `date.invalid`. Clearing the input gives `null`.
+
+The **last readable value** is the newest value that was not `UNREADABLE_ENTRY`. It supplies the day, the time and the calendar selection until the text can be read again. Payload unmounts the field of a hidden tab; after the remount the input shows the word itself and `initialValue` of `useField` is the last readable value.
+
+Payload skips validation on a draft save unless `versions.drafts.validate` is `true`. Without it an unreadable date ends in a server error.

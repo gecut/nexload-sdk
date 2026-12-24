@@ -54,7 +54,7 @@ Read `src/date/index.ts`, `format-date.ts`, picker types, Admin date field/cell 
 
 ## Security and edge cases
 
-Local noon depends on browser/runtime timezone and may map to a different UTC date substring. Invalid IANA timezones throw. Current Admin gaps include unvalidated time inputs, inconsistent empty `timeOnly`, date selection potentially resetting prior time, and missing full component/accessibility coverage; preserve these as known caveats until fixed and tested.
+Local noon depends on browser/runtime timezone and may map to a different UTC date substring. Invalid IANA timezones throw. An unreadable text is sent as `UNREADABLE_ENTRY` and refused by the server, but a draft save skips validation unless `versions.drafts.validate` is `true`. Full rendering and accessibility coverage is still missing; preserve this as a known caveat until tested.
 
 ## Verification
 

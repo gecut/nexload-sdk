@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { convertMoney, money } from "@nexload-sdk/persian/money";
 
+import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
@@ -35,7 +36,10 @@ export const MoneyFieldComponent = ({ field, path, currency, display, displayCur
         nextValue = displayCurrency === "IRT" && currency.code === "IRR"
           ? parsed
           : displayCurrency ? convertMoney(money(parsed, displayCurrency), currency.code as "IRR" | "IRT").amount : parsed;
-      } catch { nextValue = next; }
+      } catch {
+        // A typing mistake is not an error to log: the server refuses the save and names the field.
+        nextValue = UNREADABLE_ENTRY;
+      }
     }
     lastSetValue.current = { value: nextValue };
     setValue(nextValue);

@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { Children, isValidElement } from "react";
+
+// Data URL modules cannot close over a mount, so each mount registers its stubs here.
+const mounts = (globalThis.payloadFieldsAdminMounts ??= []);
+
+const stubModule = (mount, module, names) => `data:text/javascript,${encodeURIComponent(
+  `export const { ${names.join(", ")} } = globalThis.payloadFieldsAdminMounts[${mount}][${JSON.stringify(module)}];`,
+)}`;
+
+function createReact() {
+  const slots = [];
+  let call = 0;
+  let pendingEffects = [];
+  const slot = (create) => {
+    const index = call++;
+
+    return (slots[index] ??= create());
+  };
+
+  return {
+    hooks: {
+      useCallback: (callback) => callback,
+      useMemo: (create) => create(),
+      useRef: (initial) => slot(() => ({ current: initial })),
+      useState: (initial) => {
+        const state = slot(() => ({ value: typeof initial === "function" ? initial() : initial }));
+
+        return [state.value, (next) => { state.value = typeof next === "function" ? next(state.value) : next; }];
+      },
+      useEffect: (effect) => {
+        const state = slot(() => ({ cleanup: undefined }));
+        pendingEffects.push(() => {
+          state.cleanup?.();
+          state.cleanup = effect();
+        });
+      },
+    },
+    render: (component, props) => {
+      call = 0;
+      pendingEffects = [];
+      const element = component(props);
+      for (const run of pendingEffects) run();
+
+      return element;
+    },
+  };
+}
+
+function createUI(state) {
+  return {
+    Button: function Button() {},
+    DefaultCell: function DefaultCell() {},
+    FieldDescription: function FieldDescription() {},
+    FieldError: function FieldError() {},
+    FieldLabel: function FieldLabel() {},
+    TextInput: function TextInput() {},
+    useConfig: () => ({ config: { routes: { api: "/api" }, serverURL: "" } }),
+    useField: ({ path, potentiallyStalePath }) => ({
+      path: path ?? potentiallyStalePath,
+      ...state.field,
+      value: state.value,
+      setValue: (next) => { state.value = next; },
+    }),
+    useForm: () => ({
+      dispatchFields: (action) => { state.dispatched.push(action); },
+      getDataByPath: (path) => path.split(".").reduce((node, key) => node?.[key], state.data),
+    }),
+    useFormFields: (select) => select([state.fields, (action) => { state.dispatched.push(action); }]),
+    useTranslation: () => ({ i18n: { language: "fa" } }),
+  };
+}
+
+const flatten = (node) => Children.toArray(node).flatMap((child) =>
+  isValidElement(child) ? [child, ...flatten(child.props.children)] : []);
+
+/**
+ * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.
+ * Every `all()` or `find()` renders the component once; child components are not rendered.
+ */
+export async function mountAdmin(file, exportName, props, initial = {}) {
+  const state = { value: undefined, field: {}, data: {}, fields: {}, dispatched: [], ...initial };
+  const react = createReact();
+  const modules = { "@payloadcms/ui": createUI(state), react: react.hooks };
+  const mount = mounts.push(modules) - 1;
+  const source = readFileSync(new URL(`../dist/admin/${file}.js`, import.meta.url), "utf8")
+    .replace('import "react-day-picker/style.css";', "")
+    .replace(/from "([^"]+)"/g, (_, specifier) => {
+      const url = specifier in modules
+        ? stubModule(mount, specifier, Object.keys(modules[specifier]))
+        : import.meta.resolve(specifier);
+
+      return `from ${JSON.stringify(url)}`;
+    });
+  const { [exportName]: component } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const all = () => flatten(react.render(component, props));
+  const find = (type) => all().find((element) =>
+    element.type === type || (typeof element.type === "function" && element.type.name === type));
+
+  return { all, find, state };
+}

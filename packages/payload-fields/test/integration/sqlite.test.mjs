@@ -16,6 +16,7 @@ import {
   payloadFieldsPlugin,
   slugField,
   sortOrderField,
+  UNREADABLE_ENTRY,
 } from "../../dist/index.js";
 
 test("SQLite integration with payload-fields v4", async () => {
@@ -43,6 +44,15 @@ test("SQLite integration with payload-fields v4", async () => {
             jalaliDateField({ name: "birthDate" }),
             iranAddressField({ recipient: false }),
             sortOrderField(),
+          ],
+        },
+        {
+          slug: "notes",
+          versions: { drafts: { validate: true } },
+          fields: [
+            { name: "title", type: "text" },
+            moneyField({ name: "credit", currency: "IRT" }),
+            jalaliDateField({ name: "birthDate" }),
           ],
         },
       ],
@@ -183,6 +193,20 @@ test("SQLite integration with payload-fields v4", async () => {
     const emptyB = await payload.create({ collection: "customers", data: { title: "خالی۲", mobile: "  " }, locale: "fa" });
     assert.equal(emptyA.mobile ?? null, null);
     assert.equal(emptyB.mobile ?? null, null);
+
+    // 7. What the Admin fields send for a text they cannot read is refused, and the refusal names the field
+    for (const target of [{ collection: "customers" }, { collection: "notes", draft: true }]) {
+      for (const name of ["credit", "birthDate"]) {
+        await assert.rejects(
+          payload.create({ ...target, data: { title: "ناخوانا", [name]: UNREADABLE_ENTRY } }),
+          (err) => {
+            assert.deepEqual(err.data?.errors?.map((e) => e.path), [name], `${target.collection}: ${err}`);
+
+            return true;
+          },
+        );
+      }
+    }
   } finally {
     await payload?.destroy();
     fs.rmSync(tempDir, { force: true, recursive: true });

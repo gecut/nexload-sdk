@@ -37,6 +37,12 @@ Parser behavior:
 
 `parseMoneyToMinorUnits` is a syntax/precision helper. It does not know field `allowNegative`, min, or max policy.
 
+## Unreadable Admin input
+
+When the Admin input cannot parse the typed text, it puts `UNREADABLE_ENTRY` (`"ناخوانا"`, exported from the package root) into the form state, never the text itself. Payload runs `parseFloat()` on a number field before validation, so `125هزار` would be stored as `125`. The word holds no digit, so the server refuses it with `money.integer` and names the field. The typed text stays visible in the input. An empty input is `null`.
+
+Payload skips validation on a draft save unless `versions.drafts.validate` is `true`. Without it the amount is stored as `NaN`, which REST returns as `null` (measured on SQLite). Set `validate: true`, or keep the field out of forms that save drafts.
+
 ## No floating storage
 
 Do not store floats and compensate with rounding later. Integer minor units make equality, bounds, and serialization deterministic within safe range.

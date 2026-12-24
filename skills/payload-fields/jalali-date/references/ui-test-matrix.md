@@ -5,18 +5,20 @@
 - valid initial ISO hydrates selected state and formatted Jalali text;
 - external value update refreshes selection;
 - null/invalid value renders safely without NaN controls;
+- an unreadable text sends `UNREADABLE_ENTRY`, stays visible, and shows one alert while `FieldError` stays silent;
+- after a remount with `UNREADABLE_ENTRY` the day and time come from `initialValue`;
 - clear button and DayPicker deselect call `setValue(null)`;
 - read-only disables calendar/time and hides clear;
-- label targets a real input; hour/minute controls have accessible names.
+- label targets a real input.
 
 ## Modes
 
 - dayOnly: calendar visible, time hidden, exact local noon;
 - monthOnly: first Jalali day/noon across ordinary, Nowruz, and leap boundaries;
-- dayAndTime: calendar/time visible and date changes preserve the intended time contract;
-- timeOnly existing: calendar hidden and date context retained;
+- dayAndTime: a chosen day keeps the time of the last readable value, also after a half-typed text;
+- timeOnly existing: calendar hidden and the day kept, also after a half-typed time;
 - timeOnly empty: deterministic documented baseline rather than current-clock leakage;
-- hour/minute: reject or clamp empty, NaN, negative, 24+, and 60+ values.
+- hour/minute: a missing, partial, 24+ or 60+ part is unreadable, never rolled over.
 
 ## Formatting and cell
 
@@ -34,4 +36,4 @@ Test independent opt-out, formatted source, missing source returning null, dupli
 
 ## Test layers
 
-Keep pure calendar/formatter tests fast. Add component tests for state and controls, then one real Payload Admin/browser smoke for Import Map, rendering, selection, clear, read-only, and accessibility. Current package coverage is pure only; do not claim the full matrix has passed until those tests exist.
+Keep pure calendar/formatter tests fast. Add component tests for state and controls, then one real Payload Admin/browser smoke for Import Map, rendering, selection, clear, read-only, and accessibility. Component tests mount the built component with `test/admin-harness.mjs`, which stubs `@payloadcms/ui` and the React hooks; it does not render child components. Do not claim the full matrix has passed until a real Admin run covers the rest.

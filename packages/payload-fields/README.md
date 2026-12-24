@@ -199,7 +199,7 @@ For large tables in production, create the index with `CREATE INDEX CONCURRENTLY
 
 | Subpath | Key exports | Summary |
 | --- | --- | --- |
-| `@nexload-sdk/payload-fields` | All field factories, `withJalaliTimestamps`, `payloadFieldsPlugin`, `PAYLOAD_FIELDS_PLUGIN_ORDER`, `IRR`, `IRT`, `resolveCurrency`, `parseMoneyToMinorUnits`, `formatMoney`, `formatJalaliDate`, `toStoredJalaliInstant`, and option types | Main server/config entry |
+| `@nexload-sdk/payload-fields` | All field factories, `withJalaliTimestamps`, `payloadFieldsPlugin`, `PAYLOAD_FIELDS_PLUGIN_ORDER`, `UNREADABLE_ENTRY`, `IRR`, `IRT`, `resolveCurrency`, `parseMoneyToMinorUnits`, `formatMoney`, `formatJalaliDate`, `toStoredJalaliInstant`, and option types | Main server/config entry |
 | `@nexload-sdk/payload-fields/slug` | `slugField`, `formatSlug`, `SlugFieldOptions`, `SlugFieldResult` | Standalone slug factory & formatter |
 | `@nexload-sdk/payload-fields/search` | `searchKeyField`, `SearchKeyFieldOptions` | Hidden indexed Persian search key field |
 | `@nexload-sdk/payload-fields/date` | `jalaliDateField`, `jalaliDateRangeField`, `withJalaliTimestamps`, `toStoredJalaliInstant`, `formatJalaliDate` | Standalone Jalali date utilities |
@@ -235,6 +235,9 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 
 > [!CAUTION]
 > `payloadFieldsPlugin()` is **required** when money values are submitted via REST or Local API as strings (such as `"۱۲۳٬۴۵۶"` or `"123456"`). Payload core runs `parseFloat()` on number fields before field hooks run, which strips or corrupts Persian digits and separators; the plugin's `beforeOperation` hook normalizes strings to safe integers first. Plain numeric values work without the plugin. The hook is registered on collections and globals and normalizes money fields in blocks referenced by slug from `config.blocks`.
+
+> [!WARNING]
+> When the Admin date or money field cannot read the typed text, it sends the fixed word `UNREADABLE_ENTRY` (`"ناخوانا"`) instead. Validation then refuses the save and names the field; the typed text stays visible. Payload skips validation when it saves a draft, unless the collection or global sets `versions.drafts.validate: true`. Without that setting an unreadable amount is stored as `NaN` (REST returns it as `null`), and an unreadable date ends in a server error (measured on SQLite with Payload 3.86.0).
 
 > [!WARNING]
 > `slugField` is unique by default (`unique: true`), but automatic collision suffixing (`-2`, `-3`) only runs for top-level slug fields. For slugs nested inside arrays, groups, or named tabs, pass `unique: false` (otherwise database unique errors apply instead of suffixes).
