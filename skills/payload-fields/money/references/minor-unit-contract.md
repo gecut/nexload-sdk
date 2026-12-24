@@ -41,7 +41,9 @@ Parser behavior:
 
 When the Admin input cannot parse the typed text, it puts `UNREADABLE_ENTRY` (`"ناخوانا"`, exported from the package root) into the form state, never the text itself. Payload runs `parseFloat()` on a number field before validation, so `125هزار` would be stored as `125`. The word holds no digit, so the server refuses it with `money.integer` and names the field. The typed text stays visible in the input. An empty input is `null`.
 
-Payload skips validation on a draft save unless `versions.drafts.validate` is `true`. Without it the amount is stored as `NaN`, which REST returns as `null` (measured on SQLite). Set `validate: true`, or keep the field out of forms that save drafts.
+Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses `NaN` and infinite numbers itself, with Payload's `ValidationError` (400, full path such as `rows.1.price`). It stops at the first such field. Other rules (integer, bounds, sign) still depend on validation, so a draft can hold `1.5`.
+
+A `NaN` that an older version stored does not block a save that leaves the amount out. The Admin field shows such a number, and every number that is not a safe integer or gets too large in `displayCurrency`, as the word plus `money.unreadable`. It does not change the value on mount; the next save from the Admin sends `null` for `NaN`, because JSON has no `NaN`.
 
 ## No floating storage
 

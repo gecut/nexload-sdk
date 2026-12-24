@@ -2,16 +2,19 @@
 
 import type { NumberFieldClientProps } from "payload";
 
-import { FieldDescription, FieldError, FieldLabel, useField } from "@payloadcms/ui";
+import { FieldDescription, FieldError, FieldLabel, useField, useTranslation } from "@payloadcms/ui";
 import { useEffect, useRef, useState } from "react";
 
 import { convertMoney, money } from "@nexload-sdk/persian/money";
 
+import { t } from "../i18n/messages";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money";
+import { toShownAmount } from "./_shown-amount";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
 export const MoneyFieldComponent = ({ field, path, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => {
+  const { i18n } = useTranslation();
   const { value, setValue, showError, errorMessage, disabled } = useField<number | string | null>({ path });
   const [input, setInput] = useState("");
   const lastSetValue = useRef<{ value: number | string | null } | null>(null);
@@ -19,13 +22,17 @@ export const MoneyFieldComponent = ({ field, path, currency, display, displayCur
   const inputCurrency = displayCurrency === "IRT" && currency.code === "IRR"
     ? { ...resolveCurrency(shownCurrency), fractionDigits: 1 }
     : resolveCurrency(shownCurrency);
+  const shownAmount = typeof value === "number" ? toShownAmount(value, currency, displayCurrency) : null;
+  // A stored NaN or fraction, for example from a draft of an older version. An empty input would hide it.
+  const damaged = typeof value === "number" && shownAmount === null;
+  const inputId = `field-${path}`;
+  const damagedId = `${inputId}-unreadable`;
   useEffect(() => {
     if (lastSetValue.current && Object.is(lastSetValue.current.value, value)) return;
     lastSetValue.current = null;
-    const shown = typeof value === "number" && displayCurrency
-      ? convertMoney(money(value, currency.code as "IRR" | "IRT"), displayCurrency, { rounding: "round" }).amount : value;
-    setInput(typeof shown === "number" ? (formatMoney(shown, shownCurrency, { ...display, showCurrency: false }) ?? "") : typeof shown === "string" ? shown : "");
-  }, [currency, display, displayCurrency, shownCurrency, value]);
+    if (damaged) setInput(UNREADABLE_ENTRY);
+    else setInput(typeof value === "string" ? value : formatMoney(shownAmount, shownCurrency, { ...display, showCurrency: false }) ?? "");
+  }, [damaged, display, shownAmount, shownCurrency, value]);
   const change = (next: string) => {
     setInput(next);
     let nextValue: number | string | null = null;
@@ -52,10 +59,12 @@ export const MoneyFieldComponent = ({ field, path, currency, display, displayCur
   };
 
   return <div className="field-type money-field">
-    <FieldLabel htmlFor={`field-${path}`} path={path} label={field.label} required={field.required} localized={field.localized} />
-    <FieldError path={path} message={errorMessage} showError={showError} />
-    <input id={`field-${path}`} inputMode="decimal" onChange={(event) => change(event.target.value)} onBlur={blur} readOnly={readOnly || disabled} value={input} />
+    <FieldLabel htmlFor={inputId} path={path} label={field.label} required={field.required} localized={field.localized} />
+    {/* FieldError also reads the error of its path from the form state, so a damaged amount takes the path away. */}
+    <FieldError path={damaged ? "" : path} message={errorMessage} showError={showError && !damaged} />
+    <input aria-describedby={damaged ? damagedId : undefined} aria-invalid={Boolean(damaged || showError)} id={inputId} inputMode="decimal" onChange={(event) => change(event.target.value)} onBlur={blur} readOnly={readOnly || disabled} value={input} />
     <span>{resolveCurrency(shownCurrency).label}</span>
+    {damaged && <p id={damagedId} role="alert">{t(i18n.language, "money.unreadable")}</p>}
     <FieldDescription path={path} description={field.admin?.description} />
   </div>;
 };

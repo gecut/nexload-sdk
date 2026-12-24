@@ -71,6 +71,27 @@ test('a money field mounted with an unreadable entry shows the word', async () =
   assert.equal(view.find('input').props.value, UNREADABLE_ENTRY);
 });
 
+test('a money field mounted with a number that is no amount says so and keeps the form alive', async () => {
+  const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
+  const alert = (view) => view.all().find((element) => element.props.role === 'alert')?.props.children;
+  for (const [value, extra] of [[NaN], [Infinity], [1.5], [NaN, { displayCurrency: 'IRR' }], [Number.MAX_SAFE_INTEGER, { displayCurrency: 'IRR' }]]) {
+    const view = await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, ...extra }, { value, field: { showError: true, errorMessage: 'x' } });
+    view.all();
+    assert.equal(view.find('input').props.value, UNREADABLE_ENTRY);
+    assert.equal(view.find('input').props['aria-invalid'], true);
+    assert.equal(alert(view), messages.fa['money.unreadable']);
+    // One message is enough. FieldError also shows the error that the form state holds under its path.
+    assert.equal(view.find('FieldError').props.showError, false);
+    assert.equal(view.find('FieldError').props.path, '');
+    assert.ok(Object.is(view.state.value, value), 'a mount changes nothing');
+
+    view.find('input').props.onChange({ target: { value: '1200' } });
+    assert.equal(view.state.value, extra ? 120 : 1200);
+    assert.equal(alert(view), undefined);
+    assert.equal(view.find('FieldError').props.path, 'price');
+  }
+});
+
 test('money cell safely handles invalid and overflowing values', async () => {
   const props = { currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, displayCurrency: 'IRR', display: {} };
   for (const cellData of [1.5, Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER, NaN, Infinity]) {

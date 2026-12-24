@@ -266,11 +266,11 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
   const { id } = await payload.create({ collection: "articles", data, draft: true });
   const save = (change) => payload.update({ collection: "articles", id, data: change, draft: true, autosave: true });
   const read = () => payload.findByID({ collection: "articles", id, draft: true });
-  const before = await read();
-  const rows = (change) => [before.rows[0], { ...before.rows[1], ...change }];
 
-  for (const [name, good] of [["day", "1404/07/03"]]) {
+  for (const [name, good] of [["day", "1404/07/03"], ["price", 7000]]) {
     await t.test(`an autosave with an unreadable ${name}`, async () => {
+      const before = await read();
+      const rows = (change) => [before.rows[0], { ...before.rows[1], ...change }];
       await refuses(save({ title: "نو", [name]: UNREADABLE_ENTRY }), [name]);
       await refuses(save({ group: { ...before.group, [name]: UNREADABLE_ENTRY } }), [`group.${name}`]);
       await refuses(save({ rows: rows({ [name]: UNREADABLE_ENTRY }) }), [`rows.1.${name}`]);
@@ -303,11 +303,19 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
   await t.test("a hidden field in a collection without drafts", async () => {
     for (const [collection, change, field] of [
       ["hidden-days", { day: UNREADABLE_ENTRY }, "day"],
+      ["hidden-prices", { price: UNREADABLE_ENTRY }, "price"],
       ["hidden-groups", { group: { day: UNREADABLE_ENTRY } }, "group.day"],
     ]) {
       await refuses(payload.create({ collection, data: change }), [field]);
       assert.equal((await payload.find({ collection })).totalDocs, 0);
     }
+  });
+
+  await t.test("an amount that an older version stored as NaN does not block other fields", async () => {
+    const old = await payload.db.create({ collection: "hidden-prices", data: { price: Number.NaN } });
+    const kept = await payload.update({ collection: "hidden-prices", id: old.id, data: {} });
+    assert.ok(Number.isNaN(kept.price));
+    assert.equal((await payload.update({ collection: "hidden-prices", id: old.id, data: { price: 9 } })).price, 9);
   });
 
   await t.test("the refusal names the field with its label", async () => {

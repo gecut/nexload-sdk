@@ -6,6 +6,7 @@ import { formatNumber, parseNumber, toEnglishDigits } from "@nexload-sdk/persian
 
 import { t } from "../i18n/messages";
 import { assertProtected } from "../internal/protect";
+import { refuseEntry } from "../internal/refuse-entry";
 
 export type MoneyCurrencyDefinition = {
   code: string
@@ -143,13 +144,22 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
     validate,
     label: options.label ?? overrides.label,
     required: options.required ?? overrides.required,
-    hooks: { ...overrides.hooks, beforeValidate: [ ...(overrides.hooks?.beforeValidate ?? []), ({ value }) => {
-      // Payload parseFloat()s API strings before field hooks run, so this only helps direct calls; payloadFieldsPlugin's beforeOperation hook normalizes API strings.
-      if (typeof value !== "string") return value;
-      if (!value.trim()) return null;
-      const parsed = parseNumber(value);
+    hooks: { ...overrides.hooks, beforeValidate: [ ...(overrides.hooks?.beforeValidate ?? []), (args) => {
+      const { value } = args;
 
-      return parsed !== null && Number.isSafeInteger(parsed) ? parsed : value;
+      // Payload parseFloat()s API strings before field hooks run, so this only helps direct calls; payloadFieldsPlugin's beforeOperation hook normalizes API strings.
+      if (typeof value === "string") {
+        if (!value.trim()) return null;
+        const parsed = parseNumber(value);
+
+        return parsed !== null && Number.isSafeInteger(parsed) ? parsed : value;
+      }
+      // For the same reason a text without a number arrives here as NaN.
+      if (value === undefined || value === null || Number.isFinite(value)) return value;
+      // The stored amount of a save that does not touch it. An older version may have stored NaN.
+      if (args.siblingData[options.name] === undefined) return value;
+
+      return refuseEntry(args, "money.integer");
     } ] },
     admin: {
       ...overrides.admin,
