@@ -57,13 +57,13 @@ test("schemaFields.slug honours custom name and lockName", () => {
 
 test("a schema field with its own name refuses an amount that is no number", async () => {
   const [price] = payloadFields(defineEntity({ name: "Product", fields: { price: schemaFields.money({ currency: "IRT", nullable: true }) } })).all();
-  const run = (siblingData) => price.hooks.beforeValidate[0]({ field: price, path: ["price"], req: reqEn.req, siblingData, value: Number.NaN });
-  await assert.rejects(async () => run({ price: Number.NaN }), (err) => {
+  const run = (previousValue) => price.hooks.beforeValidate[0]({ field: price, path: ["price"], previousValue, req: reqEn.req, value: Number.NaN });
+  await assert.rejects(async () => run(5), (err) => {
     assert.deepEqual(err.data.errors.map((error) => [error.path, error.message]), [["price", messages.en["money.integer"]]]);
 
     return true;
   });
-  assert.ok(Number.isNaN(await run({}))); // A stored amount that the save does not touch.
+  assert.ok(Number.isNaN(await run(Number.NaN))); // An old amount that the save does not touch.
 });
 
 function runBeforeOperation(config, collection, data) {

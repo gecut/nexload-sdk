@@ -322,3 +322,78 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
     await assert.rejects(save({ day: UNREADABLE_ENTRY }), /: Day$/);
   });
 });
+
+test("a save that does not touch an old or a localized value is not refused", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-untouched-test-"));
+  const price = () => moneyField({ name: "price", currency: "IRT" });
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [
+        {
+          slug: "articles",
+          trash: true,
+          versions: { drafts: true },
+          fields: [
+            { name: "title", type: "text" },
+            price(),
+            { name: "group", type: "group", fields: [price()] },
+            { name: "rows", type: "array", fields: [price()] },
+          ],
+        },
+        {
+          slug: "offers",
+          versions: { drafts: true },
+          fields: [
+            { name: "note", type: "text" },
+            jalaliDateField({ name: "day", overrides: { localized: true } }),
+            moneyField({ name: "price", currency: "IRT", overrides: { localized: true } }),
+            jalaliDateField({ name: "end" }),
+          ],
+        },
+      ],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      localization: { defaultLocale: "fa", locales: ["fa", "en"] },
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  await t.test("an amount that an older version stored as NaN", async (t) => {
+    const collection = "articles";
+    // Payload refuses to store it, so it goes in below the hooks.
+    const createOld = () => payload.db.create({
+      collection,
+      data: { _status: "draft", title: "کهنه", price: NaN, group: { price: NaN }, rows: [{ id: `row-${Math.random()}`, price: NaN }] },
+    });
+    const amounts = (doc) => [doc.price, doc.group.price, doc.rows[0].price];
+
+    await t.test("an update of another field", async () => {
+      const { id } = await createOld();
+      const saved = await payload.update({ collection, id, data: { title: "نو" }, draft: true });
+      assert.equal(saved.title, "نو");
+      assert.deepEqual(amounts(saved), [NaN, NaN, NaN]);
+      await payload.update({ collection, where: { id: { equals: id } }, data: { title: "نوتر" }, draft: true })
+        .then(({ errors }) => assert.deepEqual(errors, []));
+
+      const row = { ...saved.rows[0], price: UNREADABLE_ENTRY };
+      await refuses(payload.update({ collection, id, data: { rows: [saved.rows[0], { price: UNREADABLE_ENTRY }] }, draft: true }), ["rows.1.price"]);
+      assert.deepEqual((await payload.update({ collection, id, data: { price: 1, group: { price: 2 }, rows: [{ ...row, price: 3 }] }, draft: true })).group, { price: 2 });
+    });
+
+    await t.test("a duplicate", async () => {
+      const { id } = await createOld();
+      assert.deepEqual(amounts(await payload.duplicate({ collection, id, draft: true })), [NaN, NaN, NaN]);
+    });
+
+    await t.test("the trash", async () => {
+      const { id } = await createOld();
+      const deletedAt = new Date().toISOString();
+      assert.equal((await payload.update({ collection, id, data: { deletedAt } })).deletedAt, deletedAt);
+    });
+  });
+});

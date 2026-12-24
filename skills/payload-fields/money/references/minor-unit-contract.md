@@ -43,7 +43,7 @@ When the Admin input cannot parse the typed text, it puts `UNREADABLE_ENTRY` (`"
 
 Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses `NaN` and infinite numbers itself, with Payload's `ValidationError` (400, full path such as `rows.1.price`). It stops at the first such field. Other rules (integer, bounds, sign) still depend on validation, so a draft can hold `1.5`.
 
-A `NaN` that an older version stored does not block a save that leaves the amount out. The Admin field shows such a number, and every number that is not a safe integer or gets too large in `displayCurrency`, as the word plus `money.unreadable`. It does not change the value on mount; the next save from the Admin sends `null` for `NaN`, because JSON has no `NaN`.
+A `NaN` that an older version stored does not block a save that leaves it as it is. The hook compares with `previousValue`, because Payload copies a stored group, array or duplicated document into the data of a save that does not touch it. So an unreadable text over a stored `NaN` is not refused either; the `NaN` stays. The Admin field shows such a number, and every number that is not a safe integer or gets too large in `displayCurrency`, as the word plus `money.unreadable`. It does not change the value on mount; the next save from the Admin sends `null` for `NaN`, because JSON has no `NaN`.
 
 ## No floating storage
 

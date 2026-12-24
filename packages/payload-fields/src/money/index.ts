@@ -156,8 +156,8 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
       }
       // For the same reason a text without a number arrives here as NaN.
       if (value === undefined || value === null || Number.isFinite(value)) return value;
-      // The stored amount of a save that does not touch it. An older version may have stored NaN.
-      if (args.siblingData[args.field.name as string] === undefined) return value;
+      // An older version may have stored NaN. Payload copies a stored group or row into a save that does not touch it.
+      if (Object.is(value, args.previousValue)) return value;
 
       return refuseEntry(args, "money.integer");
     } ] },
