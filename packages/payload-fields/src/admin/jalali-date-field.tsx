@@ -27,7 +27,6 @@ import type { JalaliPickerAppearance } from "../date/picker-types";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
 import { toStoredJalaliInstant } from "../date/index";
 import { resolveLanguage, t } from "../i18n/messages";
-import { DOUBLE_CLICK_MS } from "../internal/double-click";
 import { fieldLabel } from "../internal/field-label";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 
@@ -42,6 +41,8 @@ type Draft = { text: string, value: string };
 
 // The month that the arrows or the dropdowns chose, for as long as the date stays the same.
 type BrowsedMonth = { month: Date, date: string | null | undefined };
+
+type CalendarSide = "above" | "below";
 
 type JalaliDay = { year: number, month: number, day: number };
 
@@ -59,6 +60,16 @@ function lastCalendarMonth (stored: JalaliDay | undefined, yearsAhead: number, t
   return toCalendarDate(stored && stored.year > lastYear
     ? { year: stored.year, month: stored.month, day: 1, }
     : { year: lastYear, month: 12, day: 1, });
+}
+
+/** Where the calendar has room in the window. Expects it below the input, so the space that a consumer puts between counts. */
+function calendarSide (input: HTMLElement, calendar: HTMLElement): CalendarSide {
+  // In the flow of the page the calendar always follows the input.
+  if (getComputedStyle(calendar).position === "static") return "below";
+  const { top, bottom, } = input.getBoundingClientRect();
+  const fitsBelow = calendar.getBoundingClientRect().bottom <= window.innerHeight;
+
+  return !fitsBelow && top > window.innerHeight - bottom ? "above" : "below";
 }
 
 function parseInput (
@@ -94,11 +105,10 @@ export const JalaliDateFieldComponent = ({
   const invalidMessage = t(lang, "date.invalid");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [open, setOpen] = useState(false);
+  const [side, setSide] = useState<CalendarSide>("below");
   const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const calendar = useRef<HTMLDivElement>(null);
-  const scrollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const openingClicksGoOn = useRef(false);
   const lastActionWasTouch = useRef(false);
   const validate = useCallback(
@@ -142,7 +152,6 @@ export const JalaliDateFieldComponent = ({
     window.addEventListener("keydown", closeOnEscape, { capture: true, });
 
     return () => {
-      clearTimeout(scrollTimer.current);
       window.removeEventListener("keydown", closeOnEscape, { capture: true, });
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("focusin", closeOutside);
@@ -175,17 +184,18 @@ export const JalaliDateFieldComponent = ({
     openingClicksGoOn.current = true;
     lastActionWasTouch.current = false;
     setBrowsed(null);
+    setSide("below");
     setOpen(true);
   };
 
-  // The calendar can open below the edge of the window.
-  const scrollToCalendar = (delay: number) => {
-    clearTimeout(scrollTimer.current);
-    scrollTimer.current = setTimeout(() => calendar.current?.scrollIntoView({ block: "nearest", }), delay);
-  };
+  // React calls this once, when the calendar appears and before the browser paints it. The page itself must never scroll
+  // to the calendar: that would put something else under the pointer between two clicks.
+  const placeCalendar = useCallback((calendar: HTMLDivElement | null) => {
+    if (calendar && inputRef.current) setSide(calendarSide(inputRef.current, calendar));
+  }, []);
 
-  // If the calendar comes under the pointer in the middle of a double or triple click on the input, the next click
-  // would choose a day, or take the focus there. `detail` counts them; a new click starts at one.
+  // The calendar touches the input, so a hand that moves a little during a double click can cross the edge between them.
+  // Above the input the second click would then choose a day of the last row. `detail` counts the clicks; a new one starts at one.
   const isOpeningClick = ({ detail, }: MouseEvent) => {
     if (detail <= 1) openingClicksGoOn.current = false;
 
@@ -249,15 +259,9 @@ export const JalaliDateFieldComponent = ({
                 setDraft({ text: input, value: next, });
                 setValue(next);
               }}
-              onClick={() => {
-                openCalendar();
-                // While a double or triple click goes on, the page must not move: the next click would land on something else.
-                scrollToCalendar(DOUBLE_CLICK_MS);
-              }}
+              onClick={openCalendar}
               onKeyDown={(event) => {
-                if (event.key !== "ArrowDown") return;
-                openCalendar();
-                scrollToCalendar(0);
+                if (event.key === "ArrowDown") openCalendar();
               }}
               placeholder={pattern}
               readOnly={locked}
@@ -270,6 +274,7 @@ export const JalaliDateFieldComponent = ({
               <div
                 aria-label={t(lang, "ui.calendar")}
                 className="jalali-date-field__calendar"
+                data-side={side}
                 id={calendarId}
                 onClickCapture={(event) => {
                   if (isOpeningClick(event)) event.stopPropagation();
@@ -279,11 +284,11 @@ export const JalaliDateFieldComponent = ({
                   if (isOpeningClick(event)) event.preventDefault();
                 }}
                 onPointerDown={(event) => { lastActionWasTouch.current = event.pointerType === "touch"; }}
-                ref={calendar}
+                ref={placeCalendar}
                 role="dialog"
                 style={{
                   position: "var(--jalali-date-calendar-position, absolute)" as "absolute",
-                  insetBlockStart: "100%",
+                  [side === "above" ? "insetBlockEnd" : "insetBlockStart"]: "100%",
                   insetInlineStart: 0,
                   zIndex: "var(--z-popup)",
                   background: "var(--theme-elevation-0)",
@@ -297,6 +302,8 @@ export const JalaliDateFieldComponent = ({
                   dir={lang === "fa" ? "rtl" : "ltr"}
                   disabled={locked}
                   endMonth={lastCalendarMonth(parts, calendarYearsAhead, timeZone)}
+                  // Above the input a longer month would move the arrows away from under the pointer.
+                  fixedWeeks
                   locale={lang === "fa" ? faIR : enUS}
                   mode="single"
                   month={month}

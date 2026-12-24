@@ -148,13 +148,18 @@ For Admin CSS, the text has the class `slug-field-component__text`.
 
 ### Jalali calendar (`calendarYearsAhead`)
 
-The calendar opens on a click or with the down arrow key, scrolls into view when it opens below the edge of the window (half a second after the last click, so a double click stays on the input), and ends with the current Jalali year. A chosen day gives the focus back to the input; after a choice with a finger it goes to the box around the input, so a phone keeps its keyboard closed. `calendarYearsAhead` offers later years; it does not limit typed dates (use `max` for that):
+The calendar opens on a click or with the down arrow key and ends with the current Jalali year. It opens below the input when it fits there in the window, otherwise above it when there is more room above; the page does not move. A chosen day gives the focus back to the input; after a choice with a finger it goes to the box around the input, so a phone keeps its keyboard closed. `calendarYearsAhead` offers later years; it does not limit typed dates (use `max` for that):
 
 ```ts
 jalaliDateField({ name: "deadline", pickerAppearance: "dayAndTime", calendarYearsAhead: 1 });
 ```
 
-A read-only field is plain text. For Admin CSS, the parts are `jalali-date-field__control` (box around input and calendar), `__input`, `__calendar`, `__text` and `__clear`. The calendar floats; set `--jalali-date-calendar-position: static` where a container cuts it off.
+A read-only field is plain text. For Admin CSS, the parts are `jalali-date-field__control` (box around input and calendar), `__input`, `__calendar`, `__text` and `__clear`. The calendar floats; set `--jalali-date-calendar-position: static` where a container cuts it off, and it always stands below the input. `data-side` on `__calendar` is `below` or `above`, for example to put space between input and calendar:
+
+```css
+.jalali-date-field__calendar[data-side="below"] { margin-block-start: 8px; }
+.jalali-date-field__calendar[data-side="above"] { margin-block-end: 8px; }
+```
 
 ### Schema adapter (`@nexload-sdk/payload-fields/schema`)
 

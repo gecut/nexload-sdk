@@ -10,8 +10,6 @@ import { mountAdmin } from "./admin-harness.mjs";
 
 const stored = "2025-09-24T06:45:00.000Z"; // 1404/07/02 10:15 in Tehran
 
-mock.timers.enable({ apis: ["setTimeout"] });
-
 const mountDate = async (appearance, state = {}, props = {}) => {
   const view = await mountAdmin("jalali-date-field", "JalaliDateFieldComponent", {
     appearance,
@@ -138,66 +136,67 @@ test("a click or the down arrow opens the calendar", async () => {
   }
 });
 
-// Stands for the box in the page and collects its scrolls.
-const watchScroll = (view) => {
-  const scrolled = [];
-  byClass(view, "calendar").props.ref.current = { scrollIntoView: (options) => { scrolled.push(options); } };
+// Puts the input at `top` in the window and hands over the box that the page shows for the open calendar, 400 px high and
+// 8 px below the input. Returns the side on which the calendar then stands.
+const showCalendar = (view, top, { innerHeight = 900, position = "absolute" } = {}) => {
+  window.innerHeight = innerHeight;
+  globalThis.getComputedStyle = () => ({ position });
+  const bottom = top + 40;
+  view.find("input").props.ref.current = { focus: () => {}, getBoundingClientRect: () => ({ top, bottom }) };
+  byClass(view, "calendar").props.ref({ getBoundingClientRect: () => ({ top: bottom + 8, bottom: bottom + 408 }) });
+  const { style, "data-side": side } = byClass(view, "calendar").props;
+  assert.deepEqual([style.insetBlockStart, style.insetBlockEnd], side === "above" ? [undefined, "100%"] : ["100%", undefined]);
 
-  return scrolled;
+  return side;
 };
 
-test("a calendar that a click opens scrolls into view once, after a double click is over", async () => {
-  const view = await mountDate("dayOnly");
-  open(view);
-  const scrolled = watchScroll(view);
-  mock.timers.tick(499);
-  assert.deepEqual(scrolled, []);
-  mock.timers.tick(1);
-  assert.deepEqual(scrolled, [{ block: "nearest" }]);
-  mock.timers.tick(1000);
-  assert.equal(scrolled.length, 1);
-});
-
-test("every further click on the input puts the scroll off, so a slow triple click stays on the input", async () => {
-  const view = await mountDate("dayOnly");
-  open(view);
-  const scrolled = watchScroll(view);
-  const { onClick } = view.find("input").props;
-  for (let click = 2; click <= 3; click++) {
-    mock.timers.tick(300);
-    onClick();
-  }
-  mock.timers.tick(499);
-  assert.deepEqual(scrolled, []);
-  mock.timers.tick(1);
-  assert.equal(scrolled.length, 1);
-});
-
-test("a calendar that a key opens scrolls into view at once", async () => {
-  const view = await mountDate("dayOnly");
-  view.find("input").props.onKeyDown({ key: "ArrowDown" });
-  const scrolled = watchScroll(view);
-  mock.timers.tick(0);
-  assert.equal(scrolled.length, 1);
-});
-
-test("a calendar that closes before does not scroll the page", async () => {
-  const inside = {};
-  for (const close of [
-    () => pressKey("Escape", inside),
-    () => document.dispatchEvent(new Event("pointerdown")),
-    (view) => view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12)),
+test("the calendar opens below the input when it fits there, otherwise on the side with more room", async () => {
+  for (const [top, side, room] of [
+    [100, "below", "below"],
+    [452, "below", "just enough below, with the space of the consumer"],
+    [453, "above", "one pixel too little below"],
+    [860, "above", "none below"],
   ]) {
     const view = await mountDate("dayOnly");
-    byClass(view, "control").props.ref.current = { contains: (target) => target === inside };
     open(view);
-    const scrolled = watchScroll(view);
-    mock.timers.tick(300);
-    close(view);
-    assert.equal(view.find(DayPicker), undefined);
-    mock.timers.tick(1000);
-    assert.deepEqual(scrolled, []);
+    assert.equal(showCalendar(view, top), side, room);
   }
+});
+
+test("a calendar that fits on no side opens above only when there is more room", async () => {
+  for (const [top, side] of [[129, "below"], [130, "below"], [131, "above"]]) {
+    const view = await mountDate("dayOnly");
+    open(view);
+    assert.equal(showCalendar(view, top, { innerHeight: 300 }), side);
+  }
+});
+
+test("a calendar that opens again looks for its place again", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  assert.equal(showCalendar(view, 800), "above");
+  // A further click on the input or another month changes nothing.
+  open(view);
+  view.find(DayPicker).props.onMonthChange(new Date(2025, 11, 22, 12));
+  assert.equal(byClass(view, "calendar").props["data-side"], "above");
+
+  document.dispatchEvent(new Event("pointerdown"));
+  open(view);
+  // The box is measured below the input, whatever side it had before.
+  assert.equal(byClass(view, "calendar").props["data-side"], "below");
+  assert.equal(showCalendar(view, 100), "below");
+});
+
+test("a calendar in the flow of the page always stands below the input", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  assert.equal(showCalendar(view, 800, { position: "static" }), "below");
+});
+
+test("every month has the same height, so the arrows of a calendar above the input stay under the pointer", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  assert.equal(view.find(DayPicker).props.fixedWeeks, true);
 });
 
 test("a time has no calendar", async () => {
@@ -225,7 +224,7 @@ test("a chosen day sets the value, closes the calendar and gives the focus back"
 });
 
 test("the next clicks of a double click on the input leave the calendar and the focus alone", async () => {
-  // A calendar that scrolls into view can end up under the pointer.
+  // The calendar touches the input, so the pointer can cross the edge between two clicks.
   const view = await mountDate("dayAndTime");
   open(view);
   for (const detail of [2, 3]) {

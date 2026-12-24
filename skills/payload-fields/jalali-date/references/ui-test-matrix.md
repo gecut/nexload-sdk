@@ -18,9 +18,12 @@
 ## Calendar
 
 - closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
-- opening it at the lower edge scrolls it into view, in a page and in a drawer: at once after `ArrowDown`, 500 ms after the last click on the input, and not when it closes before; nothing moves when it is visible already or shows another month;
-- every click of a double or slow triple click on an input at the lower edge reaches the input, also when it is wider than the calendar and a button stands below;
-- the clicks that go on from the one that opened the calendar neither choose a day under the pointer nor move the focus there; a new click, a click with `detail` 0 and Enter choose a day at once;
+- it opens below the input when it fits there, otherwise above when there is more room above, otherwise below; the side stays until it closes, and a second opening decides again;
+- opening moves nothing: the page, the drawer and the input are at the same place before and after, and the first painted frame shows the final side;
+- with `--jalali-date-calendar-position: static` it stands below the input at every place in the window;
+- above the input the month arrows stay at their place through months of five and six weeks;
+- every click of a double or slow triple click on an input at the lower edge reaches the input, also when it is wider than the calendar and buttons stand above and below;
+- a double click whose second click lands on the calendar, across the edge of the input, neither chooses a day nor moves the focus; a new click, a click with `detail` 0 and Enter choose a day at once;
 - a chosen day sets the value, closes it and returns the focus;
 - after a choice by touch the focus is on the control and not in the input; after a mouse, a pen or a key it is in the input, also on a device with a touch screen;
 - `Escape` closes an open calendar and stops the event before a capture listener on `document` (the focus trap of a drawer) hears it; when closed it does nothing, so a drawer still closes;
