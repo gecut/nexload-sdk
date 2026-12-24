@@ -99,6 +99,44 @@ test('a money field mounted with a number that is no amount says so and keeps th
   }
 });
 
+test('an amount that cannot be read says so at the field while somebody types', async () => {
+  const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
+  const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, { value: 100, field: { showError: true, errorMessage: 'x' } });
+  const type = (text) => view.find('input').props.onChange({ target: { value: text } });
+  const shown = () => {
+    const elements = view.all();
+    const alerts = elements.filter((element) => element.props.role === 'alert');
+    const input = elements.find((element) => element.type === 'input').props;
+    const { showError, path } = elements.find((element) => element.type.name === 'FieldError').props;
+    assert.equal(input['aria-describedby'], alerts[0]?.props.id);
+
+    return { alerts: alerts.map((element) => element.props.children), invalid: input['aria-invalid'], showError, path };
+  };
+  const unreadable = { alerts: [messages.fa['money.unreadable']], invalid: true, showError: false, path: '' };
+
+  type('125هزار');
+  assert.deepEqual(shown(), unreadable);
+  view.find('input').props.onBlur();
+  assert.deepEqual(shown(), unreadable);
+
+  view.state.field.showError = false;
+  for (const text of ['125000', '۱۲۵٬۰۰۰', '125,000']) {
+    // No message flashes while a normal amount is typed.
+    for (let length = 1; length <= text.length; length++) {
+      type(text.slice(0, length));
+      assert.deepEqual(shown(), { alerts: [], invalid: false, showError: false, path: 'price' });
+    }
+  }
+});
+
+test('a wrong amount marks the field, like a wrong date', async () => {
+  const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: {} };
+  for (const [value, showError, expected] of [[100, false, 'field-type money-field'], [100, true, 'field-type money-field error'], [UNREADABLE_ENTRY, false, 'field-type money-field error'], [NaN, false, 'field-type money-field error']]) {
+    const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, { value, field: { showError } });
+    assert.equal(view.find('div').props.className, expected);
+  }
+});
+
 test('a money field that the config makes read-only is locked', async () => {
   const props = { path: 'price', currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: {} };
   const locked = async (extra) => (await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, ...extra }, { value: 100 })).find('input').props.readOnly;

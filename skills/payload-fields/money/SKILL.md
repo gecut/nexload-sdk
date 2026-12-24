@@ -54,7 +54,7 @@ Read money source/Admin component, tests, package README/export map, target fiel
 
 ## Security and edge cases
 
-Reject unsafe integers, float storage, implicit/double conversion, conflicting native Payload min/max overrides, and unreviewed currency changes. `parseMoneyToMinorUnits` does not enforce `allowNegative`; field validation does. The Admin input sends `UNREADABLE_ENTRY` in place of a text it cannot parse, never the text itself. The `beforeValidate` hook refuses the `NaN` that Payload makes of it, also where Payload skips validation; server validation must remain authoritative for everything else. Never pass a stored number to `formatMoney` in an Admin component without a check: it throws for an unsafe one.
+Reject unsafe integers, float storage, implicit/double conversion, conflicting native Payload min/max overrides, and unreviewed currency changes. `parseMoneyToMinorUnits` does not enforce `allowNegative`; field validation does. The Admin input sends `UNREADABLE_ENTRY` in place of a text it cannot parse, never the text itself, and shows one message at the field while somebody types. The `beforeValidate` hook refuses the `NaN` that Payload makes of it, also where Payload skips validation; server validation must remain authoritative for everything else. Never pass a stored number to `formatMoney` in an Admin component without a check: it throws for an unsafe one.
 
 ## Verification
 

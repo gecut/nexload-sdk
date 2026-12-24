@@ -114,7 +114,7 @@ const fields = [
 ```
 
 ### API Strings & Plugin Requirement
-- In the Admin UI, users type numbers with Persian or Latin digits and thousands grouping.
+- In the Admin UI, users type numbers with Persian or Latin digits and thousands grouping. A text that is no amount, such as `125هزار`, gets a message at the field while somebody types, and the server refuses the save.
 - In REST, GraphQL, and Local API calls, values are stored as integers.
 - **Critical Requirement:** `payloadFieldsPlugin()` is **REQUIRED** if money values are sent as strings through REST or Local API (e.g. `"۱۲۳٬۴۵۶"` or `"123456"`). Payload's core runs `parseFloat()` on number fields before field hooks run, which corrupts Persian digits. The plugin registers a `beforeOperation` hook that normalizes string values to safe integers before Payload processes them.
 

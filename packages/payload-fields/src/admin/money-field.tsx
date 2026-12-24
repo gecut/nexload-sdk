@@ -25,17 +25,17 @@ export const MoneyFieldComponent = ({ field, path: providedPath, currency, displ
     ? { ...resolveCurrency(shownCurrency), fractionDigits: 1 }
     : resolveCurrency(shownCurrency);
   const shownAmount = typeof value === "number" ? toShownAmount(value, currency, displayCurrency) : null;
-  // A stored NaN or fraction, for example from a draft of an older version. An empty input would hide it.
-  const damaged = typeof value === "number" && shownAmount === null;
+  // The number is a stored NaN or fraction, for example from a draft of an older version. An empty input would hide it.
+  const unreadable = value === UNREADABLE_ENTRY || (typeof value === "number" && shownAmount === null);
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const unreadableWord = t(i18n.language, "ui.unreadable");
-  const damagedId = `${inputId}-unreadable`;
+  const errorId = `${inputId}-unreadable`;
   useEffect(() => {
     if (lastSetValue.current && Object.is(lastSetValue.current.value, value)) return;
     lastSetValue.current = null;
-    if (damaged || value === UNREADABLE_ENTRY) setInput(unreadableWord);
+    if (unreadable) setInput(unreadableWord);
     else setInput(typeof value === "string" ? value : formatMoney(shownAmount, shownCurrency, { ...display, showCurrency: false }) ?? "");
-  }, [damaged, display, shownAmount, shownCurrency, unreadableWord, value]);
+  }, [display, shownAmount, shownCurrency, unreadable, unreadableWord, value]);
   const change = (next: string) => {
     setInput(next);
     let nextValue: number | string | null = null;
@@ -61,13 +61,13 @@ export const MoneyFieldComponent = ({ field, path: providedPath, currency, displ
     } catch { /* Preserve invalid input for validation. */ }
   };
 
-  return <div className="field-type money-field">
+  return <div className={`field-type money-field${showError || unreadable ? " error" : ""}`}>
     <FieldLabel htmlFor={inputId} path={path} label={field.label} required={field.required} localized={field.localized} />
-    {/* FieldError also reads the error of its path from the form state, so a damaged amount takes the path away. */}
-    <FieldError path={damaged ? "" : path} message={errorMessage} showError={showError && !damaged} />
-    <input aria-describedby={damaged ? damagedId : undefined} aria-invalid={Boolean(damaged || showError)} id={inputId} inputMode="decimal" onChange={(event) => change(event.target.value)} onBlur={blur} readOnly={locked} value={input} />
+    {/* FieldError also reads the error of its path from the form state, so an unreadable amount takes the path away. */}
+    <FieldError path={unreadable ? "" : path} message={errorMessage} showError={showError && !unreadable} />
+    <input aria-describedby={unreadable ? errorId : undefined} aria-invalid={Boolean(unreadable || showError)} id={inputId} inputMode="decimal" onChange={(event) => change(event.target.value)} onBlur={blur} readOnly={locked} value={input} />
     <span>{resolveCurrency(shownCurrency).label}</span>
-    {damaged && <p id={damagedId} role="alert">{t(i18n.language, "money.unreadable")}</p>}
+    {unreadable && <p id={errorId} role="alert">{t(i18n.language, "money.unreadable")}</p>}
     <FieldDescription path={path} description={field.admin?.description} />
   </div>;
 };
