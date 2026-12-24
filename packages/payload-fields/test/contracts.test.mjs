@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
 
 import { IRT, formatJalaliDate, formatMoney, formatSlug, moneyField, parseMoneyToMinorUnits, payloadFieldsPlugin, slugField, withJalaliTimestamps } from "../dist/index.js";
@@ -16,18 +17,22 @@ test("builds every documented server subpath", async () => {
   assert.equal(typeof money.moneyField, "function");
 });
 
-test("payload itself stays out of the browser", () => {
+test("payload itself stays out of the browser", async () => {
   const dist = new URL("../dist/", import.meta.url);
   const read = (file) => readFileSync(new URL(file, dist), "utf8");
   const admin = globSync("admin/*.js", { cwd: dist });
   assert.ok(admin.length > 0);
   for (const file of admin) assert.doesNotMatch(read(file), /["']payload["']/, file);
 
-  // Shared code imports the factories into browser bundles. There the lazy import below must find an empty module.
-  assert.equal(JSON.parse(read("../package.json")).browser.payload, false);
-  for (const file of ["index.js", "date/index.js", "money/index.js", "schema/index.js"]) {
-    assert.doesNotMatch(read(file), /from ["']payload["']/, file);
-  }
+  // Shared code imports the factories into browser bundles. Only the `browser` entry of package.json keeps payload out.
+  const { build } = createRequire(import.meta.resolve("@nexload-sdk/bundler"))("esbuild");
+  const { outputFiles: [bundle] } = await build({
+    bundle: true, entryPoints: [new URL("index.js", dist).pathname], format: "esm", logLevel: "silent", platform: "browser", write: false,
+  });
+  const { jalaliDateField, moneyField } = await import(`data:text/javascript,${encodeURIComponent(bundle.text)}`);
+  const args = { req: { i18n: { language: "en" } } };
+  assert.equal(jalaliDateField({ name: "day" }).validate("1404/07", args), "Invalid date.");
+  assert.equal(moneyField({ name: "price", currency: "IRT" }).validate(1.5, args), "Amount must be an integer.");
 });
 
 test("normalizes Unicode slugs", () => {
