@@ -163,6 +163,33 @@ test("a chosen day sets the value, closes the calendar and gives the focus back"
   assert.equal(focused, 1);
 });
 
+test("a day chosen with a finger leaves the input without the focus, so a phone keeps its keyboard closed", async () => {
+  const press = (pointerType) => (calendar) => calendar.onPointerDown({ pointerType });
+  const key = (calendar) => calendar.onKeyDown({ key: "Enter" });
+  for (const [actions, expected] of [
+    [[press("touch")], "control"],
+    [[press("mouse")], "input"],
+    [[press("pen")], "input"],
+    [[key], "input"],
+    // A laptop with a touch screen: the last action chose the day.
+    [[press("touch"), press("mouse")], "input"],
+    [[press("touch"), key], "input"],
+    [[key, press("touch")], "control"],
+  ]) {
+    const view = await mountDate("dayOnly");
+    const focused = [];
+    view.find("input").props.ref.current = { focus: () => { focused.push("input"); } };
+    byClass(view, "control").props.ref.current = { focus: () => { focused.push("control"); } };
+    open(view);
+    for (const act of actions) act(byClass(view, "calendar").props);
+    view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+    assert.deepEqual(focused, [expected]);
+    assert.equal(view.find(DayPicker), undefined);
+    assert.equal(byClass(view, "control").props.tabIndex, -1);
+    assert.equal(byClass(view, "control").props.style.outline, "none");
+  }
+});
+
 test("Escape closes only an open calendar, before the focus trap of a drawer sees the key", async () => {
   const view = await mountDate("dayOnly");
   const inside = {};

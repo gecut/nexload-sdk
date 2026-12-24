@@ -10,7 +10,7 @@
 ## Calendar
 
 - The calendar is closed at first. A click on the input or `ArrowDown` opens it; focus alone does not. When it opens outside the visible area, the page or the drawer scrolls just far enough to show it; the focus stays in the input.
-- A chosen day sets the value, closes the calendar and returns the focus to the input. `Escape` also returns the focus, and neither a drawer around the form nor its focus trap hears it: while the calendar is open, the field listens on `window` in the capture phase. A click or the focus outside closes it.
+- A chosen day sets the value, closes the calendar and returns the focus to the input. After a choice with a finger the focus goes to `jalali-date-field__control` instead, so a phone does not open its keyboard again; the pointer of the choice decides, not the device. `Escape` also returns the focus, and neither a drawer around the form nor its focus trap hears it: while the calendar is open, the field listens on `window` in the capture phase. A click or the focus outside closes it.
 - An open calendar shows the month of the last readable date and follows it while somebody types. The arrows and the dropdowns count until the date changes or the calendar opens again.
 - A second click on the chosen day keeps the date. Only the clear button or an empty input gives `null`.
 - The last month is Esfand of the current Jalali year plus `calendarYearsAhead` (default `0`, a non-negative integer). The browser computes it, so it stays right after Nowruz. A later stored date widens the range to its month. The option limits the calendar only: typed dates and `max` are separate.

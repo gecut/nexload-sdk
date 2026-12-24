@@ -20,6 +20,7 @@
 - closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
 - opening it at the lower edge scrolls it into view, in a page and in a drawer; nothing moves when it is visible already or shows another month;
 - a chosen day sets the value, closes it and returns the focus;
+- after a choice by touch the focus is on the control and not in the input; after a mouse, a pen or a key it is in the input, also on a device with a touch screen;
 - `Escape` closes an open calendar and stops the event before a capture listener on `document` (the focus trap of a drawer) hears it; when closed it does nothing, so a drawer still closes;
 - a click between the buttons (a weekday heading) keeps the focus in the calendar, so `Escape` still closes the calendar and not the drawer;
 - the month follows the last readable date, also while typing, and otherwise the arrows and dropdowns;

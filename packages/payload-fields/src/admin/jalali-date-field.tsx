@@ -102,6 +102,7 @@ export const JalaliDateFieldComponent = ({
   const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastActionWasTouch = useRef(false);
   const validate = useCallback(
     (currentValue: string | null | undefined) => currentValue === UNREADABLE_ENTRY ? invalidMessage : true,
     [invalidMessage]
@@ -118,9 +119,9 @@ export const JalaliDateFieldComponent = ({
     if (value !== UNREADABLE_ENTRY) lastReadable.current = value;
   }, [value]);
 
-  const closeCalendar = () => {
+  const closeCalendar = (nextFocus: HTMLElement | null = inputRef.current) => {
     setOpen(false);
-    inputRef.current?.focus();
+    nextFocus?.focus();
   };
 
   useEffect(() => {
@@ -185,7 +186,8 @@ export const JalaliDateFieldComponent = ({
     setDraft(null);
     const picked = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
     setValue(toStoredJalaliInstant({ ...picked, hour: parts?.hour, minute: parts?.minute, }, appearance, timeZone));
-    closeCalendar();
+    // In the input, the focus would open the keyboard of a phone again.
+    closeCalendar(lastActionWasTouch.current ? control.current : inputRef.current);
   };
 
   return (
@@ -199,7 +201,9 @@ export const JalaliDateFieldComponent = ({
           <div
             className="jalali-date-field__control"
             ref={control}
-            style={{ position: "relative", }}
+            style={{ position: "relative", outline: "none", }}
+            // Takes the focus after a day was chosen with a finger.
+            tabIndex={-1}
           >
             <input
               aria-controls={open ? calendarId : undefined}
@@ -246,6 +250,8 @@ export const JalaliDateFieldComponent = ({
                 aria-label={t(lang, "ui.calendar")}
                 className="jalali-date-field__calendar"
                 id={calendarId}
+                onKeyDown={() => { lastActionWasTouch.current = false; }}
+                onPointerDown={(event) => { lastActionWasTouch.current = event.pointerType === "touch"; }}
                 ref={revealCalendar}
                 role="dialog"
                 style={{
