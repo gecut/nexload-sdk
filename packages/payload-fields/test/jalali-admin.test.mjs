@@ -272,12 +272,12 @@ test("a field that waits for a save keeps its input", async () => {
 
 test("the clear button empties the date, keeps the focus in the field and says what it clears", async () => {
   const label = { fa: "تاریخ شروع", en: "Start date" };
-  for (const [language, name] of [["fa", "پاک کردن تاریخ شروع"], ["en", "Clear Start date"]]) {
+  for (const [language, name] of [["fa", "پاک کردن تاریخ شروع"], ["en", "Clear Start date"], ["fa-IR", "پاک کردن تاریخ شروع"], ["en-US", "Clear Start date"]]) {
     const view = await mountDate("dayOnly", { language }, { field: { name: "startsAt", label } });
     let focused = 0;
     view.find("input").props.ref.current = { focus: () => { focused += 1; } };
     assert.equal(byClass(view, "clear").props["aria-label"], name);
-    assert.equal(byClass(view, "clear").props.children, messages[language]["ui.clear"]);
+    assert.equal(byClass(view, "clear").props.children, messages[language.slice(0, 2)]["ui.clear"]);
 
     byClass(view, "clear").props.onClick();
     assert.equal(view.state.value, null);

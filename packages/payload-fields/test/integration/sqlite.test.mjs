@@ -241,6 +241,16 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
     config: await buildConfig({
       collections: [
         { slug: "articles", versions, fields: [{ name: "title", type: "text" }, ...values()] },
+        {
+          slug: "labels",
+          versions,
+          fields: [
+            ...values(),
+            { type: "tabs", tabs: [{ name: "sale", label: "Summer sale", fields: [{ type: "row", fields: [price()] }] }] },
+            { name: "layout", type: "blocks", blocks: [{ slug: "offer", labels: { singular: "Special offer", plural: "Offers" }, fields: [price()] }] },
+            { name: "plain", type: "array", label: false, fields: [price()] },
+          ],
+        },
         { slug: "hidden-days", fields: [jalaliDateField({ name: "day", overrides: never })] },
         { slug: "hidden-prices", fields: [moneyField({ name: "price", currency: "IRT", overrides: never })] },
         { slug: "hidden-groups", fields: [{ name: "group", type: "group", ...never, fields: [day()] }] },
@@ -318,7 +328,23 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
     assert.equal((await payload.update({ collection: "hidden-prices", id: old.id, data: { price: 9 } })).price, 9);
   });
 
-  await t.test("the refusal names the field with its label", async () => {
+  await t.test("the refusal names the field like Payload's own validation", async () => {
+    const labels = [];
+    for (const place of [
+      (price) => ({ price }),
+      (price) => ({ group: { price } }),
+      (price) => ({ rows: [{ price: 1 }, { price }] }),
+      (price) => ({ sale: { price } }),
+      (price) => ({ layout: [{ blockType: "offer", price }] }),
+      (price) => ({ plain: [{ price }] }),
+    ]) {
+      const error = (amount, draft) => payload.create({ collection: "labels", data: place(amount), draft }).then(assert.fail, (err) => err.data.errors[0]);
+      const own = await error(UNREADABLE_ENTRY, true);
+      const { label, path } = await error(-1, false);
+      assert.deepEqual([own.label, own.path], [label, path]);
+      labels.push(label);
+    }
+    assert.deepEqual(labels.slice(0, 3), ["Price", "Group > Price", "Rows 2 > Price"]);
     await assert.rejects(save({ day: UNREADABLE_ENTRY }), /: Day$/);
   });
 });
