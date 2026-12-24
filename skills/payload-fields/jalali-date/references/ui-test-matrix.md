@@ -7,16 +7,25 @@
 - null/invalid value renders safely without NaN controls;
 - an unreadable text sends `UNREADABLE_ENTRY`, stays visible, and shows one alert while `FieldError` stays silent;
 - after a remount with `UNREADABLE_ENTRY` the day and time come from `initialValue`;
-- clear button and DayPicker deselect call `setValue(null)`;
-- read-only disables calendar/time and hides clear;
+- the clear button calls `setValue(null)`; a second click on the chosen day does not clear;
+- `readOnly` shows text (or `—`) without input, calendar and clear button;
+- `disabled` from `useField` (loading, saving) keeps the input as read-only and does not open the calendar;
 - label targets a real input.
+
+## Calendar
+
+- closed at first; a click and `ArrowDown` open it, and `aria-expanded` follows;
+- a chosen day sets the value, closes it and returns the focus;
+- `Escape` closes an open calendar and stops the event once; when closed it does nothing, so a drawer still closes;
+- `pointerdown` and `focusin` outside close it, inside they do not;
+- the last month follows `calendarYearsAhead`, and a later stored date widens the range.
 
 ## Modes
 
-- dayOnly: calendar visible, time hidden, exact local noon;
+- dayOnly: calendar on demand, no time, exact local noon;
 - monthOnly: first Jalali day/noon across ordinary, Nowruz, and leap boundaries;
 - dayAndTime: a chosen day keeps the time of the last readable value, also after a half-typed text;
-- timeOnly existing: calendar hidden and the day kept, also after a half-typed time;
+- timeOnly existing: no calendar, no combobox role, and the day kept, also after a half-typed time;
 - timeOnly empty: deterministic documented baseline rather than current-clock leakage;
 - hour/minute: a missing, partial, 24+ or 60+ part is unreadable, never rolled over.
 

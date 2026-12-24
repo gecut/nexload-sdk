@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { gregorianToJalali } from "@nexload-sdk/persian/date";
 import { DayPicker } from "react-day-picker/persian";
 
 import { messages } from "../dist/i18n/messages.js";
@@ -9,14 +10,24 @@ import { mountAdmin } from "./admin-harness.mjs";
 
 const stored = "2025-09-24T06:45:00.000Z"; // 1404/07/02 10:15 in Tehran
 
-const mountDate = (appearance, state = {}) => mountAdmin("jalali-date-field", "JalaliDateFieldComponent", {
-  appearance,
-  display: { digits: "latin", timeZone: "Asia/Tehran" },
-  field: { name: "startsAt" },
-  path: "startsAt",
-}, { value: stored, ...state });
+const mountDate = async (appearance, state = {}, props = {}) => {
+  const view = await mountAdmin("jalali-date-field", "JalaliDateFieldComponent", {
+    appearance,
+    display: { digits: "latin", timeZone: "Asia/Tehran" },
+    field: { name: "startsAt" },
+    path: "startsAt",
+    ...props,
+  }, { value: stored, ...state });
+  // The open calendar listens on the document.
+  globalThis.document = new EventTarget();
+
+  return view;
+};
 
 const type = (view, text) => view.find("input").props.onChange({ target: { value: text } });
+const byClass = (view, name) => view.all().find((element) => element.props.className === `jalali-date-field__${name}`);
+const open = (view) => view.find("input").props.onClick();
+const jalali = (date) => gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const alerts = (view) => view.all().filter((element) => element.props.role === "alert").map((element) => element.props.children);
 
 test("an unreadable date is sent", async () => {
@@ -31,6 +42,7 @@ test("an unreadable date is sent", async () => {
   view.find("input").props.onBlur();
   assert.equal(view.find("input").props.value, "1404/07");
 
+  open(view);
   view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
   assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
   assert.equal(view.find("input").props.value, "1404/07/03 10:15");
@@ -42,6 +54,7 @@ test("the calendar keeps the last readable day", async () => {
   type(view, "1404/07/05 08:00");
   type(view, "1404/07/05 08:");
   assert.equal(view.state.value, UNREADABLE_ENTRY);
+  open(view);
   assert.equal(view.find(DayPicker).props.selected.getDate(), 27);
 });
 
@@ -75,4 +88,136 @@ test("one message", async () => {
   type(view, "");
   assert.equal(view.state.value, null);
   assert.deepEqual(alerts(view), []);
+});
+
+test("a click or the down arrow opens the calendar", async () => {
+  for (const act of [open, (view) => view.find("input").props.onKeyDown({ key: "ArrowDown" })]) {
+    const view = await mountDate("dayOnly");
+    assert.equal(view.find(DayPicker), undefined);
+    assert.equal(byClass(view, "calendar"), undefined);
+    assert.equal(view.find("input").props.role, "combobox");
+    assert.equal(view.find("input").props["aria-haspopup"], "dialog");
+    assert.equal(view.find("input").props["aria-expanded"], false);
+    assert.equal(view.find("input").props["aria-controls"], undefined);
+
+    view.find("input").props.onKeyDown({ key: "ArrowUp" });
+    assert.equal(view.find(DayPicker), undefined);
+
+    act(view);
+    assert.ok(view.find(DayPicker));
+    assert.equal(view.find("input").props["aria-expanded"], true);
+    assert.equal(byClass(view, "calendar").props.role, "dialog");
+    assert.equal(byClass(view, "calendar").props["aria-label"], messages.fa["ui.calendar"]);
+    assert.equal(byClass(view, "calendar").props.id, view.find("input").props["aria-controls"]);
+  }
+});
+
+test("a time has no calendar", async () => {
+  const view = await mountDate("timeOnly");
+  for (const name of ["role", "aria-haspopup", "aria-expanded", "aria-controls"]) {
+    assert.equal(view.find("input").props[name], undefined);
+  }
+  view.find("input").props.onClick?.();
+  view.find("input").props.onKeyDown?.({ key: "ArrowDown" });
+  assert.equal(view.find(DayPicker), undefined);
+});
+
+test("a chosen day sets the value, closes the calendar and gives the focus back", async () => {
+  const view = await mountDate("dayAndTime");
+  let focused = 0;
+  view.find("input").props.ref.current = { focus: () => { focused += 1; } };
+  open(view);
+  // Without `required` a second click on the chosen day clears the date.
+  assert.equal(view.find(DayPicker).props.required, true);
+
+  view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+  assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
+  assert.equal(view.find(DayPicker), undefined);
+  assert.equal(focused, 1);
+});
+
+test("Escape closes only an open calendar", async () => {
+  const view = await mountDate("dayOnly");
+  let focused = 0;
+  let stopped = 0;
+  view.find("input").props.ref.current = { focus: () => { focused += 1; } };
+  const press = (key) => byClass(view, "control").props.onKeyDown({
+    key,
+    nativeEvent: { stopImmediatePropagation: () => { stopped += 1; } },
+  });
+
+  press("Escape");
+  assert.equal(stopped, 0);
+
+  open(view);
+  press("Tab");
+  assert.ok(view.find(DayPicker));
+  assert.equal(stopped, 0);
+
+  press("Escape");
+  assert.equal(view.find(DayPicker), undefined);
+  assert.equal(stopped, 1);
+  assert.equal(focused, 1);
+
+  press("Escape");
+  assert.equal(stopped, 1);
+});
+
+test("a pointer or the focus outside closes the calendar", async () => {
+  for (const name of ["pointerdown", "focusin"]) {
+    const view = await mountDate("dayOnly");
+    let inside = true;
+    byClass(view, "control").props.ref.current = { contains: () => inside };
+    open(view);
+    assert.ok(view.find(DayPicker));
+
+    document.dispatchEvent(new Event(name));
+    assert.ok(view.find(DayPicker));
+
+    inside = false;
+    document.dispatchEvent(new Event(name));
+    assert.equal(view.find(DayPicker), undefined);
+  }
+});
+
+test("the calendar ends with Esfand of the last offered year", async () => {
+  const lastMonth = async (state, props) => {
+    const view = await mountDate("dayOnly", state, props);
+    open(view);
+
+    return jalali(view.find(DayPicker).props.endMonth);
+  };
+  const { year } = jalali(new Date());
+
+  assert.deepEqual(await lastMonth(), { year, month: 12, day: 1 });
+  assert.deepEqual(await lastMonth({ value: null }, { calendarYearsAhead: 1 }), { year: year + 1, month: 12, day: 1 });
+  // A later stored date stays reachable.
+  assert.deepEqual(await lastMonth({ value: "2050-01-01T08:30:00.000Z" }, { calendarYearsAhead: 1 }), { year: 1428, month: 10, day: 1 });
+});
+
+test("a read-only date is plain text", async () => {
+  const display = { digits: "persian", dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" };
+  const view = await mountDate("dayAndTime", {}, { display, readOnly: true });
+  assert.equal(byClass(view, "text").props.children, "۲ مهر ۱۴۰۴، ۱۰:۱۵");
+  for (const type of ["input", "button", DayPicker]) assert.equal(view.find(type), undefined);
+
+  const empty = await mountDate("dayAndTime", { value: null }, { display, readOnly: true });
+  assert.equal(byClass(empty, "text").props.children, "—");
+});
+
+test("a field that waits for a save keeps its input", async () => {
+  const view = await mountDate("dayAndTime", { field: { disabled: true } });
+  assert.equal(view.find("input").props.readOnly, true);
+  assert.equal(view.find("input").props.value, "1404/07/02 10:15");
+  assert.equal(byClass(view, "text"), undefined);
+
+  open(view);
+  assert.equal(view.find(DayPicker), undefined);
+});
+
+test("the clear button empties the date", async () => {
+  const view = await mountDate("dayOnly");
+  byClass(view, "clear").props.onClick();
+  assert.equal(view.state.value, null);
+  assert.equal(byClass(view, "clear"), undefined);
 });

@@ -1,11 +1,24 @@
 # Picker modes
 
-| Mode | Calendar | Time controls | Current normalization |
+| Mode | Calendar on demand | Time in the text input | Current normalization |
 |---|---:|---:|---|
 | `dayOnly` | yes | no | selected local day at exact noon |
 | `monthOnly` | yes | no | Jalali first day of selected month at exact noon |
 | `dayAndTime` | yes | yes | chosen or typed day and time, in the field's timezone |
 | `timeOnly` | no | yes | typed time on the last readable day, or on the current day when empty |
+
+## Calendar
+
+- The calendar is closed at first. A click on the input or `ArrowDown` opens it; focus alone does not.
+- A chosen day sets the value, closes the calendar and returns the focus to the input. `Escape` also returns the focus, and does not reach a drawer around the form. A click or the focus outside closes it.
+- A second click on the chosen day keeps the date. Only the clear button or an empty input gives `null`.
+- The last month is Esfand of the current Jalali year plus `calendarYearsAhead` (default `0`, a non-negative integer). The browser computes it, so it stays right after Nowruz. A later stored date widens the range to its month. The option limits the calendar only: typed dates and `max` are separate.
+- The calendar floats over the content below. Set the CSS variable `--jalali-date-calendar-position: static` where a container cuts it off; it then pushes the content down.
+- While the form loads or saves, the input stays and is read-only, and the calendar does not open.
+
+With the `readOnly` prop there is no input, calendar or clear button. The field shows the formatted date as text, or `—` when it is empty.
+
+CSS classes: `jalali-date-field__control` (relative box around input and calendar), `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` (read-only), `jalali-date-field__clear`.
 
 ## Day only
 
@@ -21,11 +34,11 @@ The current UI still renders a single-day calendar and normalizes any chosen day
 
 ## Day and time
 
-The calendar and one text input (`yyyy/MM/dd HH:mm`) are visible. Choosing a day keeps the time of the last readable value, also while the input holds a half-typed text.
+One text input (`yyyy/MM/dd HH:mm`) and the calendar. Choosing a day keeps the time of the last readable value, also while the input holds a half-typed text.
 
 ## Time only
 
-The calendar is hidden. The input takes `HH:mm`, and the day comes from the last readable value. An empty field takes the current day in the field's timezone.
+There is no calendar. The input takes `HH:mm`, and the day comes from the last readable value. An empty field takes the current day in the field's timezone.
 
 ## Unreadable text
 

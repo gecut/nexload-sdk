@@ -58,6 +58,21 @@ test("protects field keys and preserves component paths", () => {
   assert.equal(field.admin.components.Cell.clientProps.display.timeZone, "UTC");
 });
 
+test("calendarYearsAhead reaches the Admin field only when it is set", () => {
+  const clientProps = (field) => field.admin.components.Field.clientProps;
+  assert.equal(clientProps(jalaliDateField({ name: "d", calendarYearsAhead: 2 })).calendarYearsAhead, 2);
+  assert.deepEqual(
+    jalaliDateRangeField({ calendarYearsAhead: 1 }).fields.map((field) => clientProps(field).calendarYearsAhead),
+    [1, 1]
+  );
+  for (const field of [jalaliDateField({ name: "d" }), ...jalaliDateRangeField().fields]) {
+    assert.equal("calendarYearsAhead" in clientProps(field), false);
+  }
+  for (const calendarYearsAhead of [-1, 1.5]) {
+    assert.throws(() => jalaliDateField({ name: "d", calendarYearsAhead }), /calendarYearsAhead/);
+  }
+});
+
 test("formats virtual timestamps in their display zone", () => {
   const [created] = withJalaliTimestamps([], {
     updatedAt: false,

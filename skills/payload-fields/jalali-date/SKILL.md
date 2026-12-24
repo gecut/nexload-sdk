@@ -49,7 +49,9 @@ Read `src/date/index.ts`, `format-date.ts`, picker types, Admin date field/cell 
 - `monthOnly` uses Jalali-aware start-of-month, then canonical local noon.
 - `dayAndTime` and `timeOnly` retain date/time context only to the extent tested; do not overclaim current UI behavior.
 - `display.timeZone` changes formatting only, not stored instant or picker arithmetic.
-- Clear/deselect persists `null`; invalid formatter input returns `null`.
+- Only the clear button or an empty input persists `null`; a second click on the chosen day keeps the date.
+- `calendarYearsAhead` limits the calendar only, never typed or stored dates.
+- Invalid formatter input returns `null`.
 - Virtual timestamps are read-only, non-persisted derived text fields.
 
 ## Security and edge cases

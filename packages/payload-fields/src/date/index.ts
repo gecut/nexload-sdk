@@ -19,6 +19,8 @@ export type JalaliDateFieldOptions = {
   timeZone?: string
   min?: string
   max?: string
+  /** Jalali years after the current one that the Admin calendar offers. Default `0`. Typed dates are not limited. */
+  calendarYearsAhead?: number
   label?: { fa: string, en: string }
   required?: boolean
   overrides?: Partial<DateField>
@@ -78,6 +80,12 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
     throw new Error("Invalid Jalali date bounds.");
   }
 
+  const { calendarYearsAhead, } = options;
+
+  if (calendarYearsAhead !== undefined && (!Number.isSafeInteger(calendarYearsAhead) || calendarYearsAhead < 0)) {
+    throw new Error("calendarYearsAhead must be a non-negative integer.");
+  }
+
   const display = {
     digits: "persian" as const,
     dateStyle: "medium" as const,
@@ -131,7 +139,10 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       date: { ...overrides.admin?.date, pickerAppearance: appearance, },
       components: {
         ...overrides.admin?.components,
-        Field: { path: "@nexload-sdk/payload-fields/admin/jalali-date-field#JalaliDateFieldComponent", clientProps: { appearance, display, timeZone, }, },
+        Field: {
+          path: "@nexload-sdk/payload-fields/admin/jalali-date-field#JalaliDateFieldComponent",
+          clientProps: { appearance, display, timeZone, ...(calendarYearsAhead === undefined ? {} : { calendarYearsAhead, }), },
+        },
         Cell: { path: "@nexload-sdk/payload-fields/admin/jalali-date-cell#JalaliDateCell", clientProps: { display, }, },
       },
     },
@@ -144,11 +155,12 @@ export function jalaliDateRangeField (options: {
   end?: string
   pickerAppearance?: JalaliPickerAppearance
   timeZone?: string
+  calendarYearsAhead?: number
   required?: boolean
   labels?: { start?: { fa: string, en: string }, end?: { fa: string, en: string } }
 } = {}): RowField {
-  const { start = "startsAt", end = "endsAt", pickerAppearance, timeZone, required, labels, } = options;
-  const shared = { pickerAppearance, timeZone, required, };
+  const { start = "startsAt", end = "endsAt", pickerAppearance, timeZone, calendarYearsAhead, required, labels, } = options;
+  const shared = { pickerAppearance, timeZone, calendarYearsAhead, required, };
 
   return {
     type: "row",

@@ -33,9 +33,28 @@ type Props = {
   appearance: JalaliPickerAppearance
   display: JalaliDateDisplayOptions
   timeZone?: string
+  calendarYearsAhead?: number
 };
 
 type Draft = { text: string, value: string };
+
+type JalaliDay = { year: number, month: number, day: number };
+
+// DayPicker uses browser-local dates to represent calendar days.
+function toCalendarDate ({ year, month, day, }: JalaliDay): Date {
+  const gregorian = jalaliToGregorian(year, month, day);
+
+  return new Date(gregorian.year, gregorian.month - 1, gregorian.day, 12);
+}
+
+/** Esfand of the last offered year, or the month of a later stored date. */
+function lastCalendarMonth (stored: JalaliDay | undefined, yearsAhead: number, timeZone: string): Date {
+  const lastYear = toJalali(new Date(), { timeZone, }).year + yearsAhead;
+
+  return toCalendarDate(stored && stored.year > lastYear
+    ? { year: stored.year, month: stored.month, day: 1, }
+    : { year: lastYear, month: 12, day: 1, });
+}
 
 function parseInput (
   text: string, appearance: JalaliPickerAppearance, timeZone: string, currentDay: string | null
@@ -60,12 +79,16 @@ function parseInput (
 }
 
 export const JalaliDateFieldComponent = ({
-  field, path: providedPath, appearance, display, timeZone = display.timeZone ?? TEHRAN_TIME_ZONE, readOnly,
+  field, path: providedPath, appearance, display, timeZone = display.timeZone ?? TEHRAN_TIME_ZONE,
+  calendarYearsAhead = 0, readOnly,
 }: DateFieldClientProps & Props) => {
   const { i18n, } = useTranslation();
   const lang = resolveLanguage(i18n.language);
   const invalidMessage = t(lang, "date.invalid");
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [open, setOpen] = useState(false);
+  const control = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const validate = useCallback(
     (currentValue: string | null | undefined) => currentValue === UNREADABLE_ENTRY ? invalidMessage : true,
     [invalidMessage]
@@ -82,6 +105,22 @@ export const JalaliDateFieldComponent = ({
     if (value !== UNREADABLE_ENTRY) lastReadable.current = value;
   }, [value]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const closeOutside = (event: Event) => {
+      if (!control.current?.contains(event.target as Node)) setOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [open]);
+
   // An unreadable text must not cost the day or the time that the field already had.
   const readable = unreadable ? lastReadable.current : value;
   const locked = readOnly || disabled;
@@ -90,9 +129,7 @@ export const JalaliDateFieldComponent = ({
   const pattern = appearance === "timeOnly" ? timeFormat : appearance === "dayAndTime" ? `${dateFormat} ${timeFormat}` : dateFormat;
   const dateText = formatJalaliPattern(readable, dateFormat, { timeZone, });
   const parts = readable && dateText ? toJalali(readable, { timeZone, }) : undefined;
-  const gregorian = parts ? jalaliToGregorian(parts.year, parts.month, parts.day) : undefined;
-  // DayPicker uses browser-local dates to represent calendar days.
-  const selected = gregorian ? new Date(gregorian.year, gregorian.month - 1, gregorian.day, 12) : undefined;
+  const selected = parts ? toCalendarDate(parts) : undefined;
   const activeDraft = draft?.value === value ? draft : null;
   const valueText = readOnly
     ? formatJalaliDate(value, display)
@@ -100,18 +137,28 @@ export const JalaliDateFieldComponent = ({
   const text = valueText ?? (unreadable ? UNREADABLE_ENTRY : "");
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const errorId = `${inputId}-invalid`;
+  const calendarId = `${inputId}-calendar`;
+  const hasCalendar = appearance !== "timeOnly";
 
-  const chooseDay = (date: Date | undefined) => {
+  const openCalendar = () => {
+    if (hasCalendar && !locked) setOpen(true);
+  };
+
+  const closeCalendar = () => {
+    setOpen(false);
+    inputRef.current?.focus();
+  };
+
+  const clear = () => {
     setDraft(null);
+    setValue(null);
+  };
 
-    if (!date) {
-      setValue(null);
-
-      return;
-    }
-
+  const chooseDay = (date: Date) => {
+    setDraft(null);
     const picked = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
     setValue(toStoredJalaliInstant({ ...picked, hour: parts?.hour, minute: parts?.minute, }, appearance, timeZone));
+    closeCalendar();
   };
 
   return (
@@ -119,52 +166,93 @@ export const JalaliDateFieldComponent = ({
       <FieldLabel htmlFor={inputId} label={field.label} localized={field.localized} path={path} required={field.required} />
       {/* FieldError also reads the error of its path from the form state, so an unreadable entry takes the path away. */}
       <FieldError message={errorMessage} path={unreadable ? "" : path} showError={showError && !unreadable} />
-      <input
-        aria-describedby={unreadable ? errorId : undefined}
-        aria-invalid={Boolean(unreadable || showError)}
-        dir="ltr"
-        id={inputId}
-        onBlur={() => {
-          if (!unreadable) setDraft(null);
-        }}
-        onChange={(event) => {
-          const input = event.target.value;
+      {readOnly
+        ? <span className="jalali-date-field__text" id={inputId}>{text || "—"}</span>
+        : (
+          <div
+            className="jalali-date-field__control"
+            onKeyDown={(event) => {
+              if (!open || event.key !== "Escape") return;
+              // A drawer listens for the same key on the document and would close as well.
+              event.nativeEvent.stopImmediatePropagation();
+              closeCalendar();
+            }}
+            ref={control}
+            style={{ position: "relative", }}
+          >
+            <input
+              aria-controls={open ? calendarId : undefined}
+              aria-describedby={unreadable ? errorId : undefined}
+              aria-expanded={hasCalendar ? open : undefined}
+              aria-haspopup={hasCalendar ? "dialog" : undefined}
+              aria-invalid={Boolean(unreadable || showError)}
+              className="jalali-date-field__input"
+              dir="ltr"
+              id={inputId}
+              onBlur={() => {
+                if (!unreadable) setDraft(null);
+              }}
+              onChange={(event) => {
+                const input = event.target.value;
 
-          if (!input.trim()) {
-            setDraft(null);
-            setValue(null);
+                if (!input.trim()) {
+                  clear();
 
-            return;
-          }
+                  return;
+                }
 
-          const currentDay = appearance === "timeOnly" ? dateText ?? formatJalaliPattern(new Date(), dateFormat, { timeZone, }) : null;
-          const next = parseInput(input, appearance, timeZone, currentDay) ?? UNREADABLE_ENTRY;
-          setDraft({ text: input, value: next, });
-          setValue(next);
-        }}
-        placeholder={pattern}
-        readOnly={locked}
-        type="text"
-        value={text}
-      />
+                const currentDay = appearance === "timeOnly" ? dateText ?? formatJalaliPattern(new Date(), dateFormat, { timeZone, }) : null;
+                const next = parseInput(input, appearance, timeZone, currentDay) ?? UNREADABLE_ENTRY;
+                setDraft({ text: input, value: next, });
+                setValue(next);
+              }}
+              onClick={openCalendar}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown") openCalendar();
+              }}
+              placeholder={pattern}
+              readOnly={locked}
+              ref={inputRef}
+              role={hasCalendar ? "combobox" : undefined}
+              type="text"
+              value={text}
+            />
+            {open && (
+              <div
+                aria-label={t(lang, "ui.calendar")}
+                className="jalali-date-field__calendar"
+                id={calendarId}
+                role="dialog"
+                style={{
+                  position: "var(--jalali-date-calendar-position, absolute)" as "absolute",
+                  insetBlockStart: "100%",
+                  insetInlineStart: 0,
+                  zIndex: "var(--z-popup)",
+                  background: "var(--theme-elevation-0)",
+                }}
+              >
+                <DayPicker
+                  captionLayout="dropdown"
+                  defaultMonth={selected}
+                  dir={lang === "fa" ? "rtl" : "ltr"}
+                  disabled={locked}
+                  endMonth={lastCalendarMonth(parts, calendarYearsAhead, timeZone)}
+                  locale={lang === "fa" ? faIR : enUS}
+                  mode="single"
+                  numerals={display.digits === "latin" ? "latn" : "arabext"}
+                  onSelect={locked ? undefined : chooseDay}
+                  required
+                  selected={selected}
+                  showOutsideDays
+                />
+              </div>
+            )}
+          </div>
+        )}
       {unreadable && <p id={errorId} role="alert">{invalidMessage}</p>}
       <FieldDescription description={field.admin?.description} path={path} />
-      {appearance !== "timeOnly" && (
-        <DayPicker
-          captionLayout="dropdown"
-          defaultMonth={selected}
-          dir={lang === "fa" ? "rtl" : "ltr"}
-          disabled={locked}
-          locale={lang === "fa" ? faIR : enUS}
-          mode="single"
-          numerals={display.digits === "latin" ? "latn" : "arabext"}
-          onSelect={locked ? undefined : chooseDay}
-          selected={selected}
-          showOutsideDays
-        />
-      )}
       {!locked && value && (
-        <button onClick={() => chooseDay(undefined)} type="button">{t(lang, "ui.clear")}</button>
+        <button className="jalali-date-field__clear" onClick={clear} type="button">{t(lang, "ui.clear")}</button>
       )}
     </div>
   );

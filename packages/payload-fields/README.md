@@ -127,6 +127,16 @@ Register `payloadFieldsPlugin()` in `payload.config.ts` if clients submit money 
 | `iranAddressField(options)` | `group` | Province, city, line, postalCode, recipient | Native group with 31 provinces |
 | `searchKeyField(options)` | `text` | Normalized Persian search key (`toSearchIndexText` of `sources`) | Hidden, read-only, indexed |
 
+### Jalali calendar (`calendarYearsAhead`)
+
+The calendar opens on a click or with the down arrow key, and ends with the current Jalali year. `calendarYearsAhead` offers later years; it does not limit typed dates (use `max` for that):
+
+```ts
+jalaliDateField({ name: "deadline", pickerAppearance: "dayAndTime", calendarYearsAhead: 1 });
+```
+
+A read-only field is plain text. For Admin CSS, the parts are `jalali-date-field__control` (box around input and calendar), `__input`, `__calendar`, `__text` and `__clear`. The calendar floats; set `--jalali-date-calendar-position: static` where a container cuts it off.
+
 ### Schema adapter (`@nexload-sdk/payload-fields/schema`)
 
 Use `schemaFields` to define entities with `@nexload-sdk/payload-schema` and derive both Payload fields and Zod schemas:

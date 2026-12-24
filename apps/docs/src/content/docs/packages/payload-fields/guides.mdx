@@ -55,6 +55,7 @@ const fields = [
     name: "eventDate",
     pickerAppearance: "dayAndTime", // Options: "dayOnly" | "dayAndTime" | "monthOnly" | "timeOnly"
     timeZone: "Asia/Tehran", // Default timezone
+    calendarYearsAhead: 1, // The calendar also offers the next Jalali year (default 0)
   }),
   jalaliDateRangeField({
     start: "registrationStart",
@@ -65,6 +66,13 @@ const fields = [
 // Adds virtual read-only createdAtJalali and updatedAtJalali fields
 export const collectionFields = withJalaliTimestamps(fields);
 ```
+
+### Calendar in the Admin Form
+- The calendar opens on a click on the input or with the down arrow key. A chosen day, Escape, or a click or focus outside closes it.
+- It ends with the current Jalali year. `calendarYearsAhead` (a non-negative integer, also on `jalaliDateRangeField`) adds later years. A later stored date stays reachable, and staff can always type a later date.
+- A read-only field shows the formatted date as plain text, or `—` when it is empty.
+- The calendar floats over the content below. Where a container cuts it off, set `--jalali-date-calendar-position: static` in your admin CSS, and it pushes the content down instead.
+- Classes for your admin CSS: `jalali-date-field__control`, `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` and `jalali-date-field__clear`.
 
 ### Date Storage Guarantees
 - The database always stores standard UTC ISO 8601 strings (e.g. `2026-07-24T08:30:00.000Z`).
