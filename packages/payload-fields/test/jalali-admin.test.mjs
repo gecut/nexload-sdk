@@ -40,6 +40,11 @@ const pressKey = (key, target) => {
 const type = (view, text) => view.find("input").props.onChange({ target: { value: text } });
 const byClass = (view, name) => view.all().find((element) => element.props.className === `jalali-date-field__${name}`);
 const open = (view) => view.find("input").props.onClick();
+// What the calendar calls for a click on 1404/07/03. `detail` is 0 for a key and for assistive technology.
+const chooseDay = (view, detail = 1) => {
+  const day = new Date(2025, 8, 25, 12);
+  view.find(DayPicker).props.onSelect(day, day, {}, { detail });
+};
 // A mouse click on a day. `detail` counts the clicks that follow each other at one place. Returns what reached the page.
 const clickDay = (view, detail) => {
   const { onMouseDown, onClickCapture } = byClass(view, "calendar").props;
@@ -47,7 +52,7 @@ const clickDay = (view, detail) => {
   let reachesDay = true;
   if (detail) onMouseDown({ detail, preventDefault: () => { focuses = false; } });
   onClickCapture({ detail, stopPropagation: () => { reachesDay = false; } });
-  if (reachesDay) view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+  if (reachesDay) chooseDay(view, detail);
 
   return { focuses, reachesDay };
 };
@@ -67,7 +72,7 @@ test("an unreadable date is sent", async () => {
   assert.equal(view.find("input").props.value, "1404/07");
 
   open(view);
-  view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+  chooseDay(view);
   assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
   assert.equal(view.find("input").props.value, "1404/07/03 10:15");
   assert.deepEqual(alerts(view), []);
@@ -218,7 +223,7 @@ test("a chosen day sets the value, closes the calendar and gives the focus back"
   // Without `required` a second click on the chosen day clears the date.
   assert.equal(view.find(DayPicker).props.required, true);
 
-  view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+  chooseDay(view);
   assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
   assert.equal(view.find(DayPicker), undefined);
   assert.equal(focused, 1);
@@ -241,6 +246,60 @@ test("the next clicks of a double click on the input leave the calendar and the 
   assert.deepEqual(clickDay(view, 2), { focuses: true, reachesDay: true });
 });
 
+// Sends a mouse event to the window in the capture phase. Returns whether the page under the calendar gets it.
+const reachesPage = (type, detail) => {
+  const event = Object.defineProperties(new Event(type, { cancelable: true }), { detail: { value: detail } });
+  let stopped = false;
+  event.stopImmediatePropagation = () => { stopped = true; };
+  window.dispatchEvent(event);
+  // A checkbox changes and a field takes the focus even when nothing listens.
+  assert.equal(event.defaultPrevented, stopped);
+
+  return !stopped;
+};
+const reaching = (...details) => details.flatMap((detail) => [reachesPage("mousedown", detail), reachesPage("click", detail)]);
+
+test("the next clicks of a double or triple click on a day do not reach the page under the calendar", async () => {
+  const view = await mountDate("dayOnly");
+  assert.deepEqual(reaching(1, 2), [true, true, true, true]);
+  open(view);
+  const listeners = mock.method(window, "addEventListener");
+  chooseDay(view);
+  assert.equal(view.find(DayPicker), undefined);
+  // Without the capture phase a handler on the way would come first.
+  const added = listeners.mock.calls.map((call) => [call.arguments[0], call.arguments[2]]);
+  assert.deepEqual(added.filter(([type]) => type !== "keydown"), [["mousedown", { capture: true }], ["click", { capture: true }]]);
+  assert.deepEqual(reaching(2, 3), [false, false, false, false]);
+  // A click from a key or a script is none of them, and does not end them.
+  assert.equal(reachesPage("click", 0), true);
+  assert.equal(reachesPage("click", 4), false);
+
+  view.all();
+  assert.deepEqual(reaching(1), [true, true]);
+  view.all();
+  assert.deepEqual(reaching(2), [true, true]);
+});
+
+test("after a choice by touch, a key or assistive technology every click reaches the page", async () => {
+  for (const [pointerType, detail] of [["touch", 1], [undefined, 0]]) {
+    const view = await mountDate("dayOnly");
+    open(view);
+    if (pointerType) byClass(view, "calendar").props.onPointerDown({ pointerType });
+    chooseDay(view, detail);
+    view.all();
+    assert.deepEqual(reaching(2), [true, true]);
+  }
+});
+
+test("a field that goes away stops listening for clicks", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  chooseDay(view);
+  view.all();
+  view.unmount();
+  assert.deepEqual(reaching(2), [true, true]);
+});
+
 test("a click without a pointer, from a key or assistive technology, chooses a day at once", async () => {
   const view = await mountDate("dayAndTime");
   open(view);
@@ -255,7 +314,7 @@ test("a touch in an earlier calendar does not count for the next one", async () 
   byClass(view, "control").props.ref.current = { focus: () => { focused.push("control"); } };
   open(view);
   byClass(view, "calendar").props.onPointerDown({ pointerType: "touch" });
-  view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+  chooseDay(view);
   open(view);
   clickDay(view, 0);
   assert.deepEqual(focused, ["control", "input"]);
@@ -280,7 +339,7 @@ test("a day chosen with a finger leaves the input without the focus, so a phone 
     byClass(view, "control").props.ref.current = { focus: () => { focused.push("control"); } };
     open(view);
     for (const act of actions) act(byClass(view, "calendar").props);
-    view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+    chooseDay(view);
     assert.deepEqual(focused, [expected]);
     assert.equal(view.find(DayPicker), undefined);
     assert.equal(byClass(view, "control").props.tabIndex, -1);

@@ -25,6 +25,7 @@
 - every click of a double or slow triple click on an input at the lower edge reaches the input, also when it is wider than the calendar and buttons stand above and below;
 - a double click whose second click lands on the calendar, across the edge of the input, neither chooses a day nor moves the focus; a new click, a click with `detail` 0 and Enter choose a day at once;
 - a chosen day sets the value, closes it and returns the focus;
+- the second and third click of a double or triple click on a day press nothing under the calendar, neither a button nor a checkbox, below and above the input; one normal click right after it works, and after a choice by key or touch nothing is stopped;
 - after a choice by touch the focus is on the control and not in the input; after a mouse, a pen or a key it is in the input, also on a device with a touch screen;
 - `Escape` closes an open calendar and stops the event before a capture listener on `document` (the focus trap of a drawer) hears it; when closed it does nothing, so a drawer still closes;
 - a click between the buttons (a weekday heading) keeps the focus in the calendar, so `Escape` still closes the calendar and not the drawer;

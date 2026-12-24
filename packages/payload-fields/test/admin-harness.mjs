@@ -49,6 +49,8 @@ function createReact() {
 
       return element;
     },
+    // Only the slots of effects have a cleanup.
+    unmount: () => { for (const state of slots) state.cleanup?.(); },
   };
 }
 
@@ -117,5 +119,5 @@ export async function mountAdmin(file, exportName, props, initial = {}) {
   const find = (type) => all().find((element) =>
     element.type === type || (typeof element.type === "function" && element.type.name === type));
 
-  return { all, find, props, state };
+  return { all, find, props, state, unmount: react.unmount };
 }
