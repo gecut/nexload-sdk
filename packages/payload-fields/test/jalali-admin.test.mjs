@@ -10,8 +10,6 @@ import { mountAdmin } from "./admin-harness.mjs";
 
 const stored = "2025-09-24T06:45:00.000Z"; // 1404/07/02 10:15 in Tehran
 
-mock.timers.enable({ apis: ["Date"], now: Date.now() });
-
 const mountDate = async (appearance, state = {}, props = {}) => {
   const view = await mountAdmin("jalali-date-field", "JalaliDateFieldComponent", {
     appearance,
@@ -41,10 +39,17 @@ const pressKey = (key, target) => {
 
 const type = (view, text) => view.find("input").props.onChange({ target: { value: text } });
 const byClass = (view, name) => view.all().find((element) => element.props.className === `jalali-date-field__${name}`);
-const click = (view) => view.find("input").props.onClick();
-const open = (view) => {
-  click(view);
-  mock.timers.tick(500); // Longer than a double click.
+const open = (view) => view.find("input").props.onClick();
+// A mouse click on a day. `detail` counts the clicks that follow each other at one place. Returns what reached the page.
+const clickDay = (view, detail) => {
+  const { onMouseDown, onClickCapture } = byClass(view, "calendar").props;
+  let focuses = true;
+  let reachesDay = true;
+  if (detail) onMouseDown({ detail, preventDefault: () => { focuses = false; } });
+  onClickCapture({ detail, stopPropagation: () => { reachesDay = false; } });
+  if (reachesDay) view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
+
+  return { focuses, reachesDay };
 };
 const jalali = (date) => gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const alerts = (view) => view.all().filter((element) => element.props.role === "alert").map((element) => element.props.children);
@@ -169,20 +174,28 @@ test("a chosen day sets the value, closes the calendar and gives the focus back"
   assert.equal(focused, 1);
 });
 
-test("the second click of a double click on the input chooses no day", async () => {
+test("the next clicks of a double click on the input leave the calendar and the focus alone", async () => {
   // A calendar that scrolls into view can end up under the pointer.
   const view = await mountDate("dayAndTime");
-  const choose = () => view.find(DayPicker).props.onSelect(new Date(2025, 8, 25, 12));
-  click(view);
-  mock.timers.tick(499);
-  choose();
-  assert.equal(view.state.value, stored);
-  assert.ok(view.find(DayPicker));
-
-  mock.timers.tick(1);
-  choose();
+  open(view);
+  for (const detail of [2, 3]) {
+    assert.deepEqual(clickDay(view, detail), { focuses: false, reachesDay: false });
+    assert.equal(view.state.value, stored);
+    assert.ok(view.find(DayPicker));
+  }
+  // A new click chooses at once. So does the second click of a new double click, for example on a month arrow.
+  assert.deepEqual(clickDay(view, 1), { focuses: true, reachesDay: true });
   assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
-  assert.equal(view.find(DayPicker), undefined);
+  open(view);
+  byClass(view, "calendar").props.onMouseDown({ detail: 1 });
+  assert.deepEqual(clickDay(view, 2), { focuses: true, reachesDay: true });
+});
+
+test("a click without a pointer, from a key or assistive technology, chooses a day at once", async () => {
+  const view = await mountDate("dayAndTime");
+  open(view);
+  assert.equal(clickDay(view, 0).reachesDay, true);
+  assert.equal(view.state.value, "2025-09-25T06:45:00.000Z");
 });
 
 test("a day chosen with a finger leaves the input without the focus, so a phone keeps its keyboard closed", async () => {
