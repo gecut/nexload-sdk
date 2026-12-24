@@ -7,6 +7,9 @@
 - null/invalid value renders safely without NaN controls;
 - an unreadable text sends `UNREADABLE_ENTRY`, stays visible, and shows one alert while `FieldError` stays silent;
 - after a remount with `UNREADABLE_ENTRY` the day and time come from `initialValue`;
+- after that remount the input shows a word of the Admin's language, and the form state keeps `UNREADABLE_ENTRY`;
+- the clear button names the field and gives the focus back to the input without opening the calendar;
+- `admin.readOnly` of the config locks the field like the `readOnly` prop;
 - the clear button calls `setValue(null)`; a second click on the chosen day does not clear;
 - `readOnly` shows text (or `—`) without input, calendar and clear button;
 - `disabled` from `useField` (loading, saving) keeps the input as read-only and does not open the calendar;

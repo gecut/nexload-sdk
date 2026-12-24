@@ -64,11 +64,18 @@ test('an amount with letters is refused as a whole, never cut to its first digit
   assert.equal(view.state.value, null);
 });
 
-test('a money field mounted with an unreadable entry shows the word', async () => {
+test('a money field mounted with an unreadable entry shows a word of the language of the Admin', async () => {
   const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
-  const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, { value: UNREADABLE_ENTRY });
-  view.all(); // The input takes the value over in an effect after the first render.
-  assert.equal(view.find('input').props.value, UNREADABLE_ENTRY);
+  for (const [language, word] of [['fa', UNREADABLE_ENTRY], ['en', 'Unreadable']]) {
+    for (const value of [UNREADABLE_ENTRY, NaN]) {
+      const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, { value, language });
+      view.all(); // The input takes the value over in an effect after the first render.
+      assert.equal(view.find('input').props.value, word);
+      view.find('input').props.onBlur();
+      assert.equal(view.find('input').props.value, word);
+      assert.ok(Object.is(view.state.value, value));
+    }
+  }
 });
 
 test('a money field mounted with a number that is no amount says so and keeps the form alive', async () => {

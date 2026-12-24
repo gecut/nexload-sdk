@@ -221,6 +221,18 @@ test("without labels the button uses the words of the package", async () => {
   assert.deepEqual(names(view), [messages.fa["ui.generateSlug"]]);
 });
 
+test("the short word of the package gets a name with the label of the field", async () => {
+  const name = async (state, props) => buttons(await mountSlug(state, props))[0].props["aria-label"];
+  assert.equal(await name({}, { labels: undefined }), "ویرایش لینک");
+  assert.equal(await name({ language: "en" }, { labels: undefined, field: { name: "slug", label: { fa: "لینک", en: "Link" } } }), "Edit Link");
+  assert.equal(await name({}, { labels: undefined, field: { name: "slug" } }), undefined);
+  // A text of the consumer already says what the button does.
+  assert.equal(await name(), undefined);
+  const view = await mountSlug({}, { labels: undefined });
+  press(view);
+  assert.equal(buttons(view)[0].props["aria-label"], undefined);
+});
+
 test("a nested slug takes off its own lock", async () => {
   const view = await mountSlug({}, { path: "seo.slug" });
   open(view);

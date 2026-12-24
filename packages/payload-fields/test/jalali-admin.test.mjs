@@ -270,9 +270,28 @@ test("a field that waits for a save keeps its input", async () => {
   assert.equal(view.find(DayPicker), undefined);
 });
 
-test("the clear button empties the date", async () => {
-  const view = await mountDate("dayOnly");
-  byClass(view, "clear").props.onClick();
-  assert.equal(view.state.value, null);
-  assert.equal(byClass(view, "clear"), undefined);
+test("the clear button empties the date, keeps the focus in the field and says what it clears", async () => {
+  const label = { fa: "تاریخ شروع", en: "Start date" };
+  for (const [language, name] of [["fa", "پاک کردن تاریخ شروع"], ["en", "Clear Start date"]]) {
+    const view = await mountDate("dayOnly", { language }, { field: { name: "startsAt", label } });
+    let focused = 0;
+    view.find("input").props.ref.current = { focus: () => { focused += 1; } };
+    assert.equal(byClass(view, "clear").props["aria-label"], name);
+    assert.equal(byClass(view, "clear").props.children, messages[language]["ui.clear"]);
+
+    byClass(view, "clear").props.onClick();
+    assert.equal(view.state.value, null);
+    assert.equal(byClass(view, "clear"), undefined);
+    assert.equal(focused, 1);
+    assert.equal(view.find(DayPicker), undefined);
+  }
+  assert.equal(byClass(await mountDate("dayOnly"), "clear").props["aria-label"], undefined);
+});
+
+test("after a remount the input shows a word of the Admin's language", async () => {
+  for (const [language, word] of [["fa", UNREADABLE_ENTRY], ["en", "Unreadable"]]) {
+    const view = await mountDate("dayOnly", { value: UNREADABLE_ENTRY, language });
+    assert.equal(view.find("input").props.value, word);
+    assert.equal(view.state.value, UNREADABLE_ENTRY);
+  }
 });

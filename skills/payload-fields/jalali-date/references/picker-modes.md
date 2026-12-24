@@ -45,6 +45,6 @@ There is no calendar. The input takes `HH:mm`, and the day comes from the last r
 
 A text that the field cannot read (`1404/07`, `11:`, an impossible date) puts `UNREADABLE_ENTRY` (`"ناخوانا"`, exported from the package root) into the form state. The typed text stays visible with one `role="alert"` message, and the server refuses the save with `date.invalid`. Clearing the input gives `null`.
 
-The **last readable value** is the newest value that was not `UNREADABLE_ENTRY`. It supplies the day, the time and the calendar selection until the text can be read again. Payload unmounts the field of a hidden tab; after the remount the input shows the word itself and `initialValue` of `useField` is the last readable value.
+The **last readable value** is the newest value that was not `UNREADABLE_ENTRY`. It supplies the day, the time and the calendar selection until the text can be read again. Payload unmounts the field of a hidden tab, and mounts a moved array row again; after the remount the input shows `ui.unreadable` in the language of the Admin, the form state still holds `UNREADABLE_ENTRY`, and `initialValue` of `useField` is the last readable value.
 
 Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses an unreadable date itself, with Payload's `ValidationError` (400, full path such as `rows.1.day`). It stops at the first such field, so an answer names one at a time. An empty string is stored as `null`.

@@ -86,7 +86,7 @@ function createUI(state) {
       getDataByPath: (path) => path.split(".").reduce((node, key) => node?.[key], state.data),
     }),
     useFormFields: (select) => select([state.fields, dispatch]),
-    useTranslation: () => ({ i18n: { language: "fa" } }),
+    useTranslation: () => ({ i18n: { language: state.language ?? "fa" } }),
   };
 }
 

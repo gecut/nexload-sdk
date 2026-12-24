@@ -28,13 +28,14 @@ export const MoneyFieldComponent = ({ field, path: providedPath, currency, displ
   // A stored NaN or fraction, for example from a draft of an older version. An empty input would hide it.
   const damaged = typeof value === "number" && shownAmount === null;
   const inputId = `field-${path.replace(/\./g, "__")}`;
+  const unreadableWord = t(i18n.language, "ui.unreadable");
   const damagedId = `${inputId}-unreadable`;
   useEffect(() => {
     if (lastSetValue.current && Object.is(lastSetValue.current.value, value)) return;
     lastSetValue.current = null;
-    if (damaged) setInput(UNREADABLE_ENTRY);
+    if (damaged || value === UNREADABLE_ENTRY) setInput(unreadableWord);
     else setInput(typeof value === "string" ? value : formatMoney(shownAmount, shownCurrency, { ...display, showCurrency: false }) ?? "");
-  }, [damaged, display, shownAmount, shownCurrency, value]);
+  }, [damaged, display, shownAmount, shownCurrency, unreadableWord, value]);
   const change = (next: string) => {
     setInput(next);
     let nextValue: number | string | null = null;

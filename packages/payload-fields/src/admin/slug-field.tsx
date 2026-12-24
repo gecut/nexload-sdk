@@ -10,6 +10,7 @@ import { type ChangeEvent, type RefObject, useEffect, useLayoutEffect, useRef, u
 import type { SlugFieldOptions } from "../slug";
 
 import { resolveLanguage, t } from "../i18n/messages";
+import { fieldLabel } from "../internal/field-label";
 import { formatSlug } from "../slug/format-slug";
 
 type Props = { source: string, lockName: string, generator?: string, labels?: SlugFieldOptions["labels"] };
@@ -33,6 +34,8 @@ export const SlugFieldComponent = ({
   const openedAt = useRef(0);
   const chosenSlug = useRef<string | null>(null);
   const editing = open && !readOnly;
+  const changeText = labels?.change?.[lang];
+  const label = fieldLabel(field.label, i18n.language);
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const lockPath = [...path.split(".").slice(0, -1), lockName].join(".");
   // A late autosave answer keeps the mark of the changed slug, a form that is filled again loses it.
@@ -108,10 +111,12 @@ export const SlugFieldComponent = ({
           : <span className="slug-field-component__text" id={inputId}>{value || "—"}</span>}
         {!readOnly && (
           <Button
+            // "Edit" alone does not say what it edits.
+            aria-label={!editing && !changeText && label ? `${t(lang, "ui.edit")} ${label}` : undefined}
             buttonStyle="none" disabled={disabled || busy} onClick={editing ? generate : openInput}
             type="button"
           >
-            {editing ? labels?.generate?.[lang] ?? t(lang, "ui.generateSlug") : labels?.change?.[lang] ?? t(lang, "ui.edit")}
+            {editing ? labels?.generate?.[lang] ?? t(lang, "ui.generateSlug") : changeText ?? t(lang, "ui.edit")}
           </Button>
         )}
       </div>

@@ -27,6 +27,7 @@ import type { JalaliPickerAppearance } from "../date/picker-types";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
 import { toStoredJalaliInstant } from "../date/index";
 import { resolveLanguage, t } from "../i18n/messages";
+import { fieldLabel } from "../internal/field-label";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
 
 type Props = {
@@ -141,8 +142,9 @@ export const JalaliDateFieldComponent = ({
   const valueText = readOnly
     ? formatJalaliDate(value, display)
     : activeDraft?.text ?? formatJalaliPattern(value, pattern, { timeZone, digits: display.digits, });
-  const text = valueText ?? (unreadable ? UNREADABLE_ENTRY : "");
+  const text = valueText ?? (unreadable ? t(lang, "ui.unreadable") : "");
   const inputId = `field-${path.replace(/\./g, "__")}`;
+  const label = fieldLabel(field.label, i18n.language);
   const errorId = `${inputId}-invalid`;
   const calendarId = `${inputId}-calendar`;
   const hasCalendar = appearance !== "timeOnly";
@@ -268,7 +270,18 @@ export const JalaliDateFieldComponent = ({
       {unreadable && <p id={errorId} role="alert">{invalidMessage}</p>}
       <FieldDescription description={field.admin?.description} path={path} />
       {!locked && value && (
-        <button className="jalali-date-field__clear" onClick={clear} type="button">{t(lang, "ui.clear")}</button>
+        <button
+          aria-label={label && `${t(lang, "ui.clear")} ${label}`}
+          className="jalali-date-field__clear"
+          onClick={() => {
+            clear();
+            // The button disappears and would take the focus with it.
+            inputRef.current?.focus();
+          }}
+          type="button"
+        >
+          {t(lang, "ui.clear")}
+        </button>
       )}
     </div>
   );
