@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { mock } from "node:test";
 
 import { messages } from "../dist/i18n/messages.js";
-import { mountAdmin } from "./admin-harness.mjs";
+import { fieldReducer, mountAdmin } from "./admin-harness.mjs";
 
 const change = "تغییر لینک";
 const generate = "ساخت خودکار از عنوان";
@@ -21,6 +21,24 @@ const text = (view) => view.all().find((element) => element.props.className === 
 const buttons = (view) => view.all().filter((element) => element.type.name === "Button");
 const names = (view) => buttons(view).map((button) => button.props.children);
 const press = (view) => buttons(view)[0].props.onClick();
+const open = (view) => {
+  press(view);
+  mock.timers.tick(500); // Longer than a double click.
+};
+const typeSlug = (view, value) => view.find("TextInput").props.onChange({ target: { value } });
+// Payload merges the answer of an autosave like this. It keeps only the field that changed last.
+const answerAutosave = (view, saved) => {
+  view.state.fields = fieldReducer(view.state.fields, {
+    type: "MERGE_SERVER_STATE",
+    acceptValues: { overrideLocalChanges: false },
+    prevStateRef: {},
+    serverState: Object.fromEntries(Object.entries(saved).map(([path, value]) => [path, { value, initialValue: value }])),
+  });
+  view.state.value = view.state.fields.slug.value;
+  view.all();
+};
+
+mock.timers.enable({ apis: ["Date"] });
 
 test("the slug is text until the button opens it", async () => {
   // An unlocked slug starts closed as well.
@@ -51,7 +69,7 @@ test("the opened input gets the focus", async () => {
 
 test("the button builds the slug from the title at once and takes the lock off", async () => {
   const view = await mountSlug();
-  press(view);
+  open(view);
   press(view);
   assert.equal(view.state.value, "کلاه-نمدی");
   assert.deepEqual(view.state.dispatched, [unlock]);
@@ -61,26 +79,60 @@ test("the button builds the slug from the title at once and takes the lock off",
 test("typing sets the typed text and takes the lock off", async () => {
   const view = await mountSlug();
   press(view);
-  view.find("TextInput").props.onChange({ target: { value: "لینک من" } });
+  typeSlug(view, "لینک من");
   assert.equal(view.state.value, "لینک من");
   assert.deepEqual(view.state.dispatched, [unlock]);
 });
 
-test("the slug changes after the lock, so Payload still counts it as changed by the person", async () => {
-  // Payload marks only the last updated field, and the answer of an autosave replaces the unmarked ones.
+test("an autosave answer that comes after the change does not undo it", async () => {
+  const actions = { "کلاه-نمدی": press, "لینک من": (view) => typeSlug(view, "لینک من") };
+  for (const [slug, act] of Object.entries(actions)) {
+    const view = await mountSlug({ fields: { slug: { value: "کهنه" }, slugLock: { value: true } } });
+    open(view);
+    act(view);
+    // The answers of two saves that were sent before the change.
+    for (let answer = 1; answer <= 2; answer++) {
+      answerAutosave(view, { slug: "کهنه", slugLock: true });
+      assert.equal(view.state.value, slug);
+      assert.equal(view.state.fields.slugLock.value, false);
+      assert.deepEqual(view.state.dispatched, Array(answer + 1).fill(unlock));
+    }
+  }
+});
+
+test("a lock that comes back with another slug stays on", async () => {
   const view = await mountSlug();
-  const valuesAtUnlock = [];
-  view.state.dispatched = { push: () => valuesAtUnlock.push(view.state.value) };
+  view.all();
+  assert.deepEqual(view.state.dispatched, []); // Nobody changed the slug.
+
+  open(view);
   press(view);
-  view.find("TextInput").props.onChange({ target: { value: "لینک" } });
+  // Payload fills the form again, for example with the published version.
+  view.state.fields = { slug: { value: "کهنه" }, slugLock: { value: true } };
+  view.state.value = "کهنه";
+  view.all();
+  assert.equal(view.state.value, "کهنه");
+  assert.equal(view.state.fields.slugLock.value, true);
+});
+
+test("the second click of a double click changes nothing", async () => {
+  const view = await mountSlug();
   press(view);
-  assert.deepEqual(valuesAtUnlock, ["کهنه", "لینک"]);
+  mock.timers.tick(499);
+  press(view);
+  assert.equal(view.state.value, "کهنه");
+  assert.deepEqual(view.state.dispatched, []);
+  assert.deepEqual(names(view), [generate]);
+
+  mock.timers.tick(1);
+  press(view);
+  assert.equal(view.state.value, "کلاه-نمدی");
 });
 
 test("a title without a letter or digit changes nothing", async () => {
   for (const title of ["", "  ", null, undefined, "!!!"]) {
     const view = await mountSlug({ data: { title } });
-    press(view);
+    open(view);
     press(view);
     assert.equal(view.state.value, "کهنه");
     assert.deepEqual(view.state.dispatched, []);
@@ -95,7 +147,7 @@ test("a generator on the server returns the slug", async (t) => {
     return Response.json({ slug: "felt-hat" });
   });
   const view = await mountSlug({}, { generator: "ai" });
-  press(view);
+  open(view);
   press(view);
   assert.equal(buttons(view)[0].props.disabled, true);
   await new Promise(setImmediate);
@@ -146,7 +198,7 @@ test("without labels the button uses the words of the package", async () => {
 
 test("a nested slug takes off its own lock", async () => {
   const view = await mountSlug({}, { path: "seo.slug" });
-  press(view);
+  open(view);
   press(view);
   assert.deepEqual(view.state.dispatched, [{ ...unlock, path: "seo.slugLock" }]);
   assert.equal(view.find("FieldLabel").props.htmlFor, "field-seo__slug");

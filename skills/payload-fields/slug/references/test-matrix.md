@@ -42,4 +42,4 @@ Cover Persian/Arabic letter variants, Persian/Arabic digits, diacritics, Unicode
 
 ## Admin
 
-Test the closed text, the one button and its labels, that opening changes neither value nor lock, that typing and building set the value and take the sibling lock off, an empty source, a saving form, error/description/required display, request URL/body, busy reset, non-2xx/malformed response feedback, read-only behavior, localization, and nested field paths. Add one real Payload Admin browser smoke after component tests.
+Test the closed text, the one button and its labels, that opening changes neither value nor lock, that typing and building set the value and take the sibling lock off, an empty source, a double click on the closed field, an autosave answer that arrives after the change (with Payload's own `fieldReducer`), a saving form, error/description/required display, request URL/body, busy reset, non-2xx/malformed response feedback, read-only behavior, localization, and nested field paths. Add one real Payload Admin browser smoke after component tests.

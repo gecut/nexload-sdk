@@ -61,10 +61,12 @@ test('the follow rule is asked only when a locked slug could follow a new source
 });
 test('the Admin gets the labels and never the follow rule', () => {
   const labels = { change: { fa: 'تغییر لینک', en: 'Change link' } };
-  const clientProps = (options) => slugField(options)[0].admin.components.Field.clientProps;
+  const clientProps = (slug) => slug.admin.components.Field.clientProps;
 
-  const props = clientProps({ regenerateOnSourceChange: beforePublishing, labels });
-  assert.deepEqual(props.labels, labels);
-  assert.ok(Object.values(props).every((prop) => typeof prop !== 'function'));
-  assert.equal('labels' in clientProps(), false);
+  const [slug] = slugField({ regenerateOnSourceChange: beforePublishing, labels });
+  assert.deepEqual(clientProps(slug).labels, labels);
+  for (const metadata of [clientProps(slug), slug.custom.nexload.slug]) {
+    assert.ok(Object.values(metadata).every((entry) => typeof entry !== 'function'));
+  }
+  assert.equal('labels' in clientProps(slugField()[0]), false);
 });

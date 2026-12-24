@@ -3,9 +3,9 @@
 import type { TextFieldClientProps } from "payload";
 
 import {
-  Button, FieldDescription, FieldError, FieldLabel, TextInput, useConfig, useField, useForm, useTranslation
+  Button, FieldDescription, FieldError, FieldLabel, TextInput, useConfig, useField, useForm, useFormFields, useTranslation
 } from "@payloadcms/ui";
-import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { SlugFieldOptions } from "../slug";
 
@@ -13,6 +13,9 @@ import { resolveLanguage, t } from "../i18n/messages";
 import { formatSlug } from "../slug/format-slug";
 
 type Props = { source: string, lockName: string, generator?: string, labels?: SlugFieldOptions["labels"] };
+
+// The button that builds the slug takes the place of the one that opens it, so a double click would press both.
+const DOUBLE_CLICK_MS = 500;
 
 export const SlugFieldComponent = ({
   field, path: providedPath, source, lockName, generator, labels, readOnly,
@@ -25,20 +28,31 @@ export const SlugFieldComponent = ({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const openedAt = useRef(0);
+  const chosenSlug = useRef<string | null>(null);
   const editing = open && !readOnly;
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const lockPath = [...path.split(".").slice(0, -1), lockName].join(".");
+  // Like the server: everything except false is an active lock.
+  const locked = useFormFields(([fields]) => fields[lockPath]?.value !== false);
 
   useEffect(() => {
     if (editing) inputRef.current?.focus();
   }, [editing]);
 
   const changeSlug = (slug: string) => {
+    chosenSlug.current = slug;
     // With an active lock the server would put the stored slug back.
     dispatchFields({ type: "UPDATE", path: lockPath, value: false, });
     // Last, because Payload protects only the last updated field from the answer of an autosave.
     setValue(slug);
   };
+
+  // The answer of an autosave that was sent before the change brings the active lock back, and the next save would
+  // then lose the chosen slug. A layout effect repairs that before another save can read the form.
+  useLayoutEffect(() => {
+    if (locked && chosenSlug.current !== null && value === chosenSlug.current) changeSlug(chosenSlug.current);
+  }, [locked, value]);
 
   const requestSlug = async (sourceValue: string) => {
     setBusy(true);
@@ -57,7 +71,13 @@ export const SlugFieldComponent = ({
     } finally { setBusy(false); }
   };
 
+  const openInput = () => {
+    openedAt.current = Date.now();
+    setOpen(true);
+  };
+
   const generate = () => {
+    if (Date.now() - openedAt.current < DOUBLE_CLICK_MS) return;
     const sourceValue: unknown = getDataByPath(source);
     const slug = typeof sourceValue === "string" ? formatSlug(sourceValue) : "";
 
@@ -85,7 +105,7 @@ export const SlugFieldComponent = ({
           : <span className="slug-field-component__text" id={inputId}>{value || "—"}</span>}
         {!readOnly && (
           <Button
-            buttonStyle="none" disabled={disabled || busy} onClick={editing ? generate : () => setOpen(true)}
+            buttonStyle="none" disabled={disabled || busy} onClick={editing ? generate : openInput}
             type="button"
           >
             {editing ? labels?.generate?.[lang] ?? t(lang, "ui.generateSlug") : labels?.change?.[lang] ?? t(lang, "ui.edit")}

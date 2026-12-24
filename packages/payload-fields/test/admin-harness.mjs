@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { Children, isValidElement } from "react";
 
+// Payload does not export its reducer. The tests need the real one: it decides what an autosave answer may replace.
+export const { fieldReducer } = await import(new URL("../../forms/Form/fieldReducer.js", import.meta.resolve("@payloadcms/ui")));
+
 // Data URL modules cannot close over a mount, so each mount registers its stubs here.
 const mounts = (globalThis.payloadFieldsAdminMounts ??= []);
 
@@ -12,6 +15,13 @@ function createReact() {
   const slots = [];
   let call = 0;
   let pendingEffects = [];
+  const useEffect = (effect) => {
+    const state = slot(() => ({ cleanup: undefined }));
+    pendingEffects.push(() => {
+      state.cleanup?.();
+      state.cleanup = effect();
+    });
+  };
   const slot = (create) => {
     const index = call++;
 
@@ -28,13 +38,8 @@ function createReact() {
 
         return [state.value, (next) => { state.value = typeof next === "function" ? next(state.value) : next; }];
       },
-      useEffect: (effect) => {
-        const state = slot(() => ({ cleanup: undefined }));
-        pendingEffects.push(() => {
-          state.cleanup?.();
-          state.cleanup = effect();
-        });
-      },
+      useEffect,
+      useLayoutEffect: useEffect,
     },
     render: (component, props) => {
       call = 0;
@@ -48,6 +53,12 @@ function createReact() {
 }
 
 function createUI(state) {
+  const reduce = (action) => { state.fields = fieldReducer(state.fields, action); };
+  const dispatch = (action) => {
+    state.dispatched.push(action);
+    reduce(action);
+  };
+
   return {
     Button: function Button() {},
     DefaultCell: function DefaultCell() {},
@@ -60,13 +71,16 @@ function createUI(state) {
       path: path ?? potentiallyStalePath,
       ...state.field,
       value: state.value,
-      setValue: (next) => { state.value = next; },
+      setValue: (next) => {
+        state.value = next;
+        reduce({ type: "UPDATE", path: path ?? potentiallyStalePath, value: next });
+      },
     }),
     useForm: () => ({
-      dispatchFields: (action) => { state.dispatched.push(action); },
+      dispatchFields: dispatch,
       getDataByPath: (path) => path.split(".").reduce((node, key) => node?.[key], state.data),
     }),
-    useFormFields: (select) => select([state.fields, (action) => { state.dispatched.push(action); }]),
+    useFormFields: (select) => select([state.fields, dispatch]),
     useTranslation: () => ({ i18n: { language: "fa" } }),
   };
 }
