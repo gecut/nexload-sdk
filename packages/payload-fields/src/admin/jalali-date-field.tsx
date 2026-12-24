@@ -110,6 +110,35 @@ function parseInput (
     : parsed.toISOString();
 }
 
+/**
+ * A chosen day closes the calendar, so the second click of a double click on it would press what lies underneath.
+ * `detail` counts the clicks; a new one starts at one. Call the result at a choice: do further clicks belong to it?
+ */
+function useSwallowedClicks () {
+  const [clicksGoOn, setClicksGoOn] = useState(false);
+
+  useEffect(() => {
+    if (!clicksGoOn) return;
+
+    const swallow = (event: globalThis.MouseEvent) => {
+      if (event.detail === 1) setClicksGoOn(false);
+      if (event.detail <= 1) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+
+    window.addEventListener("mousedown", swallow, { capture: true, });
+    window.addEventListener("click", swallow, { capture: true, });
+
+    return () => {
+      window.removeEventListener("mousedown", swallow, { capture: true, });
+      window.removeEventListener("click", swallow, { capture: true, });
+    };
+  }, [clicksGoOn]);
+
+  return setClicksGoOn;
+}
+
 export const JalaliDateFieldComponent = ({
   field, path: providedPath, appearance, display, timeZone = display.timeZone ?? TEHRAN_TIME_ZONE,
   calendarYearsAhead = 0, readOnly: readOnlyProp,
@@ -122,7 +151,7 @@ export const JalaliDateFieldComponent = ({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<CalendarSide>("below");
-  const [choosingClicksGoOn, setChoosingClicksGoOn] = useState(false);
+  const swallowFurtherClicks = useSwallowedClicks();
   const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
   const control = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -178,27 +207,6 @@ export const JalaliDateFieldComponent = ({
     };
   }, [open]);
 
-  // A chosen day closes the calendar, so the second click of a double click on it would press what lies underneath.
-  // `detail` counts the clicks; a new one starts at one.
-  useEffect(() => {
-    if (!choosingClicksGoOn) return;
-
-    const swallow = (event: globalThis.MouseEvent) => {
-      if (event.detail === 1) setChoosingClicksGoOn(false);
-      if (event.detail <= 1) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-
-    window.addEventListener("mousedown", swallow, { capture: true, });
-    window.addEventListener("click", swallow, { capture: true, });
-
-    return () => {
-      window.removeEventListener("mousedown", swallow, { capture: true, });
-      window.removeEventListener("click", swallow, { capture: true, });
-    };
-  }, [choosingClicksGoOn]);
-
   // An unreadable text must not cost the day or the time that the field already had.
   const readable = unreadable ? lastReadable.current : value;
   const locked = readOnly || disabled;
@@ -253,7 +261,7 @@ export const JalaliDateFieldComponent = ({
     const picked = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
     setValue(toStoredJalaliInstant({ ...picked, hour: parts?.hour, minute: parts?.minute, }, appearance, timeZone));
     // Only the clicks of a mouse go on. A key and assistive technology have the count zero.
-    setChoosingClicksGoOn(detail > 0 && !lastActionWasTouch.current);
+    swallowFurtherClicks(detail > 0 && !lastActionWasTouch.current);
     // In the input, the focus would open the keyboard of a phone again.
     closeCalendar(lastActionWasTouch.current ? control.current : inputRef.current);
   };
