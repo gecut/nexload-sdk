@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { IRT, formatJalaliDate, formatMoney, formatSlug, moneyField, parseMoneyToMinorUnits, payloadFieldsPlugin, slugField, withJalaliTimestamps } from "../dist/index.js";
@@ -13,6 +14,20 @@ test("builds every documented server subpath", async () => {
   assert.equal(typeof slug.slugField, "function");
   assert.equal(typeof date.jalaliDateField, "function");
   assert.equal(typeof money.moneyField, "function");
+});
+
+test("payload itself stays out of the browser", () => {
+  const dist = new URL("../dist/", import.meta.url);
+  const read = (file) => readFileSync(new URL(file, dist), "utf8");
+  const admin = globSync("admin/*.js", { cwd: dist });
+  assert.ok(admin.length > 0);
+  for (const file of admin) assert.doesNotMatch(read(file), /["']payload["']/, file);
+
+  // Shared code imports the factories into browser bundles. There the lazy import below must find an empty module.
+  assert.equal(JSON.parse(read("../package.json")).browser.payload, false);
+  for (const file of ["index.js", "date/index.js", "money/index.js", "schema/index.js"]) {
+    assert.doesNotMatch(read(file), /from ["']payload["']/, file);
+  }
 });
 
 test("normalizes Unicode slugs", () => {

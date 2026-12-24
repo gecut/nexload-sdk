@@ -51,6 +51,7 @@ Read `packages/payload-fields/README.md`, `package.json`, `src/index.ts`, target
 - Consumer hooks run in the documented order without replacing package hooks.
 - Admin component paths match package exports and generated Import Map entries.
 - Root exports remain safe for server config; Admin components are client-only subpaths.
+- Import `payload` at runtime only with `await import("payload")` inside a hook. The factories also end up in browser bundles of shared code, where the `browser` entry of `package.json` replaces it with an empty module; a static import breaks those builds.
 - `payloadFieldsPlugin` is required for registered server-side slug generation and for converting string money values in `beforeOperation` before Payload's core `parseFloat()` runs.
 
 ## Security and edge cases

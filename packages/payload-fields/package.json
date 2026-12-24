@@ -83,6 +83,9 @@
       "default": "./dist/schema/index.js"
     }
   },
+  "browser": {
+    "payload": false
+  },
   "files": [
     "dist",
     "skills",

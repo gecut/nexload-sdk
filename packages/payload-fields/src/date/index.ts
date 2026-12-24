@@ -8,6 +8,7 @@ import type { JalaliPickerAppearance } from "./picker-types";
 
 import { t } from "../i18n/messages";
 import { assertProtected } from "../internal/protect";
+import { refuseEntry } from "../internal/refuse-entry";
 import { formatJalaliDate } from "./format-date";
 
 export type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date";
@@ -66,6 +67,13 @@ function jalaliStringToIso (value: string, appearance: JalaliPickerAppearance, t
   return parseJalaliDate(`${y}/${m}/${d}`, { timeZone, time: time ?? "00:00", })?.toISOString() ?? null;
 }
 
+/** The ISO form of a Jalali string, any other value as it is; null when the value is no date. */
+function toStorableDate (value: unknown, appearance: JalaliPickerAppearance, timeZone: string): unknown {
+  const date = typeof value === "string" && !ISO_PREFIX.test(value) ? jalaliStringToIso(value, appearance, timeZone) : value;
+
+  return toValidDate(date as JalaliDateValue, { timeZone, }) ? date : null;
+}
+
 export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
   const overrides = options.overrides ?? {};
 
@@ -111,12 +119,7 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       if (candidate == null || (typeof candidate === "string" && candidate === "")) {
         if (args.required ?? required) return t(language, "required");
       } else {
-        const converted = typeof candidate === "string" && !ISO_PREFIX.test(candidate)
-          ? jalaliStringToIso(candidate, appearance, timeZone)
-          : candidate;
-        const instant = typeof candidate === "string" && converted === null
-          ? null
-          : toValidDate(converted, { timeZone, });
+        const instant = toValidDate(toStorableDate(candidate, appearance, timeZone) as JalaliDateValue, { timeZone, });
 
         if (!instant) return t(language, "date.invalid");
         if (min && instant < min) return t(language, "date.min");
@@ -129,9 +132,15 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       ...overrides.hooks,
       beforeValidate: [
         ...(overrides.hooks?.beforeValidate ?? []),
-        ({ value, }) => typeof value === "string" && !ISO_PREFIX.test(value)
-          ? (jalaliStringToIso(value, appearance, timeZone) ?? value)
-          : value
+        (args) => {
+          const { value, } = args;
+
+          if (value === undefined || value === null) return value;
+          if (typeof value === "string" && !value.trim()) return null;
+
+          // One stored date that cannot be read makes the whole collection unreadable.
+          return toStorableDate(value, appearance, timeZone) ?? refuseEntry(args, "date.invalid");
+        }
       ],
     },
     admin: {

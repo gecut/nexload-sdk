@@ -212,3 +212,105 @@ test("SQLite integration with payload-fields v4", async () => {
     fs.rmSync(tempDir, { force: true, recursive: true });
   }
 });
+
+const never = { admin: { condition: () => false } };
+const storedDate = "2025-09-24T08:30:00.000Z";
+const refuses = (save, paths) => assert.rejects(save, (err) => {
+  // Payload names the field in its answer only for an instance of its own class.
+  assert.ok(err instanceof ValidationError, String(err));
+  assert.equal(err.status, 400);
+  assert.deepEqual(err.data.errors.map((error) => error.path), paths);
+
+  return true;
+});
+
+test("an unreadable date or amount is refused before it is stored, also where Payload skips validation", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-unreadable-test-"));
+  const versions = { drafts: { autosave: true } };
+  const day = () => jalaliDateField({ name: "day", label: { fa: "روز", en: "Day" } });
+  const price = () => moneyField({ name: "price", currency: "IRT" });
+  const values = () => [
+    day(),
+    price(),
+    { name: "group", type: "group", fields: [day(), price()] },
+    { name: "rows", type: "array", fields: [day(), price()] },
+  ];
+  // The money refusal must not depend on the plugin, so this config has none.
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [
+        { slug: "articles", versions, fields: [{ name: "title", type: "text" }, ...values()] },
+        { slug: "hidden-days", fields: [jalaliDateField({ name: "day", overrides: never })] },
+        { slug: "hidden-prices", fields: [moneyField({ name: "price", currency: "IRT", overrides: never })] },
+        { slug: "hidden-groups", fields: [{ name: "group", type: "group", ...never, fields: [day()] }] },
+      ],
+      globals: [{ slug: "settings", versions, fields: values() }],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  const data = {
+    title: "پیش‌نویس",
+    day: storedDate,
+    price: 5000,
+    group: { day: storedDate, price: 1 },
+    rows: [{ day: storedDate, price: 2 }, { day: storedDate, price: 3 }],
+  };
+  const { id } = await payload.create({ collection: "articles", data, draft: true });
+  const save = (change) => payload.update({ collection: "articles", id, data: change, draft: true, autosave: true });
+  const read = () => payload.findByID({ collection: "articles", id, draft: true });
+  const before = await read();
+  const rows = (change) => [before.rows[0], { ...before.rows[1], ...change }];
+
+  for (const [name, good] of [["day", "1404/07/03"]]) {
+    await t.test(`an autosave with an unreadable ${name}`, async () => {
+      await refuses(save({ title: "نو", [name]: UNREADABLE_ENTRY }), [name]);
+      await refuses(save({ group: { ...before.group, [name]: UNREADABLE_ENTRY } }), [`group.${name}`]);
+      await refuses(save({ rows: rows({ [name]: UNREADABLE_ENTRY }) }), [`rows.1.${name}`]);
+      assert.deepEqual(await read(), before);
+
+      await refuses(payload.create({ collection: "articles", data: { [name]: UNREADABLE_ENTRY }, draft: true }), [name]);
+      assert.equal((await payload.find({ collection: "articles", draft: true })).totalDocs, 1);
+
+      const saved = await save({ [name]: good, rows: rows({ [name]: good }) });
+      assert.equal(saved[name], name === "day" ? "2025-09-25T08:30:00.000Z" : good);
+      assert.equal(saved.rows[1][name], saved[name]);
+      await save(data);
+    });
+
+    await t.test(`a global with an unreadable ${name}`, async () => {
+      const saveGlobal = (change) => payload.updateGlobal({ slug: "settings", data: change, draft: true, autosave: true });
+      await refuses(saveGlobal({ [name]: UNREADABLE_ENTRY }), [name]);
+      assert.equal((await payload.findGlobal({ slug: "settings", draft: true }))[name] ?? null, null);
+      await saveGlobal({ [name]: good });
+    });
+  }
+
+  await t.test("other dates that cannot be read back", async () => {
+    for (const day of ["foo", "2025-13-45", new Date(NaN), true, {}]) await refuses(save({ day }), ["day"]);
+    assert.equal((await save({ day: "" })).day, null);
+    await save({ day: storedDate });
+  });
+
+  // Payload also skips the validation of a field whose condition fails, in every collection.
+  await t.test("a hidden field in a collection without drafts", async () => {
+    for (const [collection, change, field] of [
+      ["hidden-days", { day: UNREADABLE_ENTRY }, "day"],
+      ["hidden-groups", { group: { day: UNREADABLE_ENTRY } }, "group.day"],
+    ]) {
+      await refuses(payload.create({ collection, data: change }), [field]);
+      assert.equal((await payload.find({ collection })).totalDocs, 0);
+    }
+  });
+
+  await t.test("the refusal names the field with its label", async () => {
+    await assert.rejects(save({ day: UNREADABLE_ENTRY }), /: Day$/);
+  });
+});

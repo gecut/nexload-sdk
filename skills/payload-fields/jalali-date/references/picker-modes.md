@@ -47,4 +47,4 @@ A text that the field cannot read (`1404/07`, `11:`, an impossible date) puts `U
 
 The **last readable value** is the newest value that was not `UNREADABLE_ENTRY`. It supplies the day, the time and the calendar selection until the text can be read again. Payload unmounts the field of a hidden tab; after the remount the input shows the word itself and `initialValue` of `useField` is the last readable value.
 
-Payload skips validation on a draft save unless `versions.drafts.validate` is `true`. Without it an unreadable date ends in a server error.
+Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses an unreadable date itself, with Payload's `ValidationError` (400, full path such as `rows.1.day`). It stops at the first such field, so an answer names one at a time. An empty string is stored as `null`.

@@ -56,7 +56,7 @@ Read `src/date/index.ts`, `format-date.ts`, picker types, Admin date field/cell 
 
 ## Security and edge cases
 
-Local noon depends on browser/runtime timezone and may map to a different UTC date substring. Invalid IANA timezones throw. An unreadable text is sent as `UNREADABLE_ENTRY` and refused by the server, but a draft save skips validation unless `versions.drafts.validate` is `true`. Full rendering and accessibility coverage is still missing; preserve this as a known caveat until tested.
+Local noon depends on browser/runtime timezone and may map to a different UTC date substring. Invalid IANA timezones throw. An unreadable text is sent as `UNREADABLE_ENTRY`. The `beforeValidate` hook refuses every value that is no date, because Payload skips validation for drafts and for fields whose condition fails, and one stored unreadable date makes the whole collection unreadable. Never turn that refusal into a returned value. Full rendering and accessibility coverage is still missing; preserve this as a known caveat until tested.
 
 ## Verification
 

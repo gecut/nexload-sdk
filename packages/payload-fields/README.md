@@ -257,6 +257,7 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 
 - **Module format:** ESM-only (`type: "module"`).
 - **Runtime:** Field factories and `payloadFieldsPlugin` run in Node.js / Payload config. Admin components under `./admin/*` are React 19 `"use client"` components.
+- **Browser bundles:** The factories load `payload` only when they refuse a value. The `browser` entry of `package.json` leaves it out of browser bundles, so shared code may import this package.
 - **Payload version:** `payload` and `@payloadcms/ui` `>=3.85.0 <4.0.0` with React 19.
 - **Bilingual validation:** Errors follow `req.i18n.language` / `useTranslation()` (`fa*` receives Persian; all other locales receive English).
 
@@ -266,7 +267,7 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 > `payloadFieldsPlugin()` is **required** when money values are submitted via REST or Local API as strings (such as `"۱۲۳٬۴۵۶"` or `"123456"`). Payload core runs `parseFloat()` on number fields before field hooks run, which strips or corrupts Persian digits and separators; the plugin's `beforeOperation` hook normalizes strings to safe integers first. Plain numeric values work without the plugin. The hook is registered on collections and globals and normalizes money fields in blocks referenced by slug from `config.blocks`.
 
 > [!WARNING]
-> When the Admin date or money field cannot read the typed text, it sends the fixed word `UNREADABLE_ENTRY` (`"ناخوانا"`) instead. Validation then refuses the save and names the field; the typed text stays visible while the field stays on the page. Payload unmounts the fields of a hidden tab, so after a tab change the input shows the fixed word. Payload skips validation when it saves a draft, unless the collection or global sets `versions.drafts.validate: true`. Without that setting an unreadable amount is stored as `NaN` (REST returns it as `null`), and an unreadable date ends in a server error (measured on SQLite with Payload 3.86.0).
+> When the Admin date or money field cannot read the typed text, it sends the fixed word `UNREADABLE_ENTRY` (`"ناخوانا"`) instead. The server then refuses the save and names the field; the typed text stays visible while the field stays on the page. Payload unmounts the fields of a hidden tab, so after a tab change the input shows the fixed word. Payload skips validation when it saves a draft (unless the collection or global sets `versions.drafts.validate: true`), and always for a field whose `admin.condition` fails. An unreadable date is refused there as well, by the `beforeValidate` hook of the field, so an answer names one unreadable date at a time. An unreadable amount in such a save is stored as `NaN` (REST returns it as `null`; measured on SQLite with Payload 3.86.0).
 
 > [!WARNING]
 > `slugField` is unique by default (`unique: true`), but automatic collision suffixing (`-2`, `-3`) only runs for top-level slug fields. For slugs nested inside arrays, groups, or named tabs, pass `unique: false` (otherwise database unique errors apply instead of suffixes).
