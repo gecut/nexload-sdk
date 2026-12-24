@@ -13,9 +13,9 @@ import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, pa
 import { toShownAmount } from "./_shown-amount";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
-export const MoneyFieldComponent = ({ field, path, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => {
+export const MoneyFieldComponent = ({ field, path: providedPath, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => {
   const { i18n } = useTranslation();
-  const { value, setValue, showError, errorMessage, disabled } = useField<number | string | null>({ path });
+  const { value, setValue, path, showError, errorMessage, disabled } = useField<number | string | null>({ potentiallyStalePath: providedPath });
   // Payload passes only the lock from the permissions as a prop.
   const locked = readOnly || field.admin?.readOnly || disabled;
   const [input, setInput] = useState("");
@@ -27,7 +27,7 @@ export const MoneyFieldComponent = ({ field, path, currency, display, displayCur
   const shownAmount = typeof value === "number" ? toShownAmount(value, currency, displayCurrency) : null;
   // A stored NaN or fraction, for example from a draft of an older version. An empty input would hide it.
   const damaged = typeof value === "number" && shownAmount === null;
-  const inputId = `field-${path}`;
+  const inputId = `field-${path.replace(/\./g, "__")}`;
   const damagedId = `${inputId}-unreadable`;
   useEffect(() => {
     if (lastSetValue.current && Object.is(lastSetValue.current.value, value)) return;

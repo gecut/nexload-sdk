@@ -100,6 +100,23 @@ test('a money field that the config makes read-only is locked', async () => {
   assert.ok(!await locked({ field: { admin: {} }, readOnly: false }));
 });
 
+test('a money field in a moved row reads and writes its own row', async () => {
+  const props = { path: 'rows.1.price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
+  const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, {
+    contextPath: 'rows.0.price',
+    fields: { 'rows.0.price': { value: 200 }, 'rows.1.price': { value: 300 } },
+  });
+  view.all();
+  assert.equal(view.find('input').props.value, '200');
+  assert.equal(view.find('input').props.id, 'field-rows__0__price');
+  assert.equal(view.find('FieldLabel').props.htmlFor, 'field-rows__0__price');
+  for (const type of ['FieldLabel', 'FieldError', 'FieldDescription']) assert.equal(view.find(type).props.path, 'rows.0.price');
+
+  view.find('input').props.onChange({ target: { value: '250' } });
+  assert.equal(view.state.fields['rows.0.price'].value, 250);
+  assert.equal(view.state.fields['rows.1.price'].value, 300);
+});
+
 test('money cell safely handles invalid and overflowing values', async () => {
   const props = { currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, displayCurrency: 'IRR', display: {} };
   for (const cellData of [1.5, Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER, NaN, Infinity]) {

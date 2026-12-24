@@ -67,15 +67,20 @@ function createUI(state) {
     FieldLabel: function FieldLabel() {},
     TextInput: function TextInput() {},
     useConfig: () => ({ config: { routes: { api: "/api" }, serverURL: "" } }),
-    useField: ({ path, potentiallyStalePath }) => ({
-      path: path ?? potentiallyStalePath,
-      ...state.field,
-      value: state.value,
-      setValue: (next) => {
-        state.value = next;
-        reduce({ type: "UPDATE", path: path ?? potentiallyStalePath, value: next });
-      },
-    }),
+    useField: ({ path: fixedPath, potentiallyStalePath }) => {
+      // The order of Payload. `contextPath` is right at once when a row moves, the path prop only after the next server render.
+      const path = fixedPath ?? state.contextPath ?? potentiallyStalePath;
+
+      return {
+        path,
+        ...state.field,
+        value: state.value === undefined ? state.fields[path]?.value : state.value,
+        setValue: (next) => {
+          state.value = next;
+          reduce({ type: "UPDATE", path, value: next });
+        },
+      };
+    },
     useForm: () => ({
       dispatchFields: dispatch,
       getDataByPath: (path) => path.split(".").reduce((node, key) => node?.[key], state.data),

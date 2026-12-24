@@ -7,8 +7,8 @@ import { type ChangeEvent, type RefObject, useEffect, useRef } from "react";
 
 import type { ValidatedTextKind } from "../internal/validated-text";
 
-export const ValidatedTextFieldComponent = ({ field, path, readOnly, kind, }: TextFieldClientProps & { kind: ValidatedTextKind }) => {
-  const { value, setValue, showError, errorMessage, disabled, } = useField<string>({ path, });
+export const ValidatedTextFieldComponent = ({ field, path: providedPath, readOnly, kind, }: TextFieldClientProps & { kind: ValidatedTextKind }) => {
+  const { value, setValue, path, showError, errorMessage, disabled, } = useField<string>({ potentiallyStalePath: providedPath, });
   // Payload passes only the lock from the permissions as a prop.
   const locked = readOnly || field.admin?.readOnly || disabled;
   const inputRef = useRef<HTMLInputElement>(null);

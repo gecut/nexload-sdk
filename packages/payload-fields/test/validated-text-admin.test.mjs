@@ -25,14 +25,26 @@ test('formatted cell forwards link and click props to DefaultCell', () => {
   assert.equal(FormattedCell({ ...props, cellData: null }).props.cellData, '—');
 });
 
-test('label targets Payload input id for nested paths', () => {
-  const source = readFileSync(new URL('../src/admin/validated-text-field.tsx', import.meta.url), 'utf8');
-  assert.match(source, /htmlFor=\{`field-\$\{path\.replace\(\/\\\.\/g, "__"\)\}`\}/);
-});
-
 const mountText = (state, props) => mountAdmin('validated-text-field', 'ValidatedTextFieldComponent', {
   field: { name: 'mobile' }, kind: 'mobile', path: 'mobile', ...props,
 }, state);
+
+test('a text field in a moved row reads and writes its own row', async () => {
+  const view = await mountText({
+    contextPath: 'rows.0.mobile',
+    fields: { 'rows.0.mobile': { value: '09120000000' }, 'rows.1.mobile': { value: '09121111111' } },
+  }, { path: 'rows.1.mobile' });
+  const input = view.find('TextInput');
+  assert.equal(input.props.value, '09120000000');
+  assert.equal(input.props.path, 'rows.0.mobile');
+  // Payload's TextInput builds its id from the path in the same way.
+  assert.equal(input.props.Label.props.htmlFor, 'field-rows__0__mobile');
+  for (const slot of ['Label', 'Error', 'Description']) assert.equal(input.props[slot].props.path, 'rows.0.mobile');
+
+  input.props.onChange({ target: { value: '0912' } });
+  assert.equal(view.state.fields['rows.0.mobile'].value, '0912');
+  assert.equal(view.state.fields['rows.1.mobile'].value, '09121111111');
+});
 
 test('a text field that the config makes read-only is locked', async () => {
   const locked = async (props) => (await mountText({}, props)).find('TextInput').props.readOnly;
