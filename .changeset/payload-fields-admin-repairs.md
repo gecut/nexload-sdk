@@ -8,12 +8,13 @@ Repair the Admin fields for dates, amounts and slugs. No stored format, option n
 
 - **CSS for the Admin:** the date input now sits in `.jalali-date-field__control`, so `.jalali-date-field > input` matches nothing. The calendar is in the page only while it is open. A read-only date and a closed slug are text without an `input`. The classes are `jalali-date-field__control`, `__input`, `__calendar`, `__text` and `__clear`, and `slug-field-component__text`. `data-side` on `__calendar` is `below` or `above`: a space between input and calendar needs a rule for each side. The message of an unreadable amount or date is a `p[role="alert"]`, not `.field-error`, so a rule such as `.money-field:has(> .field-error)` misses it; use the class `error` of the field.
 - **Browser tests:** open the calendar with a click on the input or `ArrowDown`, and open the slug with its button before typing. After a day is chosen, the focus is in the input, or on `.jalali-date-field__control` when it was chosen by touch. A date input with a calendar has the role `combobox`, not `textbox`. The clear button of a date is named after its field, for example "Clear Deadline", and the slug button after its own, "Edit Slug", unless `labels.change` names it. The id of a nested money input is now `field-rows__0__price`, not `field-rows.0.price`.
-- **Code that reads the form state** (`useFormFields`, `admin.condition`, your own `beforeValidate` hooks): a date or money field holds the word `UNREADABLE_ENTRY` (`"ناخوانا"`) while its text cannot be read. Before, the money field held the typed text and the date field its old value.
+- **Code that reads the form state** (`useFormFields`, `admin.condition`): a date or money field holds the word `UNREADABLE_ENTRY` (`"ناخوانا"`) while its text cannot be read. Before, the money field held the typed text and the date field its old value.
+- **Your own `beforeValidate` hooks** run before the refusal. The hook of a date field sees `UNREADABLE_ENTRY`. The hook of a money field receives `NaN`, because Payload runs `parseFloat()` before the hooks.
 - **Drafts and autosave:** an unreadable date or amount now refuses the whole save, also in a draft, so an autosave stores nothing until the field is corrected or emptied.
 - **Code that writes drafts:** date strings that are neither ISO nor Jalali, such as `09/24/2025`, are refused in drafts too. 4.2.0 stored them there and refused them only on a validated save.
 - **`admin.readOnly`:** the date, money, slug and Iranian text fields ignored it and now obey it. Check that no field that staff must edit has it.
 - **Code that updates documents with a slug:** see "Slugs".
-- **Browser bundles:** the package loads `payload` when it refuses a value. The `browser` entry of `package.json` keeps `payload` out of browser bundles; a bundler that ignores this entry can no longer bundle the package root for a browser. A server bundle that includes the factories gets a part of `payload`.
+- **Browser bundles:** the package loads `payload` when it refuses a value. The `browser` entry of `package.json` keeps `payload` out of browser bundles; a bundler that ignores this entry can no longer bundle the package root, `./date`, `./money` or `./schema` for a browser. A server bundle that includes the factories gets a part of `payload`.
 
 ### New options and exports
 
@@ -45,6 +46,8 @@ Repair the Admin fields for dates, amounts and slugs. No stored format, option n
 - Typing or building a slug takes the lock off. Nobody can lock the slug again in the Admin, so it no longer follows its source. A save through the API with `slugLock: true` locks it again.
 - The error, the description and the marks for required and localized are visible now.
 - **An update without the lock uses the stored lock.** Before, it counted as locked. For an unlocked slug this means: an update with only a new title keeps the slug (it was replaced when the slug follows its source), and an update with only a new slug stores it (it was ignored, although the answer was a success). While the stored lock is on, a new slug is still ignored: send `slugLock: false` with it.
+- For the same reason, an update of an unlocked document with `slug: null` or `""` and no lock now clears the slug; 4.2.0 kept the old one.
+- A duplicate also copies `slugLock: false`, so the copy of a document with a typed slug does not follow its own title. In the Admin this was so before. `overrides: { lock: { hooks: { beforeDuplicate: [() => true] } } }` prevents that. Where Payload knows the field option `disableDuplicate` (3.94.2 does, 3.86.0 ignores it), `overrides: { lock: { disableDuplicate: true } }` does the same.
 
 ### Known limits
 
