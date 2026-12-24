@@ -69,7 +69,7 @@ pnpm add @nexload-sdk/payload-schema zod
 | `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Required |
 | `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required |
 | `react-dom` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required |
-| `@nexload-sdk/payload-schema` | `>=2.0.0 <4.0.0` | Optional (for `./schema`) |
+| `@nexload-sdk/payload-schema` | `>=3.0.0` | Optional (for `./schema`) |
 | `zod` | `>=4.1.0 <5.0.0` | Optional (for `./schema`) |
 
 ## Quick start
