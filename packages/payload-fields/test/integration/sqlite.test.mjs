@@ -396,4 +396,24 @@ test("a save that does not touch an old or a localized value is not refused", as
       assert.equal((await payload.update({ collection, id, data: { deletedAt } })).deletedAt, deletedAt);
     });
   });
+
+  await t.test('a localized value with `locale: "all"`', async () => {
+    const collection = "offers";
+    const { id } = await payload.create({ collection, data: { day: storedDate, price: 5, end: storedDate }, draft: true, locale: "fa" });
+    await payload.update({ collection, id, data: { day: storedDate, price: 6 }, draft: true, locale: "en" });
+    const save = (data) => payload.update({ collection, id, data, draft: true, locale: "all" });
+
+    const saved = await save({ note: "یادداشت" });
+    assert.equal(saved.note, "یادداشت");
+    assert.deepEqual(saved.day, { fa: storedDate, en: storedDate });
+    assert.deepEqual(saved.price, { fa: 5, en: 6 });
+    assert.deepEqual((await payload.duplicate({ collection, id, draft: true, locale: "all" })).day, saved.day);
+    await save({ day: { fa: "1404/07/03", en: null }, price: { fa: 7, en: null } });
+
+    await refuses(save({ day: { fa: storedDate, en: UNREADABLE_ENTRY } }), ["day"]);
+    await refuses(save({ price: { fa: 7, en: UNREADABLE_ENTRY } }), ["price"]);
+    await refuses(save({ price: { fa: NaN } }), ["price"]);
+    // Only a localized field takes one value for each locale.
+    await refuses(save({ end: { fa: storedDate } }), ["end"]);
+  });
 });

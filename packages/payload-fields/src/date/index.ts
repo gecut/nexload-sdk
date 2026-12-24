@@ -7,6 +7,7 @@ import type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date";
 import type { JalaliPickerAppearance } from "./picker-types";
 
 import { t } from "../i18n/messages";
+import { convertEntry } from "../internal/convert-entry";
 import { assertProtected } from "../internal/protect";
 import { refuseEntry } from "../internal/refuse-entry";
 import { formatJalaliDate } from "./format-date";
@@ -132,15 +133,13 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       ...overrides.hooks,
       beforeValidate: [
         ...(overrides.hooks?.beforeValidate ?? []),
-        (args) => {
-          const { value, } = args;
-
+        (args) => convertEntry(args, (value) => {
           if (value === undefined || value === null) return value;
           if (typeof value === "string" && !value.trim()) return null;
 
           // One stored date that cannot be read makes the whole collection unreadable.
           return toStorableDate(value, appearance, timeZone) ?? refuseEntry(args, "date.invalid");
-        }
+        })
       ],
     },
     admin: {

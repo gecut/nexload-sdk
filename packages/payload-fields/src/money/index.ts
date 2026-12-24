@@ -5,6 +5,7 @@ import { number } from "payload/shared";
 import { formatNumber, parseNumber, toEnglishDigits } from "@nexload-sdk/persian/digits";
 
 import { t } from "../i18n/messages";
+import { convertEntry } from "../internal/convert-entry";
 import { assertProtected } from "../internal/protect";
 import { refuseEntry } from "../internal/refuse-entry";
 
@@ -144,23 +145,21 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
     validate,
     label: options.label ?? overrides.label,
     required: options.required ?? overrides.required,
-    hooks: { ...overrides.hooks, beforeValidate: [ ...(overrides.hooks?.beforeValidate ?? []), (args) => {
-      const { value } = args;
-
-      // Payload parseFloat()s API strings before field hooks run, so this only helps direct calls; payloadFieldsPlugin's beforeOperation hook normalizes API strings.
+    hooks: { ...overrides.hooks, beforeValidate: [ ...(overrides.hooks?.beforeValidate ?? []), (args) => convertEntry(args, (value, previousValue) => {
+      // Payload parseFloat()s API strings before field hooks run, so this only helps direct calls and the values of `locale: "all"`; payloadFieldsPlugin's beforeOperation hook normalizes API strings.
       if (typeof value === "string") {
         if (!value.trim()) return null;
-        const parsed = parseNumber(value);
 
-        return parsed !== null && Number.isSafeInteger(parsed) ? parsed : value;
+        // A fraction stays a number, so that validation can refuse it.
+        return parseNumber(value) ?? refuseEntry(args, "money.integer");
       }
       // For the same reason a text without a number arrives here as NaN.
       if (value === undefined || value === null || Number.isFinite(value)) return value;
       // An older version may have stored NaN. Payload copies a stored group or row into a save that does not touch it.
-      if (Object.is(value, args.previousValue)) return value;
+      if (Object.is(value, previousValue)) return value;
 
       return refuseEntry(args, "money.integer");
-    } ] },
+    }) ] },
     admin: {
       ...overrides.admin,
       components: {
