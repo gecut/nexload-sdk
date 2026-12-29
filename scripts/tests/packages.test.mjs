@@ -114,7 +114,7 @@ for (const item of packages) {
       assert.equal(JSON.stringify(manifest.exports).includes('"require"'), false);
 
       const files = readdirSync(path.join(dir, "dist"), { recursive: true });
-      assert.deepEqual(files.filter((file) => /\.[cm]js$/.test(file)), []);
+      assert.deepEqual(files.filter((file) => /\.(?:cjs|mjs|d\.ts\.map)$/.test(file)), []);
     });
 
     await t.test("every export has declarations first, one module and existing files", () => {

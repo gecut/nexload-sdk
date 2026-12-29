@@ -4,6 +4,7 @@
   "compilerOptions": {
     "outDir": "./dist",
     "declaration": true,
+    "declarationMap": false,
     "emitDeclarationOnly": true
   },
   "exclude": ["node_modules", "dist", "test"]
