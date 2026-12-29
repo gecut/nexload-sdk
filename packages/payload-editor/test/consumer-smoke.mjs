@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -27,10 +27,11 @@ const directory = await mkdtemp(join(tmpdir(), "payload-editor-consumer-"));
 const sourceManifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
 
 try {
-  const packOutput = run("pnpm", ["pack", "--pack-destination", directory, "--json"], packageRoot);
-  const packResult = JSON.parse(packOutput);
-  const tarballName = Array.isArray(packResult) ? packResult[0].filename : packResult.filename;
-  const tarballPath = join(directory, basename(tarballName));
+  // The `prepack` script also writes to stdout, so read the name of the tarball from the folder.
+  run("pnpm", ["pack", "--pack-destination", directory], packageRoot);
+  const tarballName = (await readdir(directory)).find((name) => name.endsWith(".tgz"));
+  assert.ok(tarballName, "pnpm pack must produce a tarball");
+  const tarballPath = join(directory, tarballName);
 
   await writeFile(join(directory, "package.json"), JSON.stringify({
     name: "payload-editor-consumer-smoke",
