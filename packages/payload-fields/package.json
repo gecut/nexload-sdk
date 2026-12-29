@@ -16,6 +16,7 @@
     "nexload",
     "sdk"
   ],
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

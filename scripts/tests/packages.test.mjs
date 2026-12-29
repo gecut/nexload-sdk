@@ -153,5 +153,13 @@ for (const item of packages) {
       })()`;
       execFileSync(process.execPath, ["--input-type=commonjs", "--eval", script], { cwd: dir, stdio: "pipe" });
     });
+
+    await t.test("an unused import leaves no code in a bundle", async () => {
+      assert.ok(manifest.sideEffects === false || JSON.stringify(manifest.sideEffects) === '["*.css"]', "sideEffects");
+
+      const imports = entries.map(({ specifier, names }, index) => `import { ${names[0]} as unused${index} } from "${specifier}";`);
+      const { outputFiles } = await bundleConsumer(dir, imports.join("\n"));
+      assert.equal(outputFiles[0].text.trim(), "");
+    });
   });
 }
