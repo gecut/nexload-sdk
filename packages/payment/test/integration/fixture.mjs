@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, createPayloadRequest, getPayload } from "payload";
@@ -67,6 +68,12 @@ export async function createPaymentTestPayload({
       }),
     ],
   });
+
+  // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one
+  // piece with a test result, it takes them for the next result and fails the file. A plain line between them prevents
+  // that. The runner sends a result before the next immediate, so the line comes after it.
+  await setImmediate();
+  process.stdout.write("Booting the payment fixture\n");
 
   const payload = await getPayload({ config, key: `payment-${randomBytes(6).toString("hex")}` });
 

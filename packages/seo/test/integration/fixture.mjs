@@ -13,6 +13,16 @@ function slugify(value) {
     .replace(/^-+|-+$/g, "");
 }
 
+/**
+ * Call this before a boot. The schema push prints a spinner whose first characters are not ASCII. When the test runner
+ * reads them in one piece with a test result, it takes them for the next result and fails the file. A plain line
+ * between them prevents that. The runner sends a result before the next immediate, so the line comes after it.
+ */
+export async function separateBootOutput() {
+  await setImmediate();
+  process.stdout.write("Booting the SEO fixture\n");
+}
+
 export async function createSeoFixtureConfig({
   db,
   logger: _logger,
@@ -94,11 +104,7 @@ export async function createSeoFixtureConfig({
     ],
   };
 
-  // The boot prints a spinner whose first characters are not ASCII. When the test runner reads them in one piece
-  // with a test result, it takes them for the next result and fails the file. A plain line between them prevents
-  // that. The runner sends a result before the next immediate, so the line comes after it.
-  await setImmediate();
-  process.stdout.write("Booting the SEO fixture\n");
+  await separateBootOutput();
 
   return buildConfig({
     secret: "nexload-seo-integration-secret-0000000000",

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, getPayload, ValidationError } from "payload";
@@ -18,6 +19,16 @@ import {
   sortOrderField,
   UNREADABLE_ENTRY,
 } from "../../dist/index.js";
+
+/**
+ * Call this before a boot. The schema push prints a spinner whose first characters are not ASCII. When the test runner
+ * reads them in one piece with a test result, it takes them for the next result and fails the file. A plain line
+ * between them prevents that. The runner sends a result before the next immediate, so the line comes after it.
+ */
+async function separateBootOutput() {
+  await setImmediate();
+  process.stdout.write("Booting the payload-fields fixture\n");
+}
 
 test("SQLite integration with payload-fields v4", async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-sqlite-test-"));
@@ -235,6 +246,9 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
     { name: "group", type: "group", fields: [day(), price()] },
     { name: "rows", type: "array", fields: [day(), price()] },
   ];
+
+  await separateBootOutput();
+
   // The money refusal must not depend on the plugin, so this config has none.
   const payload = await getPayload({
     key: tempDir,
@@ -352,6 +366,9 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
 test("a save that does not touch an old or a localized value is not refused", async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-untouched-test-"));
   const price = () => moneyField({ name: "price", currency: "IRT" });
+
+  await separateBootOutput();
+
   const payload = await getPayload({
     key: tempDir,
     config: await buildConfig({
@@ -446,6 +463,9 @@ test("a save that does not touch an old or a localized value is not refused", as
 
 test("a save without the slug lock uses the stored lock", async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-slug-lock-test-"));
+
+  await separateBootOutput();
+
   const payload = await getPayload({
     key: tempDir,
     config: await buildConfig({

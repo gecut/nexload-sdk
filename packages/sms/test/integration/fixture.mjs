@@ -3,6 +3,7 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, createLocalReq, createPayloadRequest, getPayload } from "payload";
@@ -42,6 +43,13 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
       }),
     ],
   });
+
+  // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one
+  // piece with a test result, it takes them for the next result and fails the file. A plain line between them prevents
+  // that. The runner sends a result before the next immediate, so the line comes after it.
+  await setImmediate();
+  process.stdout.write("Booting the sms fixture\n");
+
   const payload = await getPayload({ config, key: `sms-${randomBytes(6).toString("hex")}` });
   const admin = await createUser(payload, "admin@example.com", ["admin"]);
   const customer = await createUser(payload, "customer@example.com", ["customer"]);

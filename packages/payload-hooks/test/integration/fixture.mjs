@@ -1,3 +1,6 @@
+import process from "node:process";
+import { setImmediate } from "node:timers/promises";
+
 import { buildConfig } from "payload";
 
 import { afterCommitPlugin, runAfterCommit } from "../../dist/index.js";
@@ -35,6 +38,12 @@ export async function createAfterCommitConfig({
       afterChange,
     },
   };
+
+  // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one
+  // piece with a test result, it takes them for the next result and fails the file. A plain line between them prevents
+  // that. The runner sends a result before the next immediate, so the line comes after it.
+  await setImmediate();
+  process.stdout.write("Booting the payload-hooks fixture\n");
 
   const config = await buildConfig({
     secret: "x".repeat(32),

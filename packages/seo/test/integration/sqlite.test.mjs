@@ -9,7 +9,7 @@ import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, createLocalReq, getPayload, restoreVersionOperation } from "payload";
 
 import { nexloadSeo } from "../../dist/payload/index.js";
-import { createSeoFixtureConfig } from "./fixture.mjs";
+import { createSeoFixtureConfig, separateBootOutput } from "./fixture.mjs";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -758,6 +758,8 @@ test("SQLite integration", async (t) => {
 test("path callback is not called when redirects are disabled or write is not public-update", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "nexload-seo-sqlite-noredir-"));
   let pathCalls = 0;
+
+  await separateBootOutput();
 
   const config = await buildConfig({
     secret: "nexload-seo-integration-secret-0000000000",
