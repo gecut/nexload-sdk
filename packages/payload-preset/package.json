@@ -29,8 +29,8 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint .",
-    "test": "pnpm build && node --test test/*.test.mjs",
-    "test:sqlite": "pnpm build && node --test 'test/integration/*.test.mjs'",
+    "test": "node --test test/*.test.mjs",
+    "test:sqlite": "node --test 'test/integration/*.test.mjs'",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "dependencies": {

@@ -59,7 +59,7 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test test/unit/*.test.mjs"
+    "test": "node --test test/unit/*.test.mjs"
   },
   "dependencies": {
     "jose": "^6.3.1"

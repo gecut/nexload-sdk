@@ -54,9 +54,9 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test test/*.test.mjs",
-    "test:sqlite": "pnpm build && node --test test/integration/sqlite.test.mjs",
-    "test:postgres": "pnpm build && node --test --test-force-exit test/integration/postgres.test.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:sqlite": "node --test test/integration/sqlite.test.mjs",
+    "test:postgres": "node --test --test-force-exit test/integration/postgres.test.mjs",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "dependencies": {

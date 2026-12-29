@@ -67,8 +67,8 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test tests/unit/*.test.mjs",
-    "test:sqlite": "pnpm build && node --test 'tests/integration/*.test.mjs'",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:sqlite": "node --test 'tests/integration/*.test.mjs'",
     "test:types": "tsc --project tests/types/tsconfig.json",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "prepack": "node ../../scripts/skills/pack.mjs"

@@ -19,7 +19,7 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "pnpm build && node --test test/unit/*.test.mjs"
+    "test": "node --test test/unit/*.test.mjs"
   },
   "peerDependencies": {
     "payload": ">=3.85.0 <4.0.0"

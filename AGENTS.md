@@ -47,6 +47,8 @@ Run from repo root unless a package-specific run is faster:
 
 - `pnpm build` · `pnpm lint` · `pnpm test`
 - `pnpm -C packages/<name> build` · `pnpm -C packages/<name> lint`
+- One package with its build: `pnpm exec turbo run test --filter=@nexload-sdk/<name>`. The other suites (`test:types`, `test:tz`, `test:sqlite`, `test:integration`, `test:postgres`) run the same way.
+- `pnpm -C packages/<name> test` does not build. It uses the `dist` that is there, so build first after a change in `src/`.
 - `enola check` for the architectural grade.
 
 Never claim done without running the relevant commands and reading their output.

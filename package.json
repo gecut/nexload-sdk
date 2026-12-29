@@ -7,9 +7,9 @@
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "test": "turbo run test --concurrency=1",
+    "test": "turbo run test --concurrency=50%",
     "test:repo": "node --test scripts/tests/*.test.mjs",
-    "cublish": "pnpm build && pnpm install && changeset && git add . && changeset version && changeset publish && git push --follow-tags",
+    "cublish": "changeset && git add . && changeset version && pnpm install && pnpm build && pnpm test && changeset publish && git push --follow-tags",
     "skills:check": "node scripts/skills/check.mjs",
     "skills:gen": "node scripts/skills/gen-doctrine.mjs",
     "skills:gen:check": "node scripts/skills/gen-doctrine.mjs --check"

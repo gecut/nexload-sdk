@@ -1,17 +1,114 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalPassThroughEnv": ["PAYLOAD_HOOKS_POSTGRES_URL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**"]
     },
+    "docs#build": {
+      "dependsOn": ["^build", "@nexload-sdk/payload-db#build", "@nexload-sdk/plugin-kit#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        "$TURBO_ROOT$/packages/**/src/**",
+        "$TURBO_ROOT$/packages/**/package.json",
+        "!$TURBO_ROOT$/packages/**/node_modules/**",
+        "$TURBO_ROOT$/tools/*/src/**",
+        "$TURBO_ROOT$/tools/*/package.json",
+        "$TURBO_ROOT$/skills/**"
+      ],
+      "outputs": ["dist/**"]
+    },
     "lint": {
       "dependsOn": ["^build"]
     },
+    "@nexload-sdk/eslint-config#lint": {
+      "dependsOn": ["build", "^build"]
+    },
     "test": {
       "dependsOn": ["build", "^build"]
+    },
+    "test:types": {
+      "dependsOn": ["build", "^build"]
+    },
+    "test:tz": {
+      "dependsOn": ["build", "^build"]
+    },
+    "test:sqlite": {
+      "dependsOn": ["build", "^build"]
+    },
+    "test:integration": {
+      "dependsOn": ["build", "^build"],
+      "env": [
+        "PAYLOAD_FIELDS_POSTGRES_URL",
+        "PAYLOAD_HOOKS_POSTGRES_URL",
+        "PAYLOAD_REVALIDATE_POSTGRES_URL",
+        "PAYLOAD_SCHEMA_POSTGRES_URL",
+        "SEO_POSTGRES_URL"
+      ],
+      "passThroughEnv": [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE"
+      ]
+    },
+    "test:postgres": {
+      "dependsOn": ["build", "^build"],
+      "env": [
+        "PAYLOAD_FIELDS_POSTGRES_URL",
+        "PAYLOAD_HOOKS_POSTGRES_URL",
+        "PAYLOAD_REVALIDATE_POSTGRES_URL",
+        "PAYLOAD_SCHEMA_POSTGRES_URL",
+        "SEO_POSTGRES_URL"
+      ]
+    },
+    "test:consumer": {
+      "cache": false,
+      "dependsOn": ["build", "^build"],
+      "passThroughEnv": [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE"
+      ]
+    },
+    "test:compat": {
+      "cache": false,
+      "dependsOn": ["build", "^build"],
+      "passThroughEnv": [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE"
+      ]
+    },
+    "test:compat:latest": {
+      "cache": false,
+      "dependsOn": ["build", "^build"],
+      "passThroughEnv": [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE"
+      ]
     },
     "dev": {
       "cache": false,
