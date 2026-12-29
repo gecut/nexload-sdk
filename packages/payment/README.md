@@ -409,7 +409,7 @@ runAdapterContract(test, {
 });
 ```
 
-A call that does not settle within 5 s fails its fixture, also one with `expectError`.
+A call that does not settle within 5 s fails its fixture, also one with `expectError`. A `ctx.signal` of the fixture replaces the signal of the runner but does not move this limit: give it an earlier abort than 5 s.
 
 ### Refunds
 
