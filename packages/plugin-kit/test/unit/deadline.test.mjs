@@ -125,6 +125,36 @@ test("withDeadline leaves no timer after success, failure or a synchronous throw
   assert.equal(timers(), before);
 });
 
+test("withDeadline refuses a time that a timer cannot hold, without calling run", async () => {
+  for (const ms of [Number.NaN, Number.POSITIVE_INFINITY, -5, 0, undefined, "20", 2 ** 31]) {
+    let calls = 0;
+
+    await assert.rejects(
+      withDeadline(
+        ms,
+        async () => {
+          calls += 1;
+        },
+        () => new OwnError("TIMEOUT"),
+      ),
+      { name: "RangeError", message: /between 0 and 2147483647/ },
+      `ms: ${String(ms)}`,
+    );
+    assert.equal(calls, 0, `ms: ${String(ms)}`);
+  }
+});
+
+test("withDeadline accepts the longest time a timer can hold", async () => {
+  assert.equal(
+    await withDeadline(
+      2 ** 31 - 1,
+      async () => "value",
+      () => new OwnError("TIMEOUT"),
+    ),
+    "value",
+  );
+});
+
 test("a rejection after the deadline is not an unhandled rejection", async (t) => {
   const seen = [];
   const onUnhandled = (error) => seen.push(error);

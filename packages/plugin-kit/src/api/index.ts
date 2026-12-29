@@ -90,12 +90,21 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
   };
 }
 
+/** The longest delay `setTimeout` can hold. It turns a longer one, `NaN` and a negative one into 1 ms. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /**
  * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `onTimeout(ms)` at that
  * moment, even if `run` ignores the signal. The timer keeps the process alive until `run` settles or
  * the deadline passes (the one behind `AbortSignal.timeout` does not), and it is cleared when `run` settles.
+ * An `ms` that a timer cannot hold rejects with a `RangeError` before `run` is called, so a wrong option
+ * never lets a provider call out that is then reported as timed out.
  */
 export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, onTimeout: (ms: number) => Error): Promise<T> {
+  if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TIMER_MS) {
+    return Promise.reject(new RangeError(`The deadline must be a number of milliseconds between 0 and ${MAX_TIMER_MS}, 0 excluded; got ${String(ms)}.`));
+  }
+
   const controller = new AbortController();
 
   return new Promise<T>((resolve, reject) => {
