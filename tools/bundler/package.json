@@ -5,10 +5,10 @@
   "license": "MIT",
   "type": "module",
   "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "dependencies": {
     "esbuild": "^0.27.2"
-  },
-  "devDependencies": {
-    "esbuild-sass-plugin": "^3.3.1"
   }
 }

@@ -1,3 +1,3 @@
-import { createBundler } from "@nexload-sdk/bundler";
+import { buildPackage } from "@nexload-sdk/bundler";
 
-createBundler(["src/index.ts"], "dist", process.cwd(), { platform: "neutral", outbase: "src" }, false)();
+await buildPackage({ entryPoints: ["src/index.ts"], esbuild: { platform: "neutral" } });

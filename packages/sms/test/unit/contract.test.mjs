@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { smsContract } from "../../dist/index.js";
+import { readClosure } from "../closure.mjs";
 
 const ops = smsContract.sms;
 const now = "2026-12-14T10:00:00.000Z";
@@ -53,8 +53,8 @@ test("operation errors carry HTTP statuses", () => {
   assert.equal(ops.recordImmediate.errors.INVALID_RECEPTOR.status, 422);
 });
 
-test("root entry does not import payload", async () => {
-  const src = await readFile(new URL("../../dist/index.js", import.meta.url), "utf8");
+test("root entry does not import payload", () => {
+  const src = readClosure(new URL("../../dist/index.js", import.meta.url));
 
   assert.doesNotMatch(src, /from\s*["']payload["']/);
 });

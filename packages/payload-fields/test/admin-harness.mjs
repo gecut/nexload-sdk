@@ -96,6 +96,31 @@ const flatten = (node) => Children.toArray(node).flatMap((child) =>
   isValidElement(child) ? [child, ...flatten(child.props.children)] : []);
 
 /**
+ * Imports a built Admin entry with some modules replaced: `stubs` maps a specifier to the URL that stands in for it.
+ * The shared chunks of the entry are rewritten in the same way, so that no file reaches the real module.
+ */
+export function importAdmin(file, stubs) {
+  const urls = new Map();
+  const rewrite = (built) => {
+    if (!urls.has(built.href)) {
+      const source = readFileSync(built, "utf8")
+        .replace('import "react-day-picker/style.css";', "")
+        .replace(/\b(from|import) "([^"]+)"/g, (_, keyword, specifier) => {
+          const url = stubs[specifier] ?? (specifier.startsWith(".") ? rewrite(new URL(specifier, built)) : import.meta.resolve(specifier));
+
+          return `${keyword} ${JSON.stringify(url)}`;
+        });
+      // Base64, because the URL of a chunk is part of the text of its importer.
+      urls.set(built.href, `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+    }
+
+    return urls.get(built.href);
+  };
+
+  return import(rewrite(new URL(`../dist/admin/${file}.js`, import.meta.url)));
+}
+
+/**
  * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.
  * Every `all()` or `find()` renders the component once; child components are not rendered.
  */
@@ -104,17 +129,8 @@ export async function mountAdmin(file, exportName, props, initial = {}) {
   const react = createReact();
   const modules = { "@payloadcms/ui": createUI(state), react: react.hooks };
   const mount = mounts.push(modules) - 1;
-  const built = new URL(`../dist/admin/${file}.js`, import.meta.url);
-  const source = readFileSync(built, "utf8")
-    .replace('import "react-day-picker/style.css";', "")
-    .replace(/from "([^"]+)"/g, (_, specifier) => {
-      const url = specifier in modules
-        ? stubModule(mount, specifier, Object.keys(modules[specifier]))
-        : specifier.startsWith(".") ? new URL(specifier, built).href : import.meta.resolve(specifier);
-
-      return `from ${JSON.stringify(url)}`;
-    });
-  const { [exportName]: component } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const stubs = Object.fromEntries(Object.keys(modules).map((specifier) => [specifier, stubModule(mount, specifier, Object.keys(modules[specifier]))]));
+  const { [exportName]: component } = await importAdmin(file, stubs);
   const all = () => flatten(react.render(component, props));
   const find = (type) => all().find((element) =>
     element.type === type || (typeof element.type === "function" && element.type.name === type));

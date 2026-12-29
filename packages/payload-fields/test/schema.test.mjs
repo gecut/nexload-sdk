@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import test from 'node:test';
 import { defineEntity } from '@nexload-sdk/payload-schema';
 import { payloadFields } from '@nexload-sdk/payload-schema/payload';
 import { schemaFields } from '../dist/schema/index.js';
+import { readClosure } from './closure.mjs';
 
 test('schema adapter builds entity fields', () => {
   const entity = defineEntity({ name: 'Customer', fields: {
@@ -31,7 +32,7 @@ test('schema adapter builds entity fields', () => {
 
 test('root and admin outputs never import optional peers', () => {
   const files = ['../dist/index.js', ...readdirSync(new URL('../dist/admin/', import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => `../dist/admin/${name}`)];
-  for (const file of files) assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), 'utf8'), /(?:@nexload-sdk\/payload-schema|["']zod["'])/);
+  for (const file of files) assert.doesNotMatch(readClosure(new URL(file, import.meta.url)), /(?:@nexload-sdk\/payload-schema|["']zod["'])/);
 });
 
 test('money schema enforces safe integers, configured bounds, and negative policy', () => {

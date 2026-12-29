@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 import { IRT, formatJalaliDate, formatMoney, formatSlug, moneyField, parseMoneyToMinorUnits, payloadFieldsPlugin, slugField, withJalaliTimestamps } from "../dist/index.js";
+import { readClosure } from "./closure.mjs";
 
 test("builds every documented server subpath", async () => {
   const [slug, date, money] = await Promise.all([
@@ -17,17 +18,27 @@ test("builds every documented server subpath", async () => {
   assert.equal(typeof money.moneyField, "function");
 });
 
-test("payload itself stays out of the browser", async () => {
+test("every admin entry starts with \"use client\" and reaches no payload import", () => {
   const dist = new URL("../dist/", import.meta.url);
-  const read = (file) => readFileSync(new URL(file, dist), "utf8");
   const admin = globSync("admin/*.js", { cwd: dist });
-  assert.ok(admin.length > 0);
-  for (const file of admin) assert.doesNotMatch(read(file), /["']payload["']/, file);
+  assert.equal(admin.length, 7);
+  for (const file of admin) {
+    assert.match(readFileSync(new URL(file, dist), "utf8"), /^\/\/ .+\n"use client";\n/, file);
+    assert.doesNotMatch(readClosure(new URL(file, dist)), /["']payload(?:\/[^"']*)?["']/, file);
+  }
+});
 
+test("the message table is built once", () => {
+  const dist = new URL("../dist/", import.meta.url);
+  const holders = globSync("**/*.js", { cwd: dist }).filter((file) => readFileSync(new URL(file, dist), "utf8").includes('"date.invalid": "Invalid date."'));
+  assert.equal(holders.length, 1, String(holders));
+});
+
+test("payload itself stays out of the browser", async () => {
   // Shared code imports the factories into browser bundles. Only the `browser` entry of package.json keeps payload out.
   const { build } = createRequire(import.meta.resolve("@nexload-sdk/bundler"))("esbuild");
   const { outputFiles: [bundle] } = await build({
-    bundle: true, entryPoints: [new URL("index.js", dist).pathname], format: "esm", logLevel: "silent", platform: "browser", write: false,
+    bundle: true, entryPoints: [new URL("../dist/index.js", import.meta.url).pathname], format: "esm", logLevel: "silent", platform: "browser", write: false,
   });
   const { jalaliDateField, moneyField } = await import(`data:text/javascript,${encodeURIComponent(bundle.text)}`);
   const args = { req: { i18n: { language: "en" } } };
@@ -37,7 +48,7 @@ test("payload itself stays out of the browser", async () => {
 
 test("the server entries load payload only on demand", () => {
   for (const file of ["index.js", "date/index.js", "money/index.js", "schema/index.js"]) {
-    assert.doesNotMatch(readFileSync(new URL(`../dist/${file}`, import.meta.url), "utf8"), /from ["']payload["']/, file);
+    assert.doesNotMatch(readClosure(new URL(`../dist/${file}`, import.meta.url)), /from ["']payload["']/, file);
   }
 });
 

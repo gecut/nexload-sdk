@@ -1,119 +1,105 @@
+import { execFile } from "node:child_process";
+import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { promisify } from "node:util";
+
 import * as esbuild from "esbuild";
-import * as child_process from "child_process";
-import { sassPlugin } from "esbuild-sass-plugin";
-import { promisify } from "util";
-import { createRequire } from "module";
-import { rm } from "fs/promises";
-import path from "path";
 
-function createSSRStyleModule(cssText, nonce) {
-  const escaped = cssText.replace(/([$`\\])/g, "\\$1");
+const run = promisify(execFile);
 
-  if (nonce) {
-    return `\
-const css = \`${escaped}\`;
-if (typeof document !== "undefined" && document.head) {
-  const style = document.createElement("style");
-  style.setAttribute("nonce", ${nonce});
-  style.appendChild(document.createTextNode(css));
-  document.head.appendChild(style);
+/** What every output of the package in `cwd` has in common. */
+async function readPackage(cwd) {
+  const manifest = JSON.parse(await readFile(path.join(cwd, "package.json"), "utf8"));
+
+  return {
+    // No build time here: two builds of one source must be byte-identical.
+    banner: { js: `// ${manifest.name} v${manifest.version}` },
+    external: Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }),
+  };
 }
-export {css};
-`;
+
+/** Writes the declarations with the compiler that the package itself resolves. */
+async function writeDeclarations(cwd) {
+  const compiler = createRequire(path.join(cwd, "package.json")).resolve("typescript/bin/tsc");
+
+  try {
+    await run(process.execPath, [compiler, "--project", "tsconfig.json", "--pretty", "false"], {
+      cwd,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (error) {
+    // The compiler writes its diagnostics to stdout and leaves stderr empty.
+    throw new Error(`TypeScript declarations failed in ${cwd}\n${error.stdout ?? ""}${error.stderr ?? ""}`, { cause: error });
+  }
+}
+
+/**
+ * Builds a package into `outdir`: ESM entries, shared chunks below `internal/`, copied files and declarations.
+ *
+ * @param {{
+ *   entryPoints: string[];
+ *   cwd?: string;                          // default process.cwd()
+ *   outdir?: string;                       // default "dist"; removed before the build
+ *   esbuild?: import("esbuild").BuildOptions; // replaces the defaults of the main build
+ *   extraBuilds?: import("esbuild").BuildOptions[]; // run after the main build, for example a browser entry
+ *   copy?: Record<string, string>;         // source path -> path inside outdir
+ * }} options
+ * @returns {Promise<void>} rejects when bundling, copying or declarations fail
+ */
+export async function buildPackage({ entryPoints, cwd = process.cwd(), outdir = "dist", esbuild: overrides, extraBuilds = [], copy = {} }) {
+  const { banner, external } = await readPackage(cwd);
+  // An extra build names its own entry, output, platform and externals.
+  const shared = { absWorkingDir: cwd, banner, bundle: true, format: "esm", sourcemap: true, target: "es2022" };
+
+  await rm(path.join(cwd, outdir), { recursive: true, force: true });
+  await esbuild.build({
+    ...shared,
+    chunkNames: "internal/[name]-[hash]",
+    entryPoints,
+    external,
+    outbase: "src",
+    outdir,
+    platform: "node",
+    splitting: true,
+    ...overrides,
+  });
+  for (const options of extraBuilds) await esbuild.build({ ...shared, ...options });
+
+  for (const [source, target] of Object.entries(copy)) {
+    const file = path.join(cwd, outdir, target);
+    await mkdir(path.dirname(file), { recursive: true });
+    await copyFile(path.join(cwd, source), file);
   }
 
-  return `\
-const css = \`${escaped}\`;
-if (typeof document !== "undefined" && document.head) {
-  document.head
-      .appendChild(document.createElement("style"))
-      .appendChild(document.createTextNode(css));
-}
-export {css};
-`;
+  await writeDeclarations(cwd);
 }
 
-export function createBundler(
-  entryFile = "src/index.ts",
-  outDir = "dist",
-  baseDir = process.cwd(),
-  esbuildOptions = {},
-  isCJS = true
-) {
-  const pkgPath = path.join(baseDir, "package.json");
-  const _require = createRequire(import.meta.url);
-  const pkg = _require(pkgPath);
-
-  const externals = [
-    ...Object.keys(pkg.dependencies || {}),
-    ...Object.keys(pkg.peerDependencies || {}),
-  ];
-
-  const exec = promisify(child_process.exec);
-
-  function esbuilder(options) {
-    return esbuild.build({
+/** Builds a package that still ships CommonJS next to ESM. New packages use `buildPackage`. */
+export function createBundler(entryFile = "src/index.ts", outDir = "dist", baseDir = process.cwd(), esbuildOptions = {}) {
+  async function build() {
+    const { banner, external } = await readPackage(baseDir);
+    const options = {
       entryPoints: [entryFile].flat(),
       outdir: outDir,
       bundle: true,
       platform: "node",
       sourcemap: true,
-      target: "es2020",
-      plugins: [sassPlugin({ type: createSSRStyleModule })],
-      minify: false, // Recommended for production build
-      external: externals,
-      banner: {
-        js: `// ${pkg.name} v${pkg.version} (build ${new Date().toISOString()})`,
-      },
+      external,
+      banner,
       ...esbuildOptions,
-      ...options,
-    });
-  }
+    };
 
-  async function clean() {
-    console.log("1. Cleaning dist directory...");
     await rm(outDir, { recursive: true, force: true });
-  }
-
-  async function build() {
-    console.log("2. Building JS outputs (CJS & ESM) via esbuild...");
-
-    await esbuilder({
-      format: "esm",
-      outExtension: { ".js": isCJS ? ".mjs" : ".js" },
-      target: "esnext",
-    });
-
-    if (isCJS) {
-      await esbuilder({
-        format: "cjs",
-        outExtension: { ".js": ".cjs" },
-        target: "node16",
-      });
-    }
-
-    console.log("3. Generating TypeScript declarations via tsc...");
-
-    // --- 3. Type Generation (TSC) ---
-    // We run the TypeScript compiler directly via the command line
-    // to generate the .d.ts files based on tsconfig.json
-    try {
-      await exec("npx tsc --project tsconfig.json");
-      console.log("Build successful!");
-    } catch (error) {
-      console.error("Type generation failed:", error.stderr);
-      process.exit(1);
-    }
-
-    console.log("");
+    await esbuild.build({ ...options, format: "esm", outExtension: { ".js": ".mjs" }, target: "esnext" });
+    await esbuild.build({ ...options, format: "cjs", outExtension: { ".js": ".cjs" }, target: "node16" });
+    await writeDeclarations(baseDir);
   }
 
   return () => {
-    clean().then(() =>
-      build().catch((err) => {
-        console.error(err);
-        process.exit(1);
-      })
-    );
+    build().catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
   };
 }

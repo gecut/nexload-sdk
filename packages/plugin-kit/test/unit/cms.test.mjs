@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { adminAction, constantTimeEqual, hasServiceToken, json, refusalStatus, sameInstant } from "../../dist/cms/index.js";
+import { readClosure } from "../closure.mjs";
 
 class OwnError extends Error {
   constructor(code) {
@@ -90,8 +90,8 @@ test("adminAction turns a package refusal into its status and code, and rethrows
   await assert.rejects(crashed.endpoint.handler({ routeParams: { id: "7" } }), (error) => error === other);
 });
 
-test("the api entry imports no payload", async () => {
-  const built = await readFile(new URL("../../dist/api/index.js", import.meta.url), "utf8");
+test("the api entry imports no payload", () => {
+  const built = readClosure(new URL("../../dist/api/index.js", import.meta.url));
 
   assert.doesNotMatch(built, /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["']payload(?:\/[^"']*)?["']/);
 });

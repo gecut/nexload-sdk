@@ -1,16 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountAdmin } from './admin-harness.mjs';
+import { importAdmin, mountAdmin } from './admin-harness.mjs';
 
 // Stub only the UI module: its Node entry loads browser-only CSS.
 const stub = 'data:text/javascript,' + encodeURIComponent('export function DefaultCell() {}');
-const cellSource = readFileSync(new URL('../dist/admin/formatted-cell.js', import.meta.url), 'utf8')
-  .replace('"@payloadcms/ui"', JSON.stringify(stub))
-  .replace('"@nexload-sdk/persian/bank"', JSON.stringify(import.meta.resolve('@nexload-sdk/persian/bank')))
-  .replace('"@nexload-sdk/persian/mobile"', JSON.stringify(import.meta.resolve('@nexload-sdk/persian/mobile')))
-  .replace('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
-const { FormattedCell } = await import('data:text/javascript,' + encodeURIComponent(cellSource));
+const { FormattedCell } = await importAdmin('formatted-cell', { '@payloadcms/ui': stub });
 
 test('formatted cell forwards link and click props to DefaultCell', () => {
   const onClick = () => {};
@@ -54,11 +49,7 @@ test('a text field that the config makes read-only is locked', async () => {
 });
 
 test('Jalali date cell forwards Payload cell props', async () => {
-  const source = readFileSync(new URL('../dist/admin/jalali-date-cell.js', import.meta.url), 'utf8')
-    .replace('"@payloadcms/ui"', JSON.stringify(stub))
-    .replace('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))
-    .replace('"@nexload-sdk/persian/date"', JSON.stringify(import.meta.resolve('@nexload-sdk/persian/date')));
-  const { JalaliDateCell } = await import('data:text/javascript,' + encodeURIComponent(source));
+  const { JalaliDateCell } = await importAdmin('jalali-date-cell', { '@payloadcms/ui': stub });
   const onClick = () => {};
   const result = JalaliDateCell({ cellData: null, link: true, linkURL: '/item', onClick });
   assert.equal(result.props.cellData, '—');

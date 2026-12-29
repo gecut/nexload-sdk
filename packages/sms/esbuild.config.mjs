@@ -1,4 +1,4 @@
-import { createBundler } from "@nexload-sdk/bundler";
+import { buildPackage } from "@nexload-sdk/bundler";
 
 const entries = [
   "src/index.ts",
@@ -12,4 +12,4 @@ const entries = [
   "src/testing/index.ts",
 ];
 
-createBundler(entries, "dist", process.cwd(), { platform: "neutral", outbase: "src" }, false)();
+await buildPackage({ entryPoints: entries, esbuild: { platform: "neutral" } });

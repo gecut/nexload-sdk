@@ -17,6 +17,7 @@ import {
   savedFilterHref,
 } from "../../dist/payload/client/helpers.js";
 import { paymentPlugin } from "../../dist/payload/index.js";
+import { readClosure } from "../closure.mjs";
 
 const CLIENT = "@nexload-sdk/payment/payload/client";
 const keys = generateKeyPairSync("x25519", {
@@ -164,15 +165,16 @@ test("savedFilterHref builds the list where clause", () => {
 
 test("payload/client bundle keeps 'use client' and imports no payload server code", async () => {
   const bundle = await readFile(new URL("../../dist/payload/client/index.js", import.meta.url), "utf8");
-  const imports = [...bundle.matchAll(/^import\s.*?from\s+["']([^"']+)["']/gm)].map((match) => match[1]);
+  const reached = readClosure(new URL("../../dist/payload/client/index.js", import.meta.url));
+  const imports = [...reached.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((match) => match[1]);
 
   assert.match(bundle.split("\n").slice(0, 3).join("\n"), /^"use client";$/m);
   assert.deepEqual(
     imports.filter((specifier) => specifier === "payload" || specifier.startsWith("payload/") || specifier.includes("/server") || specifier.startsWith("@payloadcms/db")),
     [],
   );
-  assert.equal(bundle.includes("openCredentials"), false);
-  assert.equal(bundle.includes("@nexload-sdk/seal/open"), false);
+  assert.equal(reached.includes("openCredentials"), false);
+  assert.equal(reached.includes("@nexload-sdk/seal/open"), false);
 
   for (const name of ["SealedCredentialsField", "CardReviewActions", "RefundAction", "TaskRetryAction", "SavedFilters"]) {
     assert.match(bundle, new RegExp(`export\\s*\\{[^}]*\\b${name}\\b`, "s"));

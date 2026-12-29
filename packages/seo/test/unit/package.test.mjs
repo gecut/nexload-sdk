@@ -3,6 +3,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { readClosure } from "../closure.mjs";
+
 function specifiers(code) {
   const found = [];
   const patterns = [
@@ -38,9 +40,9 @@ test("ships three ESM entries without cross-framework imports", async () => {
   for (const peer of ["next", "payload", "@payloadcms/plugin-seo"]) {
     assert.equal(manifest.peerDependenciesMeta[peer].optional, true);
   }
-  const root = await readFile(new URL("../../dist/index.js", import.meta.url), "utf8");
-  const next = await readFile(new URL("../../dist/next/index.js", import.meta.url), "utf8");
-  const payload = await readFile(new URL("../../dist/payload/index.js", import.meta.url), "utf8");
+  const root = readClosure(new URL("../../dist/index.js", import.meta.url));
+  const next = readClosure(new URL("../../dist/next/index.js", import.meta.url));
+  const payload = readClosure(new URL("../../dist/payload/index.js", import.meta.url));
   assert.equal(hasForbiddenSpecifier(root, ["next", "payload", "@payloadcms/"]), false);
   assert.equal(hasForbiddenSpecifier(next, ["payload", "@payloadcms/"]), false);
   assert.equal(hasForbiddenSpecifier(payload, ["next"]), false);
