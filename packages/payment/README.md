@@ -409,6 +409,8 @@ runAdapterContract(test, {
 });
 ```
 
+A call that does not settle within 5 s fails its fixture, also one with `expectError`.
+
 ### Refunds
 
 An admin refunds an invoice from the admin panel. Provider refunds need the descriptor capability `cancel` for a full refund or `update` for a partial one; otherwise the call fails with `REFUND_NOT_SUPPORTED` (400). A provider partial update is also refused (`REFUND_NOT_SUPPORTED`, reason `prior-refund-without-items`) on an invoice with items if an earlier refund named no items. Retrying a failed provider refund recomputes the task from the current refunds, and fails with `REFUND_EXCEEDS_PAID` (409) if it no longer fits. A refund whose items do not add up fails with `ITEMS_SUM_MISMATCH` (400). A partial refund whose rounded adjustment share would bring the refunded total past the paid amount fails with `REFUND_EXCEEDS_PAID` (409); refund the remaining base in one closing refund instead, which takes exactly what is left.

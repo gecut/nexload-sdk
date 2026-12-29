@@ -128,3 +128,60 @@ test("contract suite fails a success verify without verifiedAmount", async () =>
   const f = (await Promise.all(results)).find((r) => r.name.endsWith("bare"));
   assert.match(f.err.message, /must carry verifiedAmount/);
 });
+
+for (const [kind, outcome] of [
+  ["a result", { expect: { authority: "a" } }],
+  ["an error", { expectError: { code: "GATEWAY_ERROR" } }],
+]) {
+  test(`runner reports an adapter that never answers when the fixture expects ${kind}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    const results = [];
+    let signal;
+    const silent = {
+      ...mockAdapter(),
+      request: (given) => {
+        signal = given.signal;
+
+        return new Promise(() => {});
+      },
+    };
+
+    runAdapterContract((name, fn) => results.push({ name, fn }), {
+      adapter: silent,
+      credentials: { merchant: "m1" },
+      fixtures: [{ name: "silent", call: "request", ctx: {}, ...outcome }],
+    });
+
+    const pending = results.find((r) => r.name.endsWith(": silent")).fn();
+
+    await new Promise(setImmediate);
+    assert.equal(signal.aborted, false);
+    t.mock.timers.tick(5_000);
+    await assert.rejects(pending, /did not answer within 5000 ms/);
+    assert.equal(signal.reason.name, "TimeoutError");
+  });
+}
+
+test("runner keeps the signal of the fixture", async () => {
+  const results = [];
+  const { signal } = new AbortController();
+  let seen;
+  const adapter = mockAdapter();
+  const spy = {
+    ...adapter,
+    request: (given) => {
+      seen = given.signal;
+
+      return adapter.request(given);
+    },
+  };
+
+  runAdapterContract((name, fn) => results.push({ name, fn }), {
+    adapter: spy,
+    credentials: { merchant: "m1" },
+    fixtures: [{ name: "own signal", call: "request", ctx: { signal }, expect: {} }],
+  });
+  await results.find((r) => r.name.endsWith(": own signal")).fn();
+  assert.equal(seen, signal);
+});

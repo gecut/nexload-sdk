@@ -39,8 +39,11 @@ test("outbox records what was sent", async () => {
 
 test("timeout scenario waits for the deadline", async () => {
   const adapter = mockSmsAdapter({ scenarios: { "09121234567": "timeout" } });
+  const deadline = new AbortController();
 
-  await assert.rejects(adapter.send(ctx({ signal: AbortSignal.timeout(20) })), { name: "TimeoutError" });
+  // The timer behind `AbortSignal.timeout` does not keep the process alive; this one does.
+  setTimeout(() => deadline.abort(new DOMException("The operation timed out.", "TimeoutError")), 20);
+  await assert.rejects(adapter.send(ctx({ signal: deadline.signal })), { name: "TimeoutError" });
 });
 
 test("runner rejects an unexpected HTTP call and a fixture that sets both expectations", async () => {
@@ -51,3 +54,38 @@ test("runner rejects an unexpected HTTP call and a fixture that sets both expect
   run(fake, { adapter: mockSmsAdapter(), credentials: { apiKey: "k" }, mapping: { template: "a" }, fixtures: [{ name: "both", expect: {}, expectError: { code: "X" } }] });
   await assert.rejects(results.find((r) => r.name.endsWith(": both")).fn(), /both expect and expectError/);
 });
+
+for (const [kind, outcome] of [
+  ["a result", { expect: { status: "sent" } }],
+  ["an error", { expectError: { code: "PROVIDER_ERROR" } }],
+]) {
+  test(`runner reports an adapter that never answers when the fixture expects ${kind}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    const results = [];
+    let signal;
+    const silent = {
+      ...mockSmsAdapter(),
+      send: (given) => {
+        signal = given.signal;
+
+        return new Promise(() => {});
+      },
+    };
+
+    runSmsAdapterContract((name, fn) => results.push({ name, fn }), {
+      adapter: silent,
+      credentials: { apiKey: "k" },
+      mapping: { template: "a" },
+      fixtures: [{ name: "silent", ...outcome }],
+    });
+
+    const pending = results.find((r) => r.name.endsWith(": silent")).fn();
+
+    await new Promise(setImmediate);
+    assert.equal(signal.aborted, false);
+    t.mock.timers.tick(5_000);
+    await assert.rejects(pending, /did not answer within 5000 ms/);
+    assert.equal(signal.reason.name, "TimeoutError");
+  });
+}

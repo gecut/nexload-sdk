@@ -1,6 +1,7 @@
 import type { test as nodeTest } from "node:test";
 
 import { logger } from "@nexload-sdk/logger";
+import { withDeadline } from "@nexload-sdk/plugin-kit/api";
 
 import type { SmsAdapter, SmsAdapterContext, SmsTemplateShape } from "../adapter/types.js";
 
@@ -20,6 +21,16 @@ export type SmsAdapterFixture = {
 };
 
 export type RunSmsAdapterContractOptions = { adapter: SmsAdapter; credentials: unknown; mapping: unknown; fixtures: SmsAdapterFixture[] };
+
+const ADAPTER_DEADLINE_MS = 5000;
+
+/** The adapter call did not settle in time. Not an adapter answer, so no `expectError` fixture may absorb it. */
+class AdapterDeadlineError extends Error {
+  constructor(ms: number) {
+    super(`Adapter did not answer within ${ms} ms`);
+    this.name = "AdapterDeadlineError";
+  }
+}
 
 const DEFAULT_TEMPLATE: SmsTemplateShape = { name: "contract", tokens: ["token"], optional: [] };
 
@@ -93,7 +104,7 @@ export function runSmsAdapterContract(t: typeof nodeTest, options: RunSmsAdapter
       if (fixture.expect && fixture.expectError) throw new Error("Fixture sets both expect and expectError");
 
       const replay = createReplayFetch(fixture.http ?? []);
-      const ctx: SmsAdapterContext = {
+      const ctx: Omit<SmsAdapterContext, "signal"> = {
         credentials: adapter.descriptor.credentials.parse(credentials),
         mapping: adapter.descriptor.mapping.parse(fixture.ctx?.mapping ?? mapping),
         template: DEFAULT_TEMPLATE,
@@ -101,16 +112,23 @@ export function runSmsAdapterContract(t: typeof nodeTest, options: RunSmsAdapter
         tokens: { token: "1234" },
         ...fixture.ctx,
         fetch: replay.fetch,
-        signal: AbortSignal.timeout(5000),
         logger,
       };
+      const send = () =>
+        withDeadline(
+          ADAPTER_DEADLINE_MS,
+          (signal) => adapter.send({ ...ctx, signal }),
+          (ms) => new AdapterDeadlineError(ms),
+        );
 
       if (fixture.expectError) {
         let thrown: unknown;
 
         try {
-          await adapter.send(ctx);
+          await send();
         } catch (error) {
+          if (error instanceof AdapterDeadlineError) throw error;
+
           thrown = error;
         }
 
@@ -123,7 +141,7 @@ export function runSmsAdapterContract(t: typeof nodeTest, options: RunSmsAdapter
         return;
       }
 
-      const result = await adapter.send(ctx);
+      const result = await send();
 
       const status: string = result.status;
 

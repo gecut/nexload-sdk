@@ -2,6 +2,7 @@ import type { test as nodeTest } from "node:test";
 
 import { logger } from "@nexload-sdk/logger";
 import { money } from "@nexload-sdk/persian";
+import { withDeadline } from "@nexload-sdk/plugin-kit/api";
 
 import type { AdapterContext, PaymentAdapter } from "../adapter/types.js";
 
@@ -26,6 +27,16 @@ export type RunAdapterContractOptions = {
   credentials: unknown;
   fixtures: AdapterFixture[];
 };
+
+const ADAPTER_DEADLINE_MS = 5000;
+
+/** The adapter call did not settle in time. Not an adapter answer, so no `expectError` fixture may absorb it. */
+class AdapterDeadlineError extends Error {
+  constructor(ms: number) {
+    super(`Adapter did not answer within ${ms} ms`);
+    this.name = "AdapterDeadlineError";
+  }
+}
 
 function getPath(value: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((acc, key) => (acc === null || typeof acc !== "object" ? undefined : (acc as Record<string, unknown>)[key]), value);
@@ -93,21 +104,20 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
   for (const fixture of fixtures) {
     void t(`${adapter.descriptor.type}: ${fixture.name}`, async () => {
       const replay = createReplayFetch(fixture.http ?? []);
-      const ctx: AdapterContext = {
+      const ctx: Omit<AdapterContext, "signal"> & Partial<Pick<AdapterContext, "signal">> = {
         credentials: adapter.descriptor.credentials.parse(credentials),
         mode: "sandbox",
         attempt: { id: "contract-attempt" },
         amount: money(1000, adapter.descriptor.unit),
         callbackUrl: "https://example.invalid/callback",
         fetch: replay,
-        signal: AbortSignal.timeout(5000),
         logger,
         ...fixture.ctx,
       };
 
       if (fixture.expect && fixture.expectError) throw new Error("Fixture sets both expect and expectError");
 
-      const invoke = async (): Promise<unknown> => {
+      const invoke = async (signal: AbortSignal): Promise<unknown> => {
         if (fixture.call === "parseCallback") {
           const req = fixture.request ?? { url: ctx.callbackUrl };
           const init: RequestInit = { method: req.method ?? "GET" };
@@ -122,15 +132,18 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
 
         if (!fn) throw new Error(`Adapter does not implement "${fixture.call}"`);
 
-        return fn(ctx);
+        return fn({ signal, ...ctx });
       };
+      const call = () => withDeadline(ADAPTER_DEADLINE_MS, invoke, (ms) => new AdapterDeadlineError(ms));
 
       if (fixture.expectError) {
         let thrown: unknown;
 
         try {
-          await invoke();
+          await call();
         } catch (error) {
+          if (error instanceof AdapterDeadlineError) throw error;
+
           thrown = error;
         }
 
@@ -142,7 +155,7 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
         return;
       }
 
-      const result = await invoke();
+      const result = await call();
 
       if (fixture.call === "verify" || fixture.call === "inquiry") assertVerifiedAmount(result);
 

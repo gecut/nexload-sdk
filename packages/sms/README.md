@@ -289,6 +289,8 @@ runSmsAdapterContract(test, {
 });
 ```
 
+A send that does not settle within 5 s fails its fixture, also one with `expectError`.
+
 The runner checks the descriptor, that the credentials and mapping schemas accept the fixtures, that `redact` leaks no credential value, and replays each fixture's recorded HTTP calls. A call that is not in the fixture fails the test. `failed` results must carry a `failureCode`; `expectError` passes only when `send` throws an `SmsError` of that code.
 
 ## Errors
