@@ -3,7 +3,7 @@
 Public API symbol reference, factory function signatures, and compatibility matrix for Payload Fields.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-fields` v4.2.0
+**Package:** `@nexload-sdk/payload-fields` v4.3.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -43,7 +43,7 @@ formatMoney(value: number | null | undefined, currency: MoneyCurrency, display?:
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L84)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L63)
 
 ### `iranAddressField`
 
@@ -91,7 +91,7 @@ jalaliDateField(options: JalaliDateFieldOptions) => DateField
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L78)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L63)
 
 ### `jalaliDateRangeField`
 
@@ -103,7 +103,7 @@ jalaliDateRangeField(options?: { start?: string; end?: string; pickerAppearance?
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L161)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L146)
 
 ### `legalIdField`
 
@@ -139,7 +139,7 @@ moneyField(options: MoneyFieldOptions) => NumberField
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L100)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L28)
 
 ### `nationalCodeField`
 
@@ -163,7 +163,7 @@ parseMoneyToMinorUnits(input: string, currency: MoneyCurrency) => number
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L58)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L37)
 
 ### `payloadFieldsPlugin`
 
@@ -199,7 +199,7 @@ resolveCurrency(currency: MoneyCurrency) => MoneyCurrencyDefinition
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L19)
 
 ### `searchKeyField`
 
@@ -260,7 +260,7 @@ toStoredJalaliInstant(picked: { year: number; month: number; day: number; hour?:
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L37)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/stored-instant.ts#L5)
 
 ### `withJalaliTimestamps`
 
@@ -272,7 +272,7 @@ withJalaliTimestamps<T extends Field[]>(fields: T, options?: JalaliTimestampsOpt
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L198)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L183)
 
 ## Constants
 
@@ -298,7 +298,7 @@ IRR: Readonly<MoneyCurrencyDefinition>
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L37)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L16)
 
 ### `IRT`
 
@@ -310,7 +310,7 @@ IRT: Readonly<MoneyCurrencyDefinition>
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L38)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L17)
 
 ### `JalaliDateCell`
 
@@ -560,7 +560,7 @@ type JalaliDateFieldOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L17)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L18)
 
 ### `JalaliDateValue`
 
@@ -605,7 +605,7 @@ type JalaliTimestampsOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L30)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L31)
 
 ### `LegalIdFieldOptions`
 
@@ -650,7 +650,7 @@ type MoneyCurrency = "IRR" | "IRT" | MoneyCurrencyDefinition;
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L17)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L8)
 
 ### `MoneyCurrencyDefinition`
 
@@ -666,7 +666,7 @@ type MoneyCurrencyDefinition = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L3)
 
 ### `MoneyDisplayOptions`
 
@@ -683,7 +683,7 @@ type MoneyDisplayOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L9)
 
 ### `MoneyFieldOptions`
 
@@ -706,7 +706,7 @@ type MoneyFieldOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L24)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L15)
 
 ### `NationalCodeFieldOptions`
 

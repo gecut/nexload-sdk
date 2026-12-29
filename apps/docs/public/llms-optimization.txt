@@ -293,7 +293,7 @@ The package is ESM-only and intended for Node.js Payload configuration. Add a na
 Production choices for @nexload-sdk/payload-fields.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-fields` v4.2.0
+**Package:** `@nexload-sdk/payload-fields` v4.3.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/optimization/
 ## Normalize strings before field hooks
 
