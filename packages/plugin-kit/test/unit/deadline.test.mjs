@@ -53,6 +53,96 @@ test("withDeadline passes a live signal and rejects with run's own error before 
   assert.equal(signal.aborted, false);
 });
 
+test("withDeadline aborts the signal with a TimeoutError at the deadline", async () => {
+  let signal;
+
+  await assert.rejects(
+    withDeadline(
+      20,
+      (given) => {
+        signal = given;
+
+        return new Promise(() => {});
+      },
+      () => new OwnError("TIMEOUT"),
+    ),
+    { code: "TIMEOUT" },
+  );
+  assert.equal(signal.aborted, true);
+  assert.equal(signal.reason.name, "TimeoutError");
+  assert.equal(isAbortLike(signal.reason), true);
+});
+
+test("withDeadline rejects with the onTimeout error when run rejects with the signal's reason", async () => {
+  await assert.rejects(
+    withDeadline(
+      20,
+      (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+      () => new OwnError("TIMEOUT"),
+    ),
+    { code: "TIMEOUT" },
+  );
+});
+
+test("withDeadline leaves no timer after success, failure or a synchronous throw", async () => {
+  const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+  const before = timers();
+  const onTimeout = () => new OwnError("TIMEOUT");
+  let during;
+
+  await withDeadline(
+    60_000,
+    async () => {
+      during = timers();
+    },
+    onTimeout,
+  );
+  assert.equal(during, before + 1);
+  assert.equal(timers(), before);
+
+  await assert.rejects(
+    withDeadline(
+      60_000,
+      async () => {
+        throw new Error("inner");
+      },
+      onTimeout,
+    ),
+    /inner/,
+  );
+  assert.equal(timers(), before);
+
+  await assert.rejects(
+    withDeadline(
+      60_000,
+      () => {
+        throw new Error("sync");
+      },
+      onTimeout,
+    ),
+    /sync/,
+  );
+  assert.equal(timers(), before);
+});
+
+test("a rejection after the deadline is not an unhandled rejection", async (t) => {
+  const seen = [];
+  const onUnhandled = (error) => seen.push(error);
+
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.off("unhandledRejection", onUnhandled));
+  await assert.rejects(
+    withDeadline(
+      10,
+      () => new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 30)),
+      () => new OwnError("TIMEOUT"),
+    ),
+    { code: "TIMEOUT" },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(seen, []);
+});
+
 test("isAbortLike recognises TimeoutError and AbortError names only", () => {
   assert.equal(isAbortLike(AbortSignal.timeout(0).reason ?? new DOMException("x", "TimeoutError")), true);
   assert.equal(isAbortLike(new DOMException("x", "AbortError")), true);

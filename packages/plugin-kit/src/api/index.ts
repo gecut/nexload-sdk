@@ -92,19 +92,23 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
 
 /**
  * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `onTimeout(ms)` at that
- * moment, even if `run` ignores the signal.
+ * moment, even if `run` ignores the signal. The timer keeps the process alive until `run` settles or
+ * the deadline passes (the one behind `AbortSignal.timeout` does not), and it is cleared when `run` settles.
  */
 export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, onTimeout: (ms: number) => Error): Promise<T> {
-  const signal = AbortSignal.timeout(ms);
+  const controller = new AbortController();
 
   return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(onTimeout(ms));
+    const timer = setTimeout(() => {
+      controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      // Wins over a rejection that the abort causes in `run`: that one arrives a microtask later.
+      reject(onTimeout(ms));
+    }, ms);
 
-    signal.addEventListener("abort", onAbort, { once: true });
-    Promise.resolve()
-      .then(() => run(signal))
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener("abort", onAbort));
+    void Promise.resolve()
+      .then(() => run(controller.signal))
+      .finally(() => clearTimeout(timer))
+      .then(resolve, reject);
   });
 }
 

@@ -13,7 +13,7 @@ Runs on the API server. Imports no `payload` (a test checks the built file).
 | Export | What it does |
 | --- | --- |
 | `createWorkerLoop({ intervalMs, pass, log, events, startedFields?, label })` | Scheduler of a queue worker: `{ start, tick, stop }`. Passes never overlap, the next pass is set after the last ended, a throwing pass does not stop the schedule. `stop()` before `start()` and `start()` after `stop()` do nothing. |
-| `withDeadline(ms, run, onTimeout)` | Runs `run(signal)` and rejects with `onTimeout(ms)` at the deadline, even if `run` ignores the signal. |
+| `withDeadline(ms, run, onTimeout)` | Runs `run(signal)` and rejects with `onTimeout(ms)` at the deadline, even if `run` ignores the signal. Its timer keeps the process alive and is cleared when `run` settles. |
 | `isAbortLike(error)` | `TimeoutError` or `AbortError` by name. |
 | `adapterErrorFields(error)` | The only parts of an adapter error that may be logged: name and a short upper-case `code`. |
 | `createCmsCaller(toError)` | Awaits a CMS operation and rethrows its error through `toError`. |
