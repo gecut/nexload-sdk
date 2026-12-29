@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { redirectsPlugin } from "@payloadcms/plugin-redirects";
 import { buildConfig } from "payload";
 
@@ -91,6 +93,12 @@ export async function createSeoFixtureConfig({
       },
     ],
   };
+
+  // The boot prints a spinner whose first characters are not ASCII. When the test runner reads them in one piece
+  // with a test result, it takes them for the next result and fails the file. A plain line between them prevents
+  // that. The runner sends a result before the next immediate, so the line comes after it.
+  await setImmediate();
+  process.stdout.write("Booting the SEO fixture\n");
 
   return buildConfig({
     secret: "nexload-seo-integration-secret-0000000000",
