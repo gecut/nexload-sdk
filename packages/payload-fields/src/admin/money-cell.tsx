@@ -4,7 +4,7 @@ import type { DefaultCellComponentProps } from "payload";
 
 import { DefaultCell } from "@payloadcms/ui";
 
-import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions } from "../money";
+import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions } from "../money/format-money";
 import { toShownAmount } from "./_shown-amount";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT" };

@@ -1,6 +1,6 @@
 import type { DateField, Field, RowField, TextField } from "payload";
 
-import { fromJalali, parseJalaliDate, TEHRAN_TIME_ZONE, toValidDate } from "@nexload-sdk/persian/date";
+import { parseJalaliDate, TEHRAN_TIME_ZONE, toValidDate } from "@nexload-sdk/persian/date";
 import { toEnglishDigits } from "@nexload-sdk/persian/digits";
 
 import type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date";
@@ -11,6 +11,7 @@ import { convertEntry } from "../internal/convert-entry";
 import { assertProtected } from "../internal/protect";
 import { refuseEntry } from "../internal/refuse-entry";
 import { formatJalaliDate } from "./format-date";
+import { toStoredJalaliInstant } from "./stored-instant";
 
 export type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date";
 export type { JalaliPickerAppearance } from "./picker-types";
@@ -33,22 +34,6 @@ export type JalaliTimestampsOptions = {
   display?: JalaliDateDisplayOptions
   overrides?: { createdAt?: Partial<TextField>, updatedAt?: Partial<TextField> }
 };
-
-export function toStoredJalaliInstant (
-  picked: { year: number, month: number, day: number, hour?: number, minute?: number },
-  appearance: JalaliPickerAppearance,
-  timeZone = TEHRAN_TIME_ZONE
-): string {
-  const dateOnly = appearance === "dayOnly" || appearance === "monthOnly";
-
-  return fromJalali({
-    year: picked.year,
-    month: picked.month,
-    day: appearance === "monthOnly" ? 1 : picked.day,
-    hour: dateOnly ? 12 : (picked.hour ?? 0),
-    minute: dateOnly ? 0 : (picked.minute ?? 0),
-  }, { timeZone, }).toISOString();
-}
 
 const ISO_PREFIX = /^\d{4}-\d{2}-\d{2}/;
 const JALALI_STRING = /^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}:\d{2}))?$/;
@@ -230,4 +215,4 @@ export function withJalaliTimestamps<T extends Field[]> (
   return output;
 }
 
-export { formatJalaliDate };
+export { formatJalaliDate, toStoredJalaliInstant };

@@ -1,6 +1,6 @@
 import { convertMoney, money } from "@nexload-sdk/persian/money";
 
-import type { MoneyCurrencyDefinition } from "../money";
+import type { MoneyCurrencyDefinition } from "../money/format-money";
 
 /** The stored amount in the currency that the Admin shows; null when the number is no amount or gets too large. */
 export function toShownAmount (value: number, currency: MoneyCurrencyDefinition, displayCurrency?: "IRR" | "IRT"): number | null {

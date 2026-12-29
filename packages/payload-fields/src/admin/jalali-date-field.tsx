@@ -26,7 +26,7 @@ import {
 import type { JalaliPickerAppearance } from "../date/picker-types";
 
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
-import { toStoredJalaliInstant } from "../date/index";
+import { toStoredJalaliInstant } from "../date/stored-instant";
 import { resolveLanguage, t } from "../i18n/messages";
 import { fieldLabel } from "../internal/field-label";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";

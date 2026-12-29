@@ -9,7 +9,7 @@ import { convertMoney, money } from "@nexload-sdk/persian/money";
 
 import { t } from "../i18n/messages";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
-import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money";
+import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money/format-money";
 import { toShownAmount } from "./_shown-amount";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
