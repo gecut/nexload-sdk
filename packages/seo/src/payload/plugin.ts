@@ -1,10 +1,10 @@
 import type { Config, Plugin } from "payload";
 
-import { addPublicationFields, applySeoPlugin } from "./fields";
-import { appendSeoSettingsGlobal } from "./global";
-import { assertValidEntryOptions, type NexloadSeoOptions, validateOptions } from "./options";
-import { applyPublication } from "./publication";
-import { mergeSeoTranslations, readConsumerFaPluginSeo } from "./translations";
+import { addPublicationFields, applySeoPlugin } from "./fields.js";
+import { appendSeoSettingsGlobal } from "./global.js";
+import { assertValidEntryOptions, type NexloadSeoOptions, validateOptions } from "./options.js";
+import { applyPublication } from "./publication.js";
+import { mergeSeoTranslations, readConsumerFaPluginSeo } from "./translations.js";
 
 /** Payload CMS plugin that installs SEO meta fields, `seo-settings` global, and Persian labels. */
 export function nexloadSeo(options: NexloadSeoOptions): Plugin {

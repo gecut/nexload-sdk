@@ -1,4 +1,4 @@
-export { createRevalidator } from "./revalidator";
+export { createRevalidator } from "./revalidator.js";
 export type {
   Ctx,
   PathTarget,
@@ -8,7 +8,7 @@ export type {
   Targets,
   WireBatch,
   WirePath,
-} from "./types";
+} from "./types.js";
 export {
   MAX_BODY_BYTES,
   MAX_TARGETS,
@@ -18,4 +18,4 @@ export {
   TIMESTAMP_HEADER,
   TIMESTAMP_WINDOW_SECONDS,
   verifyRevalidateRequest,
-} from "./wire";
+} from "./wire.js";

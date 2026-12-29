@@ -7,11 +7,11 @@ import {
 } from "@payloadcms/ui";
 import { type ChangeEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { SlugFieldOptions } from "../slug";
+import type { SlugFieldOptions } from "../slug/index.js";
 
-import { resolveLanguage, t } from "../i18n/messages";
-import { fieldLabel } from "../internal/field-label";
-import { formatSlug } from "../slug/format-slug";
+import { resolveLanguage, t } from "../i18n/messages.js";
+import { fieldLabel } from "../internal/field-label.js";
+import { formatSlug } from "../slug/format-slug.js";
 
 type Props = { source: string, lockName: string, generator?: string, labels?: SlugFieldOptions["labels"] };
 

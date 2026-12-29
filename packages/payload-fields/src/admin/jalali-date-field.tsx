@@ -23,13 +23,13 @@ import {
   toJalali,
 } from "@nexload-sdk/persian/date";
 
-import type { JalaliPickerAppearance } from "../date/picker-types";
+import type { JalaliPickerAppearance } from "../date/picker-types.js";
 
-import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date";
-import { toStoredJalaliInstant } from "../date/stored-instant";
-import { resolveLanguage, t } from "../i18n/messages";
-import { fieldLabel } from "../internal/field-label";
-import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
+import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date.js";
+import { toStoredJalaliInstant } from "../date/stored-instant.js";
+import { resolveLanguage, t } from "../i18n/messages.js";
+import { fieldLabel } from "../internal/field-label.js";
+import { UNREADABLE_ENTRY } from "../internal/unreadable-entry.js";
 
 type Props = {
   appearance: JalaliPickerAppearance

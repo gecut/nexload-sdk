@@ -4,7 +4,7 @@ import { setImmediate } from 'node:timers';
 
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 
-import * as api from '../dist/index.mjs';
+import * as api from '../dist/index.js';
 
 const config = () => ({
   collections: [

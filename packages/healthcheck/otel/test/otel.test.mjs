@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   toOtelMetricRecords,
   toOtelResourceAttributes
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 
 const report = {
   schemaVersion: "2.0",

@@ -6,7 +6,7 @@ import {
   normalizeIranMobile,
   toE164Mobile,
   validateIranMobile,
-} from "../dist/mobile/index.mjs";
+} from "../dist/mobile/index.js";
 
 test("normalizes every accepted shape", () => {
   for (const raw of [

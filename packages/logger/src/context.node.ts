@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { LogBindings } from "./types";
+import type { LogBindings } from "./types.js";
 
 export { randomUUID as newTraceId } from "node:crypto";
 export const isBrowser: boolean = false;
 
-// Share context across the independently bundled root and testing entries.
+// Share context across every copy of this module in the process, like the state in config.ts.
 const contextKey = Symbol.for("@nexload-sdk/logger/context");
 const runtime = globalThis as typeof globalThis & {
   [contextKey]?: AsyncLocalStorage<LogBindings>;

@@ -2,9 +2,9 @@ import type { Field, GroupField, RowField, SelectField, TextareaField, TextField
 
 import { IRAN_PROVINCES } from "@nexload-sdk/persian/geo";
 
-import { iranMobileField } from "../contact";
-import { postalCodeField } from "../identity";
-import { assertProtected } from "../internal/protect";
+import { iranMobileField } from "../contact/index.js";
+import { postalCodeField } from "../identity/index.js";
+import { assertProtected } from "../internal/protect.js";
 
 export type IranAddressFieldOptions = {
   name?: string;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import * as p from '../dist/index.mjs';
-import { jalaliDateSchema, shebaSchema } from '../dist/zod/index.mjs';
+import * as p from '../dist/index.js';
+import { jalaliDateSchema, shebaSchema } from '../dist/zod/index.js';
 
 test('fractional money is not rounded into an integer', () => assert.equal(p.parseMoney('9007199254740990.9', 'IRR'), null));
 test('conversion validates original money', () => { for (const v of [{amount:0.1,unit:'IRT'}, {amount:9007199254741000,unit:'IRR'}, {amount:1,unit:'bad'}, null]) assert.throws(() => p.convertMoney(v,'IRR'), RangeError); });

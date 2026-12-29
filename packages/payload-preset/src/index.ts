@@ -6,11 +6,11 @@ import type { AuditPluginOptions } from "@nexload-sdk/payload-hooks";
 import { payloadFieldsPlugin } from "@nexload-sdk/payload-fields";
 import { afterCommitPlugin, auditPlugin } from "@nexload-sdk/payload-hooks";
 
-import { payloadLoggerPlugin } from "./logger";
-import { persianPlugin } from "./persian";
+import { payloadLoggerPlugin } from "./logger.js";
+import { persianPlugin } from "./persian.js";
 
-export { payloadLoggerPlugin } from "./logger";
-export { persianPlugin } from "./persian";
+export { payloadLoggerPlugin } from "./logger.js";
+export { persianPlugin } from "./persian.js";
 export type { AuditOperation, AuditPluginOptions } from "@nexload-sdk/payload-hooks";
 
 export type NexloadPresetOptions = {

@@ -2,9 +2,9 @@ import type { Config, Field } from "payload";
 
 import { seoPlugin } from "@payloadcms/plugin-seo";
 
-import type { NexloadSeoOptions } from "./options";
+import type { NexloadSeoOptions } from "./options.js";
 
-import { validateCanonicalInput } from "../url";
+import { validateCanonicalInput } from "../url.js";
 
 const META_GROUP_CLASS = "nexload-seo-meta";
 

@@ -1,10 +1,10 @@
 import { revalidatePath, revalidateTag } from "next/cache.js";
 
-import type { ReceiverOptions } from "./handler";
+import type { ReceiverOptions } from "./handler.js";
 
-import { createHandler } from "./handler";
+import { createHandler } from "./handler.js";
 
-export type { ReceiverOptions } from "./handler";
+export type { ReceiverOptions } from "./handler.js";
 
 /**
  * Creates a Next.js App Router POST handler that verifies and applies cache revalidation requests.

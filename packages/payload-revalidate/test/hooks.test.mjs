@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
-import { createRevalidator } from "../dist/index.mjs";
-import { createTestRevalidator } from "../dist/testing.mjs";
+import { createRevalidator } from "../dist/index.js";
+import { createTestRevalidator } from "../dist/testing.js";
 
 function makeReq(overrides = {}) {
   return {

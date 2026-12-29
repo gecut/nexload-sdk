@@ -1,5 +1,5 @@
-import { toEnglishDigits, toPersianDigits } from "../digits";
-export { slugify } from "./slugify";
+import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
+export { slugify } from "./slugify.js";
 export function normalizePersianLetters(input: string | number | null | undefined): string {
   return (typeof input === "string" || typeof input === "number" ? String(input) : "").replace(/[يى]/g, "ی").replace(/(?:\u0643|\u06aa)/g, "ک");
 }

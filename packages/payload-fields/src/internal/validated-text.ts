@@ -2,8 +2,8 @@ import type { TextField, TextFieldSingleValidation } from "payload";
 
 import { text } from "payload/shared";
 
-import { t } from "../i18n/messages";
-import { assertProtected } from "./protect";
+import { t } from "../i18n/messages.js";
+import { assertProtected } from "./protect.js";
 
 export type ValidatedTextKind = "mobile" | "landline" | "nationalCode" | "legalId" | "postalCode" | "card" | "sheba" | "ltr";
 export type ValidatedTextOptions = {

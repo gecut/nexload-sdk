@@ -1,5 +1,5 @@
-export { toSeoDocument } from "./document";
-export { toSeoSite } from "./site";
+export { toSeoDocument } from "./document.js";
+export { toSeoSite } from "./site.js";
 export type {
   SeoAiCrawlerPolicy,
   SeoDocument,
@@ -10,5 +10,5 @@ export type {
   SeoSite,
   SeoSourceDoc,
   SeoUploadValue,
-} from "./types";
-export { toRedirectKey } from "./url";
+} from "./types.js";
+export { toRedirectKey } from "./url.js";

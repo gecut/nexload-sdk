@@ -1,6 +1,6 @@
 import { type Logger, logger, resolveTraceId } from "@nexload-sdk/logger";
 
-import type { WirePath } from "../types";
+import type { WirePath } from "../types.js";
 
 import {
   isSafePath,
@@ -10,7 +10,7 @@ import {
   SIGNATURE_HEADER,
   TIMESTAMP_HEADER,
   verifyRevalidateRequest,
-} from "../wire";
+} from "../wire.js";
 
 export type ReceiverOptions = (
   | { secret: string | readonly string[]; allowUnsigned?: never }

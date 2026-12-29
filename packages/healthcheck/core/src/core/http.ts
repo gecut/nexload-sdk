@@ -1,7 +1,7 @@
 import type {
   HealthHttpStatusPolicy,
   HealthStatus
-} from "./types";
+} from "./types.js";
 
 export const DEFAULT_HTTP_STATUS_POLICY: HealthHttpStatusPolicy = {
   ok: 200,

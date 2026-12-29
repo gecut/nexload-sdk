@@ -6,13 +6,13 @@ import {
   toSearchIndexText as rootToSearchIndexText,
   toSearchKey as rootToSearchKey,
   toSearchQuery as rootToSearchQuery,
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 import {
   escapeLikePattern,
   toSearchIndexText,
   toSearchKey,
   toSearchQuery,
-} from "../dist/text/index.mjs";
+} from "../dist/text/index.js";
 
 test("toSearchKey normalizes ZWNJ, whitespace, Arabic letters, and digits", () => {
   assert.equal(toSearchKey("میز ‌ تحریر"), "میز تحریر");

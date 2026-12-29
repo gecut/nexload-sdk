@@ -3,9 +3,9 @@ import type { Money } from "@nexload-sdk/persian/money";
 
 import { convertMoney } from "@nexload-sdk/persian/money";
 
-import type { SeoDocument, SeoSite } from "../types";
+import type { SeoDocument, SeoSite } from "../types.js";
 
-import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, tryAbsoluteUrl } from "../url";
+import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, tryAbsoluteUrl } from "../url.js";
 
 type JsonLdNode = Record<string, unknown>;
 

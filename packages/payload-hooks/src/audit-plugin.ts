@@ -11,7 +11,7 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import logger from "@nexload-sdk/logger";
 
-import { isAfterCommitInstalled, runAfterCommit } from "./after-commit";
+import { isAfterCommitInstalled, runAfterCommit } from "./after-commit.js";
 
 export type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 

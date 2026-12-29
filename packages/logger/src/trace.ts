@@ -1,4 +1,4 @@
-import { getLogContext, newTraceId } from "./context.node";
+import { getLogContext, newTraceId } from "./context.node.js";
 
 export const TRACE_HEADER = "x-trace-id";
 const VALID_TRACE_ID = /^[A-Za-z0-9-]{8,64}$/;

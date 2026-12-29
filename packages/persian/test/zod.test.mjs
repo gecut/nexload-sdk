@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NATIONAL_CODE_ERROR_MESSAGES_FA } from "../dist/identity/index.mjs";
+import { NATIONAL_CODE_ERROR_MESSAGES_FA } from "../dist/identity/index.js";
 import {
   iranMobileSchema,
   jalaliDateSchema,
   moneySchema,
   nationalCodeSchema,
   shebaSchema,
-} from "../dist/zod/index.mjs";
+} from "../dist/zod/index.js";
 
 test("zod schemas normalize and report Persian messages", () => {
   assert.equal(iranMobileSchema().parse("+989123456789"), "09123456789");

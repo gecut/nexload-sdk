@@ -1,6 +1,6 @@
-import type { LogEntry, Logger, LoggerOptions } from "./types";
+import type { LogEntry, Logger, LoggerOptions } from "./types.js";
 
-import { createPinoLogger } from "./config";
+import { createPinoLogger } from "./config.js";
 
 export function createTestLogger(options: Partial<LoggerOptions> = {}): {
   logger: Logger;

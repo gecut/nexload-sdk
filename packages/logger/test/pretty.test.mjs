@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 
 function run(code, env = {}) {
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { configureLogger } from './dist/index.mjs'; ${code}`], { cwd: new URL('..', import.meta.url), env: { ...process.env, ...env }, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { configureLogger } from './dist/index.js'; ${code}`], { cwd: new URL('..', import.meta.url), env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
 
   return result.stdout;

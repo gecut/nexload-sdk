@@ -9,7 +9,7 @@ import {
   jalaliMonthLength,
   jalaliToGregorian,
   toJalali,
-} from "../dist/date/index.mjs";
+} from "../dist/date/index.js";
 test("calendar conversion and leap years", () => {
   assert.deepEqual(gregorianToJalali(2025, 9, 24), {
     year: 1404,

@@ -4,7 +4,7 @@ import type { DateFieldClient, DefaultCellComponentProps, TextFieldClient } from
 
 import { DefaultCell } from "@payloadcms/ui";
 
-import { formatJalaliDate, type JalaliDateDisplayOptions, type JalaliDateValue } from "../date/format-date";
+import { formatJalaliDate, type JalaliDateDisplayOptions, type JalaliDateValue } from "../date/format-date.js";
 
 export const JalaliDateCell = ({
   display,

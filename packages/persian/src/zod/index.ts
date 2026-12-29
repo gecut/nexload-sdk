@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-import type { Validation } from "../shared/validation";
+import type { Validation } from "../shared/validation.js";
 
 import {
   CARD_ERROR_MESSAGES_FA,
   SHEBA_ERROR_MESSAGES_FA,
   validateCardNumber,
   validateSheba,
-} from "../bank";
-import { parseJalaliDate } from "../date";
+} from "../bank/index.js";
+import { parseJalaliDate } from "../date/index.js";
 import {
   LANDLINE_ERROR_MESSAGES_FA,
   LEGAL_ID_ERROR_MESSAGES_FA,
@@ -18,13 +18,13 @@ import {
   validateLegalId,
   validateNationalCode,
   validatePostalCode,
-} from "../identity";
+} from "../identity/index.js";
 import {
   MOBILE_ERROR_MESSAGES_FA,
   toE164Mobile,
   validateIranMobile,
-} from "../mobile";
-import { type CurrencyUnit, money } from "../money";
+} from "../mobile/index.js";
+import { type CurrencyUnit, money } from "../money/index.js";
 type Options = { message?: string };
 function schema<R extends string>(
   validate: (value: string) => Validation<string, R>,

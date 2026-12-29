@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
-import * as sdk from "../dist/index.mjs";
-import { createTestLogger } from "../dist/testing.mjs";
+import * as sdk from "../dist/index.js";
+import { createTestLogger } from "../dist/testing.js";
 
 test("context bindings appear on each scoped log and disappear outside the scope", () => {
   const { logger, entries } = createTestLogger();

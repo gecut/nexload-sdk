@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toPrometheusText } from "../dist/index.mjs";
+import { toPrometheusText } from "../dist/index.js";
 
 test("serializes stable health metrics without raw error labels", () => {
   const text = toPrometheusText({

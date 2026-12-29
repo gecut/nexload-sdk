@@ -4,11 +4,11 @@ import type {
   HealthMetrics,
   HealthScope,
   HealthStatus
-} from "./core/types";
+} from "./core/types.js";
 
-import { defineHealthCheck } from "./core/define";
-import { HEALTH_ERROR_CODES } from "./core/errors";
-import { sleep } from "./core/timeout";
+import { defineHealthCheck } from "./core/define.js";
+import { HEALTH_ERROR_CODES } from "./core/errors.js";
+import { sleep } from "./core/timeout.js";
 
 function thresholdStatus (
   value: number | null, degraded: number, unhealthy: number, direction: "above" | "below"

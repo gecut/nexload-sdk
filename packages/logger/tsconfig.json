@@ -1,13 +1,10 @@
 {
   "extends": "@nexload-sdk/typescript-config/base.json",
-  "include": ["."],
+  "include": ["src"],
   "compilerOptions": {
     "outDir": "./dist",
     "declaration": true,
-    "emitDeclarationOnly": true,
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "emitDeclarationOnly": true
   },
   "exclude": ["node_modules", "dist"]
 }

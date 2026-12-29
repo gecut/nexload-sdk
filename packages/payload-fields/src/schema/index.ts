@@ -5,14 +5,14 @@ import { z } from "zod";
 import { field, type FieldDefinition } from "@nexload-sdk/payload-schema";
 import { cardNumberSchema, iranLandlineSchema, iranMobileSchema, legalIdSchema, nationalCodeSchema, postalCodeSchema, shebaSchema } from "@nexload-sdk/persian/zod";
 
-import { bankCardField, shebaField } from "../bank";
-import { ltrTextField, sortOrderField } from "../common";
-import { iranLandlineField, iranMobileField } from "../contact";
-import { jalaliDateField } from "../date";
-import { legalIdField, nationalCodeField, postalCodeField } from "../identity";
-import { moneyField } from "../money";
-import { slugField } from "../slug";
-import { formatSlug } from "../slug/format-slug";
+import { bankCardField, shebaField } from "../bank/index.js";
+import { ltrTextField, sortOrderField } from "../common/index.js";
+import { iranLandlineField, iranMobileField } from "../contact/index.js";
+import { jalaliDateField } from "../date/index.js";
+import { legalIdField, nationalCodeField, postalCodeField } from "../identity/index.js";
+import { moneyField } from "../money/index.js";
+import { formatSlug } from "../slug/format-slug.js";
+import { slugField } from "../slug/index.js";
 
 type WithoutRequired<T> = T extends unknown ? Omit<T, "required"> : never;
 type Options<T, N extends boolean = boolean> = Omit<NonNullable<T>, "name" | "required" | "overrides"> & {

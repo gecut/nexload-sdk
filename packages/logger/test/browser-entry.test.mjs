@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-import * as node from "../dist/index.mjs";
+import * as node from "../dist/index.js";
 
-const importBrowser = () => import("../dist/index.browser.mjs");
+const importBrowser = () => import("../dist/index.browser.js");
 
 test("browser entry exports the same names as the Node entry", async () => {
   const browser = await importBrowser();
@@ -14,7 +14,7 @@ test("browser entry exports the same names as the Node entry", async () => {
 });
 
 test("browser bundle contains no async_hooks import", async () => {
-  const bundle = await readFile(new URL("../dist/index.browser.mjs", import.meta.url), "utf8");
+  const bundle = await readFile(new URL("../dist/index.browser.js", import.meta.url), "utf8");
   assert.doesNotMatch(bundle, /async_hooks/);
 });
 
@@ -40,7 +40,7 @@ for (const condition of ["browser", "edge-light", "worker"]) {
       'process.stdout.write(import.meta.resolve("@nexload-sdk/logger"))',
     ], { encoding: "utf8", cwd: new URL("..", import.meta.url) });
 
-    assert.equal(resolved, new URL("../dist/index.browser.mjs", import.meta.url).href);
+    assert.equal(resolved, new URL("../dist/index.browser.js", import.meta.url).href);
   });
 }
 
@@ -50,7 +50,7 @@ test("browser logger writes redacted, serialized records without a Node process 
   globalThis.process = undefined;
 
   try {
-    const { configureLogger, logger } = await import("../dist/index.browser.mjs?no-process");
+    const { configureLogger, logger } = await import("../dist/index.browser.js?no-process");
     configureLogger({ service: "edge", level: "info" });
     logger.child({ module: "requests" }).error({
       err: new Error("failed"),

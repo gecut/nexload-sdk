@@ -1,42 +1,25 @@
 import { fileURLToPath } from "node:url";
 
-import { createBundler } from "@nexload-sdk/bundler";
+import { buildPackage } from "@nexload-sdk/bundler";
 
-const browserContext = fileURLToPath(
-  new URL("./src/context.browser.ts", import.meta.url),
-);
+const browserContext = fileURLToPath(new URL("./src/context.browser.ts", import.meta.url));
 
-const browserEntry = {
-  name: "logger-browser-entry",
+const useBrowserContext = {
+  name: "logger-browser-context",
   setup(build) {
-    if (build.initialOptions.format !== "esm") return;
-
-    build.onEnd(async (result) => {
-      if (result.errors.length > 0) return;
-
-      await build.esbuild.build({
-        entryPoints: ["src/index.browser.ts"],
-        outfile: "dist/index.browser.mjs",
-        bundle: true,
-        platform: "browser",
-        format: "esm",
-        sourcemap: true,
-        alias: { pino: "pino/browser.js" },
-        define: { process: "browserProcess" },
-        inject: [browserContext],
-        plugins: [{
-          name: "logger-browser-context",
-          setup(browser) {
-            browser.onResolve({ filter: /^\.\/context\.node$/ }, () => ({
-              path: browserContext,
-            }));
-          },
-        }],
-      });
-    });
+    build.onResolve({ filter: /^\.\/context\.node\.js$/ }, () => ({ path: browserContext }));
   },
 };
 
-createBundler(["src/index.ts", "src/testing.ts"], "dist", process.cwd(), {
-  plugins: [browserEntry],
-})();
+await buildPackage({
+  entryPoints: ["src/index.ts", "src/testing.ts"],
+  extraBuilds: [{
+    entryPoints: ["src/index.browser.ts"],
+    outfile: "dist/index.browser.js",
+    platform: "browser",
+    alias: { pino: "pino/browser.js" },
+    define: { process: "browserProcess" },
+    inject: [browserContext],
+    plugins: [useBrowserContext],
+  }],
+});

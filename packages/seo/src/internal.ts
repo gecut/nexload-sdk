@@ -6,4 +6,4 @@ export {
   toAbsoluteUrl,
   toRedirectKey,
   validateCanonicalInput,
-} from "./url";
+} from "./url.js";

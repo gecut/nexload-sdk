@@ -1,10 +1,10 @@
-import { toEnglishDigits } from "../digits";
+import { toEnglishDigits } from "../digits/index.js";
 import {
   type InputValue,
   toInputString,
   type Validation,
-} from "../shared/validation";
-import { stripInvisible } from "../text";
+} from "../shared/validation.js";
+import { stripInvisible } from "../text/index.js";
 type Common = "empty" | "invalid_format";
 export type NationalCodeErrorReason =
   | Common

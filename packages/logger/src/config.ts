@@ -2,14 +2,14 @@
 
 import pino from "pino";
 
-import type { Logger, LoggerOptions, LogLevel } from "./types";
+import type { Logger, LoggerOptions, LogLevel } from "./types.js";
 
-import { getLogContext, isBrowser } from "./context.node";
-import { LEVELS } from "./levels";
-import { createPrettyStream } from "./pretty";
-import { createProxy } from "./proxy";
-import { DEFAULT_REDACT_PATHS } from "./redact";
-import { serializeError } from "./serialize-error";
+import { getLogContext, isBrowser } from "./context.node.js";
+import { LEVELS } from "./levels.js";
+import { createPrettyStream } from "./pretty.js";
+import { createProxy } from "./proxy.js";
+import { DEFAULT_REDACT_PATHS } from "./redact.js";
+import { serializeError } from "./serialize-error.js";
 
 type PinoLogger = pino.Logger<"success">;
 
@@ -23,7 +23,7 @@ type LoggerState = {
   fallbackLogger?: PinoLogger;
 };
 
-// Share state across every copy of this module in the process (ESM and CJS builds, separate bundles).
+// Share state across every copy of this module in the process (two installed versions, separate bundles).
 const stateKey = Symbol.for("@nexload-sdk/logger/state");
 const runtime = globalThis as typeof globalThis & { [stateKey]?: LoggerState };
 

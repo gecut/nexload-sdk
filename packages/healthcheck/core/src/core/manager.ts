@@ -11,12 +11,12 @@ import type {
   MetricCollectionResult,
   MetricCollectorDefinition,
   RuntimeAdapter
-} from "./types";
+} from "./types.js";
 
-import { aggregateStatus, summarizeChecks } from "./aggregate";
-import { HEALTH_ERROR_CODES } from "./errors";
-import { autoRuntimeAdapter } from "./runtime";
-import { createAbortSignal, sleep } from "./timeout";
+import { aggregateStatus, summarizeChecks } from "./aggregate.js";
+import { HEALTH_ERROR_CODES } from "./errors.js";
+import { autoRuntimeAdapter } from "./runtime.js";
+import { createAbortSignal, sleep } from "./timeout.js";
 
 const DEFAULT_TIMEOUT_MS = 1_000;
 const DEFAULT_CONCURRENCY = 8;

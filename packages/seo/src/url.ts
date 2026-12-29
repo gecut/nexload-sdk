@@ -1,4 +1,4 @@
-import type { SeoDocument } from "./types";
+import type { SeoDocument } from "./types.js";
 
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const LONE_PERCENT_RE = /%(?![0-9A-Fa-f]{2})/g;

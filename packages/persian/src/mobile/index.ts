@@ -1,10 +1,10 @@
-import { toEnglishDigits, toPersianDigits } from "../digits";
+import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
 import {
   type InputValue,
   toInputString,
   type Validation,
-} from "../shared/validation";
-import { stripInvisible } from "../text";
+} from "../shared/validation.js";
+import { stripInvisible } from "../text/index.js";
 export type MobileErrorReason = "empty" | "invalid";
 export const MOBILE_ERROR_MESSAGES_FA: Readonly<
   Record<MobileErrorReason, string>

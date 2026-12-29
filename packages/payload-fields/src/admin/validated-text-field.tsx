@@ -5,7 +5,7 @@ import type { TextFieldClientProps } from "payload";
 import { FieldDescription, FieldError, FieldLabel, TextInput, useField } from "@payloadcms/ui";
 import { type ChangeEvent, type RefObject, useEffect, useRef } from "react";
 
-import type { ValidatedTextKind } from "../internal/validated-text";
+import type { ValidatedTextKind } from "../internal/validated-text.js";
 
 export const ValidatedTextFieldComponent = ({ field, path: providedPath, readOnly, kind, }: TextFieldClientProps & { kind: ValidatedTextKind }) => {
   const { value, setValue, path, showError, errorMessage, disabled, } = useField<string>({ potentiallyStalePath: providedPath, });

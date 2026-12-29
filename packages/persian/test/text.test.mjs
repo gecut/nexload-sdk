@@ -8,7 +8,7 @@ import {
   slugify,
   stripInvisible,
   toSearchKey,
-} from "../dist/text/index.mjs";
+} from "../dist/text/index.js";
 
 test("normalizePersianLetters", () =>
   assert.equal(normalizePersianLetters("يى كڪ"), "یی کک"));

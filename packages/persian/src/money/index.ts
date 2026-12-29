@@ -1,4 +1,4 @@
-import { formatNumber, parseNumber } from "../digits";
+import { formatNumber, parseNumber } from "../digits/index.js";
 export type CurrencyUnit = "IRR" | "IRT";
 export type Money = Readonly<{ amount: number; unit: CurrencyUnit }>;
 export type MoneyRounding = "error" | "floor" | "round" | "ceil";

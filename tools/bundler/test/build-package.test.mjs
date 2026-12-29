@@ -59,8 +59,8 @@ const holding = (files, marker) => scripts(files).filter((file) => files[file].i
 
 const shared = {
   "src/shared.ts": 'export const table = (key: string) => ["shared marker", key];\n',
-  "src/a.ts": 'import { table } from "./shared";\nexport const a = () => table("a");\n',
-  "src/b/index.ts": 'import { table } from "../shared";\nexport const b = () => table("b");\n',
+  "src/a.ts": 'import { table } from "./shared.js";\nexport const a = () => table("a");\n',
+  "src/b/index.ts": 'import { table } from "../shared.js";\nexport const b = () => table("b");\n',
 };
 const sharedEntries = ["src/a.ts", "src/b/index.ts"];
 
@@ -68,6 +68,21 @@ test("a type error rejects with file, line and code", async (t) => {
   const cwd = await fixture(t, { "src/index.ts": 'export const broken: number = "text";\n' });
 
   await assert.rejects(buildPackage({ cwd, entryPoints: ["src/index.ts"] }), /src\/index\.ts\(1,14\): error TS2322/);
+});
+
+test("a declaration with an extensionless relative import rejects", async (t) => {
+  const cwd = await fixture(t, {
+    "src/index.ts": 'export * from "./other";\nexport type Value = import("./more/other").Other;\n',
+    "src/other.ts": "export const other = 1;\n",
+    "src/more/other.ts": "export type Other = string;\n",
+  });
+
+  await assert.rejects(buildPackage({ cwd, entryPoints: ["src/index.ts"] }), (error) => {
+    assert.match(error.message, /dist\/index\.d\.ts: "\.\/other" has no file extension/);
+    assert.match(error.message, /dist\/index\.d\.ts: "\.\/more\/other" has no file extension/);
+
+    return true;
+  });
 });
 
 test("a syntax error rejects", async (t) => {

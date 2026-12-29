@@ -1,6 +1,6 @@
 import { fromJalali, TEHRAN_TIME_ZONE } from "@nexload-sdk/persian/date";
 
-import type { JalaliPickerAppearance } from "./picker-types";
+import type { JalaliPickerAppearance } from "./picker-types.js";
 
 export function toStoredJalaliInstant (
   picked: { year: number, month: number, day: number, hour?: number, minute?: number },

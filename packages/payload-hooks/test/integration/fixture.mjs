@@ -1,6 +1,6 @@
 import { buildConfig } from "payload";
 
-import { afterCommitPlugin, runAfterCommit } from "../../dist/index.mjs";
+import { afterCommitPlugin, runAfterCommit } from "../../dist/index.js";
 
 export async function createAfterCommitConfig({
   db,

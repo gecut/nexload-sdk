@@ -1,7 +1,7 @@
 import type {
   HealthCheckDefinition,
   MetricCollectorDefinition
-} from "./types";
+} from "./types.js";
 
 export function defineHealthCheck<TName extends string> (definition: HealthCheckDefinition<TName>): HealthCheckDefinition<TName> {
   return { ...definition, kind: "check", };

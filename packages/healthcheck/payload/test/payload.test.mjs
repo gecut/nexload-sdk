@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createHealthManager } from "@nexload-sdk/healthcheck";
-import { payloadHealthCheck } from "../dist/index.mjs";
+import { payloadHealthCheck } from "../dist/index.js";
 
 test("runs a small deterministic readiness query", async () => {
   let received;

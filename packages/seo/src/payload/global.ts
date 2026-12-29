@@ -1,6 +1,6 @@
 import type { Config, Field, GlobalConfig } from "payload";
 
-import type { NexloadSeoOptions } from "./options";
+import type { NexloadSeoOptions } from "./options.js";
 
 type ValidateOptions = { req?: { i18n?: { language?: string } } };
 

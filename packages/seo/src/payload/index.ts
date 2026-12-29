@@ -1,2 +1,2 @@
-export type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options";
-export { nexloadSeo } from "./plugin";
+export type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options.js";
+export { nexloadSeo } from "./plugin.js";

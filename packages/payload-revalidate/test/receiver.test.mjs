@@ -7,9 +7,9 @@ import {
   SIGNATURE_HEADER,
   signRevalidateRequest,
   TIMESTAMP_HEADER,
-} from "../dist/index.mjs";
-import { createHandler } from "../dist/next/handler.mjs";
-import { createRevalidateHandler } from "../dist/next/index.mjs";
+} from "../dist/index.js";
+import { createHandler } from "../dist/next/handler.js";
+import { createRevalidateHandler } from "../dist/next/index.js";
 
 function makeDeps() {
   const tagCalls = [];

@@ -2,9 +2,9 @@ import type { NumberField, NumberFieldSingleValidation, TextField } from "payloa
 
 import { number } from "payload/shared";
 
-import { t } from "../i18n/messages";
-import { assertProtected } from "../internal/protect";
-import { createValidatedTextField } from "../internal/validated-text";
+import { t } from "../i18n/messages.js";
+import { assertProtected } from "../internal/protect.js";
+import { createValidatedTextField } from "../internal/validated-text.js";
 
 export type FieldOptions = {
   name?: string;

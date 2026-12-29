@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { createRevalidator } from "../dist/index.mjs";
-import { createHandler } from "../dist/next/handler.mjs";
+import { createRevalidator } from "../dist/index.js";
+import { createHandler } from "../dist/next/handler.js";
 
 async function startReceiverServer(handler) {
   const server = http.createServer(async (req, res) => {

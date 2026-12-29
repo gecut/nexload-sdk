@@ -33,58 +33,58 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./digits": {
       "types": "./dist/digits/index.d.ts",
-      "import": "./dist/digits/index.mjs",
-      "require": "./dist/digits/index.cjs"
+      "import": "./dist/digits/index.js",
+      "default": "./dist/digits/index.js"
     },
     "./text": {
       "types": "./dist/text/index.d.ts",
-      "import": "./dist/text/index.mjs",
-      "require": "./dist/text/index.cjs"
+      "import": "./dist/text/index.js",
+      "default": "./dist/text/index.js"
     },
     "./mobile": {
       "types": "./dist/mobile/index.d.ts",
-      "import": "./dist/mobile/index.mjs",
-      "require": "./dist/mobile/index.cjs"
+      "import": "./dist/mobile/index.js",
+      "default": "./dist/mobile/index.js"
     },
     "./identity": {
       "types": "./dist/identity/index.d.ts",
-      "import": "./dist/identity/index.mjs",
-      "require": "./dist/identity/index.cjs"
+      "import": "./dist/identity/index.js",
+      "default": "./dist/identity/index.js"
     },
     "./bank": {
       "types": "./dist/bank/index.d.ts",
-      "import": "./dist/bank/index.mjs",
-      "require": "./dist/bank/index.cjs"
+      "import": "./dist/bank/index.js",
+      "default": "./dist/bank/index.js"
     },
     "./money": {
       "types": "./dist/money/index.d.ts",
-      "import": "./dist/money/index.mjs",
-      "require": "./dist/money/index.cjs"
+      "import": "./dist/money/index.js",
+      "default": "./dist/money/index.js"
     },
     "./date": {
       "types": "./dist/date/index.d.ts",
-      "import": "./dist/date/index.mjs",
-      "require": "./dist/date/index.cjs"
+      "import": "./dist/date/index.js",
+      "default": "./dist/date/index.js"
     },
     "./relative": {
       "types": "./dist/relative/index.d.ts",
-      "import": "./dist/relative/index.mjs",
-      "require": "./dist/relative/index.cjs"
+      "import": "./dist/relative/index.js",
+      "default": "./dist/relative/index.js"
     },
     "./geo": {
       "types": "./dist/geo/index.d.ts",
-      "import": "./dist/geo/index.mjs",
-      "require": "./dist/geo/index.cjs"
+      "import": "./dist/geo/index.js",
+      "default": "./dist/geo/index.js"
     },
     "./zod": {
       "types": "./dist/zod/index.d.ts",
-      "import": "./dist/zod/index.mjs",
-      "require": "./dist/zod/index.cjs"
+      "import": "./dist/zod/index.js",
+      "default": "./dist/zod/index.js"
     }
   },
   "files": [

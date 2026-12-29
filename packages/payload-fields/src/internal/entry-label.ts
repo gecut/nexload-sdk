@@ -1,6 +1,6 @@
 import type { FieldHookArgs, FlattenedField } from "payload";
 
-import { fieldLabel } from "./field-label";
+import { fieldLabel } from "./field-label.js";
 
 /** Names a field with its parents and rows like Payload's own validation, for example "Rows 2 > Price". */
 export function entryLabel ({ collection, data, global, path, req, }: FieldHookArgs): string | undefined {

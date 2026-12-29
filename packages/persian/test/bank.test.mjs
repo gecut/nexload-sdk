@@ -15,7 +15,7 @@ import {
   SHEBA_CODES,
   validateCardNumber,
   validateSheba,
-} from "../dist/bank/index.mjs";
+} from "../dist/bank/index.js";
 
 test("card", () => {
   assert.equal(normalizeCardNumber("۶۰۳۷-۹۹۱۲-۳۴۵۶-۷۸۹۳"), "6037991234567893");

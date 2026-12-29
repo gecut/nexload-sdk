@@ -7,9 +7,9 @@ import {
   runAfterCommit,
 } from "@nexload-sdk/payload-hooks";
 
-import type { BatchMeta, Transport, WireBatch, WirePath } from "./types";
+import type { BatchMeta, Transport, WireBatch, WirePath } from "./types.js";
 
-import { chunkBatch } from "./wire";
+import { chunkBatch } from "./wire.js";
 
 export type { BatchMeta };
 

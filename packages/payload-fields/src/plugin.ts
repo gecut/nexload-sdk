@@ -2,8 +2,8 @@ import type { Field, PayloadRequest, Plugin } from "payload";
 
 import { parseNumber } from "@nexload-sdk/persian/digits";
 
-import { t } from "./i18n/messages";
-import { formatSlug } from "./slug/format-slug";
+import { t } from "./i18n/messages.js";
+import { formatSlug } from "./slug/format-slug.js";
 
 export type SlugGeneratorInput = { sourceValue: string, currentSlug?: string };
 export type SlugGeneratorContext = { req: PayloadRequest };

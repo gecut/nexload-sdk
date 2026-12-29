@@ -1,4 +1,4 @@
-import { resolveLanguage } from "../i18n/messages";
+import { resolveLanguage } from "../i18n/messages.js";
 
 /** The label of a field as text, or `undefined` when there is none in this language. */
 export function fieldLabel (label: unknown, language: string | undefined): string | undefined {

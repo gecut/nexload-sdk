@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import type { PathTarget, Targets, WireBatch, WirePath } from "./types";
+import type { PathTarget, Targets, WireBatch, WirePath } from "./types.js";
 
 export const REVALIDATE_ENDPOINT = "/api/revalidate";
 export const MAX_TARGETS = 50;

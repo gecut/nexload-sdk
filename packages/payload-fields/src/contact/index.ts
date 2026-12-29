@@ -3,9 +3,9 @@ import type { TextField } from "payload";
 import { normalizeIranLandline, validateIranLandline } from "@nexload-sdk/persian/identity";
 import { normalizeIranMobile, toE164Mobile, validateIranMobile } from "@nexload-sdk/persian/mobile";
 
-import type { FieldOptions } from "../common";
+import type { FieldOptions } from "../common/index.js";
 
-import { createValidatedTextField } from "../internal/validated-text";
+import { createValidatedTextField } from "../internal/validated-text.js";
 
 export type IranMobileFieldOptions = FieldOptions & {
   storage?: "national" | "e164";

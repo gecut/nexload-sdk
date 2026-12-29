@@ -6,7 +6,7 @@ import {
   defineHealthCheck,
   shutdownCheck,
   toHealthJson
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 
 test("thrown checks become standardized results", async () => {
   const health = createHealthManager({
@@ -175,8 +175,8 @@ test("shutdown state is reflected by shutdownCheck", async () => {
   health.dispose();
 });
 
-test("cjs export is available", () => {
+test("require() loads the package", () => {
   const require = createRequire(import.meta.url);
-  const mod = require("../dist/index.cjs");
-  assert.equal(typeof mod.createHealthManager, "function");
+  const mod = require("../dist/index.js");
+  assert.equal(mod.createHealthManager, createHealthManager);
 });

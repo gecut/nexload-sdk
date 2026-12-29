@@ -2,7 +2,7 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { toRedirectKey } from "../url";
+import { toRedirectKey } from "../url.js";
 
 export type WriteRedirectParams = {
   req: PayloadRequest;

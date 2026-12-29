@@ -8,7 +8,7 @@ import {
 import {
   createNextHealthRoute,
   createNextMetricsRoute
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 
 test("health route sets headers and supports HEAD", async () => {
   const manager = createHealthManager({

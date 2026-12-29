@@ -6,7 +6,7 @@ import {
   parseNumber,
   toEnglishDigits,
   toPersianDigits,
-} from "../dist/digits/index.mjs";
+} from "../dist/digits/index.js";
 
 test("toEnglishDigits converts Persian and Arabic-Indic digits only", () => {
   assert.equal(

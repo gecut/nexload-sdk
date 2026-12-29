@@ -1,12 +1,12 @@
-import { toEnglishDigits, toPersianDigits } from "../digits";
+import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
 import {
   type InputValue,
   toInputString,
   type Validation,
-} from "../shared/validation";
-import { stripInvisible } from "../text";
-import { type BankId, CARD_BINS, SHEBA_CODES } from "./banks";
-export * from "./banks";
+} from "../shared/validation.js";
+import { stripInvisible } from "../text/index.js";
+import { type BankId, CARD_BINS, SHEBA_CODES } from "./banks.js";
+export * from "./banks.js";
 export type CardErrorReason = "empty" | "invalid_format" | "invalid_checksum";
 export type ShebaErrorReason = CardErrorReason;
 export const CARD_ERROR_MESSAGES_FA: Readonly<Record<CardErrorReason, string>> =

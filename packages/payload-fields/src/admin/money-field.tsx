@@ -7,10 +7,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { convertMoney, money } from "@nexload-sdk/persian/money";
 
-import { t } from "../i18n/messages";
-import { UNREADABLE_ENTRY } from "../internal/unreadable-entry";
-import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money/format-money";
-import { toShownAmount } from "./_shown-amount";
+import { t } from "../i18n/messages.js";
+import { UNREADABLE_ENTRY } from "../internal/unreadable-entry.js";
+import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money/format-money.js";
+import { toShownAmount } from "./_shown-amount.js";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
 export const MoneyFieldComponent = ({ field, path: providedPath, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => {

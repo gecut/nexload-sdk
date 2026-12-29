@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { cp, rm } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers';
+import { URL } from 'node:url';
 
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 
@@ -9,7 +10,7 @@ import {
   afterCommitPlugin,
   isAfterCommitInstalled,
   runAfterCommit,
-} from '../dist/index.mjs';
+} from '../dist/index.js';
 
 function fakePayload() {
   const calls = [];
@@ -374,15 +375,20 @@ test('throwing logger does not reject commit', async () => {
   assert.deepEqual(ran, ['b']);
 });
 
-test('esm and cjs builds share installation', async () => {
-  const require = createRequire(import.meta.url);
-  const { runAfterCommit: cjsRunAfterCommit } = require('../dist/index.cjs');
+test('two installed copies share installation', async () => {
+  const root = new URL('../', import.meta.url);
+  const copy = new URL('node_modules/.cache/copies/shared-installation/', root);
+  await rm(copy, { recursive: true, force: true });
+  await cp(new URL('dist', root), new URL('dist', copy), { recursive: true });
+  await cp(new URL('package.json', root), new URL('package.json', copy));
+  const second = await import(new URL('dist/index.js', copy));
+  assert.notEqual(second.runAfterCommit, runAfterCommit);
 
   const { payload } = fakePayload();
   await init(payload);
 
   const ran = [];
-  cjsRunAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+  second.runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
     ran.push('a');
   });
 

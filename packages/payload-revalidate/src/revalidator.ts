@@ -12,7 +12,7 @@ import type {
 
 import { logger, type Logger } from "@nexload-sdk/logger";
 
-import type { BatchMeta } from "./batch";
+import type { BatchMeta } from "./batch.js";
 import type {
   Ctx,
   PathTarget,
@@ -21,17 +21,17 @@ import type {
   Rules,
   Targets,
   Transport,
-} from "./types";
+} from "./types.js";
 
-import { createBatcher } from "./batch";
-import { createSender } from "./sender";
+import { createBatcher } from "./batch.js";
+import { createSender } from "./sender.js";
 import {
   defaultIsPublic,
   type MainReader,
   type PublishedVersionsReader,
   resolveSnapshots,
-} from "./visibility";
-import { chunkBatch, normalizeTargets, REVALIDATE_ENDPOINT } from "./wire";
+} from "./visibility.js";
+import { chunkBatch, normalizeTargets, REVALIDATE_ENDPOINT } from "./wire.js";
 
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_RETRIES = 2;

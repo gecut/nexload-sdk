@@ -20,11 +20,11 @@ import {
   HEALTH_ERROR_CODES
 } from "@nexload-sdk/healthcheck";
 
-import type { ContainerResourceOptions } from "./cgroup";
+import type { ContainerResourceOptions } from "./cgroup.js";
 
-import { readContainerResourceSnapshot } from "./cgroup";
+import { readContainerResourceSnapshot } from "./cgroup.js";
 
-export * from "./cgroup";
+export * from "./cgroup.js";
 
 function finitePositive (value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0

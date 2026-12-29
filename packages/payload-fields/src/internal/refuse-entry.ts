@@ -1,7 +1,7 @@
 import type { FieldHookArgs } from "payload";
 
-import { t } from "../i18n/messages";
-import { entryLabel } from "./entry-label";
+import { t } from "../i18n/messages.js";
+import { entryLabel } from "./entry-label.js";
 
 /**
  * Stops a save from a `beforeValidate` hook, with the answer that a failed validation gives.

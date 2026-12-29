@@ -3,8 +3,8 @@ import {
   formatJalali,
   toValidDate,
   type ZoneOptions,
-} from "../date";
-import { toPersianDigits } from "../digits";
+} from "../date/index.js";
+import { toPersianDigits } from "../digits/index.js";
 export function formatRelativeTime(
   date: DateInput | null | undefined,
   options: ZoneOptions & { now?: DateInput; digits?: "persian" | "latin" } = {},

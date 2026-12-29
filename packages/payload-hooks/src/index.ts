@@ -1,5 +1,5 @@
-export * from "./after-commit";
+export * from "./after-commit.js";
 
-export * from "./audit-plugin";
+export * from "./audit-plugin.js";
 
-export * from "./log-operation";
+export * from "./log-operation.js";

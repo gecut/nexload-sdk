@@ -10,7 +10,7 @@ import {
   SIGNATURE_HEADER,
   TIMESTAMP_HEADER,
   verifyRevalidateRequest,
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 
 async function startTestServer(handler) {
   const requests = [];

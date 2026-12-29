@@ -9,7 +9,7 @@ import {
   isSafeTag,
   normalizePath,
   normalizeTargets,
-} from "../dist/wire.mjs";
+} from "../dist/wire.js";
 
 test("isSafeTag accepts valid ASCII and Persian tags and rejects invalid ones", () => {
   assert.equal(isSafeTag("products"), true);

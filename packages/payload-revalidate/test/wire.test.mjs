@@ -12,7 +12,7 @@ import {
   TIMESTAMP_WINDOW_SECONDS,
   signRevalidateRequest,
   verifyRevalidateRequest,
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 
 const require = createRequire(import.meta.url);
 
@@ -222,7 +222,7 @@ test("rejects malformed input without throwing", () => {
   );
 });
 
-test("CJS bundle exports signRevalidateRequest", () => {
-  const cjs = require("../dist/index.cjs");
-  assert.equal(typeof cjs.signRevalidateRequest, "function");
+test("require() loads the package and gives signRevalidateRequest", () => {
+  const required = require("../dist/index.js");
+  assert.equal(required.signRevalidateRequest, signRevalidateRequest);
 });

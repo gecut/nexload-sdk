@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { findProvince, IRAN_PROVINCES } from "../dist/geo/index.mjs";
-import { formatRelativeTime } from "../dist/relative/index.mjs";
+import { findProvince, IRAN_PROVINCES } from "../dist/geo/index.js";
+import { formatRelativeTime } from "../dist/relative/index.js";
 
 const now = new Date("2025-09-24T10:30:00Z");
 test("relative past and future", () => {

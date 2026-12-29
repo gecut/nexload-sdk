@@ -2,10 +2,10 @@ import type {
   HealthCheckDefinition,
   HealthMetrics,
   HealthScope
-} from "./core/types";
+} from "./core/types.js";
 
-import { defineHealthCheck } from "./core/define";
-import { HEALTH_ERROR_CODES } from "./core/errors";
+import { defineHealthCheck } from "./core/define.js";
+import { HEALTH_ERROR_CODES } from "./core/errors.js";
 
 export interface HttpCheckOptions {
   scopes?: readonly HealthScope[]

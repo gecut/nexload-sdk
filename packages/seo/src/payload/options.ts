@@ -1,6 +1,6 @@
 import type { CollectionConfig, Config, Field, GlobalConfig } from "payload";
 
-import { assertSiteUrl } from "../url";
+import { assertSiteUrl } from "../url.js";
 
 type GlobalAccess = NonNullable<GlobalConfig["access"]>;
 

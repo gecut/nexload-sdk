@@ -3,18 +3,18 @@ import type { DateField, Field, RowField, TextField } from "payload";
 import { parseJalaliDate, TEHRAN_TIME_ZONE, toValidDate } from "@nexload-sdk/persian/date";
 import { toEnglishDigits } from "@nexload-sdk/persian/digits";
 
-import type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date";
-import type { JalaliPickerAppearance } from "./picker-types";
+import type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date.js";
+import type { JalaliPickerAppearance } from "./picker-types.js";
 
-import { t } from "../i18n/messages";
-import { convertEntry } from "../internal/convert-entry";
-import { assertProtected } from "../internal/protect";
-import { refuseEntry } from "../internal/refuse-entry";
-import { formatJalaliDate } from "./format-date";
-import { toStoredJalaliInstant } from "./stored-instant";
+import { t } from "../i18n/messages.js";
+import { convertEntry } from "../internal/convert-entry.js";
+import { assertProtected } from "../internal/protect.js";
+import { refuseEntry } from "../internal/refuse-entry.js";
+import { formatJalaliDate } from "./format-date.js";
+import { toStoredJalaliInstant } from "./stored-instant.js";
 
-export type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date";
-export type { JalaliPickerAppearance } from "./picker-types";
+export type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date.js";
+export type { JalaliPickerAppearance } from "./picker-types.js";
 export type JalaliDateFieldOptions = {
   name: string
   pickerAppearance?: JalaliPickerAppearance

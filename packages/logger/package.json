@@ -33,18 +33,16 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "browser": "./dist/index.browser.mjs",
-      "edge-light": "./dist/index.browser.mjs",
-      "worker": "./dist/index.browser.mjs",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs",
-      "default": "./dist/index.mjs"
+      "browser": "./dist/index.browser.js",
+      "edge-light": "./dist/index.browser.js",
+      "worker": "./dist/index.browser.js",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",
-      "import": "./dist/testing.mjs",
-      "require": "./dist/testing.cjs",
-      "default": "./dist/testing.mjs"
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
     }
   },
   "files": [

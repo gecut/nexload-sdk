@@ -10,7 +10,7 @@ import {
   startOfJalaliMonth,
   startOfJalaliYear,
   toValidDate,
-} from "../dist/date/index.mjs";
+} from "../dist/date/index.js";
 
 const at = "2025-09-24T10:30:05Z"; // 1404/07/02 14:00:05 Tehran, Wednesday
 test("ISO fractional seconds are truncated to milliseconds", () => {

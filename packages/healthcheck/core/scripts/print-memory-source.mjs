@@ -1,4 +1,4 @@
-import { MemoryHealthCheck } from "../dist/index.mjs";
+import { MemoryHealthCheck } from "../dist/index.js";
 
 const check = new MemoryHealthCheck();
 const result = await check.run();

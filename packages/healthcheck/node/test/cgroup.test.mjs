@@ -6,7 +6,7 @@ import test from "node:test";
 import {
   parseCpuList,
   readContainerResourceSnapshot
-} from "../dist/index.mjs";
+} from "../dist/index.js";
 
 test("parseCpuList counts ranges", () => {
   assert.equal(parseCpuList("0-3,6"), 5);

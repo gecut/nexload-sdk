@@ -1,4 +1,4 @@
-import { toSearchKey } from "../text";
+import { toSearchKey } from "../text/index.js";
 export const IRAN_PROVINCES = [
   { code: "tehran", nameFa: "تهران", nameEn: "Tehran" },
   { code: "alborz", nameFa: "البرز", nameEn: "Alborz" },

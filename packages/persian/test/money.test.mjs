@@ -6,7 +6,7 @@ import {
   formatMoney,
   money,
   parseMoney,
-} from "../dist/money/index.mjs";
+} from "../dist/money/index.js";
 
 test("money guards safe integers", () => {
   assert.deepEqual(money(1000, "IRT"), { amount: 1000, unit: "IRT" });

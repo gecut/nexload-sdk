@@ -3,9 +3,9 @@ import type {
   Revalidator,
   RevalidatorOptions,
   WireBatch,
-} from "./types";
+} from "./types.js";
 
-import { createRevalidatorWith } from "./revalidator";
+import { createRevalidatorWith } from "./revalidator.js";
 
 /**
  * Creates an in-memory test revalidator that records dispatched batches.

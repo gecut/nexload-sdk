@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { importCopy } from "./copies.mjs";
+
 test("getPayloadLoggerConfig tracks accepted configuration and isolates returned options", async () => {
-  const { configureLogger, getPayloadLoggerConfig } = await import("../dist/index.mjs?pino-bridge");
+  const { configureLogger, getPayloadLoggerConfig } = await importCopy("pino-bridge");
   const destination = capture().destination;
   assert.equal(getPayloadLoggerConfig().destination, undefined);
 
@@ -36,7 +38,7 @@ test("getPayloadLoggerConfig tracks accepted configuration and isolates returned
 });
 
 const createTestLogger = async (options) => {
-  const testing = await import("../dist/testing.mjs");
+  const testing = await import("../dist/testing.js");
 
   return testing.createTestLogger(options);
 };
@@ -103,7 +105,7 @@ test("child adds bindings", async () => {
 
 test("configureLogger returns a proxy that serializes Error-first calls", async () => {
   delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
-  const { configureLogger } = await import("../dist/index.mjs?configured-error");
+  const { configureLogger } = await importCopy("configured-error");
   const output = capture();
   const configured = configureLogger({ service: "test", destination: output.destination });
 
@@ -114,7 +116,7 @@ test("configureLogger returns a proxy that serializes Error-first calls", async 
 
 test("configureLogger result child follows later forced reconfigure", async () => {
   delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
-  const { configureLogger } = await import("../dist/index.mjs?configured-child");
+  const { configureLogger } = await importCopy("configured-child");
   const first = capture();
   const second = capture();
   const child = configureLogger({ service: "first", destination: first.destination })
@@ -132,7 +134,7 @@ test("configureLogger result child follows later forced reconfigure", async () =
 
 test("configureLogger twice keeps the first config and warns once", async () => {
   delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
-  const { configureLogger, logger } = await import("../dist/index.mjs?once");
+  const { configureLogger, logger } = await importCopy("once");
   const first = capture();
   const second = capture();
 
@@ -157,7 +159,7 @@ test("configureLogger twice keeps the first config and warns once", async () => 
 
 test("module-level children follow configuration and forced replacements", async () => {
   delete globalThis[Symbol.for("@nexload-sdk/logger/state")];
-  const { configureLogger, logger } = await import("../dist/index.mjs?early");
+  const { configureLogger, logger } = await importCopy("early");
   const early = logger.child({ m: 1 }).child({ nested: true });
   const first = capture();
   const second = capture();
@@ -191,7 +193,7 @@ test("module-level children follow configuration and forced replacements", async
 });
 
 test("default export is the same proxy as named logger", async () => {
-  const { default: defaultLogger, logger } = await import("../dist/index.mjs");
+  const { default: defaultLogger, logger } = await import("../dist/index.js");
 
   assert.equal(defaultLogger, logger);
 });

@@ -9,9 +9,9 @@ import {
   validatePostalCode,
 } from "@nexload-sdk/persian/identity";
 
-import type { FieldOptions } from "../common";
+import type { FieldOptions } from "../common/index.js";
 
-import { createValidatedTextField } from "../internal/validated-text";
+import { createValidatedTextField } from "../internal/validated-text.js";
 
 export type NationalCodeFieldOptions = FieldOptions;
 

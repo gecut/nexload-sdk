@@ -1,7 +1,7 @@
 import type {
   HealthReport,
   RedactionPolicy
-} from "./types";
+} from "./types.js";
 
 const DEFAULT_REDACTION: RedactionPolicy = {
   redactSecrets: true,

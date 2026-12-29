@@ -1,4 +1,4 @@
-import type { LogBindings } from "./types";
+import type { LogBindings } from "./types.js";
 
 export const isBrowser = true;
 

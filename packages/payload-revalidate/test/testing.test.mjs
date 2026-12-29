@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createTestRevalidator } from "../dist/testing.mjs";
+import { createTestRevalidator } from "../dist/testing.js";
 
 test("createTestRevalidator works without url, records send(), and clears calls", async () => {
   const { revalidator, calls, clear } = createTestRevalidator();

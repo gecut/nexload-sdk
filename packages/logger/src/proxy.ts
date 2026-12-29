@@ -1,6 +1,6 @@
-import type { LogBindings, Logger, LogLevel } from "./types";
+import type { LogBindings, Logger, LogLevel } from "./types.js";
 
-import { getActiveLogger } from "./config";
+import { getActiveLogger } from "./config.js";
 
 export function createProxy(bindings?: LogBindings): Logger {
   let root: ReturnType<typeof getActiveLogger> | undefined;

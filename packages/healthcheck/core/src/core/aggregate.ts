@@ -2,7 +2,7 @@ import type {
   HealthCheckResult,
   HealthStatus,
   HealthSummary
-} from "./types";
+} from "./types.js";
 
 export function summarizeChecks (results: readonly HealthCheckResult[]): HealthSummary {
   return {

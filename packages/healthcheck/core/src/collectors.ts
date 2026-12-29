@@ -2,9 +2,9 @@ import type {
   HealthMetric,
   HealthScope,
   MetricCollectorDefinition
-} from "./core/types";
+} from "./core/types.js";
 
-import { defineMetricCollector } from "./core/define";
+import { defineMetricCollector } from "./core/define.js";
 
 export function runtimeMetricsCollector (options: { scopes?: readonly HealthScope[] } = {}): MetricCollectorDefinition<"runtime.metrics"> {
   return defineMetricCollector({

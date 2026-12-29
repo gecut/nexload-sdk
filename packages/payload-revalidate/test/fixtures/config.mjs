@@ -1,6 +1,6 @@
 import { buildConfig } from "payload";
 
-import { createRevalidator } from "../../dist/index.mjs";
+import { createRevalidator } from "../../dist/index.js";
 
 export async function createFixtureConfig({
   db,

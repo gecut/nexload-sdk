@@ -7,7 +7,7 @@ import { DefaultCell } from "@payloadcms/ui";
 import { formatCardNumber, formatSheba } from "@nexload-sdk/persian/bank";
 import { formatIranMobile } from "@nexload-sdk/persian/mobile";
 
-import type { ValidatedTextKind } from "../internal/validated-text";
+import type { ValidatedTextKind } from "../internal/validated-text.js";
 
 export const FormattedCell = ({ kind, ...props }: DefaultCellComponentProps & { kind: ValidatedTextKind }) => {
   const { cellData, } = props;

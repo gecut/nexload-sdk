@@ -4,10 +4,10 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { logger } from "@nexload-sdk/logger";
 
-import type { SeoDocument, SeoImage, SeoSite } from "../types";
+import type { SeoDocument, SeoImage, SeoSite } from "../types.js";
 
-import { canonicalUrlOf, tryAbsoluteUrl } from "../url";
-import { buildJsonLd } from "./graph";
+import { canonicalUrlOf, tryAbsoluteUrl } from "../url.js";
+import { buildJsonLd } from "./graph.js";
 
 type ResolvedOgImage = {
   url: string;

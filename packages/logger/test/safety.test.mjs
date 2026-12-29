@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { configureLogger, logger } from '../dist/index.mjs';
-import { createTestLogger } from '../dist/testing.mjs';
+import { configureLogger, logger } from '../dist/index.js';
+import { createTestLogger } from '../dist/testing.js';
 
 test('redacts defaults and headers but pins documented two-level limit', () => {
   const { logger: log, entries } = createTestLogger();

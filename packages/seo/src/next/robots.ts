@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import type { SeoSite } from "../types";
+import type { SeoSite } from "../types.js";
 
 const SEARCH_AGENTS = ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"] as const;
 const TRAINING_AGENTS = [

@@ -4,9 +4,9 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { logger } from "@nexload-sdk/logger";
 
-import type { SeoDocument, SeoSite } from "../types";
+import type { SeoDocument, SeoSite } from "../types.js";
 
-import { canonicalUrlOf, encodePath, isSelfCanonical, tryAbsoluteUrl } from "../url";
+import { canonicalUrlOf, encodePath, isSelfCanonical, tryAbsoluteUrl } from "../url.js";
 
 const MAX_PAGES = 1000;
 const SIZE_WARNING_THRESHOLD = 45000;

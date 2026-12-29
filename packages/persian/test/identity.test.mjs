@@ -10,7 +10,7 @@ import {
   validateLegalId,
   validateNationalCode,
   validatePostalCode,
-} from "../dist/identity/index.mjs";
+} from "../dist/identity/index.js";
 
 test("national code", () => {
   assert.equal(normalizeNationalCode("۰۴۹۹-۳۷۰-۸۹۹"), "0499370899");

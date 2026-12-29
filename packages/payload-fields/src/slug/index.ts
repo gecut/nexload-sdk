@@ -2,8 +2,8 @@ import type { CheckboxField, FieldHook, TextField, TextFieldSingleValidation } f
 
 import { text } from "payload/shared";
 
-import { assertProtected } from "../internal/protect";
-import { formatSlugHook, type SlugFollowRule } from "./format-slug";
+import { assertProtected } from "../internal/protect.js";
+import { formatSlugHook, type SlugFollowRule } from "./format-slug.js";
 
 export type SlugFieldOptions = {
   unique?: boolean
@@ -103,4 +103,4 @@ export function slugField (options: SlugFieldOptions = {}): SlugFieldResult {
   ];
 }
 
-export * from "./format-slug";
+export * from "./format-slug.js";

@@ -4,9 +4,9 @@ import type {
   SeoSettingsDoc,
   SeoSite,
   SeoUploadValue,
-} from "./types";
+} from "./types.js";
 
-import { assertSiteUrl } from "./url";
+import { assertSiteUrl } from "./url.js";
 
 const VALID_AI_POLICIES = new Set<SeoAiCrawlerPolicy>([
   "allow-all",

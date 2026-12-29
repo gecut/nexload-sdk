@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -32,6 +32,27 @@ async function writeDeclarations(cwd) {
     // The compiler writes its diagnostics to stdout and leaves stderr empty.
     throw new Error(`TypeScript declarations failed in ${cwd}\n${error.stdout ?? ""}${error.stderr ?? ""}`, { cause: error });
   }
+}
+
+/**
+ * Rejects when a declaration imports a relative path without an extension. A bundler finds such a file, but under
+ * NodeNext every type behind it is lost, and a consumer with `skipLibCheck` sees no error.
+ */
+async function checkDeclarations(cwd, outdir) {
+  const ts = createRequire(path.join(cwd, "package.json"))("typescript");
+  const files = await readdir(path.join(cwd, outdir), { recursive: true });
+  const problems = [];
+
+  for (const file of files.filter((name) => name.endsWith(".d.ts")).sort()) {
+    const text = await readFile(path.join(cwd, outdir, file), "utf8");
+    for (const { fileName } of ts.preProcessFile(text).importedFiles) {
+      if (/^\.\.?(?:\/|$)/.test(fileName) && !/\.(?:[cm]?js|json|css)$/.test(fileName)) {
+        problems.push(`${path.posix.join(outdir, file)}: "${fileName}" has no file extension`);
+      }
+    }
+  }
+
+  if (problems.length > 0) throw new Error(`Declarations do not resolve under NodeNext in ${cwd}\n${problems.join("\n")}`);
 }
 
 /**
@@ -73,33 +94,5 @@ export async function buildPackage({ entryPoints, cwd = process.cwd(), outdir = 
   }
 
   await writeDeclarations(cwd);
-}
-
-/** Builds a package that still ships CommonJS next to ESM. New packages use `buildPackage`. */
-export function createBundler(entryFile = "src/index.ts", outDir = "dist", baseDir = process.cwd(), esbuildOptions = {}) {
-  async function build() {
-    const { banner, external } = await readPackage(baseDir);
-    const options = {
-      entryPoints: [entryFile].flat(),
-      outdir: outDir,
-      bundle: true,
-      platform: "node",
-      sourcemap: true,
-      external,
-      banner,
-      ...esbuildOptions,
-    };
-
-    await rm(outDir, { recursive: true, force: true });
-    await esbuild.build({ ...options, format: "esm", outExtension: { ".js": ".mjs" }, target: "esnext" });
-    await esbuild.build({ ...options, format: "cjs", outExtension: { ".js": ".cjs" }, target: "node16" });
-    await writeDeclarations(baseDir);
-  }
-
-  return () => {
-    build().catch((error) => {
-      console.error(error);
-      process.exit(1);
-    });
-  };
+  await checkDeclarations(cwd, outdir);
 }

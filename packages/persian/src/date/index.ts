@@ -1,12 +1,12 @@
-import { toEnglishDigits, toPersianDigits } from "../digits";
+import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
 import {
   type CalendarDate,
   gregorianToJalali,
   isValidJalaliDate,
   jalaliMonthLength,
   jalaliToGregorian,
-} from "./calendar";
-export * from "./calendar";
+} from "./calendar.js";
+export * from "./calendar.js";
 export const TEHRAN_TIME_ZONE = "Asia/Tehran";
 export const JALALI_MONTH_NAMES_FA = [
   "فروردین",

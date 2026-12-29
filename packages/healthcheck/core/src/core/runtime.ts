@@ -2,7 +2,7 @@ import type {
   RuntimeAdapter,
   RuntimeIdentity,
   RuntimeMemorySnapshot
-} from "./types";
+} from "./types.js";
 
 type ProcessLike = {
   version?: string

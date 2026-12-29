@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { defaultIsPublic, resolveSnapshots } from "../dist/visibility.mjs";
+import { defaultIsPublic, resolveSnapshots } from "../dist/visibility.js";
 
 function makeReadMain(result) {
   let calls = 0;

@@ -7,13 +7,13 @@ import type {
   RevalidatorOptions,
   Transport,
   WireBatch,
-} from "./types";
+} from "./types.js";
 
 import {
   SIGNATURE_HEADER,
   signRevalidateRequest,
   TIMESTAMP_HEADER,
-} from "./wire";
+} from "./wire.js";
 
 export type SenderOptions = Required<
   Pick<RevalidatorOptions, "endpoint" | "timeoutMs" | "retries">

@@ -1,6 +1,6 @@
-import type { SeoDocument, SeoEntity, SeoSourceDoc } from "./types";
+import type { SeoDocument, SeoEntity, SeoSourceDoc } from "./types.js";
 
-import { mapUpload } from "./site";
+import { mapUpload } from "./site.js";
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;

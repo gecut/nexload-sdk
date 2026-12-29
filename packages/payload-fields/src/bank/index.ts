@@ -7,9 +7,9 @@ import {
   validateSheba,
 } from "@nexload-sdk/persian/bank";
 
-import type { FieldOptions } from "../common";
+import type { FieldOptions } from "../common/index.js";
 
-import { createValidatedTextField } from "../internal/validated-text";
+import { createValidatedTextField } from "../internal/validated-text.js";
 
 export type BankCardFieldOptions = FieldOptions;
 

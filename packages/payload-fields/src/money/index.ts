@@ -4,13 +4,13 @@ import { number } from "payload/shared";
 
 import { parseNumber } from "@nexload-sdk/persian/digits";
 
-import type { MoneyCurrency, MoneyDisplayOptions } from "./format-money";
+import type { MoneyCurrency, MoneyDisplayOptions } from "./format-money.js";
 
-import { t } from "../i18n/messages";
-import { convertEntry } from "../internal/convert-entry";
-import { assertProtected } from "../internal/protect";
-import { refuseEntry } from "../internal/refuse-entry";
-import { resolveCurrency } from "./format-money";
+import { t } from "../i18n/messages.js";
+import { convertEntry } from "../internal/convert-entry.js";
+import { assertProtected } from "../internal/protect.js";
+import { refuseEntry } from "../internal/refuse-entry.js";
+import { resolveCurrency } from "./format-money.js";
 
 export type MoneyFieldOptions = {
   name: string
@@ -108,4 +108,4 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
   } as NumberField;
 }
 
-export * from "./format-money";
+export * from "./format-money.js";

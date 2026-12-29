@@ -11,10 +11,10 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { logger } from "@nexload-sdk/logger";
 
-import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options";
+import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options.js";
 
-import { toRedirectKey } from "../url";
-import { writeRedirect } from "./redirects";
+import { toRedirectKey } from "../url.js";
+import { writeRedirect } from "./redirects.js";
 
 let defaultLogger: Logger | undefined;
 
