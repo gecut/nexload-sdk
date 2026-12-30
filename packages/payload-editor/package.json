@@ -54,6 +54,7 @@
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/next": "catalog:",
     "@payloadcms/richtext-lexical": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

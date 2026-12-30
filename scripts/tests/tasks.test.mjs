@@ -5,11 +5,14 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { parse } from "yaml";
+
 import { apiPackages } from "../../apps/docs/scripts/api-packages.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const readJson = (file) => JSON.parse(readFileSync(path.join(root, file), "utf8"));
 const { tasks } = readJson("turbo.json");
+const workflows = Object.fromEntries(["test", "docs"].map((name) => [name, parse(readFileSync(path.join(root, `.github/workflows/${name}.yml`), "utf8"))]));
 
 function listFiles(dir) {
   return readdirSync(path.join(root, dir), { withFileTypes: true })
@@ -63,6 +66,32 @@ function packingScripts({ file: manifest, scripts = {} }) {
     .map(([script]) => script);
 }
 
+/** The Postgres URLs that the test files of the packages read. */
+function readPostgresUrls() {
+  const suites = files.filter((file) => /\/tests?\/.*\.[cm]?[jt]s$/u.test(file));
+
+  return [...new Set(suites.flatMap((file) => readFileSync(path.join(root, file), "utf8").match(/\b[A-Z][A-Z_]*_POSTGRES_URL\b/gu) ?? []))];
+}
+
+const isTurboRun = ({ run = "" }) => /\bturbo run\b/u.test(run);
+
+/** The task names and the filters of each `turbo run` step of a job. */
+function turboRuns({ steps = [] }) {
+  return steps.filter(isTurboRun).map(({ run }) => {
+    const words = run.slice(run.indexOf("turbo run") + "turbo run".length).trim().split(/\s+/u);
+
+    return { filters: words.filter((word) => word.startsWith("--filter")), scripts: words.filter((word) => !word.startsWith("-")) };
+  });
+}
+
+/** The rows of a matrix, without the ones that a plain `exclude` entry takes out. An entry with an expression depends on the event. */
+function matrixRows({ exclude = [], ...axes }) {
+  const rows = Object.entries(axes).reduce((all, [name, values]) => all.flatMap((row) => values.map((value) => ({ ...row, [name]: value }))), [{}]);
+  const plain = exclude.filter((entry) => !JSON.stringify(entry).includes("${{"));
+
+  return rows.filter((row) => !plain.some((entry) => Object.entries(entry).every(([name, value]) => row[name] === value)));
+}
+
 test("no test script builds", () => {
   assert.ok(testScripts.length > 0);
 
@@ -82,8 +111,7 @@ test("every test script has a turbo task that depends on build", () => {
 });
 
 test("every Postgres URL that a suite reads reaches it through turbo", () => {
-  const suites = files.filter((file) => /\/tests?\/.*\.[cm]?[jt]s$/u.test(file));
-  const urls = [...new Set(suites.flatMap((file) => readFileSync(path.join(root, file), "utf8").match(/\b[A-Z][A-Z_]*_POSTGRES_URL\b/gu) ?? []))];
+  const urls = readPostgresUrls();
 
   assert.ok(urls.length > 0);
 
@@ -195,4 +223,85 @@ test("a test that boots Payload turns the type generator off", () => {
 
   assert.ok(configs.length > 0);
   assert.deepEqual(configs.filter(({ config }) => !config.includes("autoGenerate: false")).map(({ file }) => file), []);
+});
+
+test("CI runs every test script through turbo", () => {
+  const runs = Object.values(workflows.test.jobs).flatMap(turboRuns);
+  const run = new Set(runs.flatMap(({ scripts }) => scripts));
+
+  assert.deepEqual([...new Set(testScripts.map(({ script }) => script))].filter((script) => !run.has(script)), []);
+  // A suite waits for the build of every app that no filter takes out, and the docs have a workflow of their own.
+  // Any other filter could leave a package out.
+  assert.deepEqual(runs.filter(({ filters }) => !["--filter='!docs'", "--filter='!./apps/*'"].includes(filters.join(" "))), []);
+});
+
+test("CI gives every suite that reads a Postgres URL a database", () => {
+  const { env, services } = workflows.test.jobs.integration;
+  const { env: account, image } = services.postgres;
+
+  assert.match(image, /^postgres:\d+$/u);
+
+  // Some suites skip without their URL, so a missing one would go unseen.
+  for (const url of readPostgresUrls()) {
+    assert.equal(env[url], `postgres://${account.POSTGRES_USER}:${account.POSTGRES_PASSWORD}@127.0.0.1:5432/${account.POSTGRES_DB}`, url);
+  }
+});
+
+test("payment and sms run the same integration files on both databases", () => {
+  for (const name of ["@nexload-sdk/payment", "@nexload-sdk/sms"]) {
+    const { scripts } = manifests.find((manifest) => manifest.name === name);
+    const filesOf = (script) => scripts[script]?.split(" ").filter((word) => word.endsWith(".mjs"));
+
+    assert.ok(filesOf("test:integration").length > 0, name);
+    assert.deepEqual(filesOf("test:postgres"), filesOf("test:integration"), name);
+    assert.match(scripts["test:postgres"], /^NEXLOAD_TEST_DB=postgres /u, name);
+  }
+});
+
+test("CI covers both Node versions, the lowest Payload peer and the latest Payload", () => {
+  const { integration, unit } = workflows.test.jobs;
+  const [, floor] = /^>=(\S+)/u.exec(manifests.find(({ name }) => name === "@nexload-sdk/payment").peerDependencies.payload);
+
+  assert.deepEqual(unit.strategy.matrix.node, [22, 24]);
+  assert.deepEqual(matrixRows(integration.strategy.matrix), [
+    { node: 22, payload: "locked" },
+    { node: 22, payload: floor },
+    { node: 24, payload: "locked" },
+    { node: 24, payload: "latest" },
+  ]);
+
+  // The latest Payload can break at any time, so it never fails a pull request.
+  const conditions = integration.strategy.matrix.exclude.filter(({ payload }) => String(payload).includes("${{"));
+
+  assert.deepEqual(conditions, [{ payload: "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'none' || 'latest' }}" }]);
+  assert.ok("workflow_dispatch" in workflows.test.on);
+  assert.equal(workflows.test.on.schedule.length, 1);
+});
+
+test("every CI job has a time limit", () => {
+  const jobs = Object.entries(workflows).flatMap(([workflow, { jobs: all }]) => Object.entries(all).map(([name, job]) => ({ id: `${workflow} ${name}`, limit: job["timeout-minutes"] })));
+
+  assert.deepEqual(jobs.filter(({ limit }) => !(limit > 0)).map(({ id }) => id), []);
+});
+
+test("every CI job that runs turbo restores its cache first", () => {
+  const jobs = Object.entries(workflows).flatMap(([workflow, { jobs: all }]) => Object.entries(all).map(([name, job]) => ({ id: `${workflow} ${name}`, job, name })))
+    .filter(({ job }) => job.steps.some(isTurboRun));
+
+  assert.deepEqual(jobs.map(({ id }) => id), ["test unit", "test integration", "test consumer", "docs validate"]);
+
+  for (const { id, job, name } of jobs) {
+    const position = job.steps.findIndex(({ uses, with: inputs }) => uses?.startsWith("actions/cache@") && inputs.path === ".turbo/cache");
+
+    assert.ok(position >= 0 && position < job.steps.findIndex(isTurboRun), id);
+
+    const { key, "restore-keys": prefix } = job.steps[position].with;
+    const node = job.steps.find(({ uses }) => uses?.startsWith("actions/setup-node@")).with["node-version"];
+
+    // Turbo does not hash the version of Node. Of jobs that share a key, only the first one saves its results.
+    assert.ok(prefix.includes(`-node${node}-`), `${id}: Node in ${prefix}`);
+    assert.ok(prefix.includes(`-${name}-`), `${id}: job in ${prefix}`);
+    for (const axis of Object.keys(job.strategy?.matrix ?? {}).filter((word) => word !== "exclude")) assert.ok(prefix.includes(`\${{ matrix.${axis} }}`), `${id}: ${axis} in ${prefix}`);
+    assert.equal(key, `${prefix.trim()}\${{ github.sha }}`, id);
+  }
 });

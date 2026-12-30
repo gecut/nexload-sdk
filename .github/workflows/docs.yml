@@ -13,6 +13,7 @@ on:
       - "README.md"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "turbo.json"
   push:
     branches: [main]
     paths:
@@ -26,6 +27,7 @@ on:
       - "README.md"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "turbo.json"
   workflow_dispatch:
     inputs:
       deploy:
@@ -36,6 +38,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # Each run saves what it restored and what it added, so old results have to leave.
+  TURBO_CACHE_MAX_AGE: 14d
 
 jobs:
   validate:
@@ -62,6 +68,13 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
+
+      - name: Restore the turbo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-node22-validate-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-node22-validate-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
