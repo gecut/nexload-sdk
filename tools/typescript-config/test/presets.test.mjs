@@ -68,17 +68,22 @@ for (const { version, tsc } of compilers) {
         assert.equal(status, 0, output);
         assert.match(output, new RegExp(`^${directory}/src/index\\.ts$`, "m"));
       });
+    }
 
-      test(`${name}: a project that only extends the preset skips generated and installed files`, () => {
-        const wrong = 'export const wrong: number = "text";\n';
+    // The presets include only src, so their `exclude` matters once a project sets a wider include. The project also
+    // sets its own outDir, because without an `exclude` TypeScript skips the outDir by itself. next is not here: it
+    // has no dist, and TypeScript leaves node_modules out of a `**` include by itself.
+    for (const name of ["node", "react", "vite"]) {
+      test(`${name}: a project with its own wide include still skips its dist`, () => {
         const directory = createProject({
-          config: { extends: preset(name) },
-          // A Next app has no dist: its preset takes every folder of the app.
-          files: { "src/index.ts": answer, "node_modules/other/index.ts": wrong, ...(name === "next" ? {} : { "dist/old.ts": wrong }) },
+          config: { extends: preset(name), include: ["**/*.ts"], compilerOptions: { rootDir: ".", outDir: "build", noEmit: true } },
+          files: { "src/index.ts": answer, "test/index.test.ts": answer, "dist/old.ts": 'export const wrong: number = "text";\n' },
         });
 
-        const { status, output } = compile(tsc, directory);
+        const { status, output } = compile(tsc, directory, "--listFiles");
         assert.equal(status, 0, output);
+        const own = output.split("\n").filter((file) => file.startsWith(`${directory}/`)).map((file) => path.relative(directory, file));
+        assert.deepEqual(own.toSorted(), ["src/index.ts", "test/index.test.ts"]);
       });
     }
 
