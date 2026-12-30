@@ -71,7 +71,11 @@ async function auditConfig({ audit, auditWithoutDrafts, db, steps }) {
         fields: [{ name: "name", type: "text", required: true }],
       },
     ],
-    globals: [{ slug: "settings", fields: [title], versions }],
+    globals: ["settings", "banner"].map((slug) => ({
+      slug,
+      fields: [title],
+      versions,
+    })),
     plugins: [
       afterCommitPlugin({ logger: createTestLogger().logger }),
       auditPlugin({
@@ -298,6 +302,8 @@ async function runAuditCases(t, { db, dialect, dropDb }) {
         ["a second draft", false, saveDoc(draft)],
         // The hooks cannot tell it from a draft save.
         ["an unpublish after drafts", false, saveDoc(unpublish)],
+        // Payload reads a global that was never saved as a draft.
+        ["a first draft of a global", false, saveGlobal({ ...draft, slug: "banner" })],
         ["a publish of a global", true, saveGlobal(publish)],
         ["a draft over a published global", true, saveGlobal(draft)],
         ["an autosave of a global", false, saveGlobal(autosave)],

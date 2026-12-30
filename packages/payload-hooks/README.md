@@ -229,7 +229,7 @@ import { auditPlugin } from "@nexload-sdk/payload-hooks";
 export const audit = auditPlugin({ skipDrafts: true });
 ```
 
-A new document, a publish, a draft over a published document, and a move into or out of the trash are still logged. An unpublish is left out when draft saves came between it and the last publish, because Payload gives its hooks the same arguments as for a draft save. Keep the default when you need every unpublish.
+A new document, a publish, a draft over a published document, and a move into or out of the trash are still logged. An unpublish is left out when draft saves came between it and the last publish, because Payload gives its hooks the same arguments as for a draft save. The first draft of a global that was never saved is left out as well, because Payload reads such a global as a draft. Keep the default when you need these entries.
 
 ### Audit entries and transactions
 
