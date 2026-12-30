@@ -430,6 +430,38 @@ test("x-trace-id forwarded from log context", async () => {
   }
 });
 
+test("a trace ID that no header can carry is left out", async () => {
+  const server = await startTestServer((_req, res) => {
+    res.writeHead(200);
+    res.end("{}");
+  });
+
+  try {
+    const { logger, entries } = createTestLogger();
+    const revalidator = createRevalidator({
+      url: server.url,
+      retries: 0,
+      logger,
+    });
+
+    for (const traceId of ["سفارش-12345", "trace\r\nx-other: 1", "trace\u0000"]) {
+      await withLogContext({ traceId }, () =>
+        revalidator.send({ tags: ["products"] }),
+      );
+    }
+
+    assert.equal(server.requests.length, 3);
+    for (const { headers } of server.requests) {
+      assert.equal("x-trace-id" in headers, false);
+      assert.equal("x-other" in headers, false);
+    }
+    // The log entries still have it.
+    assert.equal(entries[0].traceId, "سفارش-12345");
+  } finally {
+    await server.close();
+  }
+});
+
 test("flush waits for unawaited in-flight send calls", async () => {
   const server = await startTestServer(async (_req, res) => {
     await new Promise((resolve) => setTimeout(resolve, 40));

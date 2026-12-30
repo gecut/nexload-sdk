@@ -131,8 +131,9 @@ function withTrace<T>(traceId: string | undefined, fn: () => T): T {
  * so a target that many of them name is sent once.
  *
  * After a temporary error it waits, 5 s at most, and sends the other targets first. A target is given up when it is
- * `retryForMs` old and either it had more than `retries` attempts, or the web app has not answered more than `retries`
- * requests in a row since the target came. So a large change ends in time too.
+ * `retryForMs` old and had more than `retries` attempts. In an outage there is no time to try each target of a large
+ * change that often, so it is also given up when the web app has not answered for `retryForMs` since the target came,
+ * and more than `retries` requests failed in that time. With `retryForMs: 0` only the number of attempts counts.
  */
 export function createLane(options: {
   transport: Transport;
@@ -157,15 +158,27 @@ export function createLane(options: {
   let requestCount = 0;
   /** The value of `requestCount` at the last answer that was not a temporary error. */
   let answeredCount = 0;
+  /** The time of the first temporary error since that answer. */
+  let downSince: number | undefined;
 
-  function isSpent(target: Target): boolean {
-    const unanswered =
-      requestCount - Math.max(answeredCount, target.requestsBefore);
+  function isSpent({ since, attempts, requestsBefore }: Target): boolean {
+    const now = Date.now();
+
+    if (attempts > retries) {
+      return now - since >= retryForMs;
+    }
 
     return (
-      Date.now() - target.since >= retryForMs &&
-      (target.attempts > retries || unanswered > retries)
+      retryForMs > 0 &&
+      downSince !== undefined &&
+      now - Math.max(since, downSince) >= retryForMs &&
+      requestCount - Math.max(answeredCount, requestsBefore) > retries
     );
+  }
+
+  function markAnswered(): void {
+    answeredCount = requestCount;
+    downSince = undefined;
   }
 
   /** Drops the oldest targets above the bound. */
@@ -225,10 +238,12 @@ export function createLane(options: {
     }
   }
 
-  /** Puts back what a round did not deliver, and gives the targets that have no time left. */
-  function putBack(tried: Chunk, unsent: Chunk[]): Target[] {
-    // A target that came again meanwhile keeps its new place and time.
-    const isAlone = ([key, target]: [string, Target]): boolean => {
+  /**
+   * Merges the targets of a chunk that came again meanwhile into the ones that wait, which keep their new place and
+   * time. Gives the other targets.
+   */
+  function mergeIntoWaiting({ targets }: Chunk): Array<[string, Target]> {
+    return targets.filter(([key, target]) => {
       const later = waiting.get(key);
 
       if (later) {
@@ -236,9 +251,13 @@ export function createLane(options: {
       }
 
       return !later;
-    };
-    const first = unsent.flatMap(({ targets }) => targets).filter(isAlone);
-    const last = tried.targets.filter(isAlone);
+    });
+  }
+
+  /** Puts back what a round did not deliver, and gives the targets that have no time left. */
+  function putBack(tried: Chunk, unsent: Chunk[]): Target[] {
+    const first = unsent.flatMap(mergeIntoWaiting);
+    const last = mergeIntoWaiting(tried);
 
     waiting = new Map([...first, ...waiting, ...last]);
 
@@ -271,13 +290,17 @@ export function createLane(options: {
     });
   }
 
-  /** Sends all that waits, up to the first temporary error. Tells if there was one. */
-  async function runRound(): Promise<boolean> {
+  /**
+   * Sends all that waits, up to the first temporary error. Gives the time to wait before the next round, in
+   * milliseconds.
+   */
+  async function runRound(): Promise<number> {
     const chunks = toChunks(waiting);
     const delivered: Target[] = [];
-    const lost: Target[] = [];
+    // Can grow by more targets than a call can have arguments, so `push(...)` is only for those of one chunk.
+    let lost: Target[] = [];
     let failure: { error: unknown } | undefined;
-    let isInterrupted = false;
+    let pauseMs = 0;
 
     waiting = new Map();
 
@@ -285,26 +308,29 @@ export function createLane(options: {
       const outcome = await sendChunk(chunk);
 
       if (outcome.status === "retry") {
+        downSince ??= Date.now();
+
         const spent = putBack(chunk, chunks.slice(index + 1));
 
-        lost.push(...spent);
+        lost = [...lost, ...spent];
 
         if (spent.length > 0) {
           failure ??= outcome;
         }
 
-        isInterrupted = true;
+        // Without a time to wait for the web app, the pauses are the ones of `send()`.
+        pauseMs = backoffMs(
+          retryForMs > 0 ? requestCount - answeredCount : chunkAttempts(chunk),
+        );
         break;
       }
 
-      answeredCount = requestCount;
-
-      const targets = chunk.targets.map(([, target]) => target);
+      markAnswered();
 
       if (outcome.status === "sent") {
-        delivered.push(...targets);
+        delivered.push(...chunk.targets.map(([, target]) => target));
       } else {
-        lost.push(...targets);
+        lost.push(...mergeIntoWaiting(chunk).map(([, target]) => target));
         failure ??= outcome;
       }
     }
@@ -314,21 +340,24 @@ export function createLane(options: {
     logFlushed(lost, failure);
     trim();
 
-    return isInterrupted;
+    return pauseMs;
   }
 
   async function run(): Promise<void> {
-    answeredCount = requestCount;
+    markAnswered();
 
-    while (waiting.size > 0) {
-      const isInterrupted = await runRound();
+    try {
+      while (waiting.size > 0) {
+        const pauseMs = await runRound();
 
-      if (isInterrupted && waiting.size > 0) {
-        await sleep(backoffMs(requestCount - answeredCount));
+        if (pauseMs > 0 && waiting.size > 0) {
+          await sleep(pauseMs);
+        }
       }
+    } finally {
+      // Also after an unexpected error, so that the next change starts the lane again.
+      isRunning = false;
     }
-
-    isRunning = false;
   }
 
   return {

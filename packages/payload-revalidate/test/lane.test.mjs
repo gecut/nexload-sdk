@@ -208,6 +208,24 @@ test("a target that arrives late has its own 60 s", async (t) => {
   );
 });
 
+test("a large change that arrives late in an outage has its own 60 s", async (t) => {
+  const { lane, requests } = setup(t, () =>
+    Date.now() < 100_000 ? DOWN : SENT,
+  );
+
+  lane.push(change(["early"]));
+  await advance(t, 50_000, 50);
+  lane.push(change(numbered(1, 2000)));
+  await advance(t, 56_000, 50);
+  await lane.idle();
+
+  const arrived = requests
+    .filter(({ at }) => at >= 100_000)
+    .flatMap(({ batch }) => batch.tags);
+  assert.deepEqual(arrived.toSorted(), numbered(1, 2000).toSorted());
+  assert.equal(lane.givenUp, 1);
+});
+
 test("a target that a new change asks for again starts its 60 s again", async (t) => {
   const { lane, requests } = setup(t, () =>
     Date.now() < 100_000 ? DOWN : SENT,
@@ -288,19 +306,159 @@ test("a request for a target that came again meanwhile can be retried", async (t
   assert.equal(lane.givenUp, 1);
 });
 
-test("a target that comes while the web app is down has all its attempts", async (t) => {
-  const { lane, requests } = setup(t, () => DOWN, { retryForMs: 0 });
+for (const retryForMs of [0, 100]) {
+  test(`a target that comes while the web app is down has all its attempts, retryForMs ${retryForMs}`, async (t) => {
+    const { lane, requests } = setup(t, () => DOWN, { retryForMs });
 
-  lane.push(change(["early"]));
-  await advance(t, 310);
-  assert.equal(requests.length, 2);
-  lane.push(change(["late"]));
-  await advance(t, 5000);
+    lane.push(change(["early"]));
+    await advance(t, 310);
+    assert.equal(requests.length, 2);
+    lane.push(change(["late"]));
+    await advance(t, 5000);
+    await lane.idle();
+
+    const countOf = (tag) =>
+      requests.filter(({ batch }) => batch.tags.includes(tag)).length;
+    assert.deepEqual([countOf("early"), countOf("late")], [3, 3]);
+  });
+}
+
+test("a short outage after 60 s loses nothing of a large change", async (t) => {
+  // 200 requests of 500 ms, so most targets are older than 60 s before their first request.
+  const isDown = () => Date.now() >= 62_000 && Date.now() < 65_000;
+  const { entries, lane, requests } = setup(t, async () => {
+    if (isDown()) {
+      return DOWN;
+    }
+    await wait(500);
+
+    return SENT;
+  });
+
+  lane.push(change(numbered(1, 10_000)));
+  await advance(t, 115_000, 50);
   await lane.idle();
 
-  const countOf = (tag) =>
-    requests.filter(({ batch }) => batch.tags.includes(tag)).length;
-  assert.deepEqual([countOf("early"), countOf("late")], [3, 3]);
+  assert.ok(requests.filter(({ context }) => context.attempt > 1).length >= 3);
+  assert.equal(lane.givenUp, 0);
+  assert.ok(entries.every(({ level }) => level !== "error"));
+});
+
+test("an answer ends the outage that counts against targets that were never sent", async (t) => {
+  // Down for 40 s, back for 10 s, and down for 40 s again.
+  const isUp = () =>
+    (Date.now() >= 40_000 && Date.now() < 50_000) || Date.now() >= 90_000;
+  const { lane } = setup(t, async () => {
+    if (!isUp()) {
+      return DOWN;
+    }
+    await wait(500);
+
+    return SENT;
+  });
+
+  lane.push(change(numbered(1, 5000)));
+  await advance(t, 150_000, 50);
+  await lane.idle();
+
+  assert.equal(lane.givenUp, 0);
+});
+
+test("retries: 0 gives up only the request that failed after 60 s", async (t) => {
+  let failures = 0;
+  const { lane, requests } = setup(
+    t,
+    async () => {
+      if (Date.now() >= 61_000 && failures === 0) {
+        failures += 1;
+
+        return DOWN;
+      }
+      await wait(500);
+
+      return SENT;
+    },
+    { retries: 0 },
+  );
+
+  lane.push(change(numbered(1, 10_000)));
+  await advance(t, 110_000, 50);
+  await lane.idle();
+
+  assert.equal(requests.length, 200);
+  assert.equal(lane.givenUp, 50);
+});
+
+test("retries: 0 and retryForMs: 0 send each target once", async (t) => {
+  const { lane, sentTags } = setup(
+    t,
+    (_batch, number) => (number === 1 ? DOWN : SENT),
+    { retries: 0, retryForMs: 0 },
+  );
+
+  lane.push(change(numbered(1, 120)));
+  await advance(t, 1000);
+  await lane.idle();
+
+  assert.deepEqual(sentTags(), [
+    numbered(1, 50),
+    numbered(51, 100),
+    numbered(101, 120),
+  ]);
+  assert.equal(lane.givenUp, 50);
+});
+
+test("retryForMs: 0 gives each target its attempts, and the pauses stay as short as in send()", async (t) => {
+  const { lane, requests } = setup(t, () => DOWN, { retryForMs: 0 });
+
+  lane.push(change(numbered(1, 1000)));
+  // 20 requests with three attempts each: a pause of 300, 500 and 900 ms at most.
+  await advance(t, 20 * 1700, 50);
+
+  assert.equal(lane.isIdle, true);
+  assert.equal(requests.length, 60);
+  assert.equal(lane.givenUp, 1000);
+});
+
+test("a failed request of a very large change does not stop the lane", async (t) => {
+  // More targets than a function call can have arguments.
+  const { lane, requests } = setup(
+    t,
+    (_batch, number) => (number === 1 ? DOWN : SENT),
+    { retries: 0, retryForMs: 0 },
+  );
+
+  lane.push(change(numbered(1, 130_000)));
+  await advance(t, 500);
+  await lane.idle();
+  assert.equal(lane.isIdle, true);
+
+  lane.push(change(["next"]));
+  await lane.idle();
+  assert.deepEqual(requests.at(-1).batch.tags, ["next"]);
+});
+
+test("an unexpected error in a round does not stop the lane for good", async (t) => {
+  const { logger } = createTestLogger();
+  let isBroken = true;
+  const info = (...args) => {
+    if (isBroken) {
+      throw new Error("log broken");
+    }
+    logger.info(...args);
+  };
+  const { lane, requests } = setup(t, undefined, {
+    logger: Object.assign(Object.create(logger), { info }),
+  });
+
+  lane.push(change(["a"]));
+  await assert.rejects(lane.idle(), /log broken/);
+  assert.equal(lane.isIdle, true);
+
+  isBroken = false;
+  lane.push(change(["b"]));
+  await lane.idle();
+  assert.deepEqual(requests.map(({ batch }) => batch.tags), [["a"], ["b"]]);
 });
 
 test("an answer makes the next pause short again", async (t) => {
@@ -385,12 +543,19 @@ test("requests that always fail do not keep the paths behind them", async (t) =>
   assert.equal(lane.givenUp, 100);
 });
 
-for (const order of ["failed request expires", "waiting change expires"]) {
-  test(`expire survives a merge with a chunk that failed, ${order}`, async (t) => {
+const REFUSED = { status: "failed", error: new Error("refused") };
+
+for (const { outcome, order } of [DOWN, REFUSED].flatMap((outcome) =>
+  ["failed request expires", "waiting change expires"].map((order) => ({
+    outcome,
+    order,
+  })),
+)) {
+  test(`expire survives a merge with a chunk that failed, ${outcome.status}, ${order}`, async (t) => {
     const { lane, requests } = setup(t, async (_batch, number) => {
       await wait(100);
 
-      return number === 1 ? DOWN : SENT;
+      return number === 1 ? outcome : SENT;
     });
     const [first, second] =
       order === "failed request expires" ? [["a"], []] : [[], ["a"]];
@@ -405,6 +570,8 @@ for (const order of ["failed request expires", "waiting change expires"]) {
       requests.slice(1).map(({ batch }) => batch),
       [{ tags: ["a", "b"], paths: [], expire: ["a"] }],
     );
+    // The later request delivered it, so nothing is lost.
+    assert.equal(lane.givenUp, 0);
   });
 }
 

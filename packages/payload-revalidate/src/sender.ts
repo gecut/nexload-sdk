@@ -1,6 +1,6 @@
 import type { Logger } from "@nexload-sdk/logger";
 
-import { traceHeaders } from "@nexload-sdk/logger";
+import { TRACE_HEADER, traceHeaders } from "@nexload-sdk/logger";
 
 import type { RevalidatorOptions, Transport } from "./types.js";
 
@@ -31,6 +31,19 @@ export function backoffMs(attempt: number): number {
     Math.min(200 * 2 ** (attempt - 1), MAX_BACKOFF_MS) +
     Math.floor(Math.random() * 101)
   );
+}
+
+/** The characters that `fetch` accepts in the value of a header. */
+const HEADER_VALUE = /^[\t\x20-\x7E\x80-\xFF]*$/;
+
+/**
+ * Gives the trace header, or nothing when the ID cannot be a header value. `fetch` would refuse the request each time,
+ * and with it the targets of all other changes in it.
+ */
+function safeTraceHeaders(): Record<string, string> {
+  const headers = traceHeaders();
+
+  return HEADER_VALUE.test(headers[TRACE_HEADER] ?? "") ? headers : {};
 }
 
 export function sleep(ms: number): Promise<void> {
@@ -97,7 +110,7 @@ export function createSender(options: SenderOptions): Transport {
     const body = JSON.stringify(batch);
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      ...traceHeaders(),
+      ...safeTraceHeaders(),
     };
 
     if (options.secret) {
