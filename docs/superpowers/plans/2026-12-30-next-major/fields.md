@@ -482,10 +482,10 @@ export type PayloadFieldsPluginOptions = { /* as today */ jalaliDates?: boolean 
 
 | Operator | dayOnly | dayAndTime |
 | --- | --- | --- |
-| `equals`, `not_equals` | `2025-09-24T08:30:00.000Z` | `null` without a time; `1404/07/02 10:00` gives `2025-09-24T06:30:00.000Z` |
+| `equals`, `not_equals` | `2025-09-24`, which Payload compares as a whole day (the noon instant where that noon lies in another day of UTC, for example +13:00) | `null` without a time; `1404/07/02 10:00` gives `2025-09-24T06:30:00.000Z` |
 | `greater_than_equal`, `less_than` | `2025-09-23T20:30:00.000Z` | same; with a time that instant |
 | `greater_than`, `less_than_equal` | `2025-09-24T20:29:59.999Z` | same; with a time that instant |
-| `in`, `not_in` | `1404/07/02، 1404/07/03` gives both noon instants, joined with `,` | each part needs a time |
+| `in`, `not_in` | `1404/07/02، 1404/07/03` gives the noon instant of each day and the three that Payload's date input stores (12:00, 11:30 and 11:15 UTC), joined with `,` | each part needs a time |
 
 ```js
 // component, stubbed useListQuery and a DOM position
@@ -559,7 +559,7 @@ jalaliDateField sets components.Filter, except for timeOnly; an own Filter in ov
   - dates: the table of Task 2; bounds by day, month and instant;
   - slug: `null` instead of `""`; next to the suffix rule: two creates at the same moment can still collide, the unique index refuses one with a `ValidationError` at the slug, retry it;
   - search key: rebuild stored keys after the upgrade of `@nexload-sdk/persian`, once for each locale of a localized key, and only after every writer and every query service runs the new version; the B-tree limit of 2,704 bytes on Postgres (some 1,300 Persian characters), `index: false` and a `pg_trgm` index in place of it;
-  - filter and helper: usage, import map command, only top-level fields, `equals` finds the noon instant that these fields store, so use a range for timestamps and for dates written by Payload's own picker;
+  - filter and helper: usage, import map command, only top-level fields, `equals` finds the whole UTC day of a day-only field, also where Payload's own picker wrote it; `in` finds the instants that this package and that picker store, and no other time of the day; use a range for timestamps, for a converted `monthOnly` field and for imported dates;
   - CSS: the classes of this version, the cascade layer, `className`, `width`, `style`, `placeholder`; which host workarounds can go;
   - limits from "Deferred".
 - [ ] **Step 2: Write the changesets**, each break as before and after with what to do:

@@ -97,7 +97,12 @@ function convertDate (field: DateField, options: JalaliDatesOptions, fallback: J
 
   return {
     ...field,
-    admin: { ...field.admin, components: { ...components, ...hostComponents, }, },
+    admin: {
+      ...field.admin,
+      // Payload reads here whether a filter with a day means the whole day.
+      ...(own?.pickerAppearance ? { date: { ...picker, pickerAppearance: appearance, } as NonNullable<DateField["admin"]>["date"], } : {}),
+      components: { ...components, ...hostComponents, },
+    },
     hooks: { ...field.hooks, beforeValidate: [...(field.hooks?.beforeValidate ?? []), storeDateText(appearance, timeZone)], },
     custom: { ...field.custom, nexload: { ...nexload, jalaliDate: { appearance, display, timeZone, }, }, },
   };

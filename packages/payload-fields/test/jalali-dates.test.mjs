@@ -108,6 +108,9 @@ test("appearance, display and bounds come from the field and the options", () =>
   assert.deepEqual(props(chosen).display, { digits: "latin", dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tehran" });
   assert.equal(props(bounded, "Field").min, "1970-01-01T00:00:00.000Z");
   assert.equal("max" in props(bounded, "Field"), false);
+  // Payload compares a day only where the config of the field says that it is one.
+  assert.equal(chosen.admin.date.pickerAppearance, "dayAndTime");
+  assert.equal("pickerAppearance" in bounded.admin.date, false);
 });
 
 test("text from a client is stored in the time zone of the field or refused, after the hooks of the host", async () => {

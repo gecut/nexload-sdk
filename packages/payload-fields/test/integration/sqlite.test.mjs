@@ -850,7 +850,16 @@ test("the values of the list filter find the documents of a day", async (t) => {
   const payload = await getPayload({
     key: tempDir,
     config: await buildConfig({
-      collections: [{ slug: "events", fields: withJalaliDates([{ name: "at", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } }, { name: "day", type: "date" }]) }],
+      collections: [
+        { slug: "events", fields: withJalaliDates([{ name: "at", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } }, { name: "day", type: "date" }]) },
+        {
+          slug: "visits",
+          fields: withJalaliDates([
+            { name: "day", type: "date" },
+            { name: "own", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } },
+          ], { field: ({ name }) => (name === "own" ? { pickerAppearance: "dayOnly" } : undefined) }),
+        },
+      ],
       db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
       plugins: [payloadFieldsPlugin({ jalaliDates: true })],
       secret: "test-secret-must-be-at-least-32-chars-long!",
@@ -894,6 +903,24 @@ test("the values of the list filter find the documents of a day", async (t) => {
     assert.deepEqual(await find("day", "dayOnly", [["not_equals", day]]), [moments[0], moments[4]]);
     assert.deepEqual(await find("day", "dayOnly", [["greater_than_equal", day], ["less_than_equal", day]]), moments.slice(1, 4));
     assert.deepEqual(await find("day", "dayOnly", [["in", "1404/07/01، 1404/07/03"]]), [moments[0], moments[4]]);
+  });
+
+  await t.test("a whole day that the date input of Payload stored", async () => {
+    // Payload stores a day near noon in UTC, whatever the time zone of the browser is. 08:30 is the noon that this package stores.
+    const written = ["2025-09-23T12:00", "2025-09-24T08:30", "2025-09-24T11:15", "2025-09-24T11:30", "2025-09-24T12:00", "2025-09-25T11:30"].map((text) => `${text}:00.000Z`);
+    for (const value of written) await payload.create({ collection: "visits", data: { day: value, own: value } });
+
+    for (const name of ["day", "own"]) {
+      for (const [operator, expected] of [
+        ["equals", written.slice(1, 5)], ["in", written.slice(1, 5)],
+        ["not_equals", [written[0], written[5]]], ["not_in", [written[0], written[5]]],
+      ]) {
+        const { docs } = await payload.find({
+          collection: "visits", sort: "id", where: { [name]: { [operator]: toFilterValue(day, operator, { appearance: "dayOnly", timeZone: "Asia/Tehran" }) } },
+        });
+        assert.deepEqual(docs.map((doc) => doc[name]), expected, `${name} ${operator}`);
+      }
+    }
   });
 
   await t.test("the timestamps", async () => {

@@ -16,10 +16,14 @@ const NOON = "2025-09-24T08:30:00.000Z";
 const TEN = "2025-09-24T06:30:00.000Z";
 const END = "2025-09-24T20:29:59.999Z";
 const NEXT_NOON = "2025-09-25T08:30:00.000Z";
+const DAY = "2025-09-24";
+const NEXT_DAY = "2025-09-25";
+/** The instants that this package and the date input of Payload store for a day. */
+const storedOn = (day) => ["08:30", "12:00", "11:30", "11:15"].map((time) => `${day}T${time}:00.000Z`).join();
 
 test("the value of a day follows the operator", () => {
   for (const [operators, day, moment, momentWithTime] of [
-    [["equals", "not_equals"], NOON, null, TEN],
+    [["equals", "not_equals"], DAY, null, TEN],
     [["greater_than_equal", "less_than"], START, START, TEN],
     [["greater_than", "less_than_equal"], END, END, TEN],
   ]) {
@@ -33,11 +37,21 @@ test("the value of a day follows the operator", () => {
   for (const text of ["1404/07", "1404/13/01", "tomorrow", "1404/07/02،"]) assert.equal(read(text, "equals"), null, text);
 });
 
-test("a list holds one value for each day", () => {
+test("a day is the instant of the field where noon lies in another day of UTC", () => {
+  const noon = (timeZone, operator) => toFilterValue("1404/07/02", operator, { appearance: "dayOnly", timeZone });
+  for (const operator of ["equals", "in"]) assert.equal(noon("Pacific/Kiritimati", operator), "2025-09-23T22:00:00.000Z");
+  assert.equal(noon("America/New_York", "equals"), DAY);
+  assert.equal(noon("UTC", "in"), `${DAY}T12:00:00.000Z,${DAY}T11:30:00.000Z,${DAY}T11:15:00.000Z`);
+  // Only a whole day is found by its name.
+  assert.equal(read("1404/07/02", "equals", "monthOnly"), "2025-09-23T08:30:00.000Z");
+});
+
+test("a list holds the instants of each day", () => {
   for (const operator of ["in", "not_in"]) {
     for (const separator of ["، ", ",", " , "]) {
-      assert.equal(read(`1404/07/02${separator}1404/07/03`, operator), `${NOON},${NEXT_NOON}`);
+      assert.equal(read(`1404/07/02${separator}1404/07/03`, operator), `${storedOn(DAY)},${storedOn(NEXT_DAY)}`);
     }
+    assert.equal(read("1404/07/02، 1404-7-2", operator), storedOn(DAY), "a day that is written twice");
     assert.equal(read("1404/07/02، 1404/07", operator), null);
     assert.equal(read("1404/07/02 10:00، 1404/07/03 12:00", operator, "dayAndTime"), `${TEN},${NEXT_NOON}`);
     assert.equal(read("1404/07/02 10:00، 1404/07/03", operator, "dayAndTime"), null);
@@ -103,7 +117,7 @@ test("a typed day filters the list, and unreadable text does not", async () => {
   assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
 
   type(view, "1404/7/2");
-  assert.deepEqual(view.state.queries, [one("equals", NOON)]);
+  assert.deepEqual(view.state.queries, [one("equals", DAY)]);
   assert.deepEqual([input(view).value, input(view)["aria-invalid"]], ["1404/7/2", false]);
   input(view).onBlur();
   assert.equal(input(view).value, "1404/07/02");
@@ -147,7 +161,7 @@ test("the short forms of a query in a link are read as Payload shows them", asyn
     assert.equal(input(view).value, "1404/07/02");
     assert.deepEqual(view.state.queries, []);
     type(view, "1404/07/03");
-    assert.deepEqual(view.state.queries[0].or[place[0]].and[place[1]], condition("equals", NEXT_NOON));
+    assert.deepEqual(view.state.queries[0].or[place[0]].and[place[1]], condition("equals", NEXT_DAY));
   }
 });
 
@@ -162,6 +176,7 @@ test("a value of the query is shown as Jalali text", async () => {
     ["equals", TEN, "dayAndTime", "1404/07/02 10:00"],
     ["in", `${NOON},${NEXT_NOON}`, "dayOnly", "1404/07/02, 1404/07/03"],
     ["in", [NOON, NEXT_NOON], "dayOnly", "1404/07/02, 1404/07/03"],
+    ["in", `${storedOn(DAY)},${storedOn(NEXT_DAY)}`, "dayOnly", "1404/07/02, 1404/07/03"],
   ]) {
     const view = await mountFilter(one(operator, value), { appearance });
     assert.equal(input(view).value, text, `${operator} ${value}`);
@@ -184,7 +199,7 @@ test("a new operator uses the right edge of the same day", async () => {
     const view = await mountFilter(one("equals", first));
     type(view, "1404/07/02");
     view.all();
-    for (const [operator, value] of [["greater_than_equal", START], ["less_than_equal", END], ["equals", NOON], ["in", NOON]]) {
+    for (const [operator, value] of [["greater_than_equal", START], ["less_than_equal", END], ["equals", DAY], ["in", storedOn(DAY)]]) {
       for (const written of new Set([undefined, first])) {
         const writes = view.state.queries.length;
         changeOperator(view, operator, written);
@@ -258,8 +273,38 @@ test("another condition that moves to the place of the filter keeps its own valu
     view.all();
     changeOperator(view, "equals", stale);
     assert.equal(input(view).value, "1404/07/03", stale);
-    assert.deepEqual(valueOf(view), { equals: NEXT_NOON });
+    assert.deepEqual(valueOf(view), { equals: NEXT_DAY });
   }
+});
+
+test("a new `or` group keeps the text of the condition before it", async () => {
+  const add = (view) => { view.state.query = { ...view.state.query, where: { or: [...view.state.query.where.or, { and: [condition("equals", undefined, "title")] }] } }; };
+
+  for (const [text, message] of [["1404/07/02", "date.time"], ["1404/0", "date.invalid"]]) {
+    const view = await mountFilter(one("equals"), { appearance: "dayAndTime" });
+    type(view, text);
+    view.all();
+    document.activeElement = {};
+    document.dispatchEvent(new Event("focusout"));
+    await new Promise((resolve) => { setTimeout(resolve); });
+    add(view);
+    assert.equal(input(view).value, text);
+    assert.deepEqual(alerts(view), [messages.fa[message]]);
+    assert.deepEqual(view.state.queries, []);
+    // The filter still follows its condition.
+    type(view, "1404/07/02 10:00");
+    assert.deepEqual(valueOf(view), { equals: TEN });
+    add(view);
+    assert.equal(input(view).value, "1404/07/02 10:00");
+    assert.equal(view.state.queries.length, 1);
+  }
+
+  // Another query with more groups has its own value.
+  const view = await mountFilter(one("equals"));
+  type(view, "1404/07/02");
+  view.all();
+  view.state.query = { where: { or: [{ and: [condition("equals", NEXT_DAY)] }, { and: [condition("equals", "x", "title")] }] } };
+  assert.equal(input(view).value, "1404/07/03");
 });
 
 test("the text of another field is gone", async () => {
@@ -270,7 +315,7 @@ test("the text of another field is gone", async () => {
   view.state.query = { where: { or: [{ and: [condition("equals", undefined, "endsAt")] }] } };
   assert.equal(input(view).value, "");
   type(view, "1404/07/03");
-  assert.deepEqual(view.state.query.where, { or: [{ and: [condition("equals", NEXT_NOON, "endsAt")] }] });
+  assert.deepEqual(view.state.query.where, { or: [{ and: [condition("equals", NEXT_DAY, "endsAt")] }] });
 });
 
 test("`exists` has a choice in place of a date", async () => {
@@ -313,11 +358,16 @@ test("a day of the calendar goes into the text", async () => {
     view.find(DayPicker).props.onSelect(day, day, {}, { detail: 1 });
   };
   for (const [operator, before, appearance, text, value] of [
-    ["equals", "", "dayOnly", "1404/07/03", NEXT_NOON],
+    ["equals", "", "dayOnly", "1404/07/03", NEXT_DAY],
     ["greater_than_equal", "1404/07/02 10:00", "dayAndTime", "1404/07/03 10:00", "2025-09-25T06:30:00.000Z"],
     ["less_than", "", "dayAndTime", "1404/07/03", END.replace("20:29:59.999", "20:30:00.000")],
-    ["in", "1404/07/02", "dayOnly", "1404/07/02, 1404/07/03", `${NOON},${NEXT_NOON}`],
-    ["in", "1404/07/02, 14", "dayOnly", "1404/07/02, 1404/07/03", `${NOON},${NEXT_NOON}`],
+    ["in", "1404/07/02", "dayOnly", "1404/07/02, 1404/07/03", `${storedOn(DAY)},${storedOn(NEXT_DAY)}`],
+    ["in", "1404/07/02, 14", "dayOnly", "1404/07/02, 1404/07/03", `${storedOn(DAY)},${storedOn(NEXT_DAY)}`],
+    // The day is in the list already.
+    ["in", "1404/07/02, 1404/7/3", "dayOnly", "1404/07/02, 1404/7/3", `${storedOn(DAY)},${storedOn(NEXT_DAY)}`],
+    ["not_in", "1404/07/03, 14", "dayOnly", "1404/07/03", storedOn(NEXT_DAY)],
+    // The same day with another time is another moment, and the person still has to write that time.
+    ["in", "1404/07/03 10:00", "dayAndTime", "1404/07/03 10:00, 1404/07/03", "2025-09-25T06:30:00.000Z"],
   ]) {
     const view = await mountFilter(one(operator), { appearance });
     if (before) type(view, before);
