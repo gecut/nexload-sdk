@@ -9,6 +9,7 @@ export async function createAfterCommitConfig({
   db,
   logger,
   failAfterRegister = false,
+  plugins = [],
 }) {
   const ran = [];
 
@@ -50,7 +51,7 @@ export async function createAfterCommitConfig({
     typescript: { autoGenerate: false },
     db,
     collections: [orders],
-    plugins: [afterCommitPlugin({ logger })],
+    plugins: [afterCommitPlugin({ logger }), ...plugins],
   });
 
   return { config, ran };

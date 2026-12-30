@@ -43,7 +43,7 @@ Audit logs identifiers and counts, not bodies, emails, or tokens; read auditing 
 ```mermaid
 flowchart LR
   P["persianPlugin (i18n + Tehran TZ)"] --> L["payloadLoggerPlugin (config.logger)"]
-  L --> C["afterCommitPlugin (onInit)"]
+  L --> C["afterCommitPlugin (config.db)"]
   C --> F["payloadFieldsPlugin (order: 900)"]
   F --> A["auditPlugin (order: 1000)"]
 ```

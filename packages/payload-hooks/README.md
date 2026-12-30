@@ -116,7 +116,8 @@ Keep callbacks short—enqueue background work rather than sending network reque
 - **Nested calls during flush:** A `runAfterCommit` call made from inside a running callback with the same `req` (same transaction ID) joins the active flush in order for a new key, or replaces a not-yet-started key in place, and is awaited before `commitTransaction` resolves. Re-registering a key that already started during the same flush is ignored. A nested call without a transaction runs on the next microtask. Use the original `req` inside a callback only to register more callbacks: for new writes, create a fresh request (or omit `req`), because `req.transactionID` still names the committed transaction until the flush ends and a write that reuses it is not rolled back on failure.
 - **Registration during commit:** A registration for `id` made while the adapter is still committing joins the same queue; it runs if the commit succeeds and is dropped if it fails.
 - **Rollback, commit error, or destroy:** `rollbackTransaction(id)` and a throwing `commitTransaction(id)` drop all callbacks for `id` (commit rethrows its error). `db.destroy()` clears all pending callbacks for that Payload instance and stops any flush in progress after its current callback.
-- **One installation per instance:** Listing `afterCommitPlugin()` more than once installs it once; the first installation's `logger` is used.
+- **When it installs:** The plugin wraps `config.db.init`, so it is active from the moment Payload creates its database adapter. Scripts and migrations that start Payload with `disableOnInit`, and plugins that write in their `onInit`, can use it. When a plugin listed later replaces `config.db`, it installs in `onInit` instead.
+- **One installation per instance:** Listing `afterCommitPlugin()` more than once installs it once; the `logger` of the plugin listed first is used.
 - **Safe runner:** Each callback runs inside `try { await fn(); }`. Failures are logged at `error` level with event `payload-hooks.after_commit.callback_failed` and `{ event, key, err }` (never document data or callback arguments) and never reject the commit.
 
 ### Filtering collections
@@ -161,10 +162,10 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 | --- | --- | --- |
 | `auditPlugin` | `function` | Payload plugin that attaches identifier-only audit hooks at order `1000` |
 | `afterCommitPlugin` | `function` | Payload plugin that wraps transaction lifecycle to run `runAfterCommit` callbacks after commit |
-| `isAfterCommitInstalled` | `function` | `isAfterCommitInstalled(payload)` returns `true` once `afterCommitPlugin()` ran `onInit` for that Payload instance; lets other packages choose commit-exact behaviour without throwing |
+| `isAfterCommitInstalled` | `function` | `isAfterCommitInstalled(payload)` returns `true` from the moment Payload creates its database adapter with `afterCommitPlugin()` in the config; lets other packages choose commit-exact behaviour without throwing |
 | `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
 | `AfterCommitCallback` | `type` | `() => void \| Promise<void>` |
-| `AfterCommitPluginOptions` | `type` | Configuration options for `afterCommitPlugin` (`{ logger?: Pick<Logger, "error"> }`) |
+| `AfterCommitPluginOptions` | `type` | Configuration options for `afterCommitPlugin` (`{ logger?: Pick<Logger, "error" \| "warn"> }`) |
 | `AUDIT_PLUGIN_ORDER` | `const` | Plugin execution order (`1000`) |
 | `AuditPluginOptions` | `type` | Configuration options for `auditPlugin` |
 | `AuditOperation` | `type` | `"create" \| "update" \| "delete" \| "read" \| "auth"` |

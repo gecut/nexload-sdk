@@ -521,3 +521,108 @@ test('isAfterCommitInstalled reports whether the plugin ran onInit for a payload
 
   assert.equal(isAfterCommitInstalled(payload), true);
 });
+
+// Payload calls `config.db.init` before it sets `payload.db`.
+function bootConfig() {
+  const { payload: stub, calls } = fakePayload();
+  const payload = {};
+  const built = {
+    db: { name: 'fake', defaultIDType: 'number', allowIDOnCreate: true, init: () => stub.db },
+  };
+
+  return { built, calls, payload };
+}
+
+test('installs when Payload creates the adapter, before onInit', async () => {
+  const { built, calls, payload } = bootConfig();
+  const config = afterCommitPlugin()(built);
+
+  assert.equal(isAfterCommitInstalled(payload), false);
+  const db = config.db.init({ payload });
+  assert.equal(payload.db, undefined);
+  assert.equal(isAfterCommitInstalled(payload), true);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+  assert.deepEqual(ran, []);
+  await db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+  assert.deepEqual(calls, [['commit', 'tx1']]);
+});
+
+test('onInit after the adapter was created does not install again', async () => {
+  const { built, calls, payload } = bootConfig();
+  const config = afterCommitPlugin()(built);
+  payload.db = config.db.init({ payload });
+  const { commitTransaction } = payload.db;
+  await config.onInit(payload);
+  assert.equal(payload.db.commitTransaction, commitTransaction);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+  assert.deepEqual(calls, [['commit', 'tx1']]);
+});
+
+test('keeps the other properties of config.db', () => {
+  const { built } = bootConfig();
+  const original = { ...built.db };
+  const { init: wrapped, ...rest } = afterCommitPlugin()(built).db;
+
+  assert.deepEqual(rest, { name: 'fake', defaultIDType: 'number', allowIDOnCreate: true });
+  assert.notEqual(wrapped, original.init);
+  assert.deepEqual(built.db, original, 'the incoming config is not changed');
+});
+
+test('adds no db to a config without one', () => {
+  assert.equal('db' in afterCommitPlugin()({}), false);
+});
+
+test('the first-listed plugin gives the logger', async () => {
+  const first = createTestLogger();
+  const second = createTestLogger();
+  const { built, payload } = bootConfig();
+  const config = afterCommitPlugin({ logger: second.logger })(
+    afterCommitPlugin({ logger: first.logger })(built),
+  );
+  payload.db = config.db.init({ payload });
+  await config.onInit(payload);
+
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    throw new Error('boom');
+  });
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(
+    first.entries.map(({ event, key }) => ({ event, key })),
+    [{ event: 'payload-hooks.after_commit.callback_failed', key: 'a' }],
+  );
+  assert.deepEqual(second.entries, []);
+});
+
+test('onInit installs when a later plugin replaced config.db', async () => {
+  const { built, payload } = bootConfig();
+  const replacement = fakePayload().payload.db;
+  const config = {
+    ...afterCommitPlugin()(built),
+    db: { name: 'other', init: () => replacement },
+  };
+  payload.db = config.db.init({ payload });
+  assert.equal(isAfterCommitInstalled(payload), false);
+
+  await config.onInit(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+  await payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, ['a']);
+});
