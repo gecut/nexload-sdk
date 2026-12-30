@@ -372,6 +372,24 @@ test("a finished native SDK call does not keep the process alive", () => {
   assert.ok(elapsed < 25_000, `the process ran for ${elapsed}ms`);
 });
 
+test("the timeout can depend on the operation", async () => {
+  const slowFetch = (_url, { signal }) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(answer()), 200);
+
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+  const client = createClient({
+    fetch: slowFetch,
+    timeout: (request) => request.operation?.name === "files.upload" ? 10_000 : 20,
+  });
+
+  assert.deepEqual(await client.files.upload(), { id: "a" });
+  await assert.rejects(client.files.read(), { code: "TIMEOUT", message: "The request timed out after 20ms." });
+});
+
 test("a timeout that a timer cannot hold is refused", () => {
   assert.throws(() => timeoutPlugin({ timeout: 2 ** 31 }), {
     message: "Timeout must not exceed 2147483647ms.",
@@ -379,6 +397,27 @@ test("a timeout that a timer cannot hold is refused", () => {
   });
   assert.equal(timeoutPlugin({ timeout: 2 ** 31 - 1 }).name, "timeout");
 });
+
+for (const [value, message] of [
+  [0, "Timeout must be a positive finite integer."],
+  [Number.NaN, "Timeout must be a positive finite integer."],
+  [undefined, "Timeout must be a positive finite integer."],
+  [2 ** 31, "Timeout must not exceed 2147483647ms."],
+]) {
+  test(`a timeout function that returns ${value} fails the call and nothing is sent`, async () => {
+    let sent = 0;
+    const client = createClient({
+      fetch: async () => {
+        sent += 1;
+        return answer();
+      },
+      timeout: () => value,
+    });
+
+    await assert.rejects(client.files.read(), { message, name: "TypeError" });
+    assert.equal(sent, 0);
+  });
+}
 
 test("a plugin learns the end of an operation call, its body included", async () => {
   const events = [];

@@ -196,6 +196,11 @@ void testSafe;
 
 // 5. Plugins (./plugins/timeout and ./client)
 const plugin: CMSClientPlugin = timeoutPlugin({ timeout: 5000 });
+const perOperationTimeout: CMSClientPlugin = timeoutPlugin({
+  timeout: (request) => request.operation?.name === "files.upload" ? 30_000 : 5000,
+});
+// @ts-expect-error a timeout function returns milliseconds
+timeoutPlugin({ timeout: () => "5s" });
 const customPlugin: CMSClientPlugin = defineClientPlugin({
   name: "custom",
   wrapTransport: (next) => (req) => {
@@ -204,7 +209,7 @@ const customPlugin: CMSClientPlugin = defineClientPlugin({
     return next(req);
   },
 });
-void [plugin, customPlugin];
+void [plugin, perOperationTimeout, customPlugin];
 
 // 6. Server endpoints (./server)
 const assertDefaultMaxBodyBytes: Exact<typeof DEFAULT_MAX_BODY_BYTES, 1_048_576> = true;

@@ -1,3 +1,5 @@
+import type { CMSClientTransportRequest } from "../../transport/types.js";
+
 import { defineClientPlugin } from "../define-client-plugin.js";
 import { CMSClientTimeoutError } from "./cms-client-timeout-error.js";
 import { startDeadline } from "./deadline.js";
@@ -6,17 +8,25 @@ import { startDeadline } from "./deadline.js";
 const MAX_TIMEOUT = 2_147_483_647;
 
 export interface TimeoutPluginOptions {
-  /** Milliseconds for the whole call, its body included. */
-  timeout: number
+  /** Milliseconds for the whole call, its body included. A function chooses them for each request. */
+  timeout: number | ((request: CMSClientTransportRequest) => number)
 }
 
 export function timeoutPlugin (options: TimeoutPluginOptions) {
-  const { timeout, } = options;
-  assertTimeout(timeout);
+  const { timeout: configured, } = options;
+
+  if (typeof configured !== "function") {
+    assertTimeout(configured);
+  }
 
   return defineClientPlugin({
     name: "timeout",
     wrapTransport: (next) => async (request) => {
+      const timeout = typeof configured === "function"
+        ? configured(request)
+        : configured;
+      assertTimeout(timeout);
+
       const deadline = startDeadline(
         timeout, request.init.signal
       );
