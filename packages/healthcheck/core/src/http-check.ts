@@ -81,7 +81,10 @@ async function bodyError (
   }
 }
 
-/** An unread body keeps its connection until garbage collection. */
+/**
+ * An unread body keeps its connection until garbage collection. Do not await this: when something else
+ * holds a clone of the response, the cancel ends only after that clone is read or cancelled too.
+ */
 async function dropBody (response: Response): Promise<void> {
   try {
     await response.body?.cancel();
@@ -127,7 +130,7 @@ export function httpCheck (
         if (!isExpectedStatus(
           status, options.expectedStatus
         )) {
-          await dropBody(response);
+          void dropBody(response);
 
           return result(
             latencyMs, status, null, {
@@ -138,7 +141,7 @@ export function httpCheck (
         }
 
         if (!options.validateBody) {
-          await dropBody(response);
+          void dropBody(response);
 
           return result(
             latencyMs, status, null

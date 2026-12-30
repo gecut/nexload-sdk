@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import dns from "node:dns";
+import { Resolver } from "node:dns/promises";
 import { getEventListeners } from "node:events";
 import net from "node:net";
 import test from "node:test";
@@ -128,6 +129,20 @@ test("dnsCheck counts the records of the servers that the app has set", async (t
   assert.equal(result.metrics.records, 1);
   assert.ok(result.metrics.latencyMs >= 0);
   assert.equal(queries(), 1);
+});
+
+test("dnsCheck copies the servers only when the app has changed them", async (t) => {
+  // A copy loses the zone of a link-local server such as fe80::1%eth0.
+  const copies = t.mock.method(Resolver.prototype, "setServers");
+  t.mock.method(Resolver.prototype, "resolve", async () => ["127.0.0.1"]);
+  const check = dnsCheck("dns", { hostname: "db.test" });
+
+  assert.equal((await probe(check)).status, "ok");
+  assert.equal(copies.mock.callCount(), 0);
+
+  const { address } = await useDnsServer(t, "a");
+  assert.equal((await probe(check)).status, "ok");
+  assert.deepEqual(copies.mock.calls.map((call) => call.arguments), [[[address]]]);
 });
 
 test("dnsCheck reports an unknown name", async (t) => {

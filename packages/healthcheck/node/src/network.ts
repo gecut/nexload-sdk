@@ -135,7 +135,11 @@ async function resolveRecords (
 
   // A new resolver knows the servers of the system, not those that the app has set. `dns.setServers`
   // replaces the functions of the module object, so an imported `getServers` would give the old ones.
-  resolver.setServers(dns.getServers());
+  const servers = dns.getServers();
+
+  // `getServers` leaves out the zone of a link-local address, so servers of the system are not copied.
+  if (servers.join() !== resolver.getServers().join()) resolver.setServers(servers);
+
   signal.addEventListener(
     "abort", cancel, { once: true, }
   );

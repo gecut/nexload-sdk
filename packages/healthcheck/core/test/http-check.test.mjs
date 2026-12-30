@@ -51,6 +51,43 @@ for (const status of [200, 503]) {
   });
 }
 
+for (const status of [200, 503]) {
+  test(`the verdict does not wait for another reader of the answer, status ${status}`, async (t) => {
+    const { url } = await serve(t, answer(status, "ok"));
+    const { fetch } = globalThis;
+    const clones = [];
+    // Tools that record or cache answers keep a clone. The other half of the body then never ends its cancel.
+    t.mock.method(globalThis, "fetch", async (...args) => {
+      const response = await fetch(...args);
+      clones.push(response.clone());
+
+      return response;
+    });
+
+    const result = await probe(url, { timeoutMs: 500 });
+    assert.equal(result.timedOut, false);
+    assert.equal(result.status, status === 200 ? "ok" : "unhealthy");
+    assert.equal(result.error?.code, status === 200 ? undefined : "HTTP_STATUS_MISMATCH");
+    assert.equal(result.metrics.statusCode, status);
+    assert.deepEqual(await Promise.all(clones.map((clone) => clone.text())), ["ok"], "the clone stays readable");
+  });
+}
+
+test("a body that cannot be cancelled does not change the verdict", async (t) => {
+  const { url } = await serve(t, answer(200, "ok"));
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", async (...args) => {
+    const response = await fetch(...args);
+    // The cancel of a locked body rejects.
+    response.body.getReader();
+
+    return response;
+  });
+  const result = await probe(url);
+  assert.equal(result.status, "ok");
+  assert.equal(result.metrics.statusCode, 200);
+});
+
 test("the expected status can be a number, a list or a range", async (t) => {
   const { url } = await serve(t, (request, response) => {
     response.writeHead(Number(request.url.slice(1))).end();
