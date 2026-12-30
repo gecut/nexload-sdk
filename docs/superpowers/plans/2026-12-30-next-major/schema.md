@@ -357,6 +357,8 @@ Finding critic-schema-editor-local-brands, both packages.
 - Produces: keys `Symbol.for("@nexload-sdk/payload-schema/entity-binding@1")`, `…/field-seed@1`, `…/PayloadSchemaError`, `Symbol.for("@nexload-sdk/payload-editor/preset@1")`, `…/PayloadEditorConfigError`. The number is the format version: raise it when an older copy cannot read the object.
 - `isPayloadEditorConfigError(error: unknown, code?: PayloadEditorConfigErrorCode): error is PayloadEditorConfigError`, exported.
 - `EditorPreset` is branded with the string key `readonly "~payloadEditorPreset": true` instead of a `unique symbol`, so the types of two copies fit. The key exists only in the type.
+- The markers of relationships and containers in the types of `payload-schema` are string keys too (`"~relationship"`, `"~container"`), and `payloadFields` takes an entity without its `schema` method. Without both, TypeScript refuses an entity of another version of the package, or types its relationships as `unknown`. `tests/types/second-copy.ts` pins this with `src` and `dist` as the two copies.
+- The error classes keep a normal `instanceof` for their subclasses. The message for a value that is not a field definition ends with the same sentence about the major version.
 
 - [ ] **Step 1: Write the failing tests.** Copy `dist` and `package.json` to `node_modules/.cache/second-copy-<pid>/` of the package, import it from there, remove it in `after`.
   - `payloadFields` of copy A compiles an entity of copy B; `defineEntity` of A accepts a field of B; `isPayloadSchemaError` and `instanceof PayloadSchemaError` of A accept an error of B, with and without a code; a plain `Error` with the same `name` and `code` is refused.
@@ -422,6 +424,7 @@ Finding schema-17 and the documentation half of schema-2.
   - `payload-schema`, limits of the reports: a field that has an `admin.condition` on itself or on a container around it, a field in a block of a rich text and a field with a replaced `validate` are refused one at a time, not together with the others, and the label is the one of the field alone (`D`, not `Group > D`). A stored wrong value in such a field does not block a write that leaves a draft behind; publishing refuses it.
   - `payload-schema`, drafts: a value that the column cannot hold is not refused at its path in a draft. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path. The changeset row about drafts names this too.
   - `payload-editor`: `translations`, with the rule that every editor of one config needs the same value; `lexical`; `isPayloadEditorConfigError`; the undefined preset.
+  - Both packages: an entity, field, preset or error of a second installed copy with the same format version is accepted.
 - [ ] **Step 3: Write the changesets**, with one before and after for every row:
 
 | Break | Before | After |
