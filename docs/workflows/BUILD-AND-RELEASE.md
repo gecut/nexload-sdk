@@ -121,7 +121,7 @@ Runs on pushes to `main`, on pull requests, by hand, and every Monday. Every job
 
 `scripts/ci/set-payload-version.mjs` writes the other Payload version into the catalog. The suites read ten variables: `PAYLOAD_DB_POSTGRES_URL`, `PAYLOAD_FIELDS_POSTGRES_URL`, `PAYLOAD_HOOKS_POSTGRES_URL`, `PAYLOAD_OPERATIONS_POSTGRES_URL`, `PAYLOAD_PRESET_POSTGRES_URL`, `PAYLOAD_REVALIDATE_POSTGRES_URL`, `PAYLOAD_SCHEMA_POSTGRES_URL`, `PAYMENT_POSTGRES_URL`, `SEO_POSTGRES_URL` and `SMS_POSTGRES_URL`. All of them may name the same database.
 
-`payload-fields` and `seo` have fewer cases on Postgres than on SQLite. All other suites run every case on both.
+Every suite runs its cases on both databases.
 
 **`consumer` (Node 22)** packs `payload-editor` and `payload-schema` and installs them in a new project: `test:consumer` with the versions of the repository, `test:compat` with the lowest peers, and on Mondays or by hand `test:compat:latest`.
 

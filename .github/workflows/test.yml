@@ -46,6 +46,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
+      # Some suites run the built packages on Bun as well, and skip that case without it.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
       - name: Restore the turbo cache
         uses: actions/cache@v4
         with:
@@ -137,6 +143,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
+      # Some suites run the built packages on Bun as well, and skip that case without it.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
       - name: Restore the turbo cache
         uses: actions/cache@v4
         with:
@@ -154,7 +166,6 @@ jobs:
           node scripts/ci/set-payload-version.mjs ${{ matrix.payload }}
           pnpm install --no-frozen-lockfile
 
-      # payload-fields and seo have fewer cases on Postgres than on SQLite. All other suites run every case on both.
       - name: Test on SQLite and Postgres
         run: pnpm exec turbo run test:sqlite test:integration test:postgres --filter='!./apps/*' --concurrency=1
 

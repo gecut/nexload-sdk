@@ -78,7 +78,7 @@ packages/
 ├── logger/           -> @nexload-sdk/logger              (Configure-once structured logging)
 ├── payload-editor/   -> @nexload-sdk/payload-editor      (Payload Lexical presets and feature builder)
 ├── payload-fields/   -> @nexload-sdk/payload-fields      (Unicode slug, Jalali date, integer money, Iranian contact & identity)
-├── payload-hooks/    -> @nexload-sdk/payload-hooks       (Collection operation logging hooks and auditPlugin)
+├── payload-hooks/    -> @nexload-sdk/payload-hooks       (Audit logs, after-commit callbacks and transactions)
 ├── payload-operations/ -> @nexload-sdk/payload-operations (Typed custom operations, endpoints & SDK)
 ├── payload-preset/   -> @nexload-sdk/payload-preset      (Composed Payload plugins preset: Persian, logger, fields, audit)
 ├── payload-revalidate/ -> @nexload-sdk/payload-revalidate (Per-transaction Payload cache revalidation hooks & Next.js receiver)

@@ -90,10 +90,10 @@ function bundleConsumer(dir, contents) {
   });
 }
 
-/** True when the entry, with everything it imports, runs without a framework. */
+/** True when the entry, with everything it imports, loads without a framework. A dynamic import runs later. */
 async function runsAlone(dir, specifier) {
   const { metafile } = await bundleConsumer(dir, `export * from "${specifier}";`);
-  const external = Object.values(metafile.inputs).flatMap(({ imports }) => imports.filter((item) => item.external).map((item) => item.path));
+  const external = Object.values(metafile.inputs).flatMap(({ imports }) => imports.filter((item) => item.external && item.kind !== "dynamic-import").map((item) => item.path));
 
   return external.every((name) => !/^(?:payload|@payloadcms|next|react|react-dom)(?:\/|$)/.test(name));
 }

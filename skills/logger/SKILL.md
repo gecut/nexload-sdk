@@ -44,7 +44,8 @@ Walk these gates for every candidate log.
 | If | Write |
 | --- | --- |
 | The app starts | `info` with `event: "app.lifecycle.started"` and the release. |
-| The app shuts down or encounters a fatal condition that prevents it from continuing | `fatal` with the shutdown reason and `err` when applicable. |
+| The app shuts down in order, for example after `SIGTERM` | `info` with `event: "app.lifecycle.stopped"` and the reason. |
+| A condition ends the process | `fatal` with `err`. |
 | An inbound request finishes or propagates to the framework | One `info` summary with method, route, `durationMs`, and `outcome`; include status when known. Do not repeat `err` in the summary. |
 | An outbound provider call succeeds, will retry, or fails for the last time | `info` on success; the adapter logs `warn` per retry attempt. The final failure is logged once by whoever handles it, usually the outermost boundary, at `error` if unexpected or `warn` if handled/expected. Include safe provider metadata, `durationMs`, and `outcome`; include `attempt` on retry. |
 | A job run finishes | One `info` summary with scanned, sent, and failed counts. |
