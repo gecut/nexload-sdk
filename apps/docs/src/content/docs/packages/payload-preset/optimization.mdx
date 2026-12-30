@@ -18,7 +18,7 @@ Disable a preset option when the project registers the corresponding plugin itse
 
 ## Keep read auditing deliberate
 
-Audit read logging is off by default. The preset changes top-level configuration and does not mutate collection field definitions.
+Audit read logging is off by default. Set `audit: { skipDrafts: true }` when autosaves fill the log. The preset changes top-level configuration and does not mutate collection field definitions.
 
 ## Run in Payload configuration
 

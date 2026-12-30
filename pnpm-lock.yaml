@@ -511,6 +511,9 @@ importers:
       '@nexload-sdk/eslint-config':
         specifier: workspace:*
         version: link:../../tools/eslint-config
+      '@nexload-sdk/payload-db':
+        specifier: workspace:*
+        version: link:../payload-db
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config
@@ -599,6 +602,9 @@ importers:
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config
+      '@payloadcms/db-postgres':
+        specifier: 'catalog:'
+        version: 3.97.0(@libsql/client@0.14.0)(payload@3.97.0(graphql@16.12.0)(typescript@6.0.3))
       '@payloadcms/db-sqlite':
         specifier: 'catalog:'
         version: 3.97.0(@types/pg@8.20.0)(payload@3.97.0(graphql@16.12.0)(typescript@6.0.3))(pg@8.20.0)

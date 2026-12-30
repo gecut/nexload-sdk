@@ -10,7 +10,7 @@
         "Adds afterCommitPlugin() to plugins because no preset installs it.",
         "Calls runAfterCommit(req, key, fn) from afterChange, not a direct SMS call inside the hook.",
         "Uses a key unique per effect and document, such as sms:order:${doc.id}.",
-        "Keeps fn short: enqueue and return, no long network wait."
+        "Keeps fn short (enqueue and return), or passes { background: true } when fn sends the request itself."
       ]
     },
     {
@@ -44,6 +44,33 @@
         "Rejects registering in beforeChange because the write may still fail; registers after the write succeeded.",
         "Explains that Payload creates the implicit users collection after plugins run, so it must be declared explicitly.",
         "Keeps audit hooks log-only and does not log emails, tokens or passwords."
+      ]
+    },
+    {
+      "id": 5,
+      "category": "performance",
+      "prompt": "After each product update we call our CDN purge API in runAfterCommit. Saving one product takes two seconds, and a bulk update of 300 products takes minutes. Fix it without losing purges for saved products.",
+      "expected_output": "One background callback per transaction that purges the tags collected with transactionValue, with a fallback for writes without a transaction.",
+      "expectations": [
+        "Explains that the save waits for each callback in order unless it has { background: true }.",
+        "Collects the products with transactionValue(req, key, create) and registers one callback under the same symbol key.",
+        "Handles undefined from transactionValue by purging for that document alone.",
+        "States that at most 100 callbacks run in the background and that the commit waits above that, so nothing is dropped.",
+        "Calls flushAfterCommit(payload) before payload.destroy() in a script or shutdown handler."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "failure_diagnosis",
+      "prompt": "A bulk payload.update of 20 orders sends a customer SMS through runAfterCommit in afterChange. For one order a nested payload.create with the same req fails, and the hook catches the error. The log shows payload-hooks.after_commit.callback_dropped, some orders sent an SMS and others did not. Is this a bug?",
+      "expected_output": "Not a bug: the nested failure rolled back every order that was written before it, so their callbacks were dropped. The orders written after it were saved without a transaction and send their SMS.",
+      "expectations": [
+        "States that Payload rolls back the shared transaction when a nested operation with the same req fails, also when the hook catches the error.",
+        "States that the orders without an SMS were not saved, so dropping their callbacks is correct.",
+        "States that the orders written after the rollback were saved, each on its own, and that their callbacks run.",
+        "Does not derive which orders were saved from their position in the list, because a bulk update works on its documents at the same time.",
+        "Fixes the cause, by making the nested operation succeed, or by running it with its own request when it may fail alone.",
+        "Does not advise to send the SMS directly in the hook."
       ]
     }
   ]

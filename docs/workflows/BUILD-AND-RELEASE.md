@@ -115,9 +115,9 @@ Runs on pushes to `main`, on pull requests, by hand, and every Monday. Every job
 | 22 | 3.95.0, the lowest version of the peer range | always |
 | 24 | the latest version | Mondays and by hand |
 
-`scripts/ci/set-payload-version.mjs` writes the other Payload version into the catalog. The suites read nine variables: `PAYLOAD_DB_POSTGRES_URL`, `PAYLOAD_FIELDS_POSTGRES_URL`, `PAYLOAD_HOOKS_POSTGRES_URL`, `PAYLOAD_OPERATIONS_POSTGRES_URL`, `PAYLOAD_REVALIDATE_POSTGRES_URL`, `PAYLOAD_SCHEMA_POSTGRES_URL`, `PAYMENT_POSTGRES_URL`, `SEO_POSTGRES_URL` and `SMS_POSTGRES_URL`. All of them may name the same database.
+`scripts/ci/set-payload-version.mjs` writes the other Payload version into the catalog. The suites read ten variables: `PAYLOAD_DB_POSTGRES_URL`, `PAYLOAD_FIELDS_POSTGRES_URL`, `PAYLOAD_HOOKS_POSTGRES_URL`, `PAYLOAD_OPERATIONS_POSTGRES_URL`, `PAYLOAD_PRESET_POSTGRES_URL`, `PAYLOAD_REVALIDATE_POSTGRES_URL`, `PAYLOAD_SCHEMA_POSTGRES_URL`, `PAYMENT_POSTGRES_URL`, `SEO_POSTGRES_URL` and `SMS_POSTGRES_URL`. All of them may name the same database.
 
-`payload-db`, `payment`, `sms`, `payload-operations`, `payload-schema` and `payload-revalidate` run all their cases on SQLite and Postgres. `payload-preset` runs only on SQLite. The other packages have fewer cases on Postgres.
+`payload-fields` and `seo` have fewer cases on Postgres than on SQLite. All other suites run every case on both.
 
 **`consumer` (Node 22)** packs `payload-editor` and `payload-schema` and installs them in a new project: `test:consumer` with the versions of the repository, `test:compat` with the lowest peers, and on Mondays or by hand `test:compat:latest`.
 

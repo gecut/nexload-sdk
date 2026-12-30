@@ -30,7 +30,8 @@
     "build": "node esbuild.config.mjs",
     "lint": "eslint .",
     "test": "node --test test/*.test.mjs",
-    "test:sqlite": "node --test 'test/integration/*.test.mjs'",
+    "test:sqlite": "node --test test/integration/composition.sqlite.test.mjs",
+    "test:postgres": "node --test --test-force-exit test/integration/composition.postgres.test.mjs",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "engines": {
@@ -55,6 +56,7 @@
     "@nexload-sdk/payload-revalidate": "workspace:^",
     "@nexload-sdk/seo": "workspace:^",
     "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/db-postgres": "catalog:",
     "@payloadcms/db-sqlite": "catalog:",
     "@payloadcms/plugin-redirects": "catalog:",
     "@payloadcms/plugin-seo": "catalog:",
