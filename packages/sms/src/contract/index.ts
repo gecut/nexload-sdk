@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 import { defineCMSOperations, operation } from "@nexload-sdk/payload-operations/contract";
 

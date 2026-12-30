@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 export const MessageStatusSchema = z.enum(["queued", "claimed", "sent", "failed"]);
 
