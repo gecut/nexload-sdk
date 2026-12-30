@@ -10,6 +10,11 @@ test("price modes accept both digit sets, handle indivisible rials and reject fr
   assert.equal(evaluate("12500", "unknown"), evaluate("12500", "IRR"));
 });
 
+test("price modes read the Persian comma and refuse a misplaced one", () => {
+  assert.equal(evaluate("۱۲۵،۰۰۰", "IRR"), "۱۲۵٬۰۰۰ ریال");
+  assert.equal(evaluate("125,5", "IRR"), "Enter a whole number of rials.");
+});
+
 test("identity, bank and date modes return the SDK result", () => {
   assert.equal(evaluate("۰۹۱۲۳۴۵۶۷۸۹", "mobile"), "Valid\nCanonical: 09123456789\nE.164: +989123456789\nDisplay: 0912 345 6789");
   assert.equal(evaluate("", "mobile"), "Invalid: empty");
@@ -21,5 +26,5 @@ test("identity, bank and date modes return the SDK result", () => {
   assert.equal(evaluate("IR820540102680020817909002", "sheba"), "Valid\nDisplay: IR82 0540 1026 8002 0817 9090 02\nBank: parsian");
   assert.equal(evaluate("IR820540102680020817909003", "sheba"), "Invalid: invalid_checksum");
   assert.equal(evaluate("2024-03-20T12:00:00+03:30", "jalali"), "Short: ۱۴۰۳/۰۱/۰۱\nLong: چهارشنبه ۱ فروردین ۱۴۰۳");
-  assert.equal(evaluate("nope", "jalali"), "Enter an ISO date such as 2024-03-20T12:00:00+03:30.");
+  for (const input of ["nope", "1404/07/02"]) assert.equal(evaluate(input, "jalali"), "Enter an ISO date such as 2024-03-20T12:00:00+03:30.");
 });

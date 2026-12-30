@@ -37,8 +37,8 @@ Prefix each listed subpath with `@nexload-sdk/persian`. The root re-exports ever
 
 | Subpath | Functions |
 | --- | --- |
-| `/digits` | `toEnglishDigits`, `toPersianDigits`, `parseNumber`, `formatNumber` |
-| `/text` | `normalizePersianLetters`, `stripInvisible`, `removeDiacritics`, `normalizePersianText`, `toSearchKey`, `slugify` |
+| `/digits` | `toEnglishDigits`, `toPersianDigits`, `normalizeNumberText`, `parseNumber`, `formatNumber` |
+| `/text` | `normalizePersianLetters`, `stripInvisible`, `removeDiacritics`, `normalizePersianText`, `toSearchKey`, `escapeLikePattern`, `toSearchQuery`, `toSearchIndexText`, `slugify` |
 | `/mobile` | `validateIranMobile`, `normalizeIranMobile`, `isValidIranMobile`, `formatIranMobile`, `toE164Mobile` |
 | `/identity` | `validateNationalCode`, `normalizeNationalCode`, `isValidNationalCode`, `validateLegalId`, `normalizeLegalId`, `isValidLegalId`, `validatePostalCode`, `normalizePostalCode`, `isValidPostalCode`, `validateIranLandline`, `normalizeIranLandline`, `isValidIranLandline` |
 | `/bank` | `validateCardNumber`, `normalizeCardNumber`, `isValidCardNumber`, `formatCardNumber`, `detectBankByCard`, `validateSheba`, `normalizeSheba`, `isValidSheba`, `formatSheba`, `detectBankBySheba`, `getBank` |
@@ -65,10 +65,19 @@ Prefix each listed subpath with `@nexload-sdk/persian`. The root re-exports ever
 
 Storing full card numbers (PAN) is a security and compliance decision; the package validates only.
 
+## Numbers and search
+
+- **Typed numbers.** `parseNumber`, `normalizeNumberText` and `parseMoney` accept the group separators `٬`, `,`, `،` or one space character between groups of three, and `.` or `٫` as the decimal point. `"125,5"`, `"0,125"` and an unfinished group such as `"125,00"` give `null`. Never strip commas before the call: that turns a typing error into a wrong amount. While somebody types, keep the last good value and show an error only when the field loses focus.
+- **Exact decimals.** Use `normalizeNumberText` when the value must not become a float, for example for a `numeric` column.
+- **Output.** Negative Persian output starts with U+200E U+2212, and `parseNumber` reads it back. Pass `digits: "latin"` for text that a machine reads. `minimumIntegerDigits` pads with zeros.
+- **Search.** Store `toSearchIndexText(...)` and query it with `toSearchQuery(input)`: the whole text for the Payload `like` operator, one `ILIKE '%token%'` for each space-separated token in your own SQL. On SQLite pass `{ escape: false }`. Never show a key to a person.
+- **Upgrade from version 1.** Search keys fold hamza and madda forms, `ۀ`, `ة` and the kashida now. Deploy the new version, recompute every stored key and external index in bounded batches, and check that no old key is left before you rely on the results. See the [folding table](references/api-contract.md#search-keys).
+
 ## Money, timezone, and errors
 
 - **Money.** Ten Rial equal one Toman. Use `parseMoney(text, unit)` for localized amounts and `money(amount, unit)` for known integers. For `money(1250005, "IRR")`, `formatMoney(price, { displayUnit: "IRT" })` produces `۱٬۲۵۰٬۰۰۵ ریال`. A non-divisible amount keeps its source unit when rounding is omitted. If Toman display is required, pass `rounding` explicitly: `floor` produces `۱۲۵٬۰۰۰ تومان` and `round` produces `۱۲۵٬۰۰۱ تومان`. For customer-facing totals, decide the rounding policy with product; never choose silently. `convertMoney` throws on non-divisible conversion by default, as does `formatMoney` with explicit `rounding: "error"`.
-- **Timezone.** Use `formatJalali` with `timeZone: "Asia/Tehran"` for Iranian displays, including UTC workers. Tehran is the default. Offset-bearing ISO strings represent instants. ISO date-only strings are wall midnight and offsetless date-times are wall times in the selected zone. `parseJalaliDate` requires a four-digit year, returns an instant and defaults to noon in that zone.
+- **Timezone.** Use `formatJalali` with `timeZone: "Asia/Tehran"` for Iranian displays, including UTC workers. Tehran is the default. Offset-bearing ISO strings represent instants. ISO date-only strings are wall midnight and offsetless date-times are wall times in the selected zone. `parseJalaliDate` requires a four-digit year, returns an instant and defaults to noon in that zone. Text in another form is refused: pass Jalali text to `parseJalaliDate`, and `new Date(text)` for a format that you know.
+- **Relative time.** `formatRelativeTime` without `now` reads the clock. Under Next.js Cache Components, `next build` stops with an "unstable value" error when a prerendered component does this. Pass `now` after `await connection()` or from a `"use cache"` function, or render the label in a Client Component inside `<Suspense>`. A Client Component without `<Suspense>` fails too.
 - **Invalid input.** Identifier `normalize*` functions return `null` on invalid input. `validate*` returns `{ ok: true, value }` or `{ ok: false, reason }`. Map the failure reason through its `*_ERROR_MESSAGES_FA` constant. Zod identifier schemas use these messages for invalid strings and transform valid strings to canonical values. `parseMoney`, `parseJalaliDate`, and `formatJalali` can also return `null`.
 - **Zod factories.** Every schema export is a factory function. Call it before parsing; see [signatures and FormData type errors](references/api-contract.md#zod).
 - **Bank detection.** The directory is researched, best-effort data; unknown or unresolved identifiers return `null`. Merged or dissolved banks resolve to their original id (legacy cards still exist); `getBank(id).mergedInto` gives the successor. `detectBankByCard` returns `BankId | null`, not a bank object. `getBank(id: BankId)` returns the bank object and throws `RangeError("Invalid bank")` for an unknown or unlisted ID at runtime. Accept valid identifiers regardless of the hint; a known hint does not prove validity or ownership.
@@ -116,6 +125,9 @@ assert.equal(
 | Storing mobile in E.164 | Persist `09XXXXXXXXX`. Produce `+98…` via `toE164Mobile` when sending to an SMS gateway. |
 | Formatting with the `Intl` Persian calendar | Use `formatJalali` with Tehran timezone, including on UTC hosts. |
 | Showing fractional Toman or silently rounding 1,250,005 Rial | Keep explicit-unit `Money`. Keep the source unit for non-exact display conversion until the product specifies rounding. |
+| Removing commas or other characters before `parseNumber` or `parseMoney` | Pass the raw text. Treat `null` as "not one number" and ask the person to correct it. |
+| Upgrading from version 1 without a rebuild of stored search keys | Recompute every stored key; old keys miss queries with `ؤ`, `ئ`, `آ`, `ۀ`, `ة` or a kashida. |
+| Rendering `formatRelativeTime(date)` in a prerendered Next.js component | Pass `now` from a cached or request-time value. |
 | Guessing imports or importing Zod schemas from the root | Use the exact names in the import map. Import schemas from `/zod`. |
 | Rejecting a valid card or Sheba when bank detection returns `null` | Determine acceptance from validation and show a bank label only when known. |
 
