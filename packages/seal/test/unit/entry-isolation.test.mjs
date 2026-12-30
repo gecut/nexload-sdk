@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import { readClosure } from "../closure.mjs";
 
@@ -33,4 +36,21 @@ test("the client entry keeps its use client directive", async () => {
 
 test("the payload entry never imports the client component at runtime", () => {
   assert.doesNotMatch(read("payload/index.js"), /@payloadcms\/ui|from "react"/);
+});
+
+test("the admin entry leaves out the parts of Zod that nobody uses", async () => {
+  // The bundler package owns esbuild; taking it from there adds no dependency.
+  const { build } = createRequire(new URL("../../../../tools/bundler/package.json", import.meta.url))("esbuild");
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(entryUrl("payload/client/index.js"))],
+    bundle: true,
+    external: ["react", "react/*", "@payloadcms/ui"],
+    format: "esm",
+    logLevel: "silent",
+    minify: true,
+    platform: "browser",
+    write: false,
+  });
+  const size = gzipSync(outputFiles[0].contents).length;
+  assert.ok(size <= 60_000, `${size} bytes gzip`);
 });

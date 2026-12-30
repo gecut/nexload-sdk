@@ -1,7 +1,7 @@
 import type { Field, FieldHook } from "payload";
 
 import { APIError } from "payload";
-import { z } from "zod";
+import * as z from "zod";
 
 import type { CredentialsJsonSchema } from "./client/helpers.js";
 
