@@ -49,7 +49,7 @@ async function storeMessage(req: PayloadRequest, data: Record<string, unknown>, 
  */
 export async function enqueueSms<T extends AnySmsTemplates = RegisteredSmsTemplates>(req: PayloadRequest, input: SmsMessageInput<T>, options: EnqueueSmsOptions = {}): Promise<EnqueueSmsResult> {
   const idempotencyKey = readKey(options);
-  const { templates, logger } = smsRuntime(req);
+  const { templates, logger } = smsRuntime(req, "enqueueSms");
   const template = templates.get(input.template);
 
   if (!template) throw new SmsError("TEMPLATE_UNKNOWN", { template: input.template });

@@ -43,7 +43,7 @@ export function smsPlugin(pluginOptions: SmsPluginOptions): Plugin {
         { ...messages, endpoints: [...(messages.endpoints || []), ...messageRetryEndpoints({ isAdmin: options.isAdmin, logger: log })] },
       ],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
-      custom: { ...config.custom, [SMS_RUNTIME_KEY]: { templates: options.templates, logger: log } },
+      custom: { ...config.custom, [SMS_RUNTIME_KEY]: { templates: options.templates, retention: options.retention, logger: log } },
     };
   };
 }
