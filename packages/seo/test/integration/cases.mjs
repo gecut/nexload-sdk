@@ -38,6 +38,16 @@ async function recordCalls(payload, methods, write) {
   return calls;
 }
 
+/** What the endpoint of the search preview answers to a signed-in user. */
+async function generateUrl(payload, user, body) {
+  const { handler } = payload.config.endpoints.find(({ path }) => path === "/plugin-seo/generate-url");
+  const req = await createLocalReq({ user }, payload);
+  const response = await handler(Object.assign(req, { json: async () => body }));
+
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
 /**
  * Clears both dates in the row and in all its versions, without a hook. That is the state of a document that is older
  * than the plugin.
@@ -1340,6 +1350,18 @@ export async function runSeoCases(t, open) {
         [false],
       );
     });
+
+    await t.test("the search preview gets the encoded page URL", async () => {
+      const user = await payload.create({
+        collection: "users",
+        data: { email: "preview@shop.example", password: "test-password-1" },
+      });
+
+      assert.deepEqual(
+        await generateUrl(payload, { ...user, collection: "users" }, { collectionSlug: "posts", doc: { slug: "سلام" } }),
+        { result: "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85" },
+      );
+    });
   } finally {
     await close();
   }
@@ -1396,6 +1418,24 @@ export async function runSeoCases(t, open) {
         assert.ok(changed.contentUpdatedAt > post.contentUpdatedAt, `no new date for ${JSON.stringify(data)}`);
         post = changed;
       }
+
+      const user = {
+        ...(await payload.create({
+          collection: "users",
+          data: { email: "preview@shop.example", password: "test-password-1" },
+        })),
+        collection: "users",
+      };
+
+      assert.deepEqual(
+        await generateUrl(payload, user, { collectionSlug: "posts", doc: { slug: "a b" } }),
+        { result: "https://shop.example/blog/a%20b" },
+      );
+      // The path callback throws for a new post without a slug, and pictures have no path callback.
+      assert.deepEqual(await generateUrl(payload, user, { collectionSlug: "posts", doc: {} }), { result: "" });
+      assert.deepEqual(await generateUrl(payload, user, { collectionSlug: "pictures", doc: { alt: "A" } }), {
+        result: "",
+      });
     } finally {
       await close();
     }

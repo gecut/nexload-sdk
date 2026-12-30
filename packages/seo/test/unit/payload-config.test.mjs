@@ -952,3 +952,20 @@ test("checks the freshness names when Payload starts, before the onInit of the a
   await onInit(payload);
   assert.deepEqual(started, [payload]);
 });
+
+test("the search preview asks for a URL only in a collection with a path", () => {
+  const { collections } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { path: (doc) => `/posts/${doc.slug}` }, media: {} },
+  })(makeBaseConfig());
+  const asksForUrl = (slug) => {
+    const { fields } = collections.find((c) => c.slug === slug);
+    const preview = findFieldByName(findFieldByName(fields, "meta").fields, "preview");
+
+    return preview.admin.components.Field.clientProps.hasGenerateURLFn;
+  };
+
+  assert.equal(asksForUrl("posts"), true);
+  assert.equal(asksForUrl("media"), false);
+});
