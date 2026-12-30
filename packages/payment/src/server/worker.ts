@@ -35,7 +35,10 @@ export type PaymentWorkerStatus = {
   state: "idle" | "started" | "stopping" | "stopped";
   /** ISO start of the running pass; an old one means that the pass hangs. */
   runningSince: string | null;
-  /** `failure` when CMS could not be reached for the attempts or the tasks. `more` says that the next pass followed at once. */
+  /**
+   * `failure` when CMS could not be reached for the attempts or the tasks. `more` says that more work is waiting; only
+   * after a `success` of a started worker does the next pass follow at once.
+   */
   lastPass: { startedAt: string; durationMs: number; outcome: "success" | "failure"; more: boolean } | null;
 };
 

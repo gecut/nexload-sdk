@@ -376,7 +376,7 @@ test("an attempt that CMS refuses to record gives up its slot", async () => {
   await failing.tick();
   await failing.stop();
 
-  assert.deepEqual(sent, ["paid", "retryable"]);
+  assert.deepEqual(sent, ["paid", "paid", "retryable"], "a confirmed payment is sent twice before its slot is given up");
 
   const row = await h.getAttempt(attemptId);
 
@@ -387,6 +387,33 @@ test("an attempt that CMS refuses to record gives up its slot", async () => {
   await backdate(attemptId, 120_000);
   await worker.tick();
   assert.equal((await h.getAttempt(attemptId)).status, "paid");
+});
+
+test("a confirmed payment whose reply from CMS was lost is booked once", async () => {
+  const { attemptId, invoiceId } = await abandonedVerifying();
+  const sent = [];
+  const lossy = newServer(
+    clientWith((real) => ({
+      recordVerification: async (input, init) => {
+        const answer = await real.recordVerification(input, init);
+
+        if (input.attemptId !== attemptId) return answer;
+        sent.push(answer.attemptStatus);
+        if (sent.length === 1) throw new Error("connection reset");
+
+        return answer;
+      },
+    })),
+  ).worker();
+
+  await lossy.tick();
+  await lossy.stop();
+
+  assert.deepEqual(sent, ["paid", "paid"]);
+  assert.equal((await h.getAttempt(attemptId)).status, "paid");
+  assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+  assert.equal(await h.count("payment-verifications", { attempt: { equals: attemptId } }), 1);
+  assert.equal(await h.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onInvoicePaid" } }] }), 1);
 });
 
 test("without inquiry, verify is called while the verify window is open", async () => {

@@ -6,7 +6,7 @@ import test from "node:test";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { createSealer } from "@nexload-sdk/seal";
 
-import { defineAdapter, mockDescriptor, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
+import { defineAdapter, mockDescriptor, PAYMENT_SEAL_PURPOSE, PaymentError } from "../../dist/index.js";
 import { createPaymentServer } from "../../dist/server/index.js";
 
 // How the worker orders and limits its calls, on a CMS object in memory that counts them.
@@ -240,12 +240,72 @@ test("at most five calls per provider run at once", async () => {
 
 test("a CMS that does not answer is not counted against the provider", async () => {
   const { calls, call } = counted(async () => paid);
-  const cms = fakeCms({ attempts: attemptsOf("one", 20), recordVerification: never });
+  const sent = [];
+  const recordVerification = (input) => {
+    sent.push(input.result.status);
+
+    return never();
+  };
+  const cms = fakeCms({ attempts: attemptsOf("one", 20), recordVerification });
   const { worker, eventsOf } = workerOf(cms, [adapterOf("one", { inquiry: call })], { cmsTimeoutMs: 20 });
 
   await worker.tick();
   assert.equal(calls.total, 20);
-  assert.equal(eventsOf("payment.reconcile.attempt_failed").length, 20);
+
+  const failed = eventsOf("payment.reconcile.attempt_failed");
+
+  assert.equal(failed.length, 20);
+  assert.ok(failed.every((entry) => entry.isRescheduled === false));
+  assert.deepEqual(sent, Array(20).fill("paid"), "CMS may still be storing the result, so nothing else is sent");
+});
+
+test("a confirmed payment is sent once more after a short CMS error", async () => {
+  for (const status of ["paid", "already-verified"]) {
+    const attempts = attemptsOf("p", 1, { status: "verifying" });
+    const sent = [];
+    const cms = fakeCms({
+      attempts,
+      recordVerification: async ({ result }) => {
+        sent.push(result.status);
+        if (sent.length === 1) throw new Error("connection reset");
+
+        return { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: "1" };
+      },
+    });
+    const { worker, eventsOf } = workerOf(cms, [adapterOf("p", { inquiry: async () => ({ ...paid, status }) })]);
+
+    await worker.tick();
+    assert.deepEqual(sent, [status, status]);
+    assert.equal(eventsOf("payment.reconcile.completed")[0].recorded, 1);
+    assert.equal(eventsOf("payment.reconcile.attempt_failed").length, 0);
+
+    const [retry, ...more] = eventsOf("payment.verification.record_retried");
+
+    assert.equal(more.length, 0);
+    assert.deepEqual([retry.level, retry.attemptId, retry.outcome], ["warn", attempts[0].attemptId, "retry"]);
+  }
+});
+
+test("a confirmed payment that CMS refuses, or another answer that it cannot store, is not sent again", async () => {
+  const cases = [
+    [paid, new PaymentError("INVALID_TRANSITION"), ["paid"]],
+    [{ status: "failed", failureCode: "-2" }, new Error("connection reset"), ["failed", "retryable"]],
+  ];
+
+  for (const [answer, error, expected] of cases) {
+    const sent = [];
+    const cms = fakeCms({
+      attempts: attemptsOf("p", 1, { status: "verifying" }),
+      recordVerification: async ({ result }) => {
+        sent.push(result.status);
+
+        throw error;
+      },
+    });
+
+    await workerOf(cms, [adapterOf("p", { inquiry: async () => answer })]).worker.tick();
+    assert.deepEqual(sent, expected);
+  }
 });
 
 test("open attempts give one error line per pass", async () => {
@@ -269,6 +329,37 @@ test("open attempts give one error line per pass", async () => {
 
   await young.worker.tick();
   assert.equal(young.eventsOf("payment.attempt.unresolved").length, 0);
+});
+
+test("an old attempt whose confirmed payment cannot be stored is in the error line of each pass", async () => {
+  const [old] = attemptsOf("p", 1, { status: "verifying", createdAt: new Date(Date.now() - 5 * DAY).toISOString() });
+  const [young] = attemptsOf("p", 1, { status: "verifying" });
+  const error = new Error("the row cannot be written");
+  const failures = {
+    "the record fails": async ({ result }) => {
+      if (result.status === "paid") throw error;
+
+      return { attemptStatus: "verifying", invoiceStatus: "open", invoiceId: "1" };
+    },
+    "every call fails": async () => {
+      throw error;
+    },
+    "CMS does not answer": never,
+  };
+
+  for (const [name, recordVerification] of Object.entries(failures)) {
+    const cms = fakeCms({ attempts: [old, young], recordVerification });
+    const { worker, eventsOf } = workerOf(cms, [adapterOf("p", { inquiry: async () => paid })], { cmsTimeoutMs: 20 });
+
+    await worker.tick();
+    await worker.tick();
+
+    const lines = eventsOf("payment.attempt.unresolved");
+
+    assert.equal(lines.length, 2, name);
+    assert.ok(lines.every((line) => line.level === "error" && line.count === 1), name);
+    assert.deepEqual(lines[0].attemptIds, [old.attemptId], name);
+  }
 });
 
 test("a pending answer lets CMS end the attempt, and any other unfinished one does not", async () => {
@@ -394,6 +485,33 @@ test("stop with a limit cuts off an inquiry but not a refund", async () => {
   assert.equal(log.entries.some((entry) => entry.event === "payment.provider.inquiry_failed" && entry.provider === "i"), false);
   assert.equal(log.entries.filter((entry) => entry.event === "payment.worker.stop_timed_out").length, 1);
   assert.equal(log.entries.find((entry) => entry.event === "payment.reconcile.completed").abandoned, 1);
+});
+
+test("a stop while CMS moves an attempt to verifying starts no verify", async () => {
+  let moved;
+  const begun = new Promise((resolve) => {
+    moved = resolve;
+  });
+  let isBeginning = false;
+  const cms = fakeCms({
+    attempts: attemptsOf("v", 1),
+    beginVerify: () => {
+      isBeginning = true;
+
+      return begun;
+    },
+  });
+  // Without an answer of the test, `verify` fails and leaves a report.
+  const { worker, eventsOf } = workerOf(cms, [adapterOf("v")]);
+  const pass = worker.tick();
+
+  while (!isBeginning) await sleep(2);
+  await worker.stop({ timeoutMs: 20 });
+  moved({ state: "verify" });
+  await pass;
+  assert.deepEqual(cms.reports, []);
+  assert.equal(eventsOf("payment.provider.inquiry_failed").length, 0);
+  assert.equal(eventsOf("payment.reconcile.completed")[0].abandoned, 1);
 });
 
 test("a hung CMS ends the pass at its deadline", async () => {

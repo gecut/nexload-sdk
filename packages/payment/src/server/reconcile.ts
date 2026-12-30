@@ -126,7 +126,30 @@ async function missWindow(runtime: ServerRuntime, stuck: StuckAttempt): Promise<
   return "window-missed";
 }
 
-/** Records what the provider answered. */
+/**
+ * Records the provider's answer. A confirmed payment is sent once more after a short CMS error, such as a reset
+ * connection: the caller then gives the attempt a later time, which can be hours away. CMS stores it only once, also
+ * when the first call did arrive. Not after a refusal or a timeout, as in `releaseSlot`.
+ */
+async function recordAnswer(runtime: ServerRuntime, stuck: StuckAttempt, report: VerifyReport): Promise<AttemptStatus> {
+  try {
+    return await record(runtime, stuck, report);
+  } catch (error) {
+    const isConfirmed = report.status === "paid" || report.status === "already-verified";
+
+    if (!isConfirmed || isPaymentError(error)) throw error;
+
+    // Handled by the second call, whose failure reaches the caller.
+    runtime.log.warn(
+      { event: "payment.verification.record_retried", err: error, attemptId: stuck.attemptId, provider: stuck.methodType, outcome: "retry" },
+      "Could not record a confirmed payment; it is sent to CMS once more",
+    );
+
+    return record(runtime, stuck, report);
+  }
+}
+
+/** Records what the provider answered and says what became of the attempt. */
 async function settle(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt, report: VerifyReport): Promise<ReconcileOutcome> {
   const { status, failureCode, providerRef } = report;
 
@@ -140,7 +163,7 @@ async function settle(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: St
     return leaveUnresolved(runtime, stuck, failureCode ?? "NOT_PAID", { providerRef });
   }
 
-  return isOpen(await record(runtime, stuck, report)) ? "unresolved" : "recorded";
+  return isOpen(await recordAnswer(runtime, stuck, report)) ? "unresolved" : "recorded";
 }
 
 /**
@@ -150,7 +173,7 @@ async function settle(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: St
  * a payment that `verify` confirmed and CMS did not record never looks like one that nobody returned from. CMS failures
  * propagate.
  */
-async function reconcileAttempt(runtime: ServerRuntime, group: ProviderGroup, stuck: StuckAttempt, signal: AbortSignal): Promise<ReconcileOutcome> {
+async function reconcileAttempt(runtime: ServerRuntime, group: ProviderGroup, stuck: StuckAttempt, { shouldStop, signal }: PassControl): Promise<ReconcileOutcome> {
   const { attemptId, authority, methodType: provider } = stuck;
   const { adapter } = group;
 
@@ -171,6 +194,8 @@ async function reconcileAttempt(runtime: ServerRuntime, group: ProviderGroup, st
 
     // Another request ended it meanwhile.
     if (begun.state === "final") return "skipped";
+    // The attempt is `verifying` now, so the next worker asks about it.
+    if (shouldStop()) return "abandoned";
   }
 
   const startedAt = Date.now();
@@ -245,6 +270,11 @@ function shuffled<T>(items: readonly T[]): T[] {
     .map(({ item }) => item);
 }
 
+/** Whether an attempt has been open for so long that an admin must know. */
+function isOverdue({ adapter }: ProviderGroup, stuck: StuckAttempt): boolean {
+  return Date.now() - Date.parse(stuck.createdAt) > adapter.descriptor.timing.verifyDeadlineMs + UNRESOLVED_ALERT_MS;
+}
+
 /** One line for the attempts that stay open long after their window, however many there are. */
 function logUnresolved(runtime: ServerRuntime, attempts: readonly StuckAttempt[]): void {
   if (attempts.length === 0) return;
@@ -267,34 +297,32 @@ function logUnresolved(runtime: ServerRuntime, attempts: readonly StuckAttempt[]
  * a time, so a slow one holds up only its own. A failure on one attempt does not stop the rest. Once `shouldStop` says
  * so, no further attempt is asked about; the rest stay listed for the next worker.
  */
-export async function reconcilePass(runtime: ServerRuntime, { shouldStop, signal }: PassControl): Promise<PassSummary> {
+export async function reconcilePass(runtime: ServerRuntime, control: PassControl): Promise<PassSummary> {
   const { attempts } = await runtime.callCms((callSignal) => runtime.cms.listStuckAttempts({ limit: RECONCILE_BATCH }, { signal: callSignal }));
   const counts: PassSummary["counts"] = { scanned: attempts.length };
   const unresolved: StuckAttempt[] = [];
   let stored = 0;
 
   const reconcile = async (group: ProviderGroup | undefined, stuck: StuckAttempt) => {
-    if (shouldStop()) {
+    if (control.shouldStop()) {
       bump(counts, "abandoned");
 
       return;
     }
 
     try {
-      const outcome = await (group ? reconcileAttempt(runtime, group, stuck, signal) : reportMissingAdapter(runtime, stuck));
+      const outcome = await (group ? reconcileAttempt(runtime, group, stuck, control) : reportMissingAdapter(runtime, stuck));
 
       bump(counts, outcome);
       if (FINAL.includes(outcome)) stored += 1;
-      if (group && (outcome === "unresolved" || outcome === "unasked")) {
-        const ageMs = Date.now() - Date.parse(stuck.createdAt);
-
-        if (ageMs > group.adapter.descriptor.timing.verifyDeadlineMs + UNRESOLVED_ALERT_MS) unresolved.push(stuck);
-      }
+      if (group && (outcome === "unresolved" || outcome === "unasked") && isOverdue(group, stuck)) unresolved.push(stuck);
     } catch (error) {
       const isRescheduled = await releaseSlot(runtime, stuck, error);
 
       // Handled: the attempt stays open and a later pass tries it again.
       bump(counts, "errored");
+      // The provider may have confirmed this payment on every pass, so it needs an admin most of all.
+      if (group && isOverdue(group, stuck)) unresolved.push(stuck);
       runtime.log.warn(
         { event: "payment.reconcile.attempt_failed", err: error, attemptId: stuck.attemptId, provider: stuck.methodType, isRescheduled, outcome: "retry" },
         "Could not reconcile the attempt; a later pass tries it again",
