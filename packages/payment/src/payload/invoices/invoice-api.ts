@@ -7,7 +7,10 @@ import type { InvoiceItem } from "../../adapter/types.js";
 import type { InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
+import { updateAttempt } from "../attempts/attempt-api.js";
+import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
+import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
 import { changeRow, moveRow } from "../db/move-row.js";
 import { queueTask } from "../tasks/queue.js";
@@ -151,13 +154,37 @@ export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInp
   return toInvoice(doc as unknown as StoredInvoice);
 }
 
-/** Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status. */
+/** Cancels the card-to-card attempts of the invoice that the customer has not submitted. No job ends them. */
+async function cancelCardAttempts(req: PayloadRequest, invoiceId: string | number): Promise<void> {
+  const found = await req.payload.find({
+    collection: ATTEMPTS_SLUG as never,
+    where: { and: [{ invoice: { equals: invoiceId } }, { status: { equals: "created" } }, { "methodSnapshot.type": { equals: CARD_TO_CARD_TYPE } }] },
+    limit: 0,
+    pagination: false,
+    depth: 0,
+    req,
+    overrideAccess: true,
+  });
+
+  for (const { id } of found.docs) await updateAttempt(req, id, ["created"], { status: "cancelled" });
+}
+
+/**
+ * Cancels an open invoice and, in the same transaction, its card-to-card attempts that were not submitted. Attempts at a
+ * provider stay: a customer who is there can still pay, and that payment is recorded as a late one. Throws
+ * `INVOICE_NOT_OPEN` when the invoice is in any other status.
+ */
 export async function cancelInvoice(req: PayloadRequest, id: string): Promise<Invoice> {
-  const cancelled = await moveRow<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
+  return withTransaction(req, async () => {
+    // The invoice before its attempts, in the order of `submitCardToCard`, so that the two never wait for each other.
+    const cancelled = await moveRow<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
 
-  if (!cancelled) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
+    if (!cancelled) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
 
-  return loadInvoice(req, String(cancelled.id));
+    await cancelCardAttempts(req, cancelled.id);
+
+    return loadInvoice(req, String(cancelled.id));
+  });
 }
 
 /** The stored invoice row, or undefined when there is none. */

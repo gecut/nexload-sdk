@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { getPayload } from "payload";
 
+import { cancelInvoice } from "../../dist/payload/index.js";
+
 import { usesTransactions } from "./fixture.mjs";
 import { money, paid, setup } from "./verify-helpers.mjs";
 
@@ -108,3 +110,23 @@ for (const [name, { status, prepare, run }] of Object.entries(moves)) {
     });
   }
 }
+
+test("a submit and cancelInvoice at once: one of them wins, and both rows agree", async () => {
+  for (let round = 0; round < 5; round += 1) {
+    const { invoiceId, gatewayId, cardId } = await twoPaths();
+    const [submitted, cancelled] = await Promise.allSettled([submit(cardId), h.req().then((req) => cancelInvoice(req, invoiceId))]);
+    const status = (await h.getInvoice(invoiceId)).status;
+    const card = (await h.getAttempt(cardId)).status;
+
+    assert.notEqual(submitted.status, cancelled.status, `${String(submitted.reason)} / ${String(cancelled.reason)}`);
+    // A deadlock would end here too, so the loser must say why it lost.
+    if (submitted.status === "fulfilled") {
+      assert.equal(cancelled.reason.code, "INVOICE_NOT_OPEN");
+      assert.deepEqual([status, card], ["awaiting-review", "awaiting-review"]);
+    } else {
+      assert.equal(submitted.reason.code, "INVALID_TRANSITION");
+      assert.deepEqual([status, card], ["cancelled", "cancelled"]);
+    }
+    assert.equal((await h.getAttempt(gatewayId)).status, "redirected");
+  }
+});
