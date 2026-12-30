@@ -135,7 +135,7 @@ paymentWorker.start();
 | `credentialsTtlMs` | 60 s | How long opened credentials stay in memory. |
 | `adapterTimeoutMs` | 15 s | Deadline for a provider `request`, `verify`, `inquiry` or task, and for reading and parsing a callback. |
 | `eligibilityTimeoutMs` | 5 s | Deadline for a provider eligibility check while listing. |
-| `cmsTimeoutMs` | 10 s | Deadline for each call to CMS. A call that runs out of time throws `CMS_TIMEOUT`, and CMS may still have done it. |
+| `cmsTimeoutMs` | 10 s | Deadline for each call to CMS. A call that runs out of time throws `CMS_TIMEOUT`, and CMS may still have done it. A callback answers `pending` instead. |
 
 A timeout must be above 0 and at most 2147483647 ms, else `createPaymentServer` throws a `RangeError`.
 
@@ -272,11 +272,13 @@ In the list, `adjustment.amount` is negative for a discount. `available` is `fal
 | What `start` answered | Next try |
 | --- | --- |
 | a network error, `CMS_TIMEOUT` or another error that is no `PaymentError` | the same key: it continues, or returns the redirect that is stored |
-| `GATEWAY_TIMEOUT`, `GATEWAY_ERROR`, `INVALID_CREDENTIALS` or another code about the provider or its setup | a new key: that attempt has ended |
-| `METHOD_UNAVAILABLE` | a new key, with another method from a new list |
-| `INVALID_TRANSITION` with `details.status` `failed`, `cancelled` or `expired` | a new key |
-| `INVALID_TRANSITION` without `details` | a new key: the attempt expired before it got a redirect |
 | `INVALID_TRANSITION` with `details.status` `verifying` or `paid` | none: show the state of the payment |
+| `INVALID_TRANSITION` with `details.status` `failed`, `cancelled`, `expired` or `rejected` | a new key: that attempt has ended |
+| `GATEWAY_TIMEOUT`, `GATEWAY_ERROR`, `INVALID_CREDENTIALS` or another code about the provider or its setup | the same key once more: the answer is mostly `INVALID_TRANSITION` with `details.status`, and the rows above apply. When CMS could not record the failure, it asks the provider again |
+| `INVALID_TRANSITION` without `details.status` | the same key once more. The same answer again means that the attempt expired before it got a redirect: a new key |
+| `METHOD_UNAVAILABLE` | a new key, with another method from a new list. If the customer had a redirect with the old key, read the state of the payment first |
+
+A refusal without `details.status` does not prove that the attempt has ended. When two starts share a key, the customer of the other one can be back from the provider already, and a new key would start a second payment while the first one is verified.
 
 Two starts at once with one key both get the redirect that was stored first. A repeated start of an open payment returns its redirect and starts its window again.
 

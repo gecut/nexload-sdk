@@ -31,9 +31,9 @@ The inventory is generated from the package source exports across `.`, `./payloa
 | `PRICE_CHANGED` | `start` | Payable changed since `listMethods`; re-list and confirm. |
 | `IDEMPOTENCY_CONFLICT` | `start`, refunds (409) | The key was used for another method or amount, or for another refund. |
 | `METHOD_UNAVAILABLE` | `start` | The method or its card was disabled, or API has no adapter for it. List again. |
-| `INVALID_TRANSITION` | `start`, card-to-card | The attempt or invoice is not in a state that allows the call. From `start`, `details.status` says where the attempt is: `failed`, `cancelled` and `expired` need a new key. |
-| `CMS_TIMEOUT` | every call of the server | CMS did not answer within `cmsTimeoutMs`. It may have done the work: repeat a `start` with the same key. |
-| `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` | `start` | The provider gave no redirect. The attempt has ended; start again with a new key. |
+| `INVALID_TRANSITION` | `start`, card-to-card | The attempt or invoice is not in a state that allows the call. From `start`, `details.status` says where the attempt is: `failed`, `cancelled`, `expired` and `rejected` need a new key. Without `details.status`, send the same key once more. |
+| `CMS_TIMEOUT` | `listMethods`, `start`, `submitCardToCard`, `withdrawCardToCard` | CMS did not answer within `cmsTimeoutMs`. It may have done the work: repeat a `start` with the same key. A callback answers `pending` instead. |
+| `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` | `start` | The provider gave no redirect. Send the same key once more: `details.status` of that answer says whether the attempt has ended. |
 | `VERIFICATION_IN_PROGRESS` | `start` | Only with `blockWhileVerifying`: another payment of this invoice is being verified. |
 | `REVIEW_PENDING` | `start`, `submitCardToCard` | A card-to-card submission waits for review. |
 | `INVOICE_NOT_OPEN` | `listMethods`, `start`, `cancelInvoice` | Invoice is paid, cancelled or under review. |

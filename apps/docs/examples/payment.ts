@@ -100,8 +100,9 @@ export async function startRoute(invoiceId: string, methodId: string, ownerId: s
   } catch (error) {
     if (!isPaymentError(error)) throw error;
 
-    // After `CMS_TIMEOUT` the page sends the same key again. When the attempt has ended it takes a new one, and with the
-    // status `verifying` or `paid` it shows the payment instead of a new start.
+    // After `CMS_TIMEOUT` the page sends the same key again, and after a refusal without a status once more, to get one.
+    // It takes a new key when the status says that the attempt has ended, and with the status `verifying` or `paid` it
+    // shows the payment instead of a new start.
     return Response.json({ code: error.code, message: error.messageFa, status: error.details?.status }, { status: 409 });
   }
 }

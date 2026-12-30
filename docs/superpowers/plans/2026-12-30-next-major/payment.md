@@ -689,7 +689,7 @@ assert.deepEqual(result, { start: "redirect", callback: "paid", large: "error", 
 
 - [ ] **Step 1: Correct what is now false.** Read each page against `src`. Search for "one summary", "keeps the attempt `verifying`", "beginVerify", "5 tries", "waits 60 s before its next try", "`owner: String(`", "`Nothing recorded; worker asks again later`", "one per pass", "SQLite with transactions off", `basePath: "/api/operations"`. The examples use `baseURL: "https://cms.example/api"` with `basePath: "/operations"`.
 - [ ] **Step 2: Add what is new.**
-  - Host: the idle timeout of the start and callback routes must be longer than `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, 60 s by default (Bun: `server.timeout(request, 65)` or `idleTimeout: 65`). Create the payment server at startup, not inside a request. A new idempotency key after `details.status` is `failed`, `cancelled` or `expired`; the same key after a network error. `late=1`: paid, but this invoice did not take the money. A discount.
+  - Host: the idle timeout of the start and callback routes must be longer than `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, 60 s by default (Bun: `server.timeout(request, 65)` or `idleTimeout: 65`). Create the payment server at startup, not inside a request. A new idempotency key after `details.status` is `failed`, `cancelled`, `expired` or `rejected`; the same key after a network error, and once more after a refusal without `details.status`. `late=1`: paid, but this invoice did not take the money. A discount.
   - Worker: lanes, `status()` as a degraded signal and not as readiness, `runPass`, the lease rule, and this shutdown:
 
 ```ts
@@ -733,4 +733,4 @@ await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), payment
 
 - **Shutdown test of the last wave:** one process with the SMS and the payment worker, both providers hanging, and the `Promise.all` above. This unit proves only its own worker.
 - **Migration guide:** the two-step drop of the lock columns, the discount rule, and the three new codes.
-- **A consumer of the engine** takes a new key after a failed start, lets `parseCallback` throw when the provider's id is missing, raises the idle timeout of the two routes, stops its workers in parallel, and can drop its own casts of the owner, its copy of the redispatch slug and its lookup of the mismatch amount.
+- **A consumer of the engine** takes a new key when `details.status` says that the attempt has ended, lets `parseCallback` throw when the provider's id is missing, raises the idle timeout of the two routes, stops its workers in parallel, and can drop its own casts of the owner, its copy of the redispatch slug and its lookup of the mismatch amount.

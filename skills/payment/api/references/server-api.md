@@ -16,7 +16,7 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/server/`
 | `credentialsTtlMs` | 60 s | In-memory credentials cache. |
 | `adapterTimeoutMs` | 15 s | Deadline for a provider `request`, `verify`, `inquiry` or task, and for reading a callback. |
 | `eligibilityTimeoutMs` | 5 s | Deadline for eligibility while listing. |
-| `cmsTimeoutMs` | 10 s | Deadline for each call to CMS, else `CMS_TIMEOUT`. CMS may still have done it. |
+| `cmsTimeoutMs` | 10 s | Deadline for each call to CMS, else `CMS_TIMEOUT`. CMS may still have done it. `handleCallback` answers `pending` instead. |
 
 A timeout that a timer cannot hold throws a `RangeError` at creation.
 
