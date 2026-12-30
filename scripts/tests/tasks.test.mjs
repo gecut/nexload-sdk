@@ -134,6 +134,17 @@ test("a suite that installs packages reaches the registry behind a proxy", () =>
   }
 });
 
+test("the fixture app runs again after a change of a skill file that it reads", () => {
+  // A README of a package is part of the hash through the build of that package. A skill belongs to no package.
+  const suites = files.filter((file) => file.startsWith("apps/next-fixture/test/"));
+  const skills = new Set(suites.flatMap((file) => readFileSync(path.join(root, file), "utf8").match(/\bskills\/[\w./-]+\.md\b/gu) ?? []));
+  const inputs = Object.keys(planTask("test:app", "next-fixture").inputs);
+
+  assert.ok(skills.size > 0);
+  assert.ok(inputs.includes("test/app.test.mjs"));
+  assert.deepEqual([...skills].filter((file) => !inputs.includes(`../../${file}`)), []);
+});
+
 test("the tasks of one package that pack it run one after the other", () => {
   // `pnpm pack` first refills the skills folder of the package, so two at once read each other's half-filled folder.
   const packages = manifests.map((manifest) => ({ name: manifest.name, scripts: packingScripts(manifest) })).filter(({ scripts }) => scripts.length > 1);
