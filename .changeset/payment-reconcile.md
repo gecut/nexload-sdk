@@ -13,6 +13,7 @@ End attempts that nobody paid, find payments that came back late, and let the cu
 | An attempt without a final answer after its window | asked with each pass | asked with a delay that doubles up to 6 h |
 | An attempt that had ended, a callback came, and its payment could not be recorded | forgotten | asked about until the provider says whether it was paid; then it is recorded |
 | A wrong amount for an attempt that had already ended | a log line, and a `cancel` for a type with `requiresItems` | also `onAttemptFailed` with `AMOUNT_MISMATCH`, once |
+| A `redirected` attempt without an authority, which a failed write without adapter transactions could leave | took a place in each pass for ever | cannot happen any more; an old one is `expired` after `attemptTtlMs` |
 | `payment.attempt.unresolved` | one line per attempt with `attemptId`, `provider`, `ageMs` | one line per pass with `count`, `attemptIds`, `providers`, `oldestAgeMs` |
 
 A handler of `onAttemptFailed` must expect the event for an attempt that is `cancelled` or `expired`. Look for what an attempt became in its status, not in the events:

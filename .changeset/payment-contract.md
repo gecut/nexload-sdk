@@ -22,9 +22,10 @@ const titles: Record<PaymentErrorCode, string> = {
 | | Before | After |
 | --- | --- | --- |
 | Two starts at once with one key, and one of them fails at the provider | the attempt could fail while the other customer was paying it | only an attempt without a redirect can fail; the losing start gets the redirect of the other one |
+| The same, when the customer of the other start is back already | the error of the provider, or `INVALID_TRANSITION` without a status | `INVALID_TRANSITION` with `details.status` `verifying` or `paid` |
 | `failAttempt` for a `redirected` attempt | accepted | `INVALID_TRANSITION` |
 | A repeated start after the method or its card was disabled | worked | `METHOD_UNAVAILABLE`, unless the customer has a redirect already |
-| The mode of a method changes while a payment is open | the open payment used the new mode | each payment keeps the mode that it started in |
+| The mode of a method changes while a payment is open | the open payment used the new mode | each payment keeps the mode that it started in. A sandbox attempt that has not reached the provider is `METHOD_UNAVAILABLE` once its method is live |
 | A method whose type has no adapter on API | `available: true` | `available: false` and one warning, `payment.method.adapter_missing` |
 
 An attempt whose provider call failed has ended, and the next try needs a new key. Take one only when `details.status` says so. A network error, another error that is no `PaymentError`, and `CMS_TIMEOUT` keep the old one. Any other refusal without a status: send the same key once more, and that answer has it:
@@ -45,7 +46,7 @@ else {
 }
 ```
 
-A new key while the first payment is `verifying` or `paid` would start a second payment. This can also be so after `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` or an `INVALID_TRANSITION` without a status, when two starts shared the key and the customer of the other one is back already.
+A new key while the first payment is `verifying` or `paid` would start a second payment. A refusal without a status does not rule that out, because CMS could not say where the attempt is. The same goes for `METHOD_UNAVAILABLE` when the customer had a redirect with the old key: read the state of the payment first.
 
 **Callback**
 

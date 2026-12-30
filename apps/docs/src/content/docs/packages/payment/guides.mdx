@@ -50,7 +50,7 @@ Options:
 | `cardToCard` | no | `{ enabled: false }` | Enables the card-to-card method type. |
 | `receiptUploadCollection` | no | none | Upload collection for card-to-card receipts. It must be in the config before `paymentPlugin` runs, or the build throws a `TypeError`. Without the option attempts have no `receipt` field. |
 | `roundingStep` | no | `money(1, "IRT")` | Payable amounts round to a multiple of this. A step below one unit of the invoice counts as one unit. |
-| `blockWhileVerifying` | no | `false` | Refuses a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a customer whose result is still open does not pay twice. It ends 5 minutes after the provider's verify window. Turn it on only when API runs the same version. |
+| `blockWhileVerifying` | no | `false` | Refuses a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a customer whose result is still open is less likely to pay twice. It refuses new starts and redirects only: who already has a second redirect can still pay there, and that comes as `onInvoicePaidLate`. It ends 5 minutes after the provider's verify window. Turn it on only when API runs the same version. |
 | `attemptTtlMs` | no | 30 minutes | A gateway attempt that got no redirect within this time expires. Card-to-card attempts do not expire. |
 | `overdueDeliveryMs` | no | 7 days | Age after which a pending delivery is listed as overdue. |
 | `events` | no | none | Host event handlers, see [Events](#events). |
@@ -74,13 +74,13 @@ sqliteAdapter({ client: { url }, transactionOptions: {} }); // SQLite has none u
 
 With migrations, generate one when you first install the plugin and again after each upgrade. With `receiptUploadCollection` the plugin also adds a hidden `paymentOwner` field to that collection and a unique `receipt` relation on attempts.
 
-**Hooks of your own.** The engine writes a move of an attempt as one database update, so collection hooks that you add to `payment-attempts` do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`. Hooks on `payment-invoices`, `payment-refunds` and `payment-tasks` run for a move only when the adapter has transactions. Field hooks and versions that you add see none of these moves. Use [Events](#events) to follow a payment.
+**Hooks of your own.** The engine writes a move of an attempt as one database update, so collection hooks that you add to `payment-attempts` do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`. Hooks on `payment-invoices`, `payment-refunds` and `payment-tasks`, and the ones on an attempt that becomes `redirected`, run for a move only when the adapter has transactions. Field hooks and versions that you add see none of these moves. Use [Events](#events) to follow a payment.
 
 ### Payment methods
 
 An admin creates the methods in the panel. `adjustmentPercent` (two decimals, above `-100`, at most `100`, default `0`) changes the payable amount: a positive one is a fee, a negative one a discount. The result rounds to `roundingStep`.
 
-An attempt keeps the mode (`sandbox` or `live`) that it was started in, but always uses the credentials that its method has now. So to go live, or to move to another merchant account, create a new method and disable the old one. A payment that is open on the old method can then still be verified, because a disabled method takes no new payments but still answers for its old ones. Do not delete it while payments are open.
+An attempt keeps the mode (`sandbox` or `live`) that it was started in, but always uses the credentials that its method has now. So to go live, or to move to another merchant account, create a new method and disable the old one. Never switch a sandbox method that customers have used to live: a sandbox payment that is open on it still finishes in sandbox, and pays a real invoice with test money. A payment that is open on the old method can then still be verified, because a disabled method takes no new payments but still answers for its old ones. Do not delete it while payments are open.
 
 ### Credentials in the admin panel
 
@@ -278,7 +278,7 @@ In the list, `adjustment.amount` is negative for a discount. `available` is `fal
 | `INVALID_TRANSITION` without `details.status` | the same key once more. The same answer again means that the attempt expired before it got a redirect: a new key |
 | `METHOD_UNAVAILABLE` | a new key, with another method from a new list. If the customer had a redirect with the old key, read the state of the payment first |
 
-A refusal without `details.status` does not prove that the attempt has ended. When two starts share a key, the customer of the other one can be back from the provider already, and a new key would start a second payment while the first one is verified.
+A refusal without `details.status` does not prove that the attempt has ended: CMS could not say so, and the customer of another start with the same key can be paying. A new key would then start a second payment.
 
 Two starts at once with one key both get the redirect that was stored first. A repeated start of an open payment returns its redirect and starts its window again.
 
@@ -525,7 +525,7 @@ An admin refunds an invoice from the admin panel. Refunds need [transactions](#d
 
 One provider refund of an invoice runs at a time. A second one, or the retry of a failed one, is `REFUND_IN_PROGRESS` (409) until the task of the first has ended. A manual refund is still accepted.
 
-A partial provider refund names the lines that came back, so the invoice must have items. It is refused with `REFUND_NOT_SUPPORTED` when an earlier refund of an invoice with items named no lines (reason `prior-refund-without-items`), or when the invoice repeats an item id (`repeated-item-ids`). Lines that do not add up are `ITEMS_SUM_MISMATCH` (400).
+A partial provider refund names the lines that came back, so the invoice must have items. It is refused with `REFUND_NOT_SUPPORTED` when an earlier refund of an invoice with items named no lines (reason `prior-refund-without-items`), or when the invoice repeats an item id (`repeated-item-ids`). Refund such an invoice in full or by hand, and leave out `items`. Lines that do not add up are `ITEMS_SUM_MISMATCH` (400).
 
 `REFUND_EXCEEDS_PAID` (409) means that the refund does not fit in what is left. This can also happen to a partial refund by the rounding of its share of the fee or discount: refund the rest in one closing refund instead, which takes exactly what is left. The retry of a failed refund is calculated again from the refunds of that moment.
 

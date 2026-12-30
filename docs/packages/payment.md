@@ -65,7 +65,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - A lease must fit the call and its report. A task whose report could come after the lease is not started.
 - For an adapter without `inquiry`, a not-paid `verify` answer inside the window is retryable; past the window it fails the attempt.
 - A late or wrong-amount success on a type without `requiresItems` is not undone by the engine: the host refunds it outside the system. Provider refunds run as `cancel` (full) or `update` (partial) tasks; there is no `refund` task or adapter method.
-- Gateway `created` attempts expire after `attemptTtlMs`. Card-to-card attempts never expire by TTL; they end by submit, withdraw, review or invoice cancel.
+- Gateway attempts without an authority expire after `attemptTtlMs`. Card-to-card attempts never expire by TTL; they end by submit, withdraw, review or invoice cancel.
 - Attempts the reconciler cannot serve (method deleted, no API adapter) get a new time and are logged at error (`payment.attempt.method_missing`, `payment.attempt.adapter_missing`), so they never block newer ones.
 - Events: 3 s inline limit per handler, 30 s in the job, backoff from 1 minute to 1 hour in `nextDispatchAt`, no last try. A row without it is due 60 s after its last change.
 

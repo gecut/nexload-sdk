@@ -58,7 +58,7 @@ First settle each payment that the provider still holds: nobody asks about an en
 | --- | --- | --- |
 | Refunds and card-to-card approval without adapter transactions | ran unprotected | reject with a `TypeError`. Set `transactionOptions: {}` on SQLite, and not `false` on Postgres |
 | An error that was caught inside a transaction of the engine | the operation could look like a success after a rollback | the operation rejects |
-| Collection hooks that you add to `payment-attempts` | ran for every change | do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`, or when its times or references change |
+| Collection hooks that you add to `payment-attempts` | ran for every change | do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`, or when its times or references change. For `redirected` they run when the adapter has transactions, and not without them |
 | Collection hooks that you add to `payment-invoices`, `payment-refunds`, `payment-tasks` | ran for every change | run for a move when the adapter has transactions, and not without them |
 | Field hooks and versions that you add to these collections | saw each change | do not see the moves |
 
@@ -74,7 +74,7 @@ paymentPlugin({ events: { onAttemptFailed: ({ payload }) => notify(payload) } })
 | | Before | After |
 | --- | --- | --- |
 | `createInvoice({ owner })` | a string, refused for a collection with numeric ids | a string or a number, stored as the collection needs it. `owner: order.customer` works without a conversion |
-| `cancelInvoice` | left card-to-card attempts `created` for ever | cancels those that were not submitted. One that starts at the same moment can stay `created`, and it cannot be submitted |
+| `cancelInvoice` | left card-to-card attempts `created` for ever | cancels those that were not submitted. A card-to-card start at the same moment gives no card and is `INVOICE_NOT_OPEN` |
 | `receiptUploadCollection` that is no collection | the submit of the customer failed | `TypeError` when the config is built. Add the collection before `paymentPlugin` |
 | `roundingStep` below one unit of the invoice, such as 1 IRR for an IRT invoice | a `RangeError` for each method | counts as one unit |
 
