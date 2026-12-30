@@ -104,15 +104,54 @@ export default buildConfig({
 });
 ```
 
-Keep callbacks short—enqueue background work rather than sending network requests directly.
+The save waits for each callback. Give a callback that sends a network request the option `{ background: true }`, so that the save does not wait for it:
+
+```ts
+runAfterCommit(req, `tags:${doc.id}`, () => sender.send(tags), {
+  background: true,
+});
+```
+
+A script or a shutdown handler waits for callbacks that still run before it closes the database:
+
+```ts
+import { flushAfterCommit } from "@nexload-sdk/payload-hooks";
+
+const settled = await flushAfterCommit(payload, { timeoutMs: 5000 }); // false when some still run
+await payload.destroy();
+```
+
+Use one value per transaction to merge the work of many documents into one callback:
+
+```ts
+import { runAfterCommit, transactionValue } from "@nexload-sdk/payload-hooks";
+
+const BATCH = Symbol("tags");
+
+const tags = transactionValue(req, BATCH, () => new Set<string>());
+
+if (tags) {
+  tags.add(`product:${doc.id}`);
+  runAfterCommit(req, BATCH, () => sender.send([...tags]), { background: true });
+} else {
+  // No open transaction, so there is nothing to merge with.
+  runAfterCommit(req, Symbol("tags"), () => sender.send([`product:${doc.id}`]), {
+    background: true,
+  });
+}
+```
 
 **How `runAfterCommit` behaves:**
 
-- **Plugin required:** Calling `runAfterCommit` without `afterCommitPlugin()` installed on `req.payload` throws `Error("[payload-hooks] runAfterCommit requires afterCommitPlugin()")` synchronously.
+- **Plugin required:** Calling `runAfterCommit` or `transactionValue` without `afterCommitPlugin()` installed on `req.payload` throws `Error("[payload-hooks] runAfterCommit requires afterCommitPlugin()")` synchronously.
 - **Inside a transaction (`req.transactionID` value or `Promise`):** `fn` is stored per Payload instance under the resolved transaction ID and `key`. Re-registering the same `key` in the same transaction replaces the callback (last wins) while keeping the first registration's position. Registration order across mixed `Promise` and value transaction IDs follows resolution order.
 - **No transaction or falsy resolved ID:** When `req.transactionID` is falsy (or a `Promise` that resolves to a falsy value), `fn` runs on the next microtask through the safe runner. Because there is no transaction to wait on, register `runAfterCommit` only after the write succeeds (`afterChange`/`afterDelete` or after the Local API call returns), never in `beforeChange`/`beforeValidate`.
 - **Rejected `transactionID` promise:** If `req.transactionID` is a `Promise` that rejects, `fn` is dropped.
-- **Commit:** When `commitTransaction(id)` resolves, stored callbacks for `id` are awaited sequentially in registration order through the safe runner, and `commitTransaction` resolves after the last callback finishes. When several callers commit the same `id`, one `COMMIT` is sent and the callbacks run once. The other callers get the result of that `COMMIT` and do not wait for the callbacks.
+- **Commit:** When `commitTransaction(id)` resolves, stored callbacks for `id` are awaited sequentially in registration order through the safe runner, and `commitTransaction` resolves after the last callback finishes. Background callbacks are started in the same order and not awaited. When several callers commit the same `id`, one `COMMIT` is sent and the callbacks run once. The other callers get the result of that `COMMIT` and do not wait for the callbacks.
+- **Keys:** A string key is the same key for all code that uses it. A symbol belongs to the code that created it, so library code uses a symbol and two copies of a package never replace each other's callback. Log entries have the description of a symbol as `key`.
+- **Background callbacks:** With `{ background: true }` the callback starts in registration order after the commit, and neither the commit nor the next callback waits for it. A failure is logged like any other. At most 100 callbacks run in the background for one Payload instance. Above that the commit waits for the callback, so load slows the writer down and drops nothing. Without a transaction a callback never holds up the save, and the option changes nothing.
+- **`flushAfterCommit(payload, { timeoutMs })`:** Waits for all callbacks that have started, for the later callbacks of a commit whose callbacks run, and for those that they start. It resolves to `true` when all have settled and to `false` when some still run after `timeoutMs` (default `10_000`). A time that is not above 0 or that a timer cannot hold rejects with a `RangeError`. It does not wait for a transaction that is open or whose `COMMIT` is in progress. Without the plugin it resolves to `true`. `db.destroy()` does not wait for callbacks, so call this first. Do not call it inside a callback: it would wait for that callback until the deadline.
+- **`transactionValue(req, key, create)`:** Gives one object per key for as long as the transaction is open, also to other request objects with the same transaction. It returns `undefined` without a transaction, while `req.transactionID` is still a `Promise`, and from the moment that the `COMMIT` or `ROLLBACK` is sent. In a bulk write it follows the transaction in which the document was written, like `runAfterCommit`. The value goes away with the transaction.
 - **Aborted Postgres transaction:** After an SQL error Postgres saves nothing from the transaction, also when a hook or a bulk update swallows the error, and it answers the `COMMIT` without an error. When callbacks wait or a document was written in the transaction, the plugin therefore sends `select 1` before the `COMMIT`. If that fails, the callbacks that wait are dropped with the warning `payload-hooks.after_commit.transaction_aborted` and the number of `callbacks`. A callback that is registered later for a document of that transaction is dropped with `payload-hooks.after_commit.callback_dropped`. Payload still reports the save as it did before.
 - **Ended transaction:** On an adapter that lists its open transactions in `db.sessions`, as the Drizzle adapters do, a registration with the ID of a transaction that has ended runs on the next microtask, because a write with that ID runs outside any transaction too.
 - **Several documents on one request:** The documents of a bulk operation share `req` and its transaction. When a hook of one of them fails in a nested call with the same `req`, Payload rolls the transaction back, removes the ID from `req` and goes on with the other documents, each without a transaction. The plugin records in which transaction each document was written. A callback of a document that was rolled back is dropped with the warning `payload-hooks.after_commit.callback_dropped` and `{ key, reason: "rolled_back" }`. A callback of a document that was written after the rollback runs, and it does not wait for a transaction that another document opens on `req` by then. The same holds for a hook that catches the error of such a nested call, and for new users, drafts, autosaves, restored versions and globals. When a hook saves the same document again, for example as a draft, each of the two saves has its own result. For new users the plugin adds a `beforeChange` hook to each auth collection. When code begins a transaction itself after its write, its next callback waits for that transaction, unless the write was rolled back.
@@ -168,7 +207,12 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 | `afterCommitPlugin` | `function` | Payload plugin that wraps transaction lifecycle to run `runAfterCommit` callbacks after commit |
 | `isAfterCommitInstalled` | `function` | `isAfterCommitInstalled(payload)` returns `true` from the moment Payload creates its database adapter with `afterCommitPlugin()` in the config; lets other packages choose commit-exact behaviour without throwing |
 | `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
+| `flushAfterCommit` | `function` | Wait for running callbacks; `false` when some still run at the deadline |
+| `transactionValue` | `function` | One value per key for as long as `req`'s transaction is open |
 | `AfterCommitCallback` | `type` | `() => void \| Promise<void>` |
+| `AfterCommitKey` | `type` | `string \| symbol` |
+| `RunAfterCommitOptions` | `type` | `{ background?: boolean }`, default `false` |
+| `FlushAfterCommitOptions` | `type` | `{ timeoutMs?: number }`, default `10_000` |
 | `AfterCommitPluginOptions` | `type` | Configuration options for `afterCommitPlugin` (`{ logger?: Pick<Logger, "error" \| "warn"> }`) |
 | `AUDIT_PLUGIN_ORDER` | `const` | Plugin execution order (`1000`) |
 | `AuditPluginOptions` | `type` | Configuration options for `auditPlugin` |
@@ -212,7 +256,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 > **Direct adapter calls in a hook:** The plugin takes the last write of the code that calls `runAfterCommit` for the data of its callback. When the first thing that a hook does is a write with `req.payload.db`, without an `await` before it, that write replaces the one of the document, also for the hooks that follow. If the transaction of the document was rolled back and the direct write was saved, a later callback for the document runs without a warning. Call `runAfterCommit` before such a write, or write with the Local API, such as `req.payload.update`. SQL that you send yourself is not seen at all.
 
 > [!NOTE]
-> **Transaction-scoped deduplication and commit latency:** `key` deduplicates only within a single transaction, and `commitTransaction` waits for all callbacks to finish, so slow callbacks slow down the save. On Postgres a transaction that writes a document or has callbacks costs one more round trip, for the check before the `COMMIT`.
+> **Transaction-scoped deduplication and commit latency:** `key` deduplicates only within a single transaction, and `commitTransaction` waits for all callbacks that are not in the background, so slow callbacks slow down the save. On Postgres a transaction that writes a document or has callbacks costs one more round trip, for the check before the `COMMIT`.
 
 ## Migration
 

@@ -1,9 +1,10 @@
-import type { DatabaseAdapter, Payload } from "payload";
+import type { DatabaseAdapter, Payload, PayloadRequest } from "payload";
 
-import type { AfterCommitLogger } from "./registry.js";
+import type { AfterCommitKey, AfterCommitLogger } from "./registry.js";
 import type { TransactionId, TransactionState } from "./transactions.js";
+import type { LastWrite } from "./write-records.js";
 
-import { logSafe, runSafe, scheduleImmediate } from "./callback-runner.js";
+import { createCallbackRunner, keyText, logSafe } from "./callback-runner.js";
 import { getInstance, setInstance } from "./registry.js";
 import {
   assertNotAborted,
@@ -26,6 +27,7 @@ export function installAfterCommit(
     return;
   }
 
+  const runner = createCallbackRunner(log);
   const transactions = createTransactions(db);
   const writes = trackWrites(db, transactions);
   trackNewUsers(payload);
@@ -83,9 +85,9 @@ export function installAfterCommit(
     state: TransactionState,
   ): Promise<void> => {
     // A callback that registers another one during the loop adds it to the same Map, so the loop reaches it.
-    for (const [key, fn] of state.callbacks) {
+    for (const [key, callback] of state.callbacks) {
       state.started.add(key);
-      await runSafe(log, key, fn);
+      await runner.run(key, callback);
     }
 
     // In the same turn as the end of the loop: a registration after it must not reach a Map that nobody reads.
@@ -116,7 +118,7 @@ export function installAfterCommit(
       throw error;
     }
 
-    await flush(id, state);
+    await runner.track(flush(id, state));
   };
 
   db.rollbackTransaction = async (incomingId) => {
@@ -156,9 +158,31 @@ export function installAfterCommit(
     };
   }
 
+  /**
+   * The transaction that decides about data that the current flow wrote with a request of this ID. Undefined when the
+   * data has nothing to wait for.
+   */
+  const decidingFor = (
+    write: LastWrite,
+    txId: TransactionId | null | undefined,
+  ): TransactionState | undefined => {
+    if (!write.known) {
+      // A write under an ended ID runs outside any transaction, like a write without an ID.
+      return txId ? transactions.live(txId) : undefined;
+    }
+
+    // The write decides and not the ID of the request, which can belong to a sibling document by now. Only a
+    // transaction that this flow began itself is about something newer than the write.
+    const isLost = write.state?.outcome === "rolledBack";
+    const begun = write.begun?.id === txId ? write.begun : undefined;
+    const state = isLost ? write.state : (begun ?? write.state);
+
+    return state && transactions.deciding(state);
+  };
+
   setInstance(payload, {
     db,
-    register(req, key, fn) {
+    register(req, key, fn, options) {
       const write = writes.lastWrite(req);
       const txId = req.transactionID;
 
@@ -170,7 +194,7 @@ export function installAfterCommit(
             "warn",
             {
               event: "payload-hooks.after_commit.callback_dropped",
-              key,
+              key: keyText(key),
               reason: "rolled_back",
             },
             "After-commit callback dropped because its transaction rolled back",
@@ -181,7 +205,10 @@ export function installAfterCommit(
 
         if (state) {
           if (!state.started.has(key)) {
-            state.callbacks.set(key, fn);
+            state.callbacks.set(key, {
+              fn,
+              background: options?.background ?? false,
+            });
           }
 
           return;
@@ -191,35 +218,62 @@ export function installAfterCommit(
           logSafe(
             log,
             "warn",
-            { event: "payload-hooks.after_commit.callback_unverified", key },
+            {
+              event: "payload-hooks.after_commit.callback_unverified",
+              key: keyText(key),
+            },
             "After-commit callback runs, but its request last wrote in a transaction that rolled back",
           );
         }
 
-        scheduleImmediate(log, key, fn);
+        runner.schedule(key, fn);
       };
 
-      if (write.known) {
-        // The write decides and not the ID of the request, which can belong to a sibling document by now. Only a
-        // transaction that this flow began itself is about something newer than the write.
-        const isLost = write.state?.outcome === "rolledBack";
-        const begun = write.begun?.id === txId ? write.begun : undefined;
-        const state = isLost ? write.state : (begun ?? write.state);
-        store(state && transactions.deciding(state));
+      if (!write.known && isThenable(txId)) {
+        // Tracked, because the callback starts right after it when the adapter began no transaction.
+        void runner.track(
+          Promise.resolve(txId).then(
+            (id) => {
+              store(decidingFor(write, id));
+            },
+            () => {},
+          ),
+        );
 
         return;
       }
 
-      // A write under an ended ID runs outside any transaction, like a write without an ID.
-      const storeById = (id: TransactionId | null | undefined): void => {
-        store(id ? transactions.live(id) : undefined);
-      };
+      store(decidingFor(write, isThenable(txId) ? undefined : txId));
+    },
+    flush(timeoutMs) {
+      return runner.settled(timeoutMs);
+    },
+    value<T extends object>(
+      req: PayloadRequest,
+      key: AfterCommitKey,
+      create: () => T,
+    ) {
+      const txId = req.transactionID;
+      const state = decidingFor(
+        writes.lastWrite(req),
+        isThenable(txId) ? undefined : txId,
+      );
 
-      if (isThenable(txId)) {
-        txId.then(storeById, () => {});
-      } else {
-        storeById(txId);
+      if (state?.outcome !== "open") {
+        return undefined;
       }
+
+      // The caller that created the value under this key chose its type.
+      const known = state.values.get(key) as T | undefined;
+
+      if (known) {
+        return known;
+      }
+
+      const created = create();
+      state.values.set(key, created);
+
+      return created;
     },
   });
 }

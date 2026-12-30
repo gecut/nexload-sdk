@@ -11,7 +11,11 @@ import {
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
-import { runAfterCommit } from "../../dist/index.js";
+import {
+  flushAfterCommit,
+  runAfterCommit,
+  transactionValue,
+} from "../../dist/index.js";
 import { createAfterCommitConfig } from "./fixture.mjs";
 import { runWriteCases } from "./write-cases.mjs";
 
@@ -224,6 +228,78 @@ export async function runCases(
         assert.deepEqual(ran, ["late"]);
       }
     });
+
+    await t.test(
+      "a background callback runs after the commit and sees the saved row",
+      async () => {
+        const title = "background";
+        const { req } = await openTransaction(payload);
+        await createOrder(payload, { title, status: "new" }, req);
+        const seen = [];
+        let release;
+        const released = new Promise((resolve) => {
+          release = resolve;
+        });
+        runAfterCommit(
+          req,
+          Symbol("read"),
+          async () => {
+            seen.push("started");
+            await released;
+            seen.push(...(await storedTitles(payload, title)));
+          },
+          { background: true },
+        );
+        assert.equal(await flushAfterCommit(payload), true);
+        assert.deepEqual(seen, []);
+
+        await commitTransaction(req);
+
+        assert.deepEqual(seen, ["started"]);
+        release();
+        assert.equal(await flushAfterCommit(payload), true);
+        assert.deepEqual(seen, ["started", title]);
+      },
+    );
+
+    await t.test(
+      "the requests of one transaction collect into one value and one callback",
+      async () => {
+        const key = Symbol("batch");
+        const sent = [];
+        const collect = (req, title) => {
+          const titles = transactionValue(req, key, () => []);
+          titles.push(title);
+          runAfterCommit(req, key, () => {
+            sent.push(titles);
+          });
+        };
+        const { id, req } = await openTransaction(payload);
+        const other = await createLocalReq({}, payload);
+        other.transactionID = id;
+
+        for (const [title, owner] of [
+          ["collect-1", req],
+          ["collect-2", other],
+        ]) {
+          await createOrder(payload, { title, status: "new" }, owner);
+          collect(owner, title);
+        }
+
+        assert.deepEqual(sent, []);
+        await commitTransaction(req);
+
+        assert.deepEqual(sent, [["collect-1", "collect-2"]]);
+        assert.equal(
+          transactionValue(req, key, () => []),
+          undefined,
+        );
+        assert.equal(
+          transactionValue({ payload, transactionID: id }, key, () => []),
+          undefined,
+        );
+      },
+    );
 
     await runWriteCases({ entries, payload, ran, steps, t });
 

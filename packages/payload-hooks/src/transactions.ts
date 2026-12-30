@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from "payload";
 
-import type { AfterCommitCallback } from "./registry.js";
+import type { RegisteredCallback } from "./callback-runner.js";
+import type { AfterCommitKey } from "./registry.js";
 
 export type TransactionId = string | number;
 
@@ -21,9 +22,11 @@ export type TransactionState = {
   committed?: Promise<void>;
   /** True when a recorded write is part of it. Its flow can register a callback after the commit. */
   written: boolean;
-  callbacks: Map<string, AfterCommitCallback>;
+  callbacks: Map<AfterCommitKey, RegisteredCallback>;
   /** Keys whose callback has started. */
-  started: Set<string>;
+  started: Set<AfterCommitKey>;
+  /** What callers keep for as long as the transaction is open. */
+  values: Map<AfterCommitKey, object>;
 };
 
 /** One state for each live transaction. A state goes away when its transaction ends, so nothing here grows with time. */
@@ -44,7 +47,7 @@ export interface Transactions {
    */
   deciding(state: TransactionState): TransactionState | undefined;
   end(id: TransactionId): void;
-  /** Drops the callbacks that wait. A transaction that is ending keeps its state until it has ended. */
+  /** Drops the callbacks that wait and the values. A transaction that is ending keeps its state until it has ended. */
   clear(): void;
 }
 
@@ -68,10 +71,17 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
       written: false,
       callbacks: new Map(),
       started: new Set(),
+      values: new Map(),
     };
     states.set(id, state);
 
     return state;
+  };
+
+  // A flow can remember the state for longer than the transaction lives, so the state lets go of what callers gave.
+  const release = (state: TransactionState): void => {
+    state.callbacks.clear();
+    state.values.clear();
   };
 
   return {
@@ -88,13 +98,16 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
       return state.outcome === "open" ? live(state.id) : states.get(state.id);
     },
     end(id) {
-      // A flow can remember the state for longer than the transaction lives.
-      states.get(id)?.callbacks.clear();
-      states.delete(id);
+      const state = states.get(id);
+
+      if (state) {
+        release(state);
+        states.delete(id);
+      }
     },
     clear() {
       for (const [id, state] of states) {
-        state.callbacks.clear();
+        release(state);
 
         if (state.outcome === "open") {
           states.delete(id);
