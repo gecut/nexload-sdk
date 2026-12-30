@@ -146,6 +146,9 @@ async function runJoined<T>(req: PayloadRequest, work: () => Promise<T>): Promis
  *
  * An after-commit callback runs inside that ending, which waits for the callback, so there it throws. Callbacks start
  * after the session is gone: before that, a call from inside waits like any other.
+ *
+ * A callback that is bound to another async context looks like a call from outside and waits for the commit for ever.
+ * Nothing here tells it from a branch beside the owner, which must wait.
  */
 function runningEnding(req: PayloadRequest): Promise<void> | undefined {
   const owned = registry.owned.get(req);
@@ -174,7 +177,9 @@ function runningEnding(req: PayloadRequest): Promise<void> | undefined {
  * owner, because a call inside the owner's `work` would then wait for itself.
  *
  * Limits: a transaction that Payload itself opened, for example around the hooks of an operation, does not wait for
- * the calls that join it, and nobody checks it before its commit. Without adapter transactions `work` just runs.
+ * the calls that join it, and nobody checks it before its commit. An after-commit callback that is bound to another async
+ * context must not use the request of the commit, because it then waits for the commit that waits for it. Without adapter
+ * transactions `work` just runs.
  */
 export async function withTransaction<T>(req: PayloadRequest, work: () => Promise<T>): Promise<T> {
   for (let ending = runningEnding(req); ending; ending = runningEnding(req)) await Promise.allSettled([ending]);

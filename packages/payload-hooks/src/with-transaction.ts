@@ -15,7 +15,8 @@ const ENDED_ERROR = `${ERROR_PREFIX} the transaction of the request has already 
  * the transaction, so it can resolve for data that this one rolls back later.
  *
  * Rejects at once, without running `work`, when the transaction of `req` has already ended, as in an after-commit
- * callback that uses the request of the commit.
+ * callback that uses the request of the commit. A callback that is bound to another async context, for example with
+ * `AsyncResource.bind`, is not recognised and waits for ever, so use a new request there.
  *
  * Without adapter transactions it only runs `work`.
  */

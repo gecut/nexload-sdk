@@ -122,7 +122,7 @@ It does not wait for a transaction that has not committed, so let open requests 
 ### Limits
 
 - **In memory only:** A crash between the commit and the callback loses the callback. Write an outbox row in the transaction when delivery must survive a crash.
-- **New writes inside a callback:** Leave `req` out or create a new request. `req` still names the committed transaction, so a write that uses it is not rolled back on failure, and `withTransaction` rejects at once without running `work`. Use the original `req` only to register more callbacks.
+- **New writes inside a callback:** Leave `req` out or create a new request. `req` still names the committed transaction, so a write that uses it is not rolled back on failure, and `withTransaction` rejects at once without running `work`. In a callback that is bound to another async context (`AsyncResource.bind`, `AsyncLocalStorage.snapshot()`, an awaited queue) it can wait for ever instead, because it does not recognise the callback. Use the original `req` only to register more callbacks.
 - **Direct adapter writes in a hook:** The plugin takes the last write of the code that calls `runAfterCommit` for the data of its callback. A write with `req.payload.db` that a hook makes before its first `await` replaces the write of the document. If the document was rolled back and that write was saved, a later callback for the document runs without a warning. Call `runAfterCommit` first, or write with the Local API. SQL that you send yourself is not seen at all.
 
 ## Save several writes together
