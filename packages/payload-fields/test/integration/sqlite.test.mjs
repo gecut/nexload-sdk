@@ -19,7 +19,9 @@ import {
   slugField,
   sortOrderField,
   UNREADABLE_ENTRY,
+  withJalaliDates,
 } from "../../dist/index.js";
+import { importAdmin } from "../admin-harness.mjs";
 
 /**
  * Call this before a boot. The schema push prints a spinner whose first characters are not ASCII. When the test runner
@@ -834,5 +836,72 @@ test("a slug is looked up once and is never empty or taken", async (t) => {
       const retried = await create("race");
       assert.ok(!stored.includes(retried.slug));
     }
+  });
+});
+
+test("the values of the list filter find the documents of a day", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-filter-test-"));
+  const { toFilterValue } = await importAdmin("jalali-date-filter", {
+    "@payloadcms/ui": `data:text/javascript,${encodeURIComponent("export const useListQuery = () => {}, useTranslation = () => {};")}`,
+  });
+
+  await separateBootOutput();
+
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [{ slug: "events", fields: withJalaliDates([{ name: "at", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } }, { name: "day", type: "date" }]) }],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      plugins: [payloadFieldsPlugin({ jalaliDates: true })],
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  const collection = "events";
+  // 1404/07/02 in Tehran, with the last and the first minute of the days beside it.
+  const moments = ["1404/07/01 23:59", "1404/07/02 00:00", "1404/07/02 12:00", "1404/07/02 23:59", "1404/07/03 00:00"];
+  for (const at of moments) await payload.create({ collection, data: { at, day: at.slice(0, 10) } });
+  await assert.rejects(payload.create({ collection, data: { at: "garbage" } }), ValidationError);
+
+  const find = async (name, appearance, conditions) => {
+    const and = conditions.map(([operator, text]) => {
+      const value = toFilterValue(text, operator, { appearance, timeZone: "Asia/Tehran" });
+      assert.ok(value, `${operator} ${text}`);
+
+      return { [name]: { [operator]: value } };
+    });
+    const { docs } = await payload.find({ collection, where: { or: [{ and }] }, sort: "id" });
+
+    return docs.map(({ id }) => moments[id - 1]);
+  };
+  const day = "1404/07/02";
+
+  await t.test("a range of instants", async () => {
+    assert.deepEqual(await find("at", "dayAndTime", [["greater_than_equal", day], ["less_than_equal", day]]), moments.slice(1, 4));
+    assert.deepEqual(await find("at", "dayAndTime", [["greater_than", day]]), moments.slice(4));
+    assert.deepEqual(await find("at", "dayAndTime", [["less_than", day]]), moments.slice(0, 1));
+    assert.deepEqual(await find("at", "dayAndTime", [["equals", `${day} 12:00`]]), moments.slice(2, 3));
+  });
+
+  await t.test("a whole day", async () => {
+    assert.deepEqual(await find("day", "dayOnly", [["equals", day]]), moments.slice(1, 4));
+    assert.deepEqual(await find("day", "dayOnly", [["not_equals", day]]), [moments[0], moments[4]]);
+    assert.deepEqual(await find("day", "dayOnly", [["greater_than_equal", day], ["less_than_equal", day]]), moments.slice(1, 4));
+    assert.deepEqual(await find("day", "dayOnly", [["in", "1404/07/01، 1404/07/03"]]), [moments[0], moments[4]]);
+  });
+
+  await t.test("the timestamps", async () => {
+    const today = toFilterValue("2025-09-24", "greater_than_equal", { appearance: "dayAndTime", timeZone: "Asia/Tehran" });
+    assert.equal((await payload.count({ collection, where: { createdAt: { greater_than_equal: today } } })).totalDocs, moments.length);
+    // A client that sends the time of a document from elsewhere may write it in Jalali too.
+    const { id, createdAt } = await payload.create({ collection, data: { createdAt: `${day} 12:00` } });
+    assert.equal(createdAt, "2025-09-24T08:30:00.000Z");
+    assert.equal((await payload.update({ collection, id, data: { day } })).createdAt, createdAt);
   });
 });

@@ -6,14 +6,14 @@ import type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date.js
 import type { JalaliPickerAppearance } from "./picker-types.js";
 
 import { t } from "../i18n/messages.js";
-import { convertEntry } from "../internal/convert-entry.js";
 import { assertProtected } from "../internal/protect.js";
-import { refuseEntry } from "../internal/refuse-entry.js";
 import { resolveBound, toStorableDate } from "./date-text.js";
 import { formatJalaliDate } from "./format-date.js";
+import { dateComponents, dateDisplay, storeDateText } from "./jalali-dates.js";
 import { toStoredJalaliInstant } from "./stored-instant.js";
 
 export type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date.js";
+export { type JalaliDatesOptions, withJalaliDates } from "./jalali-dates.js";
 export type { JalaliPickerAppearance } from "./picker-types.js";
 export type JalaliDateFieldOptions = {
   name: string
@@ -61,17 +61,11 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
     throw new Error("calendarYearsAhead must be a non-negative integer.");
   }
 
-  const display = {
-    digits: "persian" as const,
-    dateStyle: "medium" as const,
-    ...(
-      appearance === "dayAndTime" || appearance === "timeOnly"
-        ? { timeStyle: "short" as const, }
-        : {}
-    ),
-    timeZone,
-    ...options.display,
-  };
+  const display = dateDisplay(appearance, timeZone, options.display);
+
+  const components = dateComponents({
+    name: options.name, appearance, display, timeZone, calendarYearsAhead, min: min?.toISOString(), max: max?.toISOString(),
+  });
 
   return {
     ...overrides,
@@ -99,13 +93,7 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       ...overrides.hooks,
       beforeValidate: [
         ...(overrides.hooks?.beforeValidate ?? []),
-        (args) => convertEntry(args, (value) => {
-          if (value === undefined || value === null) return value;
-          if (typeof value === "string" && !value.trim()) return null;
-
-          // One stored date that cannot be read makes the whole collection unreadable.
-          return toStorableDate(value, appearance, timeZone) ?? refuseEntry(args, "date.invalid");
-        })
+        storeDateText(appearance, timeZone)
       ],
     },
     admin: {
@@ -113,18 +101,8 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       date: { ...overrides.admin?.date, pickerAppearance: appearance, },
       components: {
         ...overrides.admin?.components,
-        Field: {
-          path: "@nexload-sdk/payload-fields/admin/jalali-date-field#JalaliDateFieldComponent",
-          clientProps: {
-            appearance,
-            display,
-            timeZone,
-            ...(calendarYearsAhead === undefined ? {} : { calendarYearsAhead, }),
-            ...(min ? { min: min.toISOString(), } : {}),
-            ...(max ? { max: max.toISOString(), } : {}),
-          },
-        },
-        Cell: { path: "@nexload-sdk/payload-fields/admin/jalali-date-cell#JalaliDateCell", clientProps: { display, }, },
+        ...components,
+        ...(components.Filter && overrides.admin?.components?.Filter !== undefined ? { Filter: overrides.admin.components.Filter, } : {}),
       },
     },
     custom: { ...overrides.custom, nexload: { ...(overrides.custom?.nexload as object), jalaliDate: { appearance, display, timeZone, }, }, },

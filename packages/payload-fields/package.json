@@ -60,6 +60,11 @@
       "import": "./dist/admin/jalali-date-cell.js",
       "default": "./dist/admin/jalali-date-cell.js"
     },
+    "./admin/jalali-date-filter": {
+      "types": "./dist/admin/jalali-date-filter.d.ts",
+      "import": "./dist/admin/jalali-date-filter.js",
+      "default": "./dist/admin/jalali-date-filter.js"
+    },
     "./admin/money-field": {
       "types": "./dist/admin/money-field.d.ts",
       "import": "./dist/admin/money-field.js",

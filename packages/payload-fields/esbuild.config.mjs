@@ -24,6 +24,7 @@ await buildPackage({
     "src/admin/slug-field.tsx",
     "src/admin/jalali-date-field.tsx",
     "src/admin/jalali-date-cell.tsx",
+    "src/admin/jalali-date-filter.tsx",
     "src/admin/money-field.tsx",
     "src/admin/money-cell.tsx",
   ],

@@ -1,5 +1,6 @@
-import type { PayloadRequest, Plugin } from "payload";
+import type { Config, PayloadRequest, Plugin } from "payload";
 
+import { createDateWalker, declareTimestamps, type JalaliDatesOptions, TIMESTAMPS } from "./date/jalali-dates.js";
 import { t } from "./i18n/messages.js";
 import { type BlockMap, normalizeMoneyFields } from "./internal/normalize-money.js";
 import { formatSlug } from "./slug/format-slug.js";
@@ -8,7 +9,15 @@ export type SlugGeneratorInput = { sourceValue: string, currentSlug?: string };
 export type SlugGeneratorContext = { req: PayloadRequest };
 export type SlugGenerator = (input: SlugGeneratorInput, context: SlugGeneratorContext) => Promise<string>;
 export type SlugGenerationAccess = (context: SlugGeneratorContext) => boolean | Promise<boolean>;
-export type PayloadFieldsPluginOptions = { slugGenerators?: Record<string, SlugGenerator>, generateSlugAccess?: SlugGenerationAccess };
+export type PayloadFieldsPluginOptions = {
+  slugGenerators?: Record<string, SlugGenerator>
+  generateSlugAccess?: SlugGenerationAccess
+  /**
+   * Gives every date of the config the Jalali input, cell and list filter: collections with their timestamps, globals and
+   * shared blocks, also those of other plugins. Adds no field, column or index.
+   */
+  jalaliDates?: boolean | JalaliDatesOptions
+};
 
 function failure (
   code: string, message: string, status: number
@@ -18,10 +27,26 @@ function failure (
   );
 }
 
+function attachJalaliDates (config: Config, options: JalaliDatesOptions): Config {
+  const walk = createDateWalker(options);
+
+  return {
+    ...config,
+    ...(config.blocks ? { blocks: config.blocks.map(walk.block), } : {}),
+    collections: (config.collections ?? []).map((collection) => ({
+      ...collection,
+      fields: collection.timestamps === false ? walk.fields(collection.fields) : walk.fields(declareTimestamps(collection), TIMESTAMPS),
+    })),
+    ...(config.globals ? { globals: config.globals.map((global) => ({ ...global, fields: walk.fields(global.fields, TIMESTAMPS), })), } : {}),
+  };
+}
+
 export const PAYLOAD_FIELDS_PLUGIN_ORDER = 900;
 
 export function payloadFieldsPlugin (options: PayloadFieldsPluginOptions = {}): Plugin {
-  const plugin: Plugin = (config) => {
+  const { jalaliDates, } = options;
+  const plugin: Plugin = (incoming) => {
+    const config = jalaliDates ? attachJalaliDates(incoming, jalaliDates === true ? {} : jalaliDates) : incoming;
     const blockMap: BlockMap = new Map((config.blocks ?? []).map((block) => [block.slug, block]));
 
     return {

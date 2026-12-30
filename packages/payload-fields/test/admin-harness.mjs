@@ -47,6 +47,7 @@ function createReact(attach = () => {}) {
   return {
     hooks: {
       useCallback: (callback) => callback,
+      useId: () => "stub-id",
       useMemo: (create) => create(),
       useRef: (initial) => slot(() => ({ current: initial })),
       useState: (initial) => {
@@ -138,7 +139,14 @@ function createUI(state) {
       getDataByPath: (path) => state.fields[path]?.value,
     }),
     useFormFields: (select) => select([state.fields, dispatch]),
-    useTranslation: () => ({ i18n: { language: state.language ?? "fa" } }),
+    useListQuery: () => ({
+      query: state.query,
+      handleWhereChange: async (where) => {
+        state.queries.push(where);
+        state.query = { ...state.query, where };
+      },
+    }),
+    useTranslation: () => ({ i18n: { language: state.language ?? "fa" }, t: (key) => `${state.language ?? "fa"} ${key}` }),
   };
 }
 
@@ -189,7 +197,7 @@ export async function mountHook(file, exportName) {
   return { render: (...args) => react.render(() => hook(...args)), unmount: react.unmount };
 }
 
-const createState = (initial) => ({ value: undefined, field: {}, fields: {}, dispatched: [], sent: [], arriving: [], ...initial });
+const createState = (initial) => ({ value: undefined, field: {}, fields: {}, dispatched: [], sent: [], arriving: [], queries: [], ...initial });
 
 /** The HTML that the server sends for a built Admin component: real React, one render, no effect. */
 export async function renderAdmin(file, exportName, props, initial = {}) {
@@ -198,13 +206,14 @@ export async function renderAdmin(file, exportName, props, initial = {}) {
   return renderToString(createElement(component, props));
 }
 
-const OWN_CHILDREN = ["JalaliCalendar", "LinkableCell"];
+const OWN_CHILDREN = ["JalaliCalendar", "JalaliDateInput", "LinkableCell"];
 
 /**
  * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.
  * Every `all()` or `find()` renders the component once. Of its child components only those in `OWN_CHILDREN` are rendered,
- * and their elements follow the ones of the component.
+ * at every depth, and their elements follow the ones of the component.
  * `dom` gives the node of an element with a ref; without it every ref stays empty.
+ * `query` is the query of a list, and `queries` lists every filter that the component gave to it.
  * `sent` lists what the component gave to the form. With `lateValue` the form hands each of these values back only after
  * one more render, as `useField` does.
  */
@@ -212,14 +221,22 @@ export async function mountAdmin(file, exportName, props, initial = {}) {
   const state = createState(initial);
   const react = createReact((rendered) => {
     if (!state.dom) return;
-    for (const { type, props: { inputRef, ref = inputRef } } of flatten(rendered)) if (ref) ref.current = state.dom(type);
+    for (const { type, props: { inputRef, ref = inputRef, ...others } } of flatten(rendered)) {
+      if (typeof ref === "function") ref(state.dom(type, others) ?? null);
+      else if (ref) ref.current = state.dom(type, others);
+    }
   });
   const { [exportName]: component } = await importAdmin(file, registerStubs({ "@payloadcms/ui": createUI(state), react: react.hooks }));
   const all = () => {
     const elements = flatten(react.render(component, props));
-    const children = elements.filter(({ type }) => typeof type === "function" && OWN_CHILDREN.includes(type.name));
-    react.keep(children.map(({ type }) => type.name));
-    for (const child of children) elements.push(...flatten(react.render(child.type, child.props, child.type.name)));
+    const children = [];
+    // The list grows during the loop: a child can have children of its own.
+    for (const { type, props: own } of elements) {
+      if (typeof type !== "function" || !OWN_CHILDREN.includes(type.name)) continue;
+      children.push(type.name);
+      elements.push(...flatten(react.render(type, own, type.name)));
+    }
+    react.keep(children);
     state.arriving.shift()?.();
 
     return elements;
