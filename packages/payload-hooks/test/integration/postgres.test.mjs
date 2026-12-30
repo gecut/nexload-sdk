@@ -4,8 +4,9 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { postgresAdapter } from "@payloadcms/db-postgres";
-import { commitTransaction, killTransaction } from "payload";
+import { commitTransaction, createLocalReq, killTransaction } from "payload";
 
+import { withTransaction } from "../../dist/index.js";
 import {
   createOrder,
   openTransaction,
@@ -13,6 +14,7 @@ import {
   runSQL,
   storedTitles,
 } from "./cases.mjs";
+import { ROLLED_BACK } from "./with-transaction-cases.mjs";
 
 const databaseURL = process.env.PAYLOAD_HOOKS_POSTGRES_URL;
 const DROPPED = "payload-hooks.after_commit.callback_dropped";
@@ -136,6 +138,83 @@ async function extraCases({ entries, payload, ran, steps, t }) {
 
       assert.deepEqual(ran, [`${kept.id}:new`]);
       assert.deepEqual(await storedTitles(payload, "kept", "undone"), ["kept"]);
+    },
+  );
+
+  await t.test(
+    "two parallel calls with their own requests are independent",
+    async () => {
+      const failure = new Error("one of two failed");
+      const ids = [];
+      let bothWrote;
+      const wrote = new Promise((resolve) => {
+        bothWrote = resolve;
+      });
+      const write = async (title, error) => {
+        const req = await createLocalReq({}, payload);
+
+        return withTransaction(req, async () => {
+          const { id } = await createOrder(
+            payload,
+            { title, status: "new" },
+            req,
+          );
+          ids.push(req.transactionID);
+          if (ids.length === 2) bothWrote();
+          await wrote;
+          if (error) throw error;
+
+          return id;
+        });
+      };
+      ran.length = 0;
+
+      const [kept, undone] = await Promise.allSettled([
+        write("parallel-kept"),
+        write("parallel-undone", failure),
+      ]);
+      await setImmediate();
+
+      assert.notEqual(ids[0], ids[1]);
+      assert.equal(kept.status, "fulfilled");
+      assert.equal(undone.reason, failure);
+      assert.deepEqual(ran, [`${kept.value}:new`]);
+      assert.deepEqual(
+        await storedTitles(payload, "parallel-kept", "parallel-undone"),
+        ["parallel-kept"],
+      );
+    },
+  );
+
+  await t.test(
+    "withTransaction rejects on a transaction that Postgres aborted",
+    async () => {
+      const title = "with-aborted";
+      const req = await createLocalReq({}, payload);
+      ran.length = 0;
+
+      await assert.rejects(
+        withTransaction(req, async () => {
+          await createOrder(payload, { title, status: "new" }, req);
+          await assert.rejects(
+            runSQL(payload, "select * from missing_table", req.transactionID),
+          );
+
+          return 1;
+        }),
+        ({ cause, message }) => {
+          assert.equal(message, ROLLED_BACK);
+          // in_failed_sql_transaction
+          assert.equal((cause.cause ?? cause).code, "25P02");
+
+          return true;
+        },
+      );
+      await setImmediate();
+
+      assert.deepEqual(ran, []);
+      assert.equal(req.transactionID, undefined);
+      assert.deepEqual(await storedTitles(payload, title), []);
     },
   );
 }

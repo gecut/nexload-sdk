@@ -15,8 +15,10 @@ import {
   flushAfterCommit,
   runAfterCommit,
   transactionValue,
+  withTransaction,
 } from "../../dist/index.js";
 import { createAfterCommitConfig } from "./fixture.mjs";
+import { runWithTransactionCases } from "./with-transaction-cases.mjs";
 import { runWriteCases } from "./write-cases.mjs";
 
 /** A request that owns an open transaction, and the ID of that transaction. */
@@ -79,6 +81,19 @@ export async function runCases(
       await setImmediate();
 
       assert.deepEqual(noTx.ran, [`${created.id}:direct`]);
+    });
+
+    await t.test("withTransaction works without adapter transactions", async () => {
+      const req = await createLocalReq({}, noTxPayload);
+
+      const result = await withTransaction(req, async () => {
+        await createOrder(noTxPayload, { title: "no-tx", status: "new" }, req);
+
+        return "done";
+      });
+
+      assert.equal(result, "done");
+      assert.deepEqual(await storedTitles(noTxPayload, "no-tx"), ["no-tx"]);
     });
   } finally {
     await noTxPayload.destroy();
@@ -303,27 +318,52 @@ export async function runCases(
 
     await runWriteCases({ entries, payload, ran, steps, t });
 
+    await runWithTransactionCases({ payload, ran, storedTitles, t });
+
     await extraCases?.({ entries, payload, ran, steps, t });
 
-    // The last case: the libSQL driver keeps its write lock for a while after a COMMIT that failed.
-    await t.test("a COMMIT that fails runs nothing", async () => {
-      const schema = payload.db.schemaName;
-      const [parents, children] = ["hooks_parents", "hooks_children"].map(
-        (table) => (schema ? `"${schema}".${table}` : table),
-      );
-      await runSQL(payload, `create table ${parents} (id integer primary key)`);
+    // The last cases: the libSQL driver keeps its write lock for a while after a COMMIT that failed.
+    const schema = payload.db.schemaName;
+    const [parents, children] = ["hooks_parents", "hooks_children"].map(
+      (table) => (schema ? `"${schema}".${table}` : table),
+    );
+    await runSQL(payload, `create table ${parents} (id integer primary key)`);
+    await runSQL(
+      payload,
+      `create table ${children} (parent integer references ${parents} (id) deferrable initially deferred)`,
+    );
+    /** Writes an order and a row whose missing parent makes the COMMIT fail. */
+    const breakCommit = async (title, req) => {
+      await createOrder(payload, { title, status: "new" }, req);
       await runSQL(
         payload,
-        `create table ${children} (parent integer references ${parents} (id) deferrable initially deferred)`,
+        `insert into ${children} values (1)`,
+        req.transactionID,
       );
-      const { id, req } = await openTransaction(payload);
-      await createOrder(payload, { title: "failed-commit", status: "new" }, req);
-      await runSQL(payload, `insert into ${children} values (1)`, id);
       ran.length = 0;
+    };
+    const isForeignKeyError = (error) =>
+      /foreign key/i.test(`${error.message} ${error.cause?.message}`);
 
-      await assert.rejects(commitTransaction(req), (error) =>
-        /foreign key/i.test(`${error.message} ${error.cause?.message}`),
+    await t.test("withTransaction rejects when COMMIT fails", async () => {
+      const req = await createLocalReq({}, payload);
+
+      await assert.rejects(
+        withTransaction(req, () => breakCommit("with-failed-commit", req)),
+        isForeignKeyError,
       );
+      await setImmediate();
+
+      assert.deepEqual(ran, []);
+      assert.equal(req.transactionID, undefined);
+      assert.deepEqual(await storedTitles(payload, "with-failed-commit"), []);
+    });
+
+    await t.test("a COMMIT that fails runs nothing", async () => {
+      const { req } = await openTransaction(payload);
+      await breakCommit("failed-commit", req);
+
+      await assert.rejects(commitTransaction(req), isForeignKeyError);
       await setImmediate();
 
       assert.deepEqual(ran, []);

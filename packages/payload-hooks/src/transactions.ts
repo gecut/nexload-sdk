@@ -15,6 +15,11 @@ export function isThenable(
   );
 }
 
+/** True when the adapter lists its open transactions and this one is not among them. */
+export function hasEnded(db: DatabaseAdapter, id: TransactionId): boolean {
+  return db.sessions !== undefined && !db.sessions[id];
+}
+
 export type TransactionState = {
   readonly id: TransactionId;
   outcome: "open" | "committing" | "committed" | "rolledBack";
@@ -61,7 +66,7 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
       return known;
     }
 
-    if (db.sessions && !db.sessions[id]) {
+    if (hasEnded(db, id)) {
       return undefined;
     }
 
@@ -87,7 +92,7 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
   return {
     live,
     joined(id) {
-      return db.sessions && !db.sessions[id] ? undefined : live(id);
+      return hasEnded(db, id) ? undefined : live(id);
     },
     deciding(state) {
       if (state.outcome === "rolledBack") {

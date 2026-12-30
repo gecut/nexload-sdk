@@ -505,6 +505,9 @@ importers:
       '@nexload-sdk/eslint-config':
         specifier: workspace:*
         version: link:../../tools/eslint-config
+      '@nexload-sdk/payload-db':
+        specifier: workspace:*
+        version: link:../payload-db
       '@nexload-sdk/typescript-config':
         specifier: workspace:*
         version: link:../../tools/typescript-config

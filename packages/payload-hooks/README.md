@@ -163,6 +163,35 @@ if (tags) {
 - **One installation per adapter:** Listing `afterCommitPlugin()` more than once installs it once; the `logger` of the plugin listed first is used. When the installation happens in `onInit`, the `logger` of the plugin listed last is used.
 - **Safe runner:** Each callback runs inside `try { await fn(); }`. Failures are logged at `error` level with event `payload-hooks.after_commit.callback_failed` and `{ event, key, err }` (never document data or callback arguments) and never reject the commit.
 
+### Save several writes together
+
+`withTransaction(req, work)` runs `work` in the transaction of `req`. It opens one when there is none, commits it after `work` and rolls it back when `work` throws. Give `req` to every operation inside:
+
+```ts
+import { runAfterCommit, withTransaction } from "@nexload-sdk/payload-hooks";
+import { createLocalReq } from "payload";
+
+const req = await createLocalReq({}, payload);
+
+const order = await withTransaction(req, async () => {
+  const created = await payload.create({ collection: "orders", data, req });
+  await payload.update({ collection: "carts", id: cartId, data: { status: "ordered" }, req });
+  runAfterCommit(req, `mail:${created.id}`, () => mailer.enqueue(created.id));
+
+  return created;
+});
+```
+
+- **Result:** It resolves to the value of `work` after the `COMMIT` and the after-commit callbacks. It rejects with the error of `work` or of a failed `COMMIT`.
+- **Joined transaction:** When `req` already has a transaction, as in a hook or inside another `withTransaction`, the call joins it. The one that opened it commits or rolls back.
+- **Caught errors:** A nested operation with the same `req` that fails rolls the whole transaction back, also when `work` catches its error. `withTransaction` then rejects with `[payload-hooks] withTransaction: the transaction was rolled back before the work finished`. What `work` writes after such a failure runs outside the transaction and stays saved, so let the error through.
+- **Aborted Postgres transaction:** An SQL error that `work` catches also makes Postgres save nothing. The call that opened the transaction sends `select 1` before the `COMMIT` and rejects with the same message and the database error as `cause`. A joined call does not check this.
+- **Ended transaction:** When `req` still names a transaction that has ended, as in an after-commit callback, `work` does not run and the call rejects. Use a new request there.
+- **Parallel calls:** Calls that run at the same time each need their own `req`. With a shared one, the call that opened the transaction can end it while the other still works.
+- **No transactions:** When the adapter has them turned off (`transactionOptions: false`, the default on SQLite), it only runs `work`, and each write is saved on its own.
+
+It does not need `afterCommitPlugin()`.
+
 ### Filtering collections
 
 Target specific collections or exclude noisy ones:
@@ -209,6 +238,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 | `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
 | `flushAfterCommit` | `function` | Wait for running callbacks; `false` when some still run at the deadline |
 | `transactionValue` | `function` | One value per key for as long as `req`'s transaction is open |
+| `withTransaction` | `function` | Run work in `req`'s transaction, or in a new one; rejects when the data was not saved |
 | `AfterCommitCallback` | `type` | `() => void \| Promise<void>` |
 | `AfterCommitKey` | `type` | `string \| symbol` |
 | `RunAfterCommitOptions` | `type` | `{ background?: boolean }`, default `false` |

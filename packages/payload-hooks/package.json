@@ -51,6 +51,7 @@
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
+    "@nexload-sdk/payload-db": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
     "@payloadcms/db-postgres": "catalog:",
     "@payloadcms/db-sqlite": "catalog:",
