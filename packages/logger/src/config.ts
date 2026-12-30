@@ -21,9 +21,17 @@ export type PayloadLoggerConfig = {
   destination?: LoggerOptions["destination"];
 };
 
-type LoggerState = {
+type Configuration = {
+  logger: PinoLogger;
+  config: PayloadLoggerConfig;
   // An installed older copy writes no `outside`.
-  configured?: { logger: PinoLogger; config: PayloadLoggerConfig; outside?: Outside };
+  outside?: Outside;
+  /** What `replaceConfiguration` puts back. */
+  before?: LoggerState;
+};
+
+type LoggerState = {
+  configured?: Configuration;
   fallbackLogger?: PinoLogger;
 };
 
@@ -61,6 +69,10 @@ function resolveLevel(): LogLevel {
   }
 
   return isProduction() ? "info" : "debug";
+}
+
+function defaultService(): string {
+  return process.env.SERVICE_NAME ?? "unknown";
 }
 
 /** The time as a part of the JSON line. The browser build of pino gives only the text, and Payload writes JSON. */
@@ -101,7 +113,7 @@ function buildPinoOptions(options: Partial<LoggerOptions>) {
     level: options.level ?? resolveLevel(),
     base: {
       ...options.base,
-      service: options.service ?? process.env.SERVICE_NAME ?? "unknown",
+      service: options.service ?? defaultService(),
       release: options.release ?? process.env.RELEASE,
       instance: options.instance,
       environment: options.environment,
@@ -159,6 +171,44 @@ export function createPinoLogger(
   return logger;
 }
 
+function setConfiguration(options: Partial<LoggerOptions>, before?: LoggerState): Configuration {
+  const state = getState();
+  const sharedOptions = buildPinoOptions(options);
+
+  state.configured = {
+    logger: createPinoLogger(options, sharedOptions),
+    config: { options: sharedOptions, destination: options.destination },
+    outside: captureOutside(),
+    ...(before && { before }),
+  };
+  state.fallbackLogger = undefined;
+
+  return state.configured;
+}
+
+/** Configures the shared logger until the returned function puts back what was there before. */
+export function replaceConfiguration(options: Partial<LoggerOptions>): () => void {
+  const state = getState();
+  const own = setConfiguration(options, { ...state });
+
+  return () => {
+    if (!own.before) return;
+
+    // Test hooks can run in the order in which they were added, so a later replacement can still be active.
+    let later = state.configured;
+
+    while (later?.before && later.before.configured !== own) later = later.before.configured;
+
+    if (later?.before) {
+      later.before = own.before;
+    } else {
+      state.configured = own.before.configured;
+      state.fallbackLogger = own.before.fallbackLogger;
+    }
+    own.before = undefined;
+  };
+}
+
 export function configureLogger(options: LoggerOptions): Logger {
   const state = getState();
 
@@ -173,13 +223,7 @@ export function configureLogger(options: LoggerOptions): Logger {
     return (configuredProxy ??= createProxy());
   }
 
-  const sharedOptions = buildPinoOptions(options);
-  state.configured = {
-    logger: createPinoLogger(options, sharedOptions),
-    config: { options: sharedOptions, destination: options.destination },
-    outside: captureOutside(),
-  };
-  state.fallbackLogger = undefined;
+  setConfiguration(options);
 
   return (configuredProxy ??= createProxy());
 }
@@ -188,6 +232,11 @@ export function getActiveLogger(): PinoLogger {
   const state = getState();
 
   return state.configured?.logger ?? (state.fallbackLogger ??= createPinoLogger({}));
+}
+
+/** The service of the active configuration. It copies nothing, so it is cheap enough for every line. */
+export function getLoggerService(): string {
+  return getState().configured?.config.options.base.service ?? defaultService();
 }
 
 export function getPayloadLoggerConfig(): PayloadLoggerConfig {
