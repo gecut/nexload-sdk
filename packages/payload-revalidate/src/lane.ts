@@ -397,6 +397,8 @@ export function createLane(options: {
         isRunning = true;
         // Takes all that waits at once, so the bound does not cut a single large change.
         loop = outside(run);
+        // Only `idle()` reports an unexpected error. Without a waiter it must not end the process.
+        loop.catch(() => {});
       }
 
       outside(trim);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import process from "node:process";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
@@ -459,6 +460,25 @@ test("an unexpected error in a round does not stop the lane for good", async (t)
   lane.push(change(["b"]));
   await lane.idle();
   assert.deepEqual(requests.map(({ batch }) => batch.tags), [["a"], ["b"]]);
+});
+
+test("an unexpected error in a round is no unhandled rejection when nobody waits", async (t) => {
+  const { logger } = createTestLogger();
+  const unhandled = t.mock.fn();
+  const info = () => {
+    throw new Error("log broken");
+  };
+  const { lane } = setup(t, undefined, {
+    logger: Object.assign(Object.create(logger), { info }),
+  });
+
+  process.on("unhandledRejection", unhandled);
+  t.after(() => process.off("unhandledRejection", unhandled));
+  lane.push(change(["a"]));
+  await advance(t, 50);
+
+  assert.equal(lane.isIdle, true);
+  assert.equal(unhandled.mock.callCount(), 0);
 });
 
 test("an answer makes the next pause short again", async (t) => {

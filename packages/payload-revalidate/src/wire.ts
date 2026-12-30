@@ -111,7 +111,14 @@ export function isSafePath(path: string): boolean {
  * A dynamic pattern without a `type` is invalid, because Next.js does nothing with it. The receiver
  * does not check this: it would reject the other targets of an older sender too.
  */
-export function normalizePath(target: PathTarget): WirePath | null {
+export function normalizePath(
+  // An empty column of a raw SQL row can come here, whatever the types of the caller say.
+  target: PathTarget | null | undefined,
+): WirePath | null {
+  if (target == null) {
+    return null;
+  }
+
   const raw = typeof target === "string" ? target : target.path;
   const type = typeof target === "string" ? undefined : target.type;
 
@@ -215,7 +222,9 @@ export function normalizeTargets(targets: Targets): {
 
     if (!normalized) {
       invalid.push(
-        typeof target === "string" ? target : JSON.stringify(target),
+        typeof target === "string"
+          ? target
+          : String(JSON.stringify(target)),
       );
 
       continue;

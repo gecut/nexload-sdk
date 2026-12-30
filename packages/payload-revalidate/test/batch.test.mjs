@@ -247,10 +247,31 @@ test("enqueue drops an invalid target with revalidate.target.dropped and keeps t
   assert.deepEqual(dropped[0].invalid, ["not ok", "no-slash"]);
 });
 
+test("enqueue drops an empty entry of any list and keeps the rest", async () => {
+  const { calls, commit, entries, newReq, revalidator } = await setup();
+
+  revalidator.enqueue(newReq(), {
+    tags: ["ok", null],
+    expire: ["gone", undefined],
+    paths: [null, undefined, "/shop"],
+  });
+  await commit();
+  await revalidator.flush();
+
+  assert.deepEqual(calls, [
+    { tags: ["ok", "gone"], paths: [{ path: "/shop" }], expire: ["gone"] },
+  ]);
+  assert.deepEqual(
+    eventsOf(entries, "revalidate.target.dropped").map(({ invalid }) => invalid),
+    [["null", "undefined", "null", "undefined"]],
+  );
+  assert.deepEqual(eventsOf(entries, "revalidate.enqueue.failed"), []);
+});
+
 test("enqueue logs an input that it cannot read and does not throw", async () => {
   const { calls, commit, entries, newReq, revalidator } = await setup();
 
-  for (const targets of [undefined, { paths: [null] }]) {
+  for (const targets of [undefined, { paths: 5 }]) {
     revalidator.enqueue(newReq(), targets);
   }
   revalidator.enqueue(newReq(), { tags: ["ok"] });
