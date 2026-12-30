@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -126,4 +126,20 @@ export async function usesTransactions(payload) {
   if (id) await payload.db.rollbackTransaction(id);
 
   return Boolean(id);
+}
+
+/** Imports the built package from a second folder, as when two packages each have their own bundled copy. */
+export async function importCopy(name) {
+  const root = new URL("../../", import.meta.url);
+  // The name of the process, because the runner starts the files at the same time.
+  const copy = new URL(`node_modules/.cache/copies/${name}-${process.pid}/`, root);
+
+  await cp(new URL("dist", root), new URL("dist", copy), { recursive: true });
+  await cp(new URL("package.json", root), new URL("package.json", copy));
+
+  try {
+    return await import(new URL("dist/index.js", copy));
+  } finally {
+    await rm(copy, { recursive: true, force: true });
+  }
 }

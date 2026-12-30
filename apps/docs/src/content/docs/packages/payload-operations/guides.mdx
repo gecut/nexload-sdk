@@ -405,6 +405,8 @@ const client = createOperationsClient({
 const stock = await client.inventory.checkStock({ sku: "TSHIRT-1" });
 ```
 
+`baseURL` must not contain a username or password, also not in `createCMSClient`: the client is then refused at creation with a `TypeError`, because `fetch` refuses such a URL on every call and quotes it in the error. Send a token in `baseInit.headers`. A header with a value that is not valid, such as a token with a line break, fails the call with a `TypeError` that names the header and not its value.
+
 ### 5. Headers of Native SDK Calls
 
 `baseInit.headers` and the headers of a single `cms.payload` call can be a plain object, a `Headers` instance or a list of entries. A header of the call replaces the base header of the same name, in any letter case.
@@ -640,7 +642,7 @@ The client rejects with `NOT_FOUND`, status 404 and `defined: false`.
 - The client uses the same `basePath`, and its `baseURL` ends with the API route: `"https://cms.example.com/api"`.
 - The `basePath` must not start with the slug of a collection. For `/orders/...` Payload then looks only at the endpoints of the `orders` collection.
 - Make sure you spread `...operationEndpoints` into Payload's `endpoints` array in `payload.config.ts`.
-- `baseURL` has no query string and no hash.
+- `baseURL` has no query string, no hash, no username and no password.
 
 ### 4. Browser CORS Pre-flight (`OPTIONS`) Failure
 `createPayloadEndpoints` adds an `OPTIONS` endpoint that answers for every operation. Ensure your Payload server has CORS headers configured for your client origin:

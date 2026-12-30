@@ -122,7 +122,7 @@ It does not wait for a transaction that has not committed, so let open requests 
 ### Limits
 
 - **In memory only:** A crash between the commit and the callback loses the callback. Write an outbox row in the transaction when delivery must survive a crash.
-- **New writes inside a callback:** Leave `req` out or create a new request. `req` still names the committed transaction, so a write that uses it is not rolled back on failure. Use the original `req` only to register more callbacks.
+- **New writes inside a callback:** Leave `req` out or create a new request. `req` still names the committed transaction, so a write that uses it is not rolled back on failure, and `withTransaction` rejects at once without running `work`. In a callback that is bound to another async context (`AsyncResource.bind`, `AsyncLocalStorage.snapshot()`, an awaited queue) it can wait for ever instead, because it does not recognise the callback. Use the original `req` only to register more callbacks.
 - **Direct adapter writes in a hook:** The plugin takes the last write of the code that calls `runAfterCommit` for the data of its callback. A write with `req.payload.db` that a hook makes before its first `await` replaces the write of the document. If the document was rolled back and that write was saved, a later callback for the document runs without a warning. Call `runAfterCommit` first, or write with the Local API. SQL that you send yourself is not seen at all.
 
 ## Save several writes together
@@ -144,7 +144,7 @@ const order = await withTransaction(req, async () => {
 });
 ```
 
-It rejects when the data was not saved, also when `work` caught the error that ended the transaction. Do not catch the error of a nested operation: what `work` writes after it runs outside the transaction and stays saved. Calls with one `req` that run at the same time share one transaction, and the call that opened it waits for the others. Give independent work its own `req`. When the adapter has transactions turned off, which is the default on SQLite, it only runs `work`. It does not need `afterCommitPlugin()`.
+The call that opened the transaction rejects when the data was not saved, also when `work` caught the error that ended the transaction. Do not catch the error of a nested operation: what `work` writes after it runs outside the transaction and stays saved. Calls with one `req` that run at the same time share one transaction, and the call that opened it waits for the others, also for the functions of `payment` and `sms`. A joined call does not wait for the one that opened the transaction, so it can resolve for data that is rolled back later. Give independent work its own `req`. When the adapter has transactions turned off, which is the default on SQLite, it only runs `work`. It does not need `afterCommitPlugin()`.
 
 ## Audit options
 

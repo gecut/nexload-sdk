@@ -177,6 +177,8 @@ if (isDefined && isDefinedError(error, "OUT_OF_STOCK")) {
 
 `error.code` with `isDefined` set to `false` is not an answer of the contract: a wrong URL gives `NOT_FOUND` too. Check `isDefined` or `isDefinedError` before you read a code as a business answer. [Errors of a call](https://gecut.github.io/nexload-sdk/packages/payload-operations/guides/#errors-of-a-call) lists the codes.
 
+`baseURL` must not contain a username or password: the client is then refused at creation with a `TypeError`, because `fetch` refuses such a URL on every call and quotes it in the error. Send a token in `baseInit.headers`. A header with a value that is not valid, such as a token with a line break, fails the call with a `TypeError` that names the header and not its value.
+
 ### Cached functions of Next.js
 
 An error loses its class, code and data when it leaves a `"use cache"` function. `toResult` turns a declared error into plain data and throws every other error, so the cache never stores a timeout or an outage. The directive needs `cacheComponents: true` in the Next.js config:

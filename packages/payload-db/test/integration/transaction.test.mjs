@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { transition, withTransaction } from "../../dist/index.js";
+import { killTransaction } from "payload";
 
-import { JOBS, onPostgres, setup, usesTransactions } from "./fixture.mjs";
+import { TransactionEndedError, transition, withTransaction } from "../../dist/index.js";
+
+import { importCopy, JOBS, onPostgres, setup, usesTransactions } from "./fixture.mjs";
 
 const h = await setup();
 const plain = await setup({ transactions: false });
@@ -14,6 +16,9 @@ after(async () => {
   await plain.destroy();
 });
 
+const copy = await importCopy("second");
+
+const ENDED = { name: "TransactionEndedError", message: "The transaction of the request has already ended, so use a new request." };
 const ROLLED_BACK = { name: "Error", message: /rolled back/ };
 const MISSING = 1_000_000;
 
@@ -354,3 +359,232 @@ test("without adapter transactions work runs and its result is returned", async 
   assert.equal(result, "done");
   assert.deepEqual(await notes("plain", plain), ["plain-1"]);
 });
+
+/** Replaces a method of the database adapter until the test ends, and gives the original. */
+function replace(t, name, replacement) {
+  const { db } = h.payload;
+  const original = db[name];
+
+  db[name] = replacement;
+  t.after(() => {
+    db[name] = original;
+  });
+
+  return original;
+}
+
+/** Makes each commit wait for `callback` after the database has committed, as the after-commit callbacks do. */
+function afterCommit(t, callback) {
+  const original = replace(t, "commitTransaction", async function committed(id) {
+    await original.call(this, id);
+    await callback(id);
+  });
+}
+
+/** Fails instead of waiting for a promise that never settles. */
+function inTime(promise) {
+  const { promise: late, reject } = Promise.withResolvers();
+  const timer = setTimeout(reject, 5000, new Error("still pending after 5 s"));
+
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+for (const [name, { withTransaction: call, TransactionEndedError: EndedError }] of [
+  ["this copy", { withTransaction, TransactionEndedError }],
+  ["another copy", copy],
+]) {
+  test(`a callback of the commit that calls withTransaction of ${name} on the same request is refused at once`, async (t) => {
+    const calls = record(t);
+    const req = await h.req();
+    const note = `callback-${name}`;
+    let ran = false;
+    let refused;
+
+    afterCommit(t, async () => {
+      // Not in the first turn of the callback.
+      await sleep(5);
+      refused = await call(req, async () => {
+        ran = true;
+      }).catch((error) => error);
+    });
+
+    await inTime(withTransaction(req, () => add(req, note)));
+    assert.ok(refused instanceof EndedError);
+    assert.equal(refused.message, ENDED.message);
+    assert.equal(ran, false);
+    assert.deepEqual(calls, ["begin", "commit"]);
+    assert.equal(req.transactionID, undefined);
+    assert.deepEqual(await notes(note), [note]);
+  });
+}
+
+test("a callback of an inner commit is refused on the request of the outer one", async (t) => {
+  const outer = await h.req();
+  const inner = await h.req();
+  const refused = [];
+  let commits = 0;
+
+  afterCommit(t, async () => {
+    commits += 1;
+    if (commits === 1) await withTransaction(inner, () => add(inner, "inner-2"));
+    else refused.push(await withTransaction(outer, async () => {}).catch((error) => error.name));
+  });
+
+  await inTime(withTransaction(outer, () => add(outer, "inner-1")));
+  assert.deepEqual(refused, ["TransactionEndedError"]);
+  assert.deepEqual(await notes("inner"), ["inner-1", "inner-2"]);
+});
+
+test("a callback can open a transaction on the request once its own operation has cleared the ID", async (t) => {
+  const req = await h.req();
+  let commits = 0;
+
+  afterCommit(t, async () => {
+    commits += 1;
+    if (commits > 1) return;
+    // Payload does this when an operation of the callback fails.
+    await killTransaction(req);
+    await withTransaction(req, () => add(req, "cleared-2"));
+  });
+
+  await inTime(withTransaction(req, () => add(req, "cleared-1")));
+  assert.equal(commits, 2);
+  assert.equal(req.transactionID, undefined);
+  assert.deepEqual(await notes("cleared"), ["cleared-1", "cleared-2"]);
+});
+
+test("work that a callback leaves behind can use the request after the commit", async (t) => {
+  const req = await h.req();
+  const later = [];
+
+  afterCommit(t, async () => {
+    if (later.length === 0) later.push(sleep(50).then(() => withTransaction(req, () => add(req, "behind-2"))));
+  });
+
+  await withTransaction(req, () => add(req, "behind-1"));
+  await inTime(later[0]);
+  assert.deepEqual(await notes("behind"), ["behind-1", "behind-2"]);
+});
+
+test("a call beside the callbacks waits for them and gets a transaction of its own", async (t) => {
+  const req = await h.req();
+  const steps = [];
+  let beside;
+
+  // Started here, so it does not run inside the commit.
+  const { promise: started, resolve: start } = Promise.withResolvers();
+  const branch = started.then(() => {
+    beside = withTransaction(req, async () => {
+      steps.push("beside");
+      await add(req, "beside-2");
+    });
+
+    return beside;
+  });
+  let commits = 0;
+
+  afterCommit(t, async () => {
+    commits += 1;
+    if (commits > 1) return;
+    start();
+    await sleep(30);
+    steps.push("callback");
+  });
+
+  await inTime(withTransaction(req, () => add(req, "beside-1")));
+  await inTime(branch);
+  assert.deepEqual(steps, ["callback", "beside"]);
+  assert.deepEqual(await notes("beside"), ["beside-1", "beside-2"]);
+});
+
+for (const fails of [false, true]) {
+  test(`the request keeps the ID until the ${fails ? "rollback" : "commit"} has settled`, async (t) => {
+    const req = await h.req();
+    const seen = [];
+    const name = fails ? "rollbackTransaction" : "commitTransaction";
+    const original = replace(t, name, async function slow(id) {
+      seen.push(req.transactionID === id);
+      await original.call(this, id);
+      seen.push(req.transactionID === id);
+    });
+
+    await withTransaction(req, async () => {
+      if (fails) throw new Error("work failed");
+    }).catch(() => {});
+    assert.deepEqual(seen, [true, true]);
+    assert.equal(req.transactionID, undefined);
+  });
+}
+
+test("a request that names an ended transaction is refused", async () => {
+  const req = await h.req();
+  const id = await h.payload.db.beginTransaction();
+
+  await h.payload.db.commitTransaction(id);
+
+  for (const transactionID of [id, Promise.resolve(id)]) {
+    req.transactionID = transactionID;
+    await assert.rejects(
+      withTransaction(req, () => add(req, "ended-1")),
+      ENDED,
+    );
+  }
+  assert.deepEqual(await notes("ended"), []);
+});
+
+test("a call after a transaction that could not begin asks the database again", async (t) => {
+  const req = await h.req();
+  const busy = new Error("pool busy");
+  const { db } = h.payload;
+  const original = replace(t, "beginTransaction", async () => {
+    db.beginTransaction = original;
+    throw busy;
+  });
+  const results = await Promise.allSettled([withTransaction(req, () => add(req, "begin-1")), withTransaction(req, () => add(req, "begin-2"))]);
+
+  // The second one joined the first.
+  assert.deepEqual(results.map(({ reason }) => reason), [busy, busy]);
+  assert.equal(req.transactionID, undefined);
+
+  await withTransaction(req, () => add(req, "begin-3"));
+  assert.deepEqual(await notes("begin"), ["begin-3"]);
+});
+
+for (const [name, owner, joiner] of [
+  ["another copy joins", withTransaction, copy.withTransaction],
+  ["another copy opens", copy.withTransaction, withTransaction],
+]) {
+  test(`parallel calls of two copies share one transaction to the end: ${name}`, async (t) => {
+    const calls = record(t);
+    const req = await h.req();
+    const note = `copies-${name}`;
+    const failure = new Error("joined failed");
+    const run = (last) =>
+      Promise.allSettled([
+        owner(req, () => add(req, `${note}-1`)),
+        joiner(req, async () => {
+          const { id } = await add(req, `${note}-2`);
+
+          await sleep(30);
+          await last(id);
+        }),
+      ]);
+
+    const [kept, joined] = await run((id) => h.payload.update({ collection: JOBS, id, data: { note: `${note}-3` }, depth: 0, req }));
+
+    assert.equal(kept.status, "fulfilled");
+    assert.equal(joined.status, "fulfilled");
+    assert.deepEqual(calls, ["begin", "commit"]);
+    assert.deepEqual(await notes(note), [`${note}-1`, `${note}-3`]);
+
+    // What a joined call wrote before a failed Payload operation goes with the transaction.
+    const [undone, failed] = await run(async () => {
+      await killTransaction(req);
+      throw failure;
+    });
+
+    assert.match(undone.reason.message, ROLLED_BACK.message);
+    assert.equal(failed.reason, failure);
+    assert.deepEqual(await notes(note), [`${note}-1`, `${note}-3`]);
+  });
+}

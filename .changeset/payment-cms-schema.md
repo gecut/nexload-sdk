@@ -58,6 +58,7 @@ First settle each payment that the provider still holds: nobody asks about an en
 | --- | --- | --- |
 | Refunds and card-to-card approval without adapter transactions | ran unprotected | reject with a `TypeError`. Set `transactionOptions: {}` on SQLite, and not `false` on Postgres |
 | An error that was caught inside a transaction of the engine | the operation could look like a success after a rollback | the operation rejects |
+| `cancelInvoice` and `markDelivered` in an after-commit callback, with the request of the commit | each write was stored on its own | reject with a `TransactionEndedError`. Call them with a new request: `createLocalReq({}, payload)` |
 | Collection hooks that you add to `payment-attempts` | ran for every change | do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`, or when its times or references change. For `redirected` they run when the adapter has transactions, and not without them |
 | Collection hooks that you add to `payment-invoices`, `payment-refunds`, `payment-tasks` | ran for every change | run for a move when the adapter has transactions, and not without them |
 | Field hooks and versions that you add to these collections | saw each change | do not see the moves |

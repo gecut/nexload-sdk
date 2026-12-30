@@ -39,7 +39,7 @@ New in `payload-hooks`:
 
 - `flushAfterCommit(payload, { timeoutMs })` waits for running callbacks. Call it before `payload.destroy()` in scripts and shutdown handlers.
 - `transactionValue(req, key, create)` keeps one object for as long as the transaction is open, so many documents can share one callback.
-- `withTransaction(req, work)` saves several writes together or none of them, and rejects when the data was not saved.
+- `withTransaction(req, work)` saves several writes together or none of them. The call that opened the transaction rejects when the data was not saved. A call that joined it, for example beside it in a `Promise.allSettled`, can resolve for data that is rolled back later. In an after-commit callback with the request of the commit it rejects at once, so use a new request there.
 - Keys can be symbols. Two copies of a library then never replace each other's callback.
 - The warning `payload-hooks.after_commit.callback_unverified`, when a callback runs although the last write of its request was rolled back.
 

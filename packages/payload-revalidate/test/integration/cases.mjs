@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import process from "node:process";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as sleep } from "node:timers/promises";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
-import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
+import { afterCommitPlugin, withTransaction } from "@nexload-sdk/payload-hooks";
 import {
   commitTransaction,
   createLocalReq,
@@ -359,6 +359,38 @@ async function runCases(
       );
     });
   }
+
+  await t.test("a write in withTransaction sends its request after the commit", async (st) => {
+    const { id } = await payload.create({
+      collection: "products",
+      data: { title: "Before", slug: "shared", _status: "published" },
+    });
+    await revalidator.flush();
+    server.reset();
+
+    const original = replaceMethod(st, payload.db, "commitTransaction", async function (transactionID) {
+      // As long as several polls of the request take.
+      await sleep(60);
+
+      return original.call(this, transactionID);
+    });
+    const req = await createLocalReq({}, payload);
+
+    await withTransaction(req, () =>
+      payload.update({
+        collection: "products",
+        id,
+        data: { title: "After" },
+        req,
+      }),
+    );
+    await revalidator.flush();
+
+    assert.deepEqual(
+      server.requests.map(({ seenDocs }) => seenDocs.find((doc) => doc.id === id)?.title),
+      ["After"],
+    );
+  });
 
   await t.test("rename sends old and new tags", async () => {
     const doc = await payload.create({

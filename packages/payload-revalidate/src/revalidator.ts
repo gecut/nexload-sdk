@@ -68,6 +68,23 @@ function checkTimeout(timeoutMs: number): void {
   }
 }
 
+/** `fetch` refuses every other URL each time, and its error quotes the whole URL, also a password in it. */
+function checkUrl(url: string): void {
+  const parsed = URL.canParse(url) ? new URL(url) : undefined;
+
+  if (
+    !parsed ||
+    !["http:", "https:"].includes(parsed.protocol) ||
+    parsed.username ||
+    parsed.password
+  ) {
+    // Without the value, because this error reaches the log too.
+    throw new TypeError(
+      "payload-revalidate: url must be an http or https URL without a username and password",
+    );
+  }
+}
+
 /** Sends one chunk and tries again after a temporary error, `retries` times. Throws the last error. */
 async function sendWithRetries(
   transport: Transport,
@@ -433,6 +450,8 @@ export function createRevalidatorWith(
   if (typeof options.url !== "string" || options.url.trim().length === 0) {
     throw new TypeError("payload-revalidate: url is required");
   }
+
+  checkUrl(options.url);
 
   const {
     retries = DEFAULT_RETRIES,
