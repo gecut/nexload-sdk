@@ -849,6 +849,31 @@ test("a hook warns about a document without _status only when the collection has
   }
 });
 
+test("a hook warns about a document without the key slug, and not about one whose locale has no slug", async () => {
+  for (const [doc, expected] of [
+    [{ id: 1 }, [["slug"]]],
+    [{ id: 1, slug: undefined }, []],
+  ]) {
+    const { logger, entries } = createTestLogger();
+    const { revalidator } = createTestRevalidator({ logger });
+
+    await revalidator.hooks("products", { tags: ["products"] }).afterChange[0]({
+      doc,
+      previousDoc: { id: 1, slug: "a" },
+      operation: "update",
+      req: makeReq(),
+      collection: { slug: "products" },
+    });
+    await revalidator.flush();
+    assert.deepEqual(
+      entries
+        .filter((e) => e.event === "revalidate.document.stripped")
+        .map(({ missing }) => missing),
+      expected,
+    );
+  }
+});
+
 test("only the previous document of a restored version is flattened to the locale of the request", async () => {
   const restore = async (overrides, context = { isRestoringVersion: true }) => {
     const { revalidator, calls } = createTestRevalidator();

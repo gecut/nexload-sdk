@@ -69,13 +69,16 @@ const KINDS = {
     versions: "findVersions",
     count: { name: "countVersions", where: { parent: { equals: 1 } } },
     meta: { collection: "products", id: 1 },
-    run: (revalidator, req, { doc, previousDoc, max, rules = RULES }) =>
+    run: (revalidator, req, { doc, previousDoc, max, rules = RULES, hasVersions = true }) =>
       revalidator.hooks("products", rules).afterChange[0]({
         doc,
         previousDoc,
         operation: "update",
         req,
-        collection: { slug: "products", versions: { maxPerDoc: max } },
+        collection: {
+          slug: "products",
+          ...(hasVersions && { versions: { maxPerDoc: max } }),
+        },
       }),
   },
   global: {
@@ -83,12 +86,12 @@ const KINDS = {
     versions: "findGlobalVersions",
     count: { name: "countGlobalVersions", where: undefined },
     meta: { global: "settings" },
-    run: (revalidator, req, { doc, previousDoc, max, rules = RULES }) =>
+    run: (revalidator, req, { doc, previousDoc, max, rules = RULES, hasVersions = true }) =>
       revalidator.globalHooks("settings", rules).afterChange[0]({
         doc,
         previousDoc,
         req,
-        global: { slug: "settings", versions: { max } },
+        global: { slug: "settings", ...(hasVersions && { versions: { max } }) },
       }),
   },
 };
@@ -193,6 +196,50 @@ for (const [kind, { main, versions, count, meta, run }] of Object.entries(
       run(revalidator, req, { ...publish, max: 3 }),
       (err) => err === error,
     );
+  });
+
+  test(`${kind}: without a transaction a failed count costs a warning, and the targets are sent`, async () => {
+    const { calls, failures, revalidator, warnings } = setup();
+    const { req } = makeLookups({
+      versions: [{ slug: "b", ...PUBLISHED }],
+      fail: (name) => {
+        if (name.startsWith("count")) {
+          throw new Error("count failed");
+        }
+      },
+    });
+
+    await run(revalidator, req, { ...publish, max: 3 });
+    await revalidator.flush();
+
+    assert.deepEqual(calls.map(({ tags }) => tags), [["p:b"]]);
+    assert.deepEqual(failures(), []);
+    assert.deepEqual(
+      warnings().map(({ event, err }) => [event, err.message]),
+      [["revalidate.version.uncounted", "count failed"]],
+    );
+  });
+
+  test(`${kind}: an own field _status without versions reads no versions`, async () => {
+    const { calls, revalidator } = setup();
+    // Payload rejects a version lookup for such a collection or global.
+    const { reads, req } = makeLookups({
+      main: DRAFT,
+      transactionID: "tx-1",
+      fail: (name) => {
+        if (/versions$/i.test(name)) {
+          throw new Error("no versions");
+        }
+      },
+    });
+
+    await run(revalidator, req, { ...publish, hasVersions: false });
+    await run(revalidator, req, { ...unpublish, hasVersions: false });
+    delete req.transactionID;
+    await revalidator.flush();
+
+    assert.deepEqual(calls.map(({ tags }) => tags), [["p:b"]]);
+    assert.deepEqual(reads.map(({ name }) => name), [main]);
   });
 
   test(`${kind}: the read of the main row asks for the two fields it needs`, async () => {
@@ -379,6 +426,7 @@ async function updateLocalized({ doc, previousDoc, versions, restores, slug, ...
     req,
     collection: {
       slug: "guides",
+      versions: { drafts: {}, maxPerDoc: 0 },
       flattenedFields: [{ name: "slug", localized: true, ...slug }],
     },
   });
@@ -446,6 +494,19 @@ test("restore over a published document: the slugs of all locales are compared w
       );
     }
   }
+});
+
+test("an ordinary save inside the hooks of a restore is not taken for the restore", async () => {
+  // Payload leaves the flag in the context, which a nested call with the same request copies.
+  const { expired, slugReads } = await updateLocalized({
+    restores: true,
+    doc: { slug: "fa", ...PUBLISHED },
+    previousDoc: { slug: "fa", ...PUBLISHED },
+    main: { slug: { fa: "fa", en: "a" } },
+  });
+
+  assert.deepEqual(expired, [undefined]);
+  assert.deepEqual(slugReads, []);
 });
 
 test("the slugs of all locales are read only when another locale can change", async () => {

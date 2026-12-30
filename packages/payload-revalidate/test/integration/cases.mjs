@@ -1044,6 +1044,71 @@ async function runCases(
     }
   });
 
+  await t.test("restoring a version without a slug in the locale of the request gives no warning", async () => {
+    const { id } = await payload.create({
+      collection: "articles",
+      data: { slug: "only-fa", _status: "published" },
+    });
+    const { docs: versions } = await payload.findVersions({
+      collection: "articles",
+      where: { parent: { equals: id } },
+      limit: 1,
+    });
+    await payload.update({
+      collection: "articles",
+      id,
+      data: { slug: "later-en", _status: "published" },
+      locale: "en",
+    });
+
+    const { bodies, warnings } = await observe(() =>
+      payload.restoreVersion({
+        collection: "articles",
+        id: versions[0].id,
+        locale: "en",
+        fallbackLocale: false,
+      }),
+    );
+
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(bodies[0].expire, ["a:later-en"]);
+  });
+
+  await t.test("unpublishAllLocales expires the live tags, with and without a pending draft", async () => {
+    for (const hasDraft of [false, true]) {
+      const slug = `all-${hasDraft}`;
+      const { id } = await payload.create({
+        collection: "products",
+        data: { title: "All", slug, _status: "published" },
+      });
+
+      if (hasDraft) {
+        await payload.update({
+          collection: "products",
+          id,
+          data: { title: "Draft" },
+          draft: true,
+        });
+      }
+
+      const { bodies } = await observe(() =>
+        payload.update({
+          collection: "products",
+          id,
+          data: { _status: "draft" },
+          unpublishAllLocales: true,
+        }),
+      );
+
+      const { _status } = await payload.findByID({ collection: "products", id });
+      assert.equal(_status, "draft");
+      assert.deepEqual(
+        bodies.map(({ expire }) => expire),
+        [[`p:${slug}`]],
+      );
+    }
+  });
+
   await t.test("a pruned published version gives one warning", async () => {
     const { id } = await payload.create({
       collection: "few",
@@ -1182,6 +1247,24 @@ async function runCases(
       [{ tags: ["settings"], expire: ["settings"] }],
     );
     assert.deepEqual((await update({ title: "D2" }, { draft: true })).bodies, []);
+  });
+
+  await t.test("unpublishAllLocales expires the live tags of a global with a pending draft", async () => {
+    const update = (data, options) =>
+      observe(() => payload.updateGlobal({ slug: "settings", data, ...options }));
+
+    await update({ title: "Live", _status: "published" });
+    await update({ title: "Draft" }, { draft: true });
+    const { bodies } = await update(
+      { _status: "draft" },
+      { unpublishAllLocales: true },
+    );
+
+    assert.equal((await payload.findGlobal({ slug: "settings" }))._status, "draft");
+    assert.deepEqual(
+      bodies.map(({ expire }) => expire),
+      [["settings"]],
+    );
   });
 
   await t.test("restoring a version of a global sends what is live and what was live", async () => {

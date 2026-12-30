@@ -33,6 +33,7 @@ import { flattenLocales } from "./localized.js";
 import {
   collectionLookups,
   globalLookups,
+  isTransaction,
   LookupError,
   type Lookups,
   type StoredSlugs,
@@ -188,7 +189,8 @@ function warnWhenStripped(input: {
     missing.push("_status");
   }
 
-  if (doc.slug === undefined && previousDoc?.slug != null) {
+  // After a restore the key is there with `undefined` when the locale of the request has no slug.
+  if (!("slug" in doc) && previousDoc?.slug != null) {
     missing.push("slug");
   }
 
@@ -354,20 +356,6 @@ const NO_LOOKUPS: Lookups = {
   readMain: async () => null,
   readPublishedVersions: async () => [],
 };
-
-/**
- * True when the ID belongs to a started transaction. An adapter without transactions leaves a promise of `null` on the
- * request, and a start that failed leaves a rejected one.
- */
-async function isTransaction(
-  id: PayloadRequest["transactionID"],
-): Promise<boolean> {
-  try {
-    return Boolean(await id);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Runs the work of one hook. An error is logged and does not fail the save, with one exception: a failed lookup in a
@@ -706,9 +694,13 @@ export function createRevalidatorWith(
 
         return true;
       };
-      const isSettled = await Promise.race([settle(), deadline]);
+      let isSettled: boolean;
 
-      clearTimeout(timer);
+      try {
+        isSettled = await Promise.race([settle(), deadline]);
+      } finally {
+        clearTimeout(timer);
+      }
 
       if (!isSettled) {
         log.warn(

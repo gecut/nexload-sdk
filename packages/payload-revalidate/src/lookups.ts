@@ -20,6 +20,20 @@ export class LookupError extends Error {
   }
 }
 
+/**
+ * True when the ID belongs to a started transaction. An adapter without transactions leaves a promise of `null` on the
+ * request, and a start that failed leaves a rejected one.
+ */
+export async function isTransaction(
+  id: PayloadRequest["transactionID"],
+): Promise<boolean> {
+  try {
+    return Boolean(await id);
+  } catch {
+    return false;
+  }
+}
+
 /** The `slug` values of a document as the database has them: a localized one is an object by locale. */
 export type StoredSlugs = {
   /** Before the write, of the public document. */
@@ -83,8 +97,12 @@ function versionOptions(req: PayloadRequest, needed: number) {
 /**
  * Warns when a published version is missing from a history that is full. Payload deletes the oldest versions, so the
  * one that was live can be gone. It can also be that the document was never public: nothing stored tells which.
+ *
+ * The count only decides about the warning. So its failure is a warning too, except in a transaction, which has failed
+ * with it.
  */
 async function warnWhenPruned(input: {
+  req: PayloadRequest;
   found: number;
   needed: number;
   max: number | undefined;
@@ -92,15 +110,32 @@ async function warnWhenPruned(input: {
   meta: BatchMeta;
   log: Logger;
 }): Promise<void> {
-  const { found, needed, max, count, meta, log } = input;
+  const { req, found, needed, max, count, meta, log } = input;
 
   if (found >= needed || !max) {
     return;
   }
 
-  const { totalDocs } = await lookup(count);
+  // A failed count can clear it.
+  const { transactionID } = req;
+  let stored: number;
 
-  if (totalDocs >= max) {
+  try {
+    stored = (await count()).totalDocs;
+  } catch (err) {
+    if (await isTransaction(transactionID)) {
+      throw new LookupError(err);
+    }
+
+    log.warn(
+      { event: "revalidate.version.uncounted", ...meta, err },
+      "The stored versions could not be counted, so a missing published version is not reported",
+    );
+
+    return;
+  }
+
+  if (stored >= max) {
     log.warn(
       { event: "revalidate.version.pruned", ...meta },
       "No older published version is stored. If the document was public under other values, its old pages keep their cache",
@@ -112,18 +147,26 @@ async function warnWhenPruned(input: {
  * True when the write can change the slug of another locale than the one of the request. A publish over
  * a draft and the restore of a version write all locales. Every other write changes the locale of the
  * request only, and with `locale: "all"` the hook gets all of them.
+ *
+ * Payload leaves the flag of a restore in the context, so an ordinary save by a hook of that restore has it too. Only
+ * the restore itself gets a previous slug with all locales.
  */
 function canRenameOtherLocale(input: {
   req: PayloadRequest;
   collection: SanitizedCollectionConfig;
   isOverDraft: boolean;
+  previousSlug: unknown;
 }): boolean {
-  const { req, collection, isOverDraft } = input;
+  const { req, collection, isOverDraft, previousSlug } = input;
+  const isRestore =
+    req.context.isRestoringVersion === true &&
+    typeof previousSlug === "object" &&
+    previousSlug !== null;
 
   return (
     Boolean(req.payload.config.localization) &&
     req.locale !== "all" &&
-    (isOverDraft || req.context.isRestoringVersion === true) &&
+    (isOverDraft || isRestore) &&
     collection.flattenedFields.some(
       (field) =>
         field.name === "slug" && "localized" in field && field.localized,
@@ -163,7 +206,12 @@ export function collectionLookups(input: {
   };
 
   return {
-    ...(canRenameOtherLocale({ req, collection, isOverDraft }) && {
+    ...(canRenameOtherLocale({
+      req,
+      collection,
+      isOverDraft,
+      previousSlug,
+    }) && {
       readSlugs: async () => {
         const main = await lookup(() =>
           req.payload.db.findOne<{ id: string | number; slug?: unknown }>({
@@ -190,6 +238,11 @@ export function collectionLookups(input: {
         }),
       ),
     readPublishedVersions: async (needed) => {
+      // The collection has a field `_status` of its own. Payload rejects a version lookup for it.
+      if (!collection.versions) {
+        return [];
+      }
+
       const { docs } = await lookup(() =>
         req.payload.findVersions({
           ...versionOptions(req, needed),
@@ -199,9 +252,10 @@ export function collectionLookups(input: {
       );
 
       await warnWhenPruned({
+        req,
         found: docs.length,
         needed,
-        max: collection.versions?.maxPerDoc,
+        max: collection.versions.maxPerDoc,
         count: () =>
           req.payload.db.countVersions({
             collection: slug,
@@ -234,6 +288,11 @@ export function globalLookups(input: {
         req.payload.db.findGlobal({ slug, select: MAIN_SELECT, req }),
       ),
     readPublishedVersions: async (needed) => {
+      // As for a collection.
+      if (!global.versions) {
+        return [];
+      }
+
       const { docs } = await lookup(() =>
         req.payload.findGlobalVersions({
           ...versionOptions(req, needed),
@@ -243,9 +302,10 @@ export function globalLookups(input: {
       );
 
       await warnWhenPruned({
+        req,
         found: docs.length,
         needed,
-        max: global.versions?.max,
+        max: global.versions.max,
         count: () => req.payload.db.countGlobalVersions({ global: slug, req }),
         meta: { global: slug },
         log,
