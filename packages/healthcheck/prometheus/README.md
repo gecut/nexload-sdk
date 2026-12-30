@@ -36,7 +36,8 @@ What it is not:
 ## Philosophy
 
 - **Zero external dependencies:** Pure string serialization with no `prom-client` dependency.
-- **Low-cardinality label allowlist:** Only safe, bounded labels (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`) are emitted; unknown labels are dropped.
+- **Low-cardinality label allowlist:** Only safe, bounded labels (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`) are emitted; every other label is dropped unless you name it in `allowedLabels`.
+- **One group per metric:** All samples of a metric stand together under one `# TYPE` line, and no two samples are equal. A strict parser accepts the page.
 - **Collectors over check-local metrics:** Monitoring series come from `report.metrics` (collectors) plus aggregate/per-check status and duration, keeping check-local diagnostic payloads out of time-series storage.
 
 ## Install
@@ -87,7 +88,32 @@ const body = toOpenMetricsText(report, {
 - `<prefix>_health_check_status{check,component,scope,service,status}`
 - `<prefix>_health_check_duration_milliseconds{check,component,scope,service}`
 - `<prefix>_health_run_duration_milliseconds{scope,service}`
-- `<prefix>_<collector_metric_name>{...}` for every metric in `report.metrics`
+- `<prefix>_<collector_metric_name>{...}` for every metric in `report.metrics` with a value: a number, `true` as `1`, `false` as `0`, and a text as `1`. `null`, `NaN` and infinite values are left out
+- `<prefix>_health_export_dropped_samples{scope,service}`, only when samples were left out because another one has the same name and labels
+
+### Your own labels
+
+A dropped label can make two samples equal. Then only the first one is written, and the count of the others is in `health_export_dropped_samples`. Name the label to keep both:
+
+```ts
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
+
+// The collector returns queue.depth with { queue: "mail" } and with { queue: "sms" }.
+const page = toPrometheusText(report, { allowedLabels: ["queue"] });
+```
+
+Write the name as the collector does. An allowed label `queue-name` is printed as `queue_name`. Allow only labels with few values.
+
+### Metric types
+
+| `type` of the collector metric | Prometheus text | OpenMetrics text |
+| --- | --- | --- |
+| `gauge` | `gauge` | `gauge` |
+| `counter` | `counter` | `counter` when the name ends in `_total` and no value is below 0, else `unknown` |
+| `info` | `gauge` | `info` when the name ends in `_info` (or `.info`) and every value is 1, else `unknown` |
+| `histogram`, none | `untyped` | `unknown` |
+
+OpenMetrics names a counter or info family without its suffix: `# TYPE nexload_process_cpu_user_seconds counter` stands above the sample `nexload_process_cpu_user_seconds_total`.
 
 ## API
 
@@ -97,16 +123,17 @@ const body = toOpenMetricsText(report, {
 | --- | --- | --- |
 | `toPrometheusText` | `function` | Serializes `HealthReport` to Prometheus text format (`0.0.4`) |
 | `toOpenMetricsText` | `function` | Serializes `HealthReport` to OpenMetrics text format (`1.0.0`, ending with `# EOF`) |
-| `PrometheusExportOptions` | `interface` | `{ prefix?, defaultLabels?, includeDescriptions? }` |
+| `PrometheusExportOptions` | `interface` | `{ prefix?, defaultLabels?, allowedLabels?, includeDescriptions? }` |
 | `OpenMetricsExportOptions` | `type` | Alias of `PrometheusExportOptions` |
 
 ## Configuration
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `prefix` | `string` | `"nexload"` | Metric name prefix |
+| `prefix` | `string` | `"nexload"` | First part of every metric name. Characters that a name cannot have become `_`; `""` means no prefix |
 | `defaultLabels` | `Record<string, string>` | `{}` | Default labels merged into emitted series (filtered by allowlist) |
-| `includeDescriptions` | `boolean` | `false` | Emits `# HELP` lines for built-in and collector metrics |
+| `allowedLabels` | `readonly string[]` | `[]` | Label names to write besides the built-in list |
+| `includeDescriptions` | `boolean` | `false` | Emits a `# HELP` line for each metric that has a description |
 
 ## Runtime and compatibility
 
@@ -117,7 +144,7 @@ const body = toOpenMetricsText(report, {
 ## Caveats
 
 > [!WARNING]
-> Unsupported or high-cardinality labels (including in `defaultLabels` or collector `metric.labels`) are silently dropped by the allowlist (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`).
+> A label outside the allowlist is dropped, also in `defaultLabels` and in the `metric.labels` of a collector. Watch `health_export_dropped_samples`: above 0, some of your samples are missing.
 
 > [!NOTE]
 > Metrics embedded inside individual `check.metrics` objects are not exported as Prometheus series; use a `MetricCollectorDefinition` (`report.metrics`) for Prometheus metrics.

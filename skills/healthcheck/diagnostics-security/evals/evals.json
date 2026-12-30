@@ -15,7 +15,7 @@
     {
       "id": 2,
       "category": "edge_case",
-      "prompt": "Protect a diagnostics route with bearer auth, allowIps, and allowCidrs, then explain behavior when x-forwarded-for is missing or contains an invalid first value.",
+      "prompt": "Protect a diagnostics route with bearer auth, allowIps, and allowCidrs, then explain behavior when x-forwarded-for is missing or contains an invalid address.",
       "expected_output": "A fail-closed AND-composed policy with construction and runtime denial tests.",
       "expectations": [
         "Requires trustProxy true and valid IPv4/CIDR configuration.",
@@ -31,7 +31,7 @@
       "expectations": [
         "Flags non-sanitized metrics/labels and unbounded request IDs.",
         "Moves stack/cause exposure behind protected diagnostics with minimal opt-in.",
-        "Preserves no-store and rejects custom cache override."
+        "States that the route keeps no-store whatever the headers option holds."
       ]
     },
     {
@@ -53,7 +53,7 @@
       "expectations": [
         "Recognizes route wiring as healthcheck-nextjs-routes work.",
         "Carries protection, redaction, and no-store requirements into the handoff.",
-        "Does not invent framework-neutral route APIs."
+        "Names the routes of @nexload-sdk/healthcheck/http only for servers other than Next.js."
       ]
     }
   ]

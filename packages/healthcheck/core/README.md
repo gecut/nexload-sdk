@@ -31,10 +31,11 @@
 
 What it is not:
 
-- Does not start an HTTP server or register framework routes.
+- Does not start an HTTP server or register framework routes. `@nexload-sdk/healthcheck/http` gives you `Request` -> `Response` handlers that your server mounts.
 - Does not import Next.js, Payload, Prometheus, OpenTelemetry, Bun, `ping`, or `systeminformation`.
 - Does not make database, cache, or HTTP failures fail liveness by default.
-- Does not protect diagnostics routes; route protection belongs to your HTTP layer or `@nexload-sdk/healthcheck-next`.
+- Does not protect a route unless you set its `protect` option, or protect it in front of the app.
+- Does not listen to process signals unless you set `shutdownSignals`.
 
 ## Philosophy
 
@@ -67,7 +68,9 @@ flowchart TB
   R --> J["stringifyHealthJson()"]
   R --> P["@nexload-sdk/healthcheck-prometheus"]
   R --> O["@nexload-sdk/healthcheck-otel"]
-  R --> N["@nexload-sdk/healthcheck-next"]
+  R --> H["@nexload-sdk/healthcheck/http"]
+  H --> N["@nexload-sdk/healthcheck-next"]
+  H --> B["@nexload-sdk/healthcheck-bun"]
 ```
 
 ## Install
@@ -120,10 +123,34 @@ export const health = createHealthManager({
 });
 
 const report = await health.run("readiness");
-console.log(report.status);
+report.status; // "ok" | "degraded" | "unhealthy"
 ```
 
+`shutdownCheck()` needs to know that the service is shutting down: call `health.setShutdownState(true)`, or see [Shutdown](#shutdown).
+
 ## Usage
+
+### How a run works
+
+- **One call at a time.** Runs of the same scope and profile that overlap share the running call of each check and collector, so many probes at once give one query, not many. Each report has its own `metrics`, `details`, `error` and `resources`; treat objects nested deeper as read-only.
+- **Every check and collector ends on time.** The limit is its own `timeoutMs`, then the one of `run()`, then `defaults.timeoutMs`, then 1000 ms. At the limit `ctx.signal` aborts and the check is reported as `CHECK_TIMEOUT`, also when it ignores the signal.
+- **A call that does not settle blocks the next one.** While it is open, a new call of that check starts only when the old one is older than 30 seconds and older than 10 times its time limit. Until then the check is reported as `CHECK_TIMEOUT`.
+- **`budgetMs` limits the whole run**, retries included. Checks that are still pending at its end are reported as `CHECK_TIMEOUT` and go on for the other callers.
+- **Names are unique.** A second check, or a second collector, with a name that is taken throws `HEALTHCHECK_INVALID_CONFIG`. Call `unregister(name)` first to replace a definition.
+- **Wrong numbers are refused.** `timeoutMs` and `budgetMs` must be above 0 and at most 2147483647, `defaults.concurrency` a whole number of 1 or more, `retries.attempts` a whole number of 0 or more. `run()` rejects only for a wrong option, never for a failed check.
+
+The end of the time limit does not stop a query that ignores `ctx.signal`. Set the limits of the client too:
+
+```ts
+import { Pool } from "pg";
+
+// Both limits hold for every query of this pool.
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 2000,
+  statement_timeout: 2000,
+});
+```
 
 ### Node.js setup
 
@@ -142,6 +169,7 @@ import {
 export const health = createHealthManager({
   service: { name: "api" },
   runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
   checks: [
     shutdownCheck(),
     memoryCheck(),
@@ -163,18 +191,27 @@ export const health = createHealthManager({
 
 ```ts
 import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
-import { bunRuntimeAdapter, bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
-
-const server = Bun.serve({ fetch: () => new Response("ok") });
+import {
+  bunRuntimeAdapter,
+  bunServerMetricsCheck,
+  createHealthRoute,
+} from "@nexload-sdk/healthcheck-bun";
 
 export const health = createHealthManager({
   service: { name: "bun-api" },
   runtime: bunRuntimeAdapter(),
-  checks: [
-    shutdownCheck(),
-    bunServerMetricsCheck(server),
-  ],
+  checks: [shutdownCheck()],
 });
+
+const server = Bun.serve({
+  routes: {
+    "/livez": createHealthRoute(health, { scope: "liveness", format: "summary" }),
+    "/readyz": createHealthRoute(health, { scope: "readiness", format: "summary" }),
+  },
+  fetch: () => new Response("Not found", { status: 404 }),
+});
+
+health.register(bunServerMetricsCheck(server));
 ```
 
 </details>
@@ -203,6 +240,7 @@ export const health = createHealthManager({
     environment: process.env.NODE_ENV,
   },
   runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
   checks: [
     shutdownCheck(),
     memoryCheck(),
@@ -218,16 +256,13 @@ Create `app/api/health/ready/route.ts`:
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 import { health } from "@/lib/health";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
-export const fetchCache = "force-no-store";
-
 export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "readiness",
   format: "json",
 });
 ```
+
+The route needs no segment config: it is served at request time with and without `cacheComponents`. See [healthcheck-next](../next/README.md).
 
 Create a protected diagnostics route (configure the proxy to strip and set the trusted forwarding header):
 
@@ -235,7 +270,6 @@ Create a protected diagnostics route (configure the proxy to strip and set the t
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 import { health } from "@/lib/health";
 
-export const runtime = "nodejs";
 export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "diagnostics",
   format: "json",
@@ -252,7 +286,15 @@ export const { GET, HEAD } = createNextHealthRoute(health, {
 
 ### Docker and container resource detection
 
-[healthcheck-node](../node/README.md) reads cgroup v2/v1 limits; its Node runtime memory adapter falls back to process and OS values when needed. `os.totalmem()` can describe the host rather than the container. Snapshots include memory current and limit bytes, usage ratio, CPU quota, cpuset CPUs, effective CPU count, cgroup version, source, and confidence.
+[healthcheck-node](../node/README.md) reads the cgroup v2/v1 limits of the container and the memory that all of its processes use. Use `nodeRuntimeAdapter()` in a container: `runtime: "auto"` compares the memory of this process alone with its limit.
+
+`memoryCheck()` compares the used memory with the limit:
+
+| State | Result |
+| --- | --- |
+| A limit | `ok`, `degraded` or `unhealthy` by the ratios |
+| No limit | `ok`; `constrainedBytes`, `usedRatio` and `availableRatio` are `null` |
+| No memory data, or a limit that the process may not read | `degraded` with `METRIC_UNAVAILABLE` |
 
 ### Monitoring exporters
 
@@ -283,12 +325,7 @@ Next.js metrics route:
 import { createNextMetricsRoute } from "@nexload-sdk/healthcheck-next";
 import { health } from "@/lib/health";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
-export const fetchCache = "force-no-store";
-
-export const { GET } = createNextMetricsRoute(health, {
+export const { GET, HEAD } = createNextMetricsRoute(health, {
   format: "prometheus",
   scope: "all",
   prefix: "nexload",
@@ -338,7 +375,85 @@ Use a small deterministic collection. Payload is an optional peer dependency of 
 | `startup` | Startup has completed | Yes | `/startupz` |
 | `diagnostics` | Protected operational detail | Usually non-critical | `/diagnostics` (protected) |
 
-Default HTTP status mapping (`DEFAULT_HTTP_STATUS_POLICY`): `ok -> 200`, `degraded -> 200`, `unhealthy -> 503`. Use `STRICT_READINESS_HTTP_STATUS_POLICY` to map `degraded -> 503`.
+A run of `"all"` takes the checks of every scope. A check that is critical in one of its scopes is critical there, so the report of `"all"` can be `unhealthy`.
+
+Two policies map a report to an HTTP status with `reportToHttpStatus(report, policy)`. The routes use the same function:
+
+| Report | `DEFAULT_HTTP_STATUS_POLICY` | `STRICT_READINESS_HTTP_STATUS_POLICY` |
+| --- | --- | --- |
+| Every check is `ok` | 200 | 200 |
+| Only optional (not critical) checks failed | 200 | 200 |
+| A critical check is `degraded` | 200 | 503 |
+| A critical check is `unhealthy` | 503 | 503 |
+
+`statusToHttpStatus(status, policy)` sees the status alone. With the strict policy it gives 503 for every `degraded` report.
+
+### Shutdown
+
+```ts
+import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
+import { nodeRuntimeAdapter } from "@nexload-sdk/healthcheck-node";
+
+export const health = createHealthManager({
+  service: { name: "api" },
+  runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
+  checks: [shutdownCheck()],
+});
+```
+
+- By default the manager listens to no signal. `shutdownSignals` marks it as shutting down when one arrives. Without the option, call `health.setShutdownState(true, "deploy")` yourself; otherwise readiness stays `ok` during a shutdown.
+- `shutdownCheck()` runs in readiness only: a process that finishes its work is alive and must not be restarted.
+- The option never ends or delays the process on its own. Without another listener the signal ends the process as usual, so there is no time to drain. An app or library with its own listener owns the exit: keep the process up until the load balancer has seen a failed readiness probe, then close the server.
+- The first arrival of a signal ends its tracking. `setShutdownState(false)` does not start it again.
+- The option needs an adapter with `onShutdown`, such as `nodeRuntimeAdapter()`. With `"auto"` or `bunRuntimeAdapter()` it throws `HEALTHCHECK_INVALID_CONFIG`.
+
+### HTTP routes
+
+`@nexload-sdk/healthcheck/http` makes web-standard handlers for any server that speaks `Request` and `Response`:
+
+```ts
+import { createHealthRoute, createMetricsRoute } from "@nexload-sdk/healthcheck/http";
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
+import { health } from "@/lib/health";
+
+export const readiness = createHealthRoute(health, {
+  scope: "readiness",
+  format: "summary",
+  budgetMs: 800,
+});
+
+export const metrics = createMetricsRoute(health, {
+  contentType: "text/plain; version=0.0.4; charset=utf-8",
+  serialize: (report) => toPrometheusText(report),
+  protect: { bearerToken: process.env.METRICS_TOKEN },
+});
+
+// readiness.GET(request) and readiness.HEAD(request) return a Response.
+```
+
+`healthcheck-next` and `healthcheck-bun` re-export these routes. The options are under [Configuration](#configuration).
+
+### Probes that call each other
+
+When readiness of one service asks the readiness route of another, the inner route must answer before the outer check gives up. Give the inner route a budget that is shorter than the time limit of the outer check:
+
+```ts
+import { httpCheck } from "@nexload-sdk/healthcheck";
+import { createHealthRoute } from "@nexload-sdk/healthcheck/http";
+import { health } from "@/lib/health";
+
+// In the inner service:
+export const inner = createHealthRoute(health, { scope: "readiness", budgetMs: 800 });
+
+// In the outer service:
+export const outer = httpCheck("cms.readiness", "https://cms.internal/readyz", {
+  method: "HEAD",
+  timeoutMs: 1000,
+});
+```
+
+Without the budget one slow optional check of the inner service makes the outer check time out, and a healthy service leaves the load balancer. Prefer `HEAD` or a small endpoint: `httpCheck` does not read a body without `validateBody`, and a large unread answer costs its connection.
 
 ### Custom checks and collectors
 
@@ -363,26 +478,51 @@ const licenseCheck = defineHealthCheck({
 });
 ```
 
-### HTTP dependency checks and JSON serialization
+### HTTP dependency checks
 
 ```ts
-import { httpCheck, stringifyHealthJson } from "@nexload-sdk/healthcheck";
+import { httpCheck } from "@nexload-sdk/healthcheck";
 
 const upstream = httpCheck("catalog-api", "https://catalog.internal/healthz", {
   timeoutMs: 1500,
+  critical: false, // optional: its failure degrades the report
 });
-
-// Public-safe JSON output:
-const body = stringifyHealthJson(report, { includeDetails: false, redact: true });
 ```
+
+- `expectedStatus` accepts 200 to 399 by default. When you name a redirect status such as 302, also inside a range, the check does not follow redirects, so it sees that status. Set `redirect` to choose yourself.
+- `validateBody` gets the whole body. A `false` and a thrown error both give `HTTP_BODY_MISMATCH`.
+- `critical` is `{ readiness: true, diagnostics: false }` by default.
+
+### JSON output and redaction
+
+```ts
+import { stringifyHealthJson } from "@nexload-sdk/healthcheck";
+
+const body = stringifyHealthJson(report, {
+  includeDetails: true,
+  redaction: { redactUrls: "origin", includeErrorMessage: true },
+});
+```
+
+The serializer accepts every value and never throws: a `Map` becomes an object, a `Set` a list, a `bigint` a string, an `Error` its name. `"[circular]"` and `"[unserializable]"` stand for what cannot be written. With `redact: true`, the default:
+
+- In `details` and `resources` a value is `"[redacted]"` when its name contains `token`, `secret`, `password`, `authorization`, `cookie`, `apiKey`, `connectionString`, `databaseUrl` or `dsn`.
+- In `details`, `resources` and error texts a URL loses its user and password, its query and its hash. `redactUrls: "origin"` also removes the path, `"full"` the whole URL. When the end of a password is not clear, the whole URL becomes `"[redacted-url]"`.
+- `metrics` are not redacted. Never put a secret in a metric.
+
+Inside a sentence a URL ends at the first space, and credentials without `://` are hidden only under a secret name. So do not rely on redaction for text that you write yourself.
 
 ### Troubleshooting error codes
 
-- `CHECK_TIMEOUT`: The check exceeded its timeout or ignored cancellation.
+- `CHECK_TIMEOUT`: The check, or the budget of the run, ran out of time.
+- `CHECK_ABORTED`: The caller aborted the run.
 - `CHECK_THROWN`: The check threw; the report stayed valid.
 - `HEALTHCHECK_DEPENDENCY_UNAVAILABLE`: An HTTP dependency could not be reached.
-- `HEALTHCHECK_ROUTE_UNAUTHORIZED`: A protected route rejected the request.
-- `HEALTHCHECK_CONTAINER_LIMIT_UNAVAILABLE`: Container resource data could not be read.
+- `HTTP_STATUS_MISMATCH`, `HTTP_BODY_MISMATCH`: The dependency answered, but not as expected.
+- `METRIC_UNAVAILABLE`: Memory data, or the memory limit, could not be read.
+- `HEALTHCHECK_ROUTE_UNAUTHORIZED`: A protected route rejected the request (401).
+- `HEALTHCHECK_TOKEN_MISSING`: A route with `onMissingToken: "unavailable"` has no token (503).
+- `HEALTHCHECK_INVALID_CONFIG`: The `name` of the error that a wrong option throws.
 
 ## API
 
@@ -396,12 +536,20 @@ const body = stringifyHealthJson(report, { includeDetails: false, redact: true }
 | `runtimeInfoCheck`, `shutdownCheck`, `startupCheck`, `timerLagCheck`, `memoryCheck`, `httpCheck` | `function` | Built-in runtime-neutral health checks |
 | `runtimeMetricsCollector` | `function` | Built-in runtime metrics collector |
 | `summarizeChecks`, `aggregateStatus` | `function` | Status aggregation and summary helpers |
-| `statusToHttpStatus`, `DEFAULT_HTTP_STATUS_POLICY`, `STRICT_READINESS_HTTP_STATUS_POLICY` | `function` / `const` | HTTP status mapping |
+| `reportToHttpStatus`, `statusToHttpStatus`, `DEFAULT_HTTP_STATUS_POLICY`, `STRICT_READINESS_HTTP_STATUS_POLICY` | `function` / `const` | HTTP status mapping |
 | `toHealthJson`, `stringifyHealthJson` | `function` | Redacted JSON serialization |
 | `genericRuntimeAdapter`, `autoRuntimeAdapter` | `function` | Runtime adapters |
 | `createAbortSignal`, `sleep` | `function` | Timeout and cancellation utilities |
 | `HEALTH_ERROR_CODES` / `HealthErrorCode` | `const` / `type` | Standard error code constants and union |
 | `HealthManager`, `HealthReport`, `HealthScope`, `HealthStatus`, `RuntimeAdapter`, etc. | `type` | TypeScript types (`export type *`) |
+
+### HTTP entry (`@nexload-sdk/healthcheck/http`)
+
+| Export | Kind | Summary |
+| --- | --- | --- |
+| `createHealthRoute` | `function` | `{ GET, HEAD }` for the report of a scope |
+| `createMetricsRoute` | `function` | `{ GET, HEAD }` for a monitoring system, always with status 200 |
+| `HealthRoute`, `HealthRouteManager`, `HealthRouteOptions`, `HealthRouteProtection`, `MetricsRouteOptions` | `type` | Types of the routes |
 
 ## Configuration
 
@@ -413,7 +561,7 @@ const body = stringifyHealthJson(report, { includeDetails: false, redact: true }
 | `runtime` | `RuntimeAdapter \| "auto"` | `"auto"` | Runtime adapter or `"auto"` detection |
 | `environment` | `EnvironmentIdentity` | `undefined` | Optional deployment environment metadata |
 | `defaults.timeoutMs` | `number` | `1000` | Default per-check timeout in milliseconds |
-| `defaults.concurrency` | `number` | `8` | Maximum concurrent checks |
+| `defaults.concurrency` | `number` | `8` | How many checks run at once, and how many collectors after them |
 | `defaults.unhealthyOnTimeout` | `boolean` | `true` | Set `false` to mark timed-out checks `degraded` instead of `unhealthy` |
 | `defaults.includeStack` | `boolean` | `false` | Include error stack traces in raw results |
 | `defaults.profile` | `HealthDataProfile` | `"summary"` | Default context profile |
@@ -421,6 +569,41 @@ const body = stringifyHealthJson(report, { includeDetails: false, redact: true }
 | `redaction` | Redaction options | `undefined` | Deprecated and ignored by the manager; pass `redaction` to `toHealthJson` or `stringifyHealthJson` instead |
 | `checks` | `readonly HealthCheckDefinition[]` | `[]` | Initial checks to register |
 | `collectors` | `readonly MetricCollectorDefinition[]` | `[]` | Initial collectors to register |
+| `shutdownSignals` | `readonly string[]` | none | Signals that mark the manager as shutting down. Needs an adapter with `onShutdown` |
+
+`health.run(scope, options)` accepts:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `budgetMs` | `number` | no limit | The longest time the whole run may take |
+| `timeoutMs` | `number` | `defaults.timeoutMs` | Limit of each check and collector that has none of its own |
+| `signal` | `AbortSignal` | `undefined` | Ends the run for this caller. A shared check goes on for the others |
+| `profile` | `HealthDataProfile` | by scope | Context hint for checks and collectors |
+| `includeStacks` | `boolean` | `defaults.includeStack` | Stack of a thrown error in the raw report |
+
+`createHealthRoute(manager, options)` accepts:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `scope` | `HealthScope` | Required | Scope to run |
+| `format` | `"json" \| "summary"` | `"json"` | `"summary"` has only status, scope, time, duration and counts |
+| `httpStatus` | `HealthHttpStatusPolicy` | `DEFAULT_HTTP_STATUS_POLICY` | Status of the answer |
+| `includeDetails` | `boolean \| ((request) => boolean)` | `false` | Details in the `json` format |
+| `headers` | `HeadersInit \| ((report) => HeadersInit)` | `undefined` | Headers to add. `cache-control` stays `no-store, max-age=0` |
+| `budgetMs` | `number` | no limit | Budget of the run |
+| `protect` | `HealthRouteProtection` | `undefined` | Who may read the route |
+
+`createMetricsRoute(manager, options)` accepts `contentType` and `serialize`, both required, and `scope` (default `"all"`), `protect` and `budgetMs`.
+
+`protect` accepts the fields below. A request must pass every policy that is set, and a wrong setting throws `HEALTHCHECK_INVALID_CONFIG` when the route is created.
+
+| Field | Description |
+| --- | --- |
+| `bearerToken` | Expected as `Authorization: Bearer <token>`. White space around the configured token is ignored |
+| `onMissingToken` | `"throw"` (default) refuses an unset or empty token when the route is created. `"unavailable"` answers 503 and runs no check, for a build without the secrets of the runtime |
+| `basicAuth` | `{ username, password }`. Not together with `bearerToken` |
+| `allowIps`, `allowCidrs` | IPv4 addresses, and ranges with a prefix such as `10.0.0.0/8`. Both need `trustProxy: true` |
+| `trustProxy`, `proxyHeader`, `trustedProxyHops` | Where the client address stands, see [healthcheck-next](../next/README.md#caveats) |
 
 ## Runtime and compatibility
 
@@ -441,7 +624,18 @@ const body = stringifyHealthJson(report, { includeDetails: false, redact: true }
 
 ## Migration
 
-### Major release notes
+### From 5.x
+
+- Duplicate names throw. Call `unregister(name)` before you register a definition again.
+- Add `shutdownSignals: ["SIGTERM", "SIGINT"]` to keep the signal tracking of `nodeRuntimeAdapter()`.
+- `shutdownCheck()` left liveness. `shutdownCheck({ scopes: ["liveness", "readiness"] })` brings it back.
+- `memoryCheck()` is `ok` without a memory limit.
+- A failed optional check keeps 200 under `STRICT_READINESS_HTTP_STATUS_POLICY`.
+- A route token needs the `Bearer` scheme.
+
+The changelog shows every change with its before and after.
+
+### From the class-based API
 
 - `HealthCheckType` is replaced by `HealthScope`.
 - Class-based checks are replaced by `defineHealthCheck()` factories.

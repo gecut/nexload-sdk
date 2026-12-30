@@ -36,7 +36,8 @@ What it is not:
 
 ## Philosophy
 
-- **Container-first resource detection:** Reads cgroup v2 and v1 files and preserves fractional CPU quotas like `0.5`. The runtime memory adapter falls back to `process.constrainedMemory()` / `os.totalmem()`.
+- **Container-first resource detection:** Reads cgroup v2 and v1 files and preserves fractional CPU quotas like `0.5`. When the files give no memory limit, it takes the one of `process.constrainedMemory()`.
+- **No limit is not a failure:** Without a memory limit the ratios are `null` and `memoryCheck()` is `ok`.
 - **Zero external dependencies:** Uses built-in `node:*` modules only.
 - **Readiness vs. diagnostics separation:** `tcpCheck` and `dnsCheck` target `readiness` (critical), while `containerResourceCheck`, `processMetricsCollector`, and `containerMetricsCollector` default to `diagnostics`.
 
@@ -70,6 +71,7 @@ import {
 export const health = createHealthManager({
   service: { name: "api" },
   runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
   checks: [
     shutdownCheck(),
     memoryCheck(),
@@ -81,7 +83,45 @@ export const health = createHealthManager({
 
 ## Usage
 
-Container snapshots report memory current and limit bytes, usage ratio, CPU quota, cpuset CPUs, effective CPU count, cgroup version, source, and confidence. `os.totalmem()` can describe the host rather than the container.
+### Container memory
+
+`readContainerResourceSnapshot()`, `containerResourceCheck()` and the memory of `nodeRuntimeAdapter()` use the same values:
+
+- `workingSetBytes` is the usage without the page cache that the kernel can free at once. `usageRatio` is `workingSetBytes / limitBytes`, so a container that reads many files does not look full. `currentBytes` still has the page cache.
+- `limitBytes` is `null` without a limit, and for a limit above the memory of the host, which never takes effect.
+- When the files give no limit, for example in a nested cgroup, the limit of `process.constrainedMemory()` is used with the resident memory of this process, and `source` is `"process"`. `processLimit: false` turns this off.
+- When the process may not read the limit file, `memoryCheck()` is `degraded` with `METRIC_UNAVAILABLE`.
+
+`runtime: "auto"` sees only the memory of its own process. Use `nodeRuntimeAdapter()` in a container that runs more than one.
+
+`totalBytes` of the adapter is the limit, or the memory of the host when there is none. It is for information: no ratio is computed from the host memory.
+
+### Shutdown signals
+
+```ts
+import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
+import { nodeRuntimeAdapter } from "@nexload-sdk/healthcheck-node";
+
+export const health = createHealthManager({
+  service: { name: "api" },
+  runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM"],
+  checks: [shutdownCheck()],
+});
+
+// Your own listener owns the exit. Without one the signal ends the process at once.
+process.once("SIGTERM", () => {
+  // Readiness answers 503 now. Close after the load balancer has seen it.
+  setTimeout(() => process.exit(0), 10_000);
+});
+```
+
+- One handler per signal serves every manager of the process. It leaves when the signal arrives, before the other listeners run, and gives the signal back only when no other listener is there.
+- The first arrival ends the tracking of that signal. `setShutdownState(false)` does not start it again.
+- `SIGKILL`, `SIGSTOP` and names that the platform does not know throw `HEALTHCHECK_INVALID_CONFIG`.
+- When you call `nodeRuntimeAdapter().onShutdown()` yourself, keep the function that it returns. It ends the tracking, and the callback is dropped when nothing holds that function.
+- Do not add a listener with `prependOnceListener` after the manager: it runs first and is gone when the handler looks for other listeners, so the process ends at once.
+- Node.js as process 1 of a container ignores a signal without a listener, with and without this package. Use an init such as `docker run --init`, or add your own listener.
 
 ### TCP and DNS reachability checks
 
@@ -133,9 +173,11 @@ const containerCheck = containerResourceCheck({
 | Function | Option | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `containerResourceCheck` | `scopes` | `readonly HealthScope[]` | `["diagnostics"]` | Scopes where the check runs |
+| `containerResourceCheck` | `critical` | `boolean \| Partial<Record<HealthScope, boolean>>` | `false` | Whether a failure makes the report `unhealthy` |
 | `containerResourceCheck` | `memory.usageRatio` | `{ degraded: number; unhealthy: number }` | `undefined` | Optional memory usage ratio thresholds |
-| `tcpCheck` | `host`, `port`, `timeoutMs`, `scopes` | `string`, `number`, `number`, `HealthScope[]` | `scopes: ["readiness"]` | Target host/port and probe timeout |
-| `dnsCheck` | `hostname`, `recordType`, `timeoutMs`, `scopes` | `string`, `"A" \| "AAAA" \| "CNAME" \| "TXT" \| "MX"`, `number`, `HealthScope[]` | `recordType: "A"`, `scopes: ["readiness"]` | Hostname and DNS record type to resolve |
+| `nodeRuntimeAdapter`, `readContainerResourceSnapshot`, `containerResourceCheck`, `containerMetricsCollector` | `root`, `platform`, `processLimit` | `string`, `string`, `boolean` | `"/sys/fs/cgroup"`, `process.platform`, `true` without `root` | Where the limits come from. `root` and `platform` are for tests |
+| `tcpCheck` | `host`, `port`, `timeoutMs`, `scopes`, `critical` | `string`, `number`, `number`, `HealthScope[]`, `boolean` or per scope | `scopes: ["readiness"]`, `critical: { readiness: true, diagnostics: false }` | Target host/port and probe timeout |
+| `dnsCheck` | `hostname`, `recordType`, `timeoutMs`, `scopes`, `critical` | `string`, `"A" \| "AAAA" \| "CNAME" \| "TXT" \| "MX"`, `number`, `HealthScope[]`, `boolean` or per scope | `recordType: "A"`, `scopes: ["readiness"]`, `critical` as `tcpCheck` | Hostname and DNS record type to resolve |
 
 ## Runtime and compatibility
 
@@ -149,7 +191,10 @@ const containerCheck = containerResourceCheck({
 > Do not expose `containerResourceCheck`, `processMetricsCollector`, or `containerMetricsCollector` on public unauthenticated endpoints; they reveal process PID (`processMetricsCollector`), platform, cgroup file paths, and container limits. `runtimeInfoCheck` with `nodeRuntimeAdapter` also exposes architecture and PID.
 
 > [!NOTE]
-> On non-Linux hosts, the container snapshot reports `detected: false`, null memory limits, and low confidence; `containerResourceCheck` reports degraded. On Linux without readable cgroup files, confidence is medium, or low when warnings occur. `nodeRuntimeAdapter().getMemory()` falls back to `process.constrainedMemory()` and then `os.totalmem()` for total bytes.
+> On non-Linux hosts, the container snapshot reports `detected: false`, null memory limits, and low confidence; `containerResourceCheck` reports degraded. On Linux without readable cgroup files, confidence is medium, or low when warnings occur.
+
+> [!NOTE]
+> At the time limit `tcpCheck` closes its socket and `dnsCheck` cancels its query. `tcpCheck` with a host name uses the lookup of the system, which cannot be cancelled: a silent DNS server can hold the process until that lookup ends.
 
 ## Related packages
 

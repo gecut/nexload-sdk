@@ -35,6 +35,17 @@
       ]
     },
     {
+      "id": 6,
+      "category": "review_diagnosis",
+      "prompt": "memory.current of our container is at 96 % of memory.max, but usageRatio says 0.6 and memoryCheck is ok. Which one is right?",
+      "expected_output": "Both: the ratio leaves out page cache that the kernel frees by itself.",
+      "expectations": [
+        "Explains workingSetBytes as usage without the inactive file cache of memory.stat.",
+        "Alerts on the working set, not on currentBytes.",
+        "Does not change the ratio to use memory.current."
+      ]
+    },
+    {
       "id": 4,
       "category": "review_diagnosis",
       "prompt": "Diagnose why a Dokploy container reports host CPU count despite cpu.max and cpuset constraints, and why detected does not prove Docker.",

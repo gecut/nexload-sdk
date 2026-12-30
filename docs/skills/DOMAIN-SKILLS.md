@@ -12,11 +12,11 @@ All skills comply with the **Agent Skills Specification v1.0**, featuring progre
 - **`healthcheck/core`:** Guides configuring the central `HealthManager`, scopes (`liveness`, `readiness`, `startup`), timeouts, and status aggregation.
 - **`healthcheck/custom-checks`:** Patterns for writing reliable custom checks vs collectors, retry handling, and error mapping.
 - **`healthcheck/container-resources`:** Detecting and parsing Linux cgroups (v1/v2) memory and CPU limits in containerized workloads.
-- **`healthcheck/nextjs-routes`:** Creating robust Next.js App Router route handlers with proper `no-store` headers and proxy protection.
+- **`healthcheck/nextjs-routes`:** Creating Next.js App Router health and metrics routes that run at request time without segment config, with `no-store` headers and proxy protection.
 - **`healthcheck/monitoring-exporters`:** Mapping health reports to Prometheus and OpenTelemetry formats.
 - **`healthcheck/payload`:** Configuring Payload Local API readiness checks.
 - **`healthcheck/diagnostics-security`:** Hardening health endpoints against information leaks, sensitive data redaction, and access exposure rules.
-- **`healthcheck/bun`:** Wiring the manager into a `Bun.serve` service with `bunRuntimeAdapter`, `bunRuntimeInfoCheck`, and `bunServerMetricsCheck`, including the adapter's memory limits.
+- **`healthcheck/bun`:** Wiring the manager and its routes into a `Bun.serve` service with `bunRuntimeAdapter`, `createHealthRoute`, `bunRuntimeInfoCheck`, and `bunServerMetricsCheck`, including memory limits and shutdown.
 
 ### B. Payload Field Skills (`skills/payload-fields/*`)
 - **`payload-fields/core`:** Architecture of custom semantic field factories and override contracts.

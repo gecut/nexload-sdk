@@ -26,12 +26,13 @@
 
 ## Overview
 
-`@nexload-sdk/healthcheck-bun` provides a `RuntimeAdapter` for Bun (`bunRuntimeAdapter`), a Bun runtime diagnostics check (`bunRuntimeInfoCheck`), and a `Bun.serve` metrics check (`bunServerMetricsCheck`). It solves reporting Bun version, revision, and active request/WebSocket counts inside `@nexload-sdk/healthcheck` reports. It is for Bun HTTP services and APIs.
+`@nexload-sdk/healthcheck-bun` provides a `RuntimeAdapter` for Bun (`bunRuntimeAdapter`), a Bun runtime diagnostics check (`bunRuntimeInfoCheck`), a `Bun.serve` metrics check (`bunServerMetricsCheck`), and the route factories of `@nexload-sdk/healthcheck/http` for `Bun.serve`. It solves reporting Bun version, revision, and active request/WebSocket counts inside `@nexload-sdk/healthcheck` reports. It is for Bun HTTP services and APIs.
 
 What it is not:
 
-- Not an HTTP route handler for Bun (wire `health.run(...)` inside your `Bun.serve` `fetch` handler).
-- Not a cgroup container probe (unlike `@nexload-sdk/healthcheck-node`).
+- Not an HTTP server. You mount the routes in your own `Bun.serve`.
+- Not a cgroup container probe (unlike `@nexload-sdk/healthcheck-node`). It knows the memory limit, but no CPU limit and no usage of other processes in the container.
+- Not a signal handler. Call `setShutdownState(true)` yourself.
 
 ## Philosophy
 
@@ -54,18 +55,76 @@ pnpm add @nexload-sdk/healthcheck @nexload-sdk/healthcheck-bun
 
 ```ts
 import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
-import { bunRuntimeAdapter, bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
-
-const server = Bun.serve({ fetch: () => new Response("ok") });
+import {
+  bunRuntimeAdapter,
+  bunServerMetricsCheck,
+  createHealthRoute,
+} from "@nexload-sdk/healthcheck-bun";
 
 export const health = createHealthManager({
   service: { name: "bun-api" },
   runtime: bunRuntimeAdapter(),
-  checks: [shutdownCheck(), bunServerMetricsCheck(server)],
+  checks: [shutdownCheck()],
+});
+
+const server = Bun.serve({
+  routes: {
+    "/livez": createHealthRoute(health, { scope: "liveness", format: "summary" }),
+    "/readyz": createHealthRoute(health, { scope: "readiness", format: "summary" }),
+    "/diagnostics": createHealthRoute(health, {
+      scope: "diagnostics",
+      includeDetails: true,
+      protect: { bearerToken: process.env.HEALTHCHECK_DIAGNOSTICS_TOKEN },
+    }),
+  },
+  fetch: () => new Response("Not found", { status: 404 }),
+});
+
+health.register(bunServerMetricsCheck(server));
+```
+
+Create the manager first and register `bunServerMetricsCheck` when the server exists. An unset `bearerToken` throws at the start of the app.
+
+## Usage
+
+### Routes without the `routes` option
+
+`Bun.serve({ routes })` needs Bun 1.2.3 or later. In a `fetch` handler, call the handler of the method:
+
+```ts
+import { createHealthRoute } from "@nexload-sdk/healthcheck-bun";
+import { health } from "@/lib/health";
+
+const readiness = createHealthRoute(health, { scope: "readiness", format: "summary" });
+
+export function handle(request: Request): Promise<Response> | Response {
+  if (new URL(request.url).pathname === "/readyz") {
+    return request.method === "HEAD" ? readiness.HEAD(request) : readiness.GET(request);
+  }
+
+  return new Response("Not found", { status: 404 });
+}
+```
+
+The options of `createHealthRoute` and `createMetricsRoute` are in the [core README](../core/README.md#configuration).
+
+### Shutdown
+
+Mark the manager first and stop the server later, so the load balancer sees a failed readiness probe while the server still answers:
+
+```ts
+import { health } from "@/lib/health";
+
+const server = Bun.serve({ fetch: () => new Response("ok") });
+
+process.once("SIGTERM", () => {
+  health.setShutdownState(true, "SIGTERM");
+  // Longer than the interval of the readiness probe times its failure threshold.
+  setTimeout(() => void server.stop(), 10_000);
 });
 ```
 
-## Usage
+`shutdownSignals` throws with `bunRuntimeAdapter()`, because the adapter has no `onShutdown`.
 
 ### Checking Bun runtime info
 
@@ -83,9 +142,10 @@ const runtimeCheck = bunRuntimeInfoCheck({ scopes: ["diagnostics"] });
 
 | Export | Kind | Summary |
 | --- | --- | --- |
-| `bunRuntimeAdapter` | `function` | `RuntimeAdapter` reading Bun version, revision, uptime, and process memory |
+| `bunRuntimeAdapter` | `function` | `RuntimeAdapter` reading Bun version, revision, uptime, process memory, and the memory limit |
 | `bunRuntimeInfoCheck` | `function` | Check `"bun.runtime"` reporting uptime and runtime details |
 | `bunServerMetricsCheck` | `function` | Check `"bun.server.metrics"` reporting `pendingRequests` and `pendingWebSockets` |
+| `createHealthRoute`, `createMetricsRoute` | `function` | The routes of `@nexload-sdk/healthcheck/http`, with their types |
 | `BunServerLike` | `interface` | Structural type matching `Bun.serve()` return object |
 
 ## Configuration
@@ -99,12 +159,12 @@ const runtimeCheck = bunRuntimeInfoCheck({ scopes: ["diagnostics"] });
 
 - **Module format:** ESM only. `require()` also loads it on the supported Node versions.
 - **Node.js:** `>=22.12.0`, for tools that load the package outside Bun.
-- **Runtime:** Designed for Bun.
+- **Runtime:** Designed for Bun, and tested with Bun 1.4.
 
 ## Caveats
 
 > [!NOTE]
-> `bunRuntimeAdapter()` reads process memory via `process.memoryUsage()` when available and sets `totalBytes`, `constrainedBytes`, `availableBytes`, `availableRatio`, and `usedRatio` to `null` (it does not read Linux cgroups). `memoryCheck()` therefore reports degraded with this adapter.
+> `bunRuntimeAdapter()` compares the resident memory of this process with the limit that Bun reports. Without a limit the ratios are `null` and `memoryCheck()` is `ok`. Without a limit Bun reports the memory of the host, so a real limit that equals the host memory also counts as no limit.
 
 > [!WARNING]
 > Protect endpoints exposing `bun.runtime` or `bun.server.metrics` diagnostics so runtime versions and server load are not leaked publicly.

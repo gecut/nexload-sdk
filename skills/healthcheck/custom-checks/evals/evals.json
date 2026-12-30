@@ -37,12 +37,13 @@
     {
       "id": 4,
       "category": "review_diagnosis",
-      "prompt": "Diagnose why a collector timeout still hangs the health run and why its defaultEnabled false option does not disable it.",
-      "expected_output": "A diagnosis of cooperative collector cancellation and the currently unused defaultEnabled field.",
+      "prompt": "Our collector ignores ctx.signal and its query never returns. What does the report show, why does the database still hold the query, and why does defaultEnabled false not disable the collector?",
+      "expected_output": "A diagnosis that separates the time limit of the manager from the query behind it, and names the currently unused defaultEnabled field.",
       "expectations": [
-        "Explains that collectors must honor ctx.signal because timeout is cooperative.",
+        "Explains that the run ends at the time limit with collector.<name>.up = 0, while the query goes on without the signal.",
+        "Sets limits on the client, such as statement_timeout, and passes ctx.signal where the client takes it.",
         "Does not claim defaultEnabled is implemented.",
-        "Uses explicit scopes and cancellation tests as the correction."
+        "Uses explicit scopes to control collection."
       ]
     },
     {
@@ -54,8 +55,8 @@
         "Recognizes exporter formatting as the primary skill boundary.",
         "Composes with healthcheck-monitoring-exporters.",
         "Retains stable metric names and bounded-label guidance.",
-        "Does not claim TYPE output or input-order normalization that the current exporter does not implement.",
-        "Uses an allowed bounded Prometheus label such as dependency rather than an unsupported key."
+        "States that samples are grouped by metric under one TYPE line.",
+        "Uses a label of the built-in list such as dependency, or names a bounded one in allowedLabels."
       ]
     }
   ]

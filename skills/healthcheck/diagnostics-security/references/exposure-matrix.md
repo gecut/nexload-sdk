@@ -14,7 +14,7 @@ Public probes should answer orchestration questions, not disclose dependency nam
 Audit all of these separately:
 
 - `check.details` and `report.resources`: serializer sanitizes when redaction is enabled.
-- `check.error`: public message/cause/stack suppression is policy-controlled.
+- `check.error`: public message/cause/stack suppression is policy-controlled, and URLs in shown texts are cleaned.
 - `check.metrics` and `report.metrics`: not sanitized by JSON serializer.
 - metric labels: exporter-specific behavior; OTel copies labels verbatim.
 - service, environment, runtime, links: not sanitized by serializer.
@@ -23,6 +23,6 @@ Profiles do not filter any surface automatically. `includeDetails` controls deta
 
 ## Composition
 
-The security decision belongs here, but implementation remains with the owning route/exporter skill. For Next, use route `protect` plus deployment controls. For other frameworks, implement equivalent fail-closed behavior without claiming the Next API is portable.
+The security decision belongs here, but implementation remains with the owning route/exporter skill. Use the `protect` option of the routes plus deployment controls. Next.js, Bun and every other server with `Request` and `Response` have the same option through `@nexload-sdk/healthcheck/http`. For a server without them, implement equivalent fail-closed behavior.
 
 Document whether an endpoint is reachable from the public internet, cluster network, load balancer, or monitoring network. A private URL convention is not an access control.

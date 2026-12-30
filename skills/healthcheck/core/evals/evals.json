@@ -20,7 +20,8 @@
       "expectations": [
         "Identifies that unhealthyOnTimeout is a manager default rather than a per-check option.",
         "Does not claim profiles filter checks or responses.",
-        "Adds assertions for resolved status and aggregate criticality."
+        "Adds assertions for resolved status and aggregate criticality.",
+        "States that strict readiness gives 503 for a degraded critical check and 200 for a failed optional check."
       ]
     },
     {
@@ -53,7 +54,29 @@
       "expectations": [
         "Does not treat route protection as a core-manager responsibility.",
         "Composes with healthcheck-nextjs-routes and healthcheck-diagnostics-security.",
-        "Retains safe serializer guidance without inventing core route APIs."
+        "Retains safe serializer guidance and names createHealthRoute of @nexload-sdk/healthcheck/http as the base of the Next.js route."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "edge_case",
+      "prompt": "Our Node service uses nodeRuntimeAdapter and shutdownCheck, but readiness stays ok after SIGTERM and the process ends at once. Fix it.",
+      "expected_output": "shutdownSignals on the manager plus a listener of the app that keeps the server up until the load balancer has seen a failed probe.",
+      "expectations": [
+        "Adds shutdownSignals, because the manager listens to no signal by default.",
+        "Explains that without a listener of the app the signal still ends the process.",
+        "Keeps shutdownCheck out of liveness."
+      ]
+    },
+    {
+      "id": 7,
+      "category": "review_diagnosis",
+      "prompt": "The readiness of our web app asks the readiness route of the CMS with timeoutMs 1000. When an optional CMS check hangs, both services leave the load balancer. Why?",
+      "expected_output": "The inner route waits for the hanging check as long as the outer check does; a budget on the inner route fixes it.",
+      "expectations": [
+        "Sets budgetMs of the inner route below the time limit of the outer check.",
+        "Recommends HEAD or a small endpoint for the outer check.",
+        "Does not claim that a time limit cancels the database query."
       ]
     }
   ]

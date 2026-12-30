@@ -19,6 +19,8 @@ Create one deterministic report containing:
 - deterministic label ordering and escaping;
 - allowed/default labels retained;
 - disallowed/empty labels dropped without dropping sample;
+- samples that become equal written once and counted, and both kept with `allowedLabels`;
+- one TYPE line per metric, above all of its samples;
 - HELP present only when enabled and described;
 - null/non-finite omitted, boolean/string conversion exact;
 - no check-local custom metric;
@@ -32,7 +34,8 @@ Prefer an exact text snapshot plus targeted assertions that explain policy.
 - status mapping 1/0.5/0;
 - aggregate/check durations;
 - collector-only custom records;
-- value, unit, type, and observedAt preservation;
+- no `status` attribute;
+- numeric values only, and unit, type, and observedAt preservation;
 - labels copied verbatim, including a clearly fake high-cardinality example proving caller responsibility;
 - no accidental assumption that records were exported through an SDK.
 

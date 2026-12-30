@@ -35,7 +35,7 @@ What it is not:
 
 ## Philosophy
 
-- **Controlled minimal query:** Defaults to `limit: 1`, `depth: 0`, and `scopes: ["readiness"]` so readiness checks stay fast and predictable.
+- **Controlled minimal query:** Defaults to `limit: 1`, `depth: 0`, and `scopes: ["readiness"]` so readiness checks stay fast and predictable. Without `expectedMinDocuments` the query also counts nothing (`pagination: false`).
 - **Structural `Payload` typing:** Accepts any `Pick<Payload, "find">` instance without forcing a hard runtime dependency on `payload`.
 
 ## Install
@@ -74,6 +74,23 @@ export const health = createHealthManager({
 
 ## Usage
 
+### Two checks in one manager
+
+Names are unique, so give each check its own:
+
+```ts
+import { payloadHealthCheck } from "@nexload-sdk/healthcheck-payload";
+
+const checks = [
+  payloadHealthCheck(payload, { collection: "users" }),
+  payloadHealthCheck(payload, {
+    name: "payload.settings",
+    collection: "settings",
+    critical: false,
+  }),
+];
+```
+
 ### Enforcing minimum document count
 
 Use `expectedMinDocuments` only when an empty collection indicates an operationally unhealthy state (for example, unseeded required configuration):
@@ -89,13 +106,15 @@ const seededCheck = payloadHealthCheck(payload, {
 });
 ```
 
+This query counts the documents that match `where`, so keep the collection small.
+
 ## API
 
 ### Root entry (`@nexload-sdk/healthcheck-payload`)
 
 | Export | Kind | Summary |
 | --- | --- | --- |
-| `payloadHealthCheck` | `function` | Creates a `"payload"` `HealthCheckDefinition` running `payload.find()` |
+| `payloadHealthCheck` | `function` | Creates a `HealthCheckDefinition` running `payload.find()` |
 | `PayloadHealthCheckOptions` | `interface` | Options for `payloadHealthCheck` |
 
 ## Configuration
@@ -103,10 +122,12 @@ const seededCheck = payloadHealthCheck(payload, {
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `collection` | `string` | Required | Collection slug to query |
+| `name` | `string` | `"payload"` | Name of the check |
+| `critical` | `boolean \| Partial<Record<HealthScope, boolean>>` | `{ readiness: true, diagnostics: false }` | Whether a failure makes the report `unhealthy` |
 | `limit` | `number` | `1` | Max documents requested in `payload.find()` |
 | `depth` | `number` | `0` | Relationship population depth |
 | `where` | `Record<string, unknown>` | `undefined` | Optional Payload `where` filter |
-| `expectedMinDocuments` | `number` | `undefined` | Minimum `totalDocs` required to report `"ok"` |
+| `expectedMinDocuments` | `number` | `undefined` | Minimum `totalDocs` required to report `"ok"`. Without it the metric `totalDocs` is `null` |
 | `timeoutMs` | `number` | Manager default | Per-check timeout override |
 | `scopes` | `readonly HealthScope[]` | `["readiness"]` | Scopes where the check runs |
 
@@ -122,7 +143,7 @@ const seededCheck = payloadHealthCheck(payload, {
 > Always target a small, deterministic collection with `depth: 0` and a narrow `where` clause. Heavy queries on readiness endpoints can overload the database under frequent Kubernetes polling.
 
 > [!NOTE]
-> `payloadHealthCheck` sets `critical: { readiness: true, diagnostics: false }`. Failures emit `HEALTH_ERROR_CODES.PAYLOAD_QUERY_FAILED`.
+> Failures emit `HEALTH_ERROR_CODES.PAYLOAD_QUERY_FAILED`. A query that is too slow gives `CHECK_TIMEOUT`, and it goes on in the database: `payload.find()` takes no signal. Set `connectionTimeoutMillis` and `statement_timeout` in the pool options of your database adapter.
 
 ## Related packages
 

@@ -7,7 +7,7 @@
 - `includeDetails: false`;
 - `redact: true`;
 - secret-key redaction enabled;
-- URL query/hash removal;
+- removal of user, password, query and hash from every URL;
 - error message and cause suppression;
 - stack suppression.
 
@@ -17,13 +17,15 @@ Manager-level `redaction` and run-level `includeDiagnostics` are deprecated no-o
 
 ## What sanitization covers
 
-Secret-looking keys and URLs are sanitized recursively in details/resources. `allowedDetailKeys` is also applied recursively at every object level, so a shallow allowlist can unexpectedly remove nested fields; test the exact JSON.
+In details and resources a value is `"[redacted]"` when its key contains `token`, `secret`, `password`, `authorization`, `cookie`, `apiKey`, `connectionString`, `databaseUrl` or `dsn`. URLs lose their credentials, query and hash in details, resources, and in error, cause and stack texts that you opt in to. `redactUrls: "origin"` also removes the path, `"full"` the whole URL. When the end of a password is not clear, the whole URL becomes `"[redacted-url]"`.
 
-`redact: false` disables detail/resource sanitization but does not itself reveal error messages or stack. Avoid it unless a private consumer requires the raw structure and the data producer is already safe.
+Every value is made serializable first: a `Map` becomes an object, a `Set` a list, a `bigint` a string, an `Error` its name; `"[circular]"` and `"[unserializable]"` stand for the rest. `allowedDetailKeys` is also applied recursively at every object level, so a shallow allowlist can unexpectedly remove nested fields; test the exact JSON.
+
+`redact: false` disables sanitization, still gives JSON for every value, and does not itself reveal error messages or stack. Avoid it unless a private consumer requires the raw structure and the data producer is already safe.
 
 ## What it does not cover
 
-Serializer sanitization does not cover check metrics, report metrics, metric labels, service/environment/runtime identity, or report links. Never put tokens, passwords, cookies, authorization values, API keys, connection strings, raw URLs, request/user/session IDs, stack traces, or exception messages there.
+Serializer sanitization does not cover check metrics, report metrics, metric labels, service/environment/runtime identity, or report links. Inside a sentence a URL ends at the first space, so text after a space in its query stays. Credentials without `://`, such as `host=... password=...`, are hidden only under a secret key. Never put tokens, passwords, cookies, authorization values, API keys, connection strings, raw URLs, request/user/session IDs, stack traces, or exception messages there.
 
 ## Private diagnostics
 

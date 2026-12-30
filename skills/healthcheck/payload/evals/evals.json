@@ -9,7 +9,7 @@
       "expectations": [
         "Imports from @nexload-sdk/healthcheck-payload.",
         "Uses a small limit and depth zero with explicit collection rationale.",
-        "Tests exact query arguments and readiness status."
+        "Expects pagination: false without expectedMinDocuments and tests exact query arguments and readiness status."
       ]
     },
     {
@@ -20,6 +20,7 @@
       "expectations": [
         "Uses expectedMinDocuments only for the required settings record.",
         "Keeps empty optional collection success semantics.",
+        "Gives the two checks different names, and critical: false to the optional one.",
         "Tests numeric and malformed totalDocs when a minimum exists."
       ]
     },

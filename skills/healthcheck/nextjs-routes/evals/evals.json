@@ -5,10 +5,11 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Add Next.js App Router liveness, readiness, startup, diagnostics, and Prometheus metrics routes using an existing health manager.",
-      "expected_output": "A route matrix implemented with one server-only manager, correct factory methods, runtime constants, status policies, and tests.",
+      "expected_output": "A route matrix implemented with one server-only manager, correct factory methods, no segment config, status policies, and tests.",
       "expectations": [
-        "Exports GET/HEAD for health routes and GET only for metrics.",
-        "Uses explicit scopes, no-store route constants, and one manager singleton.",
+        "Exports GET and HEAD for health and metrics routes.",
+        "Exports no dynamic, revalidate, fetchCache or runtime from a route file.",
+        "Uses explicit scopes and one manager singleton.",
         "Protects diagnostics and metrics or records an explicit internal control."
       ]
     },
@@ -31,7 +32,7 @@
       "expectations": [
         "Rejects empty protection and IP/CIDR without trustProxy.",
         "Does not treat includeDetails as raw error/stack exposure.",
-        "Prevents custom cache-control override."
+        "States that the route keeps no-store whatever the headers option holds."
       ]
     },
     {
@@ -54,6 +55,28 @@
         "Recognizes exporter conversion as the primary boundary.",
         "Composes with healthcheck-monitoring-exporters if the route consumes changed output.",
         "Does not put exporter logic in Next route files."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "review_diagnosis",
+      "prompt": "next build fails with: Route segment config \"dynamic\" is not compatible with nextConfig.cacheComponents. Our health route exports dynamic = \"force-dynamic\" so that it is not cached. What now?",
+      "expected_output": "Remove the segment exports; the factory opts into request time by reading the request first.",
+      "expectations": [
+        "Removes dynamic, and revalidate, fetchCache, runtime and dynamicParams where present.",
+        "Explains that the route still runs at request time and that no check runs in the build.",
+        "Does not turn cacheComponents off and does not add connection() or a cache directive."
+      ]
+    },
+    {
+      "id": 7,
+      "category": "edge_case",
+      "prompt": "The image is built in CI without HEALTHCHECK_DIAGNOSTICS_TOKEN, and next build throws in the diagnostics route. The token exists only at runtime.",
+      "expected_output": "onMissingToken unavailable, which answers 503 until a token is set.",
+      "expectations": [
+        "Uses protect.onMissingToken: \"unavailable\" instead of a dummy token or a route without protection.",
+        "States that no check runs and the answer is 503 with HEALTHCHECK_TOKEN_MISSING while the token is missing.",
+        "Tests the route with and without a token."
       ]
     }
   ]

@@ -53,7 +53,7 @@ Rather than creating ad-hoc REST endpoints or exposing raw collection CRUD:
 ### C. Isolated Health Probing (`@nexload-sdk/healthcheck-*`)
 Instead of mixing health check logic with business endpoints:
 - Each application registers only the probe adapters for its own runtime.
-- `apps/api` uses `@nexload-sdk/healthcheck-bun` to monitor Bun event loop and server metrics.
+- `apps/api` uses `@nexload-sdk/healthcheck-bun` for health routes and the metrics of the Bun process and server.
 - `apps/cms` uses `@nexload-sdk/healthcheck-node` for cgroups and `@nexload-sdk/healthcheck-payload` for Local API ping.
 - `apps/web` uses `@nexload-sdk/healthcheck-next` for App Router route handlers.
 - Infrastructure monitors ingest Prometheus text or OpenTelemetry metrics via `@nexload-sdk/healthcheck-prometheus` and `@nexload-sdk/healthcheck-otel`.
