@@ -52,6 +52,14 @@
 - *Skip the canonical check for stored values (first fix of schema-2).* The verifier showed that it lets a stored invalid draft be published. Payload itself passes stored values to `beforeValidate` and validates every field on an update, so a native field with a tighter rule refuses the same write. Task 6 pins this, Task 9 documents the two rules: a transform is idempotent, and a tighter rule needs a data migration.
 - *Leave out the `lexical` option (correction of schema-16).* The design asks for the editor config, so Task 8 passes it through.
 
+**Status:** all nine tasks and the final review are done. Every finding above is fixed with a test, except the two suggestions that are not taken. Known limits, documented where they affect a user:
+
+- A required `array` or `blocks` field without `minRows`: the derived schema accepts `[]`, Payload does not.
+- A field with a condition or a replaced `validate`, and a field in a block of a rich text, is refused alone.
+- The words of an editor are shared by the whole config, and the last resolved editor wins.
+- The canonical messages have one language for the process, not one for each request.
+- A `relationshipIdSchema` with exactly the type of the default one replaces an ID schema that is already bound at run time, but not in the types.
+
 ## Facts checked during planning
 
 - Minified root entry (esbuild 0.28.2, Zod 4.6.7): 474,134 bytes, 98,204 gzip, 263,831 of it locales. With `import * as z` and no `z` in the context: 118,589 bytes, 33,729 gzip, 2,688 locales. The namespace import alone gains nothing.
@@ -70,7 +78,7 @@
 
 - `internal/text-schema.ts` (new): text and slug schemas. `internal/length-check.ts` (new): UTF-16 and row bounds.
 - `internal/brands.ts` (new): the `Symbol.for` keys.
-- `payload/canonical-hook.ts`: normalize only. `payload/canonical-validate.ts` (new): composed `validate`. `payload/canonical-guard.ts` (new): `beforeChange` guard. `payload/canonical-issues.ts` (new): messages, subtree issues, label.
+- `payload/canonical-hook.ts`: normalize only. `payload/canonical-validate.ts` (new): composed `validate`. `payload/canonical-guard.ts` (new): `beforeChange` guard. `payload/canonical-issues.ts` (new): messages, label.
 - `tests/fixtures/write.mjs` (new): a write through Payload's field pipeline. `tests/fixtures/cases.mjs` (new): the cases that both databases run.
 
 ---
@@ -241,7 +249,6 @@ Findings schema-3, schema-4, schema-5.
   - `canonicalValidate(seed: FieldSeed, entity: string, fieldPath: string, own: PropertyDescriptor | undefined): Validate`, marked with the non-enumerable property `Symbol.for("@nexload-sdk/payload-schema/canonical-validate")`; `isCanonicalValidate(value: unknown): boolean`
   - `canonicalGuard(seed: FieldSeed, entity: string, fieldPath: string): FieldHook`
   - `issuesMessage(error: z.ZodError): string`: the first three different issues joined by `"; "`, each with its path in front (`root.children: …`) when the issue lies inside the value
-  - `subtreeIssues(seed: FieldSeed, value: unknown, path: ReadonlyArray<number | string>): Array<{ path: string; message: string }>`
   - `resolveLabel(label: unknown, req: PayloadRequest): string | undefined`: a function gets `{ i18n, t }`; an object gives the panel language, then the fallback language, then its first text; `false` and a missing label give `undefined`
   - `appendCanonicalHook(value, name: "beforeChange" | "beforeValidate", hook)`
 
@@ -259,9 +266,7 @@ The hook normalizes. When the value does not parse, it returns the value unchang
 | does not parse | `issuesMessage` |
 | parses | own, with the parsed value |
 
-*Changed in review:* the guard never asks a condition, because a hook of another field can have changed its input. It throws on its own whenever `validate` was replaced, the field or a container around it has an `admin.condition`, or the field is not below the fields of the collection (a block of a rich text). There is no `subtreeIssues`: each field has its own guard.
-
-The guard is the last `beforeChange` hook of the field. It returns at once when `field.validate` is ours and the field has no `admin.condition`. Otherwise it reports what `validate` will not: when `field.validate` was replaced, the issues of this field; when its own condition (same arguments as Payload: `data`, `siblingData`, `{ blockData, operation, path, user }`) hides it, `subtreeIssues`. It passes `null` and `undefined`, and passes everything when `data._status === "draft"`, drafts are on and `drafts.validate` is off for `collection ?? global`. It throws a `ValidationError` with `resolveLabel` and `req.t`.
+The guard is the last `beforeChange` hook of the field. Each field has its own guard. It parses the value, passes `null` and `undefined`, and throws a `ValidationError` with `resolveLabel` and `req.t` when `validate` may not report the wrong value: `validate` was replaced, the field or a container around it has an `admin.condition`, or the field is not below the fields of the collection (a block of a rich text). It never asks a condition, because a hook of another field can have changed its input. It passes everything when `data._status === "draft"`, drafts are on and `drafts.validate` is off for `collection ?? global`. It also passes an unchanged stored value when the write moves the document to the trash or back, or leaves a draft behind.
 
 A field without a canonical schema gets no hook, no guard and keeps its own `validate` by identity.
 
@@ -422,7 +427,7 @@ Finding schema-17 and the documentation half of schema-2.
 - [ ] **Step 2: Add what is new.**
   - `payload-schema`: import Zod with `import * as z from "zod"` in browser code, also in the application, because one `import { z }` brings all locales back; the measured sizes; how errors are reported, drafts, hidden fields, a replaced `validate`, and `payload.validate` of the factory for a rule of the host; the message language comes from `z.config()` of the host; a transform must be idempotent, and a tighter rule needs a data migration; empty values become `null`; length counts UTF-16 units; datetimes need seconds; optional empty arrays pass `minRows`; `blockReferences` needs `field.native`; `inspect().fields.x.blocks`.
   - `payload-schema`, limits of the reports: a field that has an `admin.condition` on itself or on a container around it, a field in a block of a rich text and a field with a replaced `validate` are refused one at a time, not together with the others, and the label is the one of the field alone (`D`, not `Group > D`). A stored wrong value in such a field does not block a write that leaves a draft behind; publishing refuses it.
-  - `payload-schema`, drafts: a value that the column cannot hold is not refused at its path in a draft. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path. The changeset row about drafts names this too.
+  - `payload-schema`, drafts: a value that the column cannot hold is not refused at its path in a draft. A date that is no date fails in the database adapter without a 400, but Postgres stores a word that it knows, such as `tomorrow`, as that date. An unknown `select` value fails the same way on Postgres, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path. The changeset row about drafts names this too.
   - `payload-editor`: `translations`, with the rule that every editor of one config needs the same value; `lexical`; `isPayloadEditorConfigError`; the undefined preset.
   - Both packages: an entity, field, preset or error of a second installed copy with the same format version is accepted.
 - [ ] **Step 3: Write the changesets**, with one before and after for every row:
