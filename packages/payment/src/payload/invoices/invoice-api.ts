@@ -229,7 +229,8 @@ function assertDeliveryInput(input: MarkDeliveredInput): void {
  * The host reports fulfilment of a paid invoice whose provider settles only after Delivery (spec
  * 7.8): `delivery.status` moves `pending | failed → queued` as one conditional update, the delivery
  * details are stored, and a `deliver` task is queued for API's worker, in one transaction. Any other
- * delivery status (`not-required`, already `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the
+ * delivery status (`not-required`, which it also is after the provider cancelled the purchase, already
+ * `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the
  * provider ignores new data on a second Delivery, so it is never sent twice. Malformed input is a
  * `TypeError`.
  */

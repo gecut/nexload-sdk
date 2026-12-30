@@ -59,7 +59,8 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
 /**
  * Outcome of a worker task (`deliver`, `cancel`, `update`).
  * - `succeeded`: provider completed the operation.
- * - `pending`: provider accepted it but it is not final; poll again later.
+ * - `pending`: provider accepted it but it is not final. The task runs again later, for as long as the provider needs,
+ *   and gets this answer as `ctx.previous`.
  * - `failed`: provider rejected it; do not retry.
  * A thrown error is transient: the worker retries.
  */
@@ -86,6 +87,12 @@ export type AdapterContext<C extends z.ZodObject = z.ZodObject> = {
   mode: "sandbox" | "live";
   attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };
   amount: Money;
+  /**
+   * Only for `deliver`, `cancel` and `update`, and only when the provider has accepted this task before: what the
+   * adapter answered with `pending`, with `providerData` as `redact` left it. Ask about that work then instead of
+   * sending it again. A field that a later `pending` leaves out keeps its value.
+   */
+  previous?: { refNumber?: string; failureCode?: string; providerData?: unknown };
   /**
    * The invoice being paid, for the order id that some providers show in their panel. Only `request` gets it. `ref` is
    * what the host gave `createInvoice`; it is missing when CMS is older than this field.

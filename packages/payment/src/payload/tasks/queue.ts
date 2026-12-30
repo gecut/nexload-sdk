@@ -4,6 +4,9 @@ import { TASKS_SLUG } from "../collections/tasks.js";
 
 export type TaskKind = "deliver" | "cancel" | "update";
 
+/** The failure code of a wrong amount, and `payload.reason` of the cancel that the engine queues for it. */
+export const MISMATCH = "AMOUNT_MISMATCH";
+
 /** Inserts a `queued` `payment-tasks` row on the request's transaction and returns its id. API's worker runs it. */
 export async function queueTask(req: PayloadRequest, kind: TaskKind, attemptId: string | number, payload: Record<string, unknown>): Promise<string> {
   const doc = (await req.payload.create({
@@ -28,9 +31,25 @@ export type StoredTask = {
   status: TaskStatus;
   claimedAt?: string | null;
   tries: number;
+  /** Claims since the last report. Null, on a row from before the column, counts as 0. */
+  claims?: number | null;
+  /** Reports that the provider accepted the task and is not done. Null counts as 0. */
+  polls?: number | null;
   lastError?: string | null;
+  /** While the task is `queued`: the last such answer of the provider. */
+  result?: unknown;
+  createdAt: string;
   updatedAt: string;
 };
+
+/** The `error` of a report that says: the provider accepted the task, and its answer is not final. */
+export const PENDING = "PENDING";
+
+/**
+ * Whether the provider accepted the task. From then on an error is an unknown outcome, so only a final answer or a
+ * worker that never reports ends it. A row from before `polls` says it only in `lastError`.
+ */
+export const isAccepted = (task: StoredTask): boolean => (task.polls ?? 0) > 0 || task.lastError === PENDING;
 
 /** Loads a task row by id, or undefined when there is none. */
 export async function loadTask(req: PayloadRequest, taskId: string | number): Promise<StoredTask | undefined> {

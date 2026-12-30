@@ -57,7 +57,7 @@ export function createOperationHandlers(options: StartAttemptOptions & CardToCar
       submitCardToCard: withPaymentErrors(({ req, input }) => submitCardToCard(req, input as SubmitCardToCardInput, options)),
       withdrawCardToCard: withPaymentErrors(({ req, input }) => withdrawCardToCard(req, input as { attemptId: string; ownerId: string }, options)),
       listStuckAttempts: withPaymentErrors(({ req, input }) => listStuckAttempts(req, input as { limit: number }, options)),
-      claimTasks: withPaymentErrors(({ req, input }) => claimTasks(req, input as { limit: number; leaseMs: number })),
+      claimTasks: withPaymentErrors(({ req, input }) => claimTasks(req, input as { limit: number; leaseMs: number }, options)),
       reportTask: withPaymentErrors(({ req, input }) => reportTask(req, input as ReportTaskInput, options)),
     },
   } as unknown as CMSOperationHandlers<PaymentOperations>;

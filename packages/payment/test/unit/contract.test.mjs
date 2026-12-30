@@ -77,6 +77,8 @@ test("claimTasks task carries tries, updatedAt, claimedAt and the payable amount
     sealedCredentials: null, authority: "x", payable: { amount: 1000, unit: "IRR" }, payload: {}, tries: 0, updatedAt: now, claimedAt: now,
   };
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [task] }).success, true);
+  // Optional, because an older CMS does not send it.
+  assert.deepEqual(ops.claimTasks.output.parse({ tasks: [{ ...task, previousResult: { refNumber: "R1" } }] }).tasks[0].previousResult, { refNumber: "R1" });
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, tries: undefined }] }).success, false);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, payable: undefined }] }).success, false);
   assert.equal(ops.claimTasks.output.safeParse({ tasks: [{ ...task, claimedAt: undefined }] }).success, false);

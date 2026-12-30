@@ -90,6 +90,9 @@ const taskSchema = z.object({
   tries: z.number().int().nonnegative(),
   updatedAt: z.iso.datetime(),
   claimedAt: z.iso.datetime(),
+  // The result of the last report that the provider accepted the task and is not done. Missing for a task that the
+  // provider has not accepted, and when CMS is older than this field.
+  previousResult: z.unknown().optional(),
 });
 
 const stuckAttemptSchema = z.object({
@@ -239,6 +242,8 @@ export const paymentContract = defineCMSOperations({
         taskId: z.string(),
         // The lease the report comes from, as `claimTasks` returned it.
         claimedAt: z.iso.datetime(),
+        // `retry` with the error "PENDING" says that the provider accepted the task and is not done: CMS asks for as
+        // long as it takes. With any other error the outcome is unknown.
         outcome: z.enum(["succeeded", "failed", "retry"]),
         result: z.unknown().optional(),
         error: z.string().optional(),

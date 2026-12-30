@@ -67,33 +67,48 @@ function taskCall(adapter: PaymentAdapter, task: ClaimedTask): TaskCall | string
   }
 }
 
+const asRecord = (value: unknown): Record<string, unknown> => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {});
+
 type TaskReport = { outcome: ReportOutcome; error?: string; result?: Record<string, unknown> };
 
 /**
  * Runs one claimed task against its provider. `succeeded` and `failed` are final; `pending` and a
- * thrown or timed-out call are `retry` (CMS fails the task once it reaches its max tries).
+ * thrown or timed-out call are `retry` (CMS fails a task that the provider never accepted once it reaches its max
+ * tries). A task that cannot be sent at all fails, but not after the provider accepted it: the work goes on there, and a
+ * failed refund would free its amount for another one.
  */
 async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskReport> {
-  const adapter = runtime.adapters.get(task.methodType);
+  const provider = task.methodType;
+  const fields = { taskId: task.taskId, kind: task.kind, attemptId: task.attemptId, provider, attempt: task.tries + 1 };
+  const previous = readPrevious(task);
+  const refuse = (error: string): TaskReport => {
+    if (!previous) return { outcome: "failed", error };
+    // Handled: the task is queued again with backoff, until the setup is right.
+    runtime.log.error(
+      { event: "payment.provider.task_blocked", ...fields, code: error, outcome: "retry" },
+      "The provider accepted this task, but it cannot be asked about it; check the adapter and the credentials",
+    );
 
-  if (!adapter) return { outcome: "failed", error: "METHOD_UNAVAILABLE" };
+    return { outcome: "retry", error };
+  };
+  const adapter = runtime.adapters.get(provider);
+
+  if (!adapter) return refuse("METHOD_UNAVAILABLE");
 
   const call = taskCall(adapter, task);
 
-  if (typeof call === "string") return { outcome: "failed", error: call };
+  if (typeof call === "string") return refuse(call);
 
   let credentials: Record<string, unknown>;
 
   try {
     credentials = await credentialsFor(runtime, adapter, task.sealedCredentials);
   } catch (error) {
-    // Handled: reported as the task's failure. A non-payment error may quote secret material, so only a code leaves.
-    return { outcome: "failed", error: isPaymentError(error) ? error.code : "INVALID_CREDENTIALS" };
+    // Handled: goes into the report of the task. A non-payment error may quote secret material, so only a code leaves.
+    return refuse(isPaymentError(error) ? error.code : "INVALID_CREDENTIALS");
   }
 
-  const provider = task.methodType;
   const startedAt = Date.now();
-  const fields = { taskId: task.taskId, kind: task.kind, attemptId: task.attemptId, provider, attempt: task.tries + 1 };
 
   const retry = (error: unknown): TaskReport => {
     const code = isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR";
@@ -120,6 +135,7 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
             attempt: { id: task.attemptId, ...(task.authority ? { authority: task.authority } : {}), ...(task.providerRef ? { providerRef: task.providerRef } : {}) },
             amount: call.amount,
             items: call.items,
+            previous,
           },
           signal,
         ),
@@ -152,6 +168,19 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
   return { outcome: "failed", error: result.failureCode ?? "GATEWAY_ERROR", result: reported };
 }
 
+/** The stored answer of the provider as an adapter gets it, or undefined when the provider has not accepted the task. */
+function readPrevious(task: ClaimedTask): NonNullable<AdapterContext["previous"]> | undefined {
+  if (task.previousResult === undefined) return undefined;
+
+  const { refNumber, failureCode, providerData } = asRecord(task.previousResult);
+
+  return {
+    ...(typeof refNumber === "string" ? { refNumber } : {}),
+    ...(typeof failureCode === "string" ? { failureCode } : {}),
+    ...(providerData === undefined ? {} : { providerData }),
+  };
+}
+
 /** The longest time from the start of a task to the end of its report. */
 export function taskCallMs(runtime: ServerRuntime): number {
   return runtime.adapterTimeoutMs + runtime.cmsTimeoutMs;
@@ -168,8 +197,9 @@ function taskBatch(runtime: ServerRuntime, leaseMs: number): number {
 /**
  * One task pass: claims the due tasks under a lease (CMS keeps retrying ones out until their
  * backoff has run) and runs and reports each. A task whose report could arrive after the lease is not
- * started, because another worker may run it by then. That one, and those left once `shouldStop` says so,
- * stay claimed until their lease runs out; then they are claimed again.
+ * started, because another worker may run it by then. Nor is the delivery of a payment that a task before it cancelled.
+ * Those, and the ones left once `shouldStop` says so, stay claimed until their lease runs out; then CMS gives them out
+ * again or ends them.
  */
 export async function taskPass(runtime: ServerRuntime, leaseMs: number, shouldStop: () => boolean): Promise<PassSummary> {
   // Taken before the claim and from this machine, so the lease never seems longer than it is.
@@ -177,6 +207,7 @@ export async function taskPass(runtime: ServerRuntime, leaseMs: number, shouldSt
   const limit = taskBatch(runtime, leaseMs);
   const { tasks } = await runtime.callCms((signal) => runtime.cms.claimTasks({ limit, leaseMs }, { signal }));
   const counts: PassSummary["counts"] = { claimed: tasks.length };
+  const cancelledAttempts = new Set<string>();
   let stored = 0;
 
   for (const task of tasks) {
@@ -184,12 +215,17 @@ export async function taskPass(runtime: ServerRuntime, leaseMs: number, shouldSt
       bump(counts, "abandoned");
       continue;
     }
-    if (performance.now() - claimedAt + taskCallMs(runtime) > leaseMs) {
+    if (
+      performance.now() - claimedAt + taskCallMs(runtime) > leaseMs ||
+      (task.kind === "deliver" && cancelledAttempts.has(task.attemptId))
+    ) {
       bump(counts, "skipped");
       continue;
     }
 
     const report = await runTask(runtime, task);
+
+    if (task.kind === "cancel" && report.outcome === "succeeded") cancelledAttempts.add(task.attemptId);
 
     try {
       await runtime.callCms((signal) => runtime.cms.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, ...report }, { signal }));

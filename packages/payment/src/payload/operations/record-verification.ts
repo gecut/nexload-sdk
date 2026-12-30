@@ -15,6 +15,7 @@ import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
 import { writeEvent } from "../events/events.js";
 import { readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { insertVerification, markPaid, queueCancelTask, settledStatuses, type SettleOptions, type SettleResult } from "../settle/settle.js";
+import { MISMATCH } from "../tasks/queue.js";
 
 export type RecordVerificationOptions = SettleOptions;
 
@@ -38,8 +39,6 @@ export type RecordVerificationInput = {
 export type RecordVerificationResult = SettleResult & { invoiceId: string };
 
 type Report = RecordVerificationInput["result"];
-
-const MISMATCH = "AMOUNT_MISMATCH";
 
 const isSuccess = (report: Report) => report.status === "paid" || report.status === "already-verified";
 const successKeyOf = (attempt: StoredAttempt) => `${attempt.methodSnapshot.type}:${attempt.authority ?? ""}`;

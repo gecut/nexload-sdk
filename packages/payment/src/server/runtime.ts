@@ -93,6 +93,8 @@ export type ContextInput = {
   items?: InvoiceItem[] | undefined;
   customer?: { mobile: string; nationalCode?: string | undefined } | undefined;
   callback?: ParsedCallback | undefined;
+  /** Set only for a task that the provider has accepted before. */
+  previous?: AdapterContext["previous"];
 };
 
 export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, input: ContextInput, signal: AbortSignal): AdapterContext {
@@ -107,6 +109,7 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
       ? { customer: { mobile: input.customer.mobile, ...(input.customer.nationalCode === undefined ? {} : { nationalCode: input.customer.nationalCode }) } }
       : {}),
     ...(input.callback ? { callback: input.callback } : {}),
+    ...(input.previous ? { previous: input.previous } : {}),
     callbackUrl: callbackUrlFor(runtime, input.attempt.id),
     fetch: runtime.fetch,
     signal,

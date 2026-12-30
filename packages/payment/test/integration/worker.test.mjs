@@ -24,7 +24,7 @@ const noInquiry = { ...mockDescriptor, type: "mock-noinq", capabilities: {} };
 const cancelType = { ...mockDescriptor, type: "mock-cancel", capabilities: { inquiry: true, cancel: true } };
 const deliverType = { ...mockDescriptor, type: "mock-deliver", capabilities: { inquiry: true, deliver: true } };
 /** BNPL: a mismatch queues a provider cancel. */
-const bnplType = { ...mockDescriptor, type: "mock-bnpl", capabilities: { inquiry: true, cancel: true }, requiresItems: true };
+const bnplType = { ...mockDescriptor, type: "mock-bnpl", capabilities: { inquiry: true, cancel: true, deliver: true }, requiresItems: true };
 /** Reports success without the verified amount, as a broken real adapter might. */
 const bareType = { ...mockDescriptor, type: "mock-bare", capabilities: { inquiry: true } };
 /** Registered in CMS only: the API server has no adapter for it. */
@@ -41,7 +41,7 @@ test.after(() => h.destroy());
 
 const scenarios = {};
 const mock = mockAdapter({ scenarios });
-const calls = { verify: 0, cancel: 0, deliver: [] };
+const calls = { verify: 0, cancel: 0, deliver: [], previous: [] };
 /** What each `mock-cancel` call does: a TaskResult status, or `throw`. */
 const cancelPlan = [];
 /** While set, `mock-cancel` calls wait on it. */
@@ -59,8 +59,9 @@ const cancelAdapter = defineAdapter(cancelType, {
   ...impl,
   verify: mock.verify,
   inquiry: mock.inquiry,
-  cancel: async () => {
+  cancel: async (ctx) => {
     calls.cancel += 1;
+    calls.previous.push(ctx.previous);
     await gate.promise;
 
     const next = cancelPlan.shift() ?? "succeeded";
@@ -88,6 +89,11 @@ const bnplAdapter = defineAdapter(bnplType, {
   inquiry: mock.inquiry,
   cancel: async (ctx) => {
     bnplCancels.push({ attemptId: ctx.attempt.id, amount: ctx.amount });
+
+    return { status: "succeeded" };
+  },
+  deliver: async (ctx) => {
+    calls.deliver.push(ctx.delivery);
 
     return { status: "succeeded" };
   },
@@ -608,7 +614,7 @@ test("a thrown task is retried, backed off in CMS by 2^tries x 30 s", async () =
   assert.equal((await h.getInvoice(invoiceId)).status, "refunded");
 });
 
-test("a pending task result is a retry; a failed result fails the task and the refund", async () => {
+test("a pending task result is a poll; a failed result fails the task and the refund", async () => {
   const pending = await paidInvoice("mock-cancel");
 
   cancelPlan.push("pending");
@@ -618,7 +624,8 @@ test("a pending task result is a retry; a failed result fails the task and the r
   const [polled] = await tasksOf(pending.attemptId);
 
   assert.equal(polled.status, "queued");
-  assert.equal(polled.tries, 1);
+  assert.equal(polled.tries, 0);
+  assert.equal(polled.polls, 1);
 
   const refused = await paidInvoice("mock-cancel");
 
@@ -689,6 +696,81 @@ test("a refund is not sent again when redact throws", async () => {
   assert.equal(task.result.providerData, undefined);
   assert.equal((await h.getInvoice(invoiceId)).status, "refunded");
   assert.equal(JSON.stringify(log.entries).includes(MERCHANT), false);
+});
+
+test("the adapter gets its last pending answer, without what redact removed", async () => {
+  const { attemptId, invoiceId } = await paidInvoice("mock-cancel");
+
+  await refund(invoiceId, { baseAmount: money(1_000_000), reason: "Order cancelled", mode: "provider" });
+  cancelPlan.push("pending", "succeeded");
+  await worker.tick();
+  assert.equal(calls.previous.at(-1), undefined);
+
+  const [task] = await tasksOf(attemptId);
+
+  await runTaskIn(task.id, -1_000);
+  await worker.tick();
+  assert.deepEqual(calls.previous.at(-1), { refNumber: "c-1", providerData: { merchant: "[redacted]" } });
+  assert.equal((await h.getInvoice(invoiceId)).status, "refunded");
+});
+
+test("a server that lost the adapter does not fail a refund that the provider accepted", async () => {
+  const { attemptId, invoiceId } = await paidInvoice("mock-cancel");
+
+  await refund(invoiceId, { baseAmount: money(1_000_000), reason: "Order cancelled", mode: "provider" });
+  cancelPlan.push("pending");
+  await worker.tick();
+
+  const [{ id }] = await tasksOf(attemptId);
+  const before = log.entries.length;
+  const bare = createPaymentServer({
+    cms: createServiceClient(h.payload, h.serviceToken),
+    sealPrivateKeys: [h.keys.privateKey],
+    callbackUrl: "https://api.example.test/payment/callback",
+    resultUrl: "https://shop.example.test/payment/result",
+    adapters: [mock],
+    logger: log.logger,
+  }).worker();
+
+  await runTaskIn(id, -1_000);
+  await bare.tick();
+  await bare.stop();
+
+  const task = await getTask(id);
+  const [row] = await h.find("payment-refunds", { invoice: { equals: invoiceId } });
+
+  assert.equal(task.status, "queued");
+  assert.equal(task.lastError, "METHOD_UNAVAILABLE");
+  assert.equal(task.result.refNumber, "c-1");
+  assert.equal(row.status, "queued");
+
+  const blocked = log.entries.slice(before).filter((entry) => entry.event === "payment.provider.task_blocked");
+
+  assert.deepEqual(blocked.map((entry) => [entry.level, entry.taskId, entry.code]), [["error", String(id), "METHOD_UNAVAILABLE"]]);
+});
+
+test("a delivery behind the cancel of its purchase in one batch is not sent", async () => {
+  const items = [{ id: "a", title: "Item A", quantity: 1, unitPrice: money(1_000_000) }];
+  const { attemptId, invoiceId } = await h.verifying({ type: "mock-bnpl", items, providerRef: { requiresDelivery: true }, methodData: { credentialsInput } });
+
+  await backdate(attemptId, 120_000);
+  await worker.tick();
+  await refund(invoiceId, { baseAmount: money(1_000_000), reason: "Order cancelled", mode: "provider" });
+  await markDelivered(await h.req(), invoiceId, { deliveredAt: new Date(), invoiceNumber: "INV-10", products: ["کتاب"] });
+
+  const before = calls.deliver.length;
+
+  await worker.tick();
+  assert.equal((await h.getInvoice(invoiceId)).status, "refunded");
+
+  const task = (await tasksOf(attemptId)).find(({ kind }) => kind === "deliver");
+
+  // Its lease runs out, and the next pass ends it.
+  await h.setColumns("payment-tasks", task.id, { claimedAt: ago(3_600_000) });
+  await worker.tick();
+  assert.equal(calls.deliver.length, before);
+  assert.equal((await getTask(task.id)).lastError, "PURCHASE_CANCELLED");
+  assert.equal((await h.getInvoice(invoiceId)).delivery.status, "not-required");
 });
 
 test("a deliver task passes the delivery to the adapter and the invoice becomes delivered", async () => {
