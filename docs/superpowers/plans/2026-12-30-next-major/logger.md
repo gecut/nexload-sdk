@@ -55,6 +55,9 @@ Test gaps closed here: derived `msg` through the proxy and through Payload's pin
 - **core-14, second place:** the same pattern in `packages/plugin-kit/src/api/index.ts` (`adapterErrorFields`) belongs to the unit `kit`. The new pattern is `/^(?:[A-Z][A-Z0-9_]{1,99}|[0-9A-Z]{5})$/`.
 - **A fixture app in the repository with a real `next build`:** design section 7 has one app for four packages, written after their units. Task 4 tests with Next's own prerender store and runs one real build by hand.
 
+- **Limits that stay, all documented in the README or the migration guide where a consumer can meet them:** pino can write into the caller's object if an exact and a wildcard path of the caller meet in one value; the first child of a raw Payload logger is censored from its text only; an error below the top level of the fields keeps its own properties; a custom path through a getter of an instance costs a few microseconds more than in 5.1.0.
+- **Browser differences that were there before and stay:** format arguments are not censored (the types do not allow them); `logger.error(err)` without a message has no `msg`; an explicit `err: undefined` in the fields hides the `err` of a child; `resolveTraceId` needs `crypto.randomUUID`, which a page without HTTPS does not have.
+
 ## File Structure
 
 | Path | Responsibility |
