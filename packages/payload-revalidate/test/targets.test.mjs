@@ -69,6 +69,10 @@ test("normalizePath encodes, preserves already-encoded paths, and drops invalid 
   assert.equal(normalizePath("shop"), null);
   assert.equal(normalizePath("/%E0%A4%A"), null);
   assert.deepEqual(normalizePath("/a b"), { path: "/a%20b" });
+  assert.deepEqual(normalizePath(`/${"a".repeat(1023)}`), {
+    path: `/${"a".repeat(1023)}`,
+  });
+  assert.equal(normalizePath(`/${"a".repeat(1024)}`), null);
 });
 
 test("normalizePath rejects a dynamic pattern without a type, which Next.js ignores", () => {

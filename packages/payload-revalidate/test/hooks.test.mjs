@@ -271,6 +271,39 @@ test("skipRevalidate and slug mismatch are no-ops without invoking rules", async
   assert.equal(calls.length, 0);
 });
 
+test("skipRevalidate and slug mismatch also hold for deletes and globals", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterDelete } = revalidator.hooks("products", { tags: ["products"] });
+  const { afterChange } = revalidator.globalHooks("settings", {
+    tags: ["settings"],
+  });
+  const doc = { id: 1 };
+  const skipped = () => makeReq({ context: { skipRevalidate: true } });
+
+  for (const [req, slug] of [
+    [skipped(), undefined],
+    [makeReq(), "other"],
+  ]) {
+    const deleted = await afterDelete[0]({
+      doc,
+      req,
+      collection: { slug: slug ?? "products" },
+    });
+    const changed = await afterChange[0]({
+      doc,
+      previousDoc: {},
+      req,
+      global: { slug: slug ?? "settings" },
+    });
+
+    assert.equal(deleted, doc);
+    assert.equal(changed, doc);
+  }
+
+  await revalidator.flush();
+  assert.deepEqual(calls, []);
+});
+
 test("rules throwing returns doc without throwing and logs error", async () => {
   const { logger, entries } = createTestLogger();
   const { revalidator, calls } = createTestRevalidator({ logger });

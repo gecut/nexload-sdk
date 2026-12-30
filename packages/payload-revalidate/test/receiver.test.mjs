@@ -182,6 +182,27 @@ test("cancels streaming body and rejects with 413 as soon as 8192 bytes are exce
   assert.equal(pathCalls.length, 0);
 });
 
+test("rejects a content-length above 8192 with 413 before it reads the body", async () => {
+  const { deps, tagCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+  const send = (contentLength) => {
+    const request = new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(contentLength),
+      },
+      body: JSON.stringify({ tags: ["products"] }),
+    });
+
+    return handler(request).then(({ status }) => [status, request.bodyUsed]);
+  };
+
+  assert.deepEqual(await send(8193), [413, false]);
+  assert.equal(tagCalls.length, 0);
+  assert.deepEqual(await send(8192), [200, true]);
+});
+
 test("rejects cloned oversized streaming request without content-length with 413 and finishes", async () => {
   const { deps, tagCalls, pathCalls } = makeDeps();
   const handler = createHandler({ allowUnsigned: true }, deps);
