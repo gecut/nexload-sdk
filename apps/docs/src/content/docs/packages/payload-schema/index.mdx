@@ -23,7 +23,7 @@ import { packageByName } from "../../../../lib/package-catalog";
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
 import { payloadFields } from "@nexload-sdk/payload-schema/payload";
-import { z } from "zod";
+import * as z from "zod";
 
 // 1. Define intrinsic fields once (pure & browser-safe)
 export const productEntity = defineEntity({

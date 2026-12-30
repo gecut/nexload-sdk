@@ -90,13 +90,17 @@ export const createProductSchema = productEntity.schema(({ pick }) =>
 
 ### Deriving Zod schemas
 
-`entity.schema(({ pick, fields, z }) => ...)` can return any Zod schema:
+`entity.schema(({ pick, fields }) => ...)` can return any Zod schema. Import Zod yourself when you need it:
 
 ```ts
-export const titleLengthSchema = productEntity.schema(({ fields }) =>
-  fields.title.transform((title) => title.length),
+import * as z from "zod";
+
+export const productCardSchema = productEntity.schema(({ fields }) =>
+  z.object({ title: fields.title, slug: fields.slug }),
 );
 ```
+
+Use the namespace import (`import * as z`) in every file that a browser bundle reaches. One `import { z } from "zod"` in the bundle keeps all of Zod in it, with the messages of every language.
 
 With `{ optional: "auto" }`, `pick()` marks fields without `required: true` as optional; an explicit `required` array still takes precedence.
 
@@ -135,7 +139,7 @@ Inside `field.group`, `field.array`, and `field.blocks`, non-required child fiel
 
 ```ts
 import { field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 const location = field.native({
   payload: { type: "point" },

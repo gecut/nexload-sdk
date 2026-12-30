@@ -26,7 +26,7 @@ The **Payload CMS Suite** includes field factories, semantic editor presets, can
 - **Problem Solved:** Duplicating validation logic between Payload collection fields (which run server-side in CMS) and Zod contracts (which run client-side in forms, BFF contracts, or server actions).
 - **Core Mechanism:**
   - Define intrinsic entity fields once using `defineEntity` and `field` from the browser-safe root `@nexload-sdk/payload-schema`.
-  - Derive pure Zod schemas for forms, RPC, and server actions using `entity.schema(({ pick, fields, z }) => ...)`.
+  - Derive pure Zod schemas for forms, RPC, and server actions using `entity.schema(({ pick, fields }) => ...)`.
   - In Node/Payload configuration, compile fields using `payloadFields(entity).all()` (or `.field(key)`, `.pick(keys)`) from `@nexload-sdk/payload-schema/payload` (Node-only), which appends canonical normalization and validation hooks to `beforeValidate`.
 - **Example:**
   ```typescript

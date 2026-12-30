@@ -5,7 +5,7 @@ import {
   PayloadSchemaError,
 } from "@nexload-sdk/payload-schema";
 import { payloadFields } from "@nexload-sdk/payload-schema/payload";
-import { z } from "zod";
+import * as z from "zod";
 
 export interface CollectionConfig {
   slug: string;
@@ -180,7 +180,7 @@ export const createProductSchema = productEntity.schema(({ pick }) =>
 );
 
 // Derive a catalog card projection schema with custom transformations
-export const productCardSchema = productEntity.schema(({ fields, z }) =>
+export const productCardSchema = productEntity.schema(({ fields }) =>
   z.object({
     title: fields.title,
     slug: fields.slug,
@@ -190,7 +190,7 @@ export const productCardSchema = productEntity.schema(({ fields, z }) =>
 );
 
 // Derive a cross-field validated inventory update schema
-export const updateInventorySchema = productEntity.schema(({ fields, z }) =>
+export const updateInventorySchema = productEntity.schema(({ fields }) =>
   z
     .object({
       stock: fields.stock,

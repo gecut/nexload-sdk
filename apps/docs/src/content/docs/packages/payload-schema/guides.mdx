@@ -14,7 +14,7 @@ topic: guides
 
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 export const catalogEntity = defineEntity({
   name: "CatalogItem",
@@ -173,7 +173,7 @@ field.date({
 
 ## Advanced Schema Derivation Patterns
 
-Use `entity.schema()` to generate input schemas for mutations, projections, and forms:
+Use `entity.schema()` to generate input schemas for mutations, projections, and forms. The factory receives `fields` and `pick`; import Zod yourself with `import * as z from "zod"`. In browser code, one `import { z } from "zod"` keeps all of Zod in the bundle, with the messages of every language.
 
 ### 1. Picking Fields with Strictness and `optional: "auto"`
 
@@ -192,7 +192,7 @@ export const createItemSchema = catalogEntity.schema(({ pick }) =>
 ### 2. Custom Field Transformations
 
 ```ts
-export const catalogCardSchema = catalogEntity.schema(({ fields, z }) =>
+export const catalogCardSchema = catalogEntity.schema(({ fields }) =>
   z.object({
     title: fields.title,
     slug: fields.slug,
@@ -205,7 +205,7 @@ export const catalogCardSchema = catalogEntity.schema(({ fields, z }) =>
 ### 3. Cross-Field Refinements
 
 ```ts
-export const inventoryUpdateSchema = catalogEntity.schema(({ fields, z }) =>
+export const inventoryUpdateSchema = catalogEntity.schema(({ fields }) =>
   z
     .object({
       stock: fields.stock,
@@ -496,7 +496,7 @@ In 2.0, text transformations like `trim: true` and `lowercase: true` used unidir
 **Before (2.0):**
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 const productEntity = defineEntity({
   name: "Product",
@@ -513,7 +513,7 @@ z.encode(productSchema, "  widget  ");
 **After (3.0):**
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 const productEntity = defineEntity({
   name: "Product",
