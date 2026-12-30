@@ -3,7 +3,7 @@
 import type { NumberFieldClientProps } from "payload";
 
 import { FieldDescription, FieldError, FieldLabel, useField, useTranslation } from "@payloadcms/ui";
-import { type ChangeEvent, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 
 import { t } from "../i18n/messages.js";
 import { fieldLabel } from "../internal/field-label.js";
@@ -12,6 +12,7 @@ import { type MoneyCurrencyDefinition, type MoneyDisplayOptions, resolveCurrency
 import { fieldBox } from "./_field-box.js";
 import { isBlankEntry, isUnfinishedEntry, moneyEntryText, readMoneyEntry, typesIntoOwnSeparators, withoutSeparators } from "./_money-entry.js";
 import { useEntryDraft } from "./_use-entry-draft.js";
+import { useMistake } from "./_use-mistake.js";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
 
@@ -23,15 +24,17 @@ export const MoneyFieldComponent = ({
   const { i18n, } = useTranslation();
   const { value, setValue, path, showError, errorMessage, disabled, } = useField<number | string | null>({ potentiallyStalePath: providedPath, });
   const draft = useEntryDraft(value);
-  // `strict`: the draft holds separators of the person. `reported`: its mistake was named and stays named until it is gone.
-  const [entry, setEntry] = useState({ strict: false, reported: false, });
+  // The draft holds separators of the person.
+  const [strictDraft, setStrictDraft] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const [mistake, setMistake] = useMistake(box);
   const options = { currency, display, displayCurrency, };
   const amountText = typeof value === "number" ? moneyEntryText(value, options) : value ?? "";
   // The number is a stored NaN or fraction, for example from a draft of an older version. An empty input would hide it.
   const unreadable = value === UNREADABLE_ENTRY || amountText === null;
   const valueText = unreadable ? t(i18n.language, "ui.unreadable") : amountText;
   const text = draft.text ?? valueText;
-  const alerting = unreadable && (draft.text === null || entry.reported);
+  const alerting = unreadable && (draft.text === null || mistake === "named");
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const errorId = `${inputId}-unreadable`;
 
@@ -41,30 +44,28 @@ export const MoneyFieldComponent = ({
 
   const change = ({ target, nativeEvent, }: ChangeEvent<HTMLInputElement>) => {
     const next = target.value;
-    const staysStrict = draft.text !== null && entry.strict;
+    const staysStrict = draft.text !== null && strictDraft;
     const strict = !isBlankEntry(next) && (staysStrict || !typesIntoOwnSeparators(text, next, nativeEvent as InputEvent | undefined));
     const sent = read(next, strict);
 
     draft.change(next, sent);
-    setEntry({ strict, reported: alerting || !isUnfinishedEntry(next), });
+    setStrictDraft(strict);
+    if (sent !== UNREADABLE_ENTRY) setMistake("none");
+    else setMistake(alerting || !isUnfinishedEntry(next) ? "named" : "unnamed");
     setValue(sent);
   };
 
   const leave = () => {
     if (draft.text === null) return;
-    const amount = read(draft.text, entry.strict);
+    const amount = read(draft.text, strictDraft);
 
-    if (typeof amount === "string") {
-      setEntry({ strict: entry.strict, reported: true, });
-
-      return;
-    }
+    if (typeof amount === "string") return;
     draft.settle(amount === null ? "" : moneyEntryText(amount, options) ?? draft.text);
-    setEntry({ strict: false, reported: false, });
+    setStrictDraft(false);
   };
 
   return (
-    <div {...fieldBox("money-field", field.admin, Boolean(showError || alerting))}>
+    <div {...fieldBox("money-field", field.admin, Boolean(showError || alerting))} ref={box}>
       <FieldLabel htmlFor={inputId} label={field.label} localized={field.localized} path={path} required={field.required} />
       {/* FieldError also reads the error of its path from the form state, so an unreadable amount takes the path away. */}
       <FieldError message={errorMessage} path={alerting ? "" : path} showError={showError && !alerting} />

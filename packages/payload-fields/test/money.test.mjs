@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import { moneyField } from '../dist/money/index.js';
 import { messages } from '../dist/i18n/messages.js';
 import { formatMoney, parseMoneyToMinorUnits, UNREADABLE_ENTRY } from '../dist/index.js';
@@ -7,9 +7,22 @@ import { mountAdmin, renderAdmin } from './admin-harness.mjs';
 
 const toman = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
 const mountMoney = (props, initial) => mountAdmin('money-field', 'MoneyFieldComponent', { ...toman, ...props }, initial);
+// While a mistake has no message yet, the field listens on the document and on the window.
+beforeEach(() => {
+  globalThis.document = new EventTarget();
+  globalThis.window = new EventTarget();
+});
 /** Changes the text of the input. `edit` is what the browser says about the change. */
 const type = (view, text, edit) => view.find('input').props.onChange({ target: { value: text }, nativeEvent: edit });
 const shownText = (view) => view.find('input').props.value;
+const settled = () => new Promise((resolve) => { setTimeout(resolve); });
+/** Moves the focus out of the field, as the browser does. */
+const leave = async (view) => {
+  view.find('input').props.onBlur();
+  view.all()[0].props.ref.current = { contains: () => false };
+  document.dispatchEvent(new Event('focusout'));
+  await settled();
+};
 const alertOf = (view) => view.all().find((element) => element.props.role === 'alert')?.props.children;
 
 test('string input is normalized server-side', async () => {
@@ -335,7 +348,7 @@ test('a digit in a grouped amount counts, a separator that somebody brings must 
     type(view, after, edit);
     assert.equal(view.state.value, sent, `${after} ${edit?.inputType}`);
     assert.equal(alertOf(view), undefined, 'no message while somebody types');
-    view.find('input').props.onBlur();
+    await leave(view);
     assert.equal(alertOf(view), sent === UNREADABLE_ENTRY ? messages.fa['money.unreadable'] : undefined);
     assert.equal(shownText(view), sent === UNREADABLE_ENTRY ? after : formatMoney(sent, 'IRT', { digits: 'latin', showCurrency: false }));
   }
@@ -345,7 +358,7 @@ test('a comma that somebody typed as a decimal mark is never dropped', async () 
   const view = await mountMoney({}, { value: null });
   for (const text of ['1', '12', '125', '125,', '125,5']) type(view, text);
   assert.equal(view.state.value, UNREADABLE_ENTRY);
-  view.find('input').props.onBlur();
+  await leave(view);
   assert.equal(alertOf(view), messages.fa['money.unreadable']);
   // Neither the blur nor another digit makes the comma one of the field.
   type(view, '125,50');
@@ -388,10 +401,23 @@ test('letters are named at once, an unfinished amount only after the blur', asyn
     assert.equal(alertOf(view), undefined, text);
     assert.equal(view.find('div').props.className, 'field-type money-field');
     assert.equal(view.find('FieldError').props.path, 'price');
-    view.find('input').props.onBlur();
+    await leave(view);
     assert.equal(alertOf(view), messages.fa['money.unreadable'], text);
     assert.equal(view.find('div').props.className, 'field-type money-field error');
   }
+});
+
+test('the message about an amount waits for the end of a press, so the pressed button keeps its click', async () => {
+  const view = await mountMoney({}, { value: 1000 });
+  type(view, '125,5', { inputType: 'insertFromPaste', data: '125,5' });
+  view.all();
+  window.dispatchEvent(new Event('pointerdown'));
+  await leave(view);
+  assert.equal(alertOf(view), undefined, 'pressed');
+  window.dispatchEvent(new Event('pointerup'));
+  assert.equal(alertOf(view), undefined, 'the click comes right after the release');
+  await settled();
+  assert.equal(alertOf(view), messages.fa['money.unreadable']);
 });
 
 test('a money input that holds only spaces or invisible marks is empty', async () => {
