@@ -338,6 +338,8 @@ Tests for schema-2, schema-3, schema-4 and the gaps on partial updates, drafts a
 | `dynamicDefaultValue: () => "garbage"` on a date | refused at that path with status 400 |
 | clear `code` with `""`, twice, on a `unique` optional text | `null` in both rows, no conflict |
 
+  With drafts on, an update reads the latest version and not the row. The cases with a stored value and with `unique` therefore use a collection `records` with `trash: true` and without versions.
+
 - [ ] **Step 3: Run** `$T test:sqlite $S`, then `PAYLOAD_SCHEMA_POSTGRES_URL=… $T test:postgres $S`. Expected: PASS with the same number of cases. Prove that the new cases test something: build Task 4's commit into a copy in the scratchpad folder, run the SQLite file there, and list the cases that fail (drafts and two errors at least). Remove the copy.
 - [ ] **Step 4: Commit** `test(payload-schema): run the same cases on SQLite and Postgres`
 
@@ -418,6 +420,7 @@ Finding schema-17 and the documentation half of schema-2.
 - [ ] **Step 2: Add what is new.**
   - `payload-schema`: import Zod with `import * as z from "zod"` in browser code, also in the application, because one `import { z }` brings all locales back; the measured sizes; how errors are reported, drafts, hidden fields, a replaced `validate` and how to extend the compiled one instead; the message language comes from `z.config()` of the host; a transform must be idempotent, and a tighter rule needs a data migration; empty values become `null`; length counts UTF-16 units; datetimes need seconds; optional empty arrays pass `minRows`; `blockReferences` needs `field.native`; `inspect().fields.x.blocks`.
   - `payload-schema`, limits of the reports: a field that has an `admin.condition` on itself or on a container around it, a field in a block of a rich text and a field with a replaced `validate` are refused one at a time, not together with the others, and the label is the one of the field alone (`D`, not `Group > D`). A stored wrong value in such a field does not block a write that leaves a draft behind; publishing refuses it.
+  - `payload-schema`, drafts: a value that the column cannot hold is not refused at its path in a draft. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path. The changeset row about drafts names this too.
   - `payload-editor`: `translations`, with the rule that every editor of one config needs the same value; `lexical`; `isPayloadEditorConfigError`; the undefined preset.
 - [ ] **Step 3: Write the changesets**, with one before and after for every row:
 
