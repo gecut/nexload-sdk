@@ -1,4 +1,4 @@
-import type { Logger } from "@nexload-sdk/logger";
+import { getLogContext, type Logger, resolveTraceId, withLogContext } from "@nexload-sdk/logger";
 
 import { assertTimerMs, MAX_TIMER_MS } from "./deadline.js";
 
@@ -37,6 +37,12 @@ export type WorkerLoopOptions = {
    * are safe to cut off, such as reads.
    */
   pass: (shouldStop: () => boolean, signal: AbortSignal) => Promise<WorkerPassResult | void>;
+  /**
+   * Wraps every pass, scheduled or from `tick()`, for a host that keeps a request context of its own. Await `pass()`
+   * once: it rejects when the pass threw, which the loop logs and counts as a failure even if the wrapper catches it.
+   * A wrapper that rejects or never calls it is a failed pass too. `getLogContext().traceId` is already the one of the pass.
+   */
+  runPass?: (pass: () => Promise<void>) => Promise<void>;
   /** Logs one warning when a pass runs longer than this, for example the lease of its rows. Same range as `intervalMs`. */
   slowAfterMs?: number;
   log: Logger;
@@ -52,10 +58,14 @@ export type WorkerLoopOptions = {
 };
 
 export type WorkerLoop = {
-  /** Schedules a pass every `intervalMs`. Calling it twice, or after `stop()`, does nothing. */
+  /**
+   * Schedules a pass every `intervalMs`. Calling it twice, or after `stop()`, does nothing. A scheduled pass has a new
+   * trace id and nothing else in its log context, also when `start()` was called inside a request.
+   */
   start(): void;
   /**
    * Runs one pass now. During a running pass it waits for one more pass, which all calls made in that time share.
+   * The pass runs in the log context of the (first) caller and gets a new trace id only when that has none.
    * Does nothing once the loop is stopped. A pass must not await it: the shared pass starts only when that pass has ended.
    */
   tick(): Promise<void>;
@@ -78,6 +88,52 @@ function guarded(write: () => void): void {
   } catch {
     // Nothing is logged here: the logger is what failed, so there is no place left to report it.
   }
+}
+
+// `payment` and `sms` bundle this file for a neutral platform, so `node:async_hooks` is looked up at run time.
+const host: { process?: { getBuiltinModule?: (id: "node:async_hooks") => typeof import("node:async_hooks") | undefined } } = globalThis;
+
+/**
+ * Calls a function outside the async context of its caller, so a schedule that was started inside a request does not
+ * carry or keep that request's bindings. The clean context is the one this module was loaded in: when the first import
+ * happens inside a request, it is the one of that request, so load the module at startup.
+ * A runtime without `node:async_hooks` calls the function as it is.
+ */
+const outsideCaller: <T>(fn: () => T) => T = host.process?.getBuiltinModule?.("node:async_hooks")?.AsyncLocalStorage.snapshot() ?? ((fn) => fn());
+
+/** Runs a pass in the current log context, with a new trace id when there is none. */
+function withTraceId<T>(run: () => T): T {
+  const { traceId } = getLogContext();
+
+  return typeof traceId === "string" && traceId ? run() : withLogContext({ traceId: resolveTraceId({}) }, run);
+}
+
+/**
+ * Runs `work` through the wrapper of the host: at most once, and until both have ended, so a wrapper that does not wait
+ * cannot make passes overlap. Rejects when the wrapper failed or did not call it.
+ */
+async function runWrapped(wrapper: (pass: () => Promise<void>) => Promise<void>, work: () => Promise<void>): Promise<void> {
+  let running: Promise<void> | undefined;
+  let ended = false;
+
+  const once = () => {
+    if (!running) {
+      running = ended ? Promise.reject(new Error("runPass called the pass after it had ended.")) : work();
+      // `work` reports its own failure; a wrapper that does not wait must not turn it into an unhandled rejection.
+      running.catch(() => {});
+    }
+
+    return running;
+  };
+
+  try {
+    await wrapper(once);
+  } finally {
+    ended = true;
+    await running?.catch(() => {});
+  }
+
+  if (!running) throw new Error("runPass ended without calling the pass.");
 }
 
 /** Resolves when `work` ends, `ms` passed or `signal` aborted, whatever comes first. `work` never rejects. */
@@ -104,7 +160,7 @@ function waitAtMost(work: Promise<void>, ms: number, signal: AbortSignal | undef
  * a failed one always waits the interval, so an outage does not run the whole queue through failing calls.
  */
 export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
-  const { intervalMs, slowAfterMs, pass, log, events, label } = options;
+  const { intervalMs, slowAfterMs, pass, runPass, log, events, label } = options;
 
   assertTimerMs("intervalMs", intervalMs);
   if (slowAfterMs !== undefined) assertTimerMs("slowAfterMs", slowAfterMs);
@@ -129,8 +185,8 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
     // `performance.now()` only moves forward; the system clock can step back during a pass.
     const from = performance.now();
     const startedAt = new Date().toISOString();
-    let outcome: WorkerPassRecord["outcome"] = "success";
-    let more = false;
+    /** No outcome means that the pass did not begin. */
+    const end: { outcome?: WorkerPassRecord["outcome"]; more: boolean } = { more: false };
 
     runningSince = startedAt;
     if (slowAfterMs !== undefined) {
@@ -139,20 +195,40 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
       }, slowAfterMs);
     }
 
-    try {
-      const result = await pass(shouldStop, abandon.signal);
+    let logged = false;
+    /** The last boundary: one line for each failed pass, and the schedule goes on. */
+    const fail = (error: unknown) => {
+      end.outcome = "failure";
+      if (logged) return;
 
-      more = result?.more === true;
-      outcome = result?.outcome === "failure" ? "failure" : "success";
+      logged = true;
+      guarded(() => log.error({ event: events.failed ?? "worker.pass_failed", err: error, durationMs: Math.round(performance.now() - from), outcome: "failure" }, `${label} pass failed`));
+    };
+    const work = async () => {
+      // A `runPass` that prepares something can outlast `stop()`; no pass begins after that.
+      if (stopped) return;
+
+      try {
+        const result = await pass(shouldStop, abandon.signal);
+
+        end.more = result?.more === true;
+        end.outcome = result?.outcome === "failure" ? "failure" : "success";
+      } catch (error) {
+        // Logged here, inside `runPass`, so the line has the context of the host. The wrapper still sees the error.
+        fail(error);
+        throw error;
+      }
+    };
+
+    try {
+      await (runPass ? runWrapped(runPass, work) : work());
     } catch (error) {
-      // Last boundary: log once and keep the schedule; the next pass runs on time.
-      outcome = "failure";
-      guarded(() => log.error({ event: events.failed ?? "worker.pass_failed", err: error, durationMs: Math.round(performance.now() - from), outcome }, `${label} pass failed`));
+      fail(error);
     }
 
     clearTimeout(slowTimer);
     runningSince = null;
-    lastPass = { startedAt, durationMs: Math.round(performance.now() - from), outcome, more };
+    if (end.outcome) lastPass = { startedAt, durationMs: Math.round(performance.now() - from), outcome: end.outcome, more: end.more };
   };
 
   const begin = (): Promise<void> => {
@@ -160,7 +236,7 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
     clearTimeout(timer);
 
     active = Promise.resolve()
-      .then(() => (stopped ? undefined : run()))
+      .then(() => (stopped ? undefined : withTraceId(run)))
       .then(() => {
         if (queued) return;
 
@@ -186,7 +262,7 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
   };
 
   const schedule = (delayMs: number) => {
-    timer = setTimeout(() => void tick(), delayMs);
+    timer = outsideCaller(() => setTimeout(() => void tick(), delayMs));
   };
 
   return {
