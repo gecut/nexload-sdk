@@ -49,6 +49,7 @@ export const Posts: CollectionConfig = {
 - **Ready-to-Use Presets**: Built-in presets for common editorial workflows: `compact`, `standard`, `structured-content`, `article`, and `product-description`.
 - **Deterministic Feature Merging**: Clear override semantics: `false` disables, `true` enables with defaults, objects shallow-merge, and array options replace.
 - **Custom Organization Presets**: Define reusable corporate editor standards using `defineEditorPreset()`.
+- **Your Own Words**: Replace the words of the toolbar with `translations`.
 - **Native Extension Seam**: Seamlessly attach native Lexical features like `BlocksFeature` or custom AST nodes via `extendFeatures`.
 - **Zero UI Bloat**: The package runs in server/config code, has no client React runtime, and declares no side effects.
 
@@ -81,17 +82,19 @@ bun add @nexload-sdk/payload-editor @payloadcms/richtext-lexical payload
 
 ## Feature State Semantics
 
+`createEditor` needs a `preset` or `features`. A `preset` key with the value `undefined` throws.
+
 In `createEditor({ features: { ... } })`:
 - **Omitted key**: Inherits configuration from the active preset (or disabled if no preset is used).
 - **`false`**: Completely disables and removes the feature from the editor toolbar.
-- **`true`**: Enables the feature with default recommended options.
+- **`true`**: Enables the feature with the defaults of Payload. It drops the options of the preset, such as `maxDepth: 1`.
 - **`{ ...options }`**: Enables the feature and shallow-merges your specific options. Any provided arrays replace preset arrays rather than appending.
 
 ---
 
 ## Next Steps
 
-- Explore [Production Guides & Presets](./guides/) for custom organization presets, blocks features, and troubleshooting.
+- Explore [Production Guides & Presets](./guides/) for custom organization presets, blocks features, translations, and troubleshooting.
 - Check the [API Reference & Signatures](./api/) for all supported features and options.
 
 ## Next steps

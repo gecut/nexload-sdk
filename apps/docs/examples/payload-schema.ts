@@ -39,6 +39,13 @@ export const productEntity = defineEntity({
       maxLength: 140,
     }),
 
+    // A rule of your own runs after the canonical check and is reported with the other fields
+    barcode: field.text({
+      trim: true,
+      pattern: /^\d{13}$/u,
+      payload: { validate: (value: unknown) => value !== "0000000000000" || "Scan the barcode again." },
+    }),
+
     // 3. Multiline textarea field
     description: field.textarea({
       required: true,
@@ -256,6 +263,7 @@ export function inspectProductEntity() {
     entityName: inspection.name,
     totalFields: Object.keys(inspection.fields).length,
     fieldMetadata: inspection.fields,
+    headlineKind: inspection.fields.layout?.blocks?.hero?.headline?.kind,
   };
 }
 

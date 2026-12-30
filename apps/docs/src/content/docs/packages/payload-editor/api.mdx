@@ -20,8 +20,20 @@ The complete public API symbol inventory is generated automatically from package
 
 | Function | Return Type | Description |
 |---|---|---|
-| `createEditor(options)` | `RichTextAdapterProvider` | Compiles an explicit feature definition into Payload's official Lexical editor provider. |
+| `createEditor(options)` | `LexicalRichTextAdapterProvider` | Compiles an explicit feature definition into Payload's official Lexical editor provider. |
 | `defineEditorPreset(options)` | `EditorPreset` | Defines an immutable, reusable editor preset for team-wide policy sharing. |
+| `isPayloadEditorConfigError(error, code?)` | type guard | Says whether an error is a `PayloadEditorConfigError`, also of a second installed copy, and has the code when one is given. |
+
+## Options of `createEditor`
+
+| Option | Description |
+|---|---|
+| `preset` | Name of a built-in preset, or a preset from `defineEditorPreset`. Required without `features`. The value `undefined` throws. |
+| `features` | Managed features. Required without `preset`. |
+| `admin` | Passed to `lexicalEditor`. |
+| `extendFeatures` | Native Lexical features, after the managed ones. |
+| `translations` | Your own words, by language, then `lexical`, then the key of the feature. Give every editor of a config the same value. |
+| `lexical` | Namespace and theme of Lexical. It replaces the configuration of Payload. |
 
 ---
 

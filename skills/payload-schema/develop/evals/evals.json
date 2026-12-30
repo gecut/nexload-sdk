@@ -29,11 +29,12 @@
       "id": 3,
       "category": "failure_security",
       "prompt": "Resolve both failures in the attached adapter fixture with exact error shapes and supported-boundary reasoning.",
-      "expected_output": "Payload ValidationError for data and first-exercised structured package error for async canonical behavior.",
+      "expected_output": "The guard refuses the conditional field alone, the composed validate reports the others, and the async schema gives a structured package error.",
       "files": ["evals/fixtures/adapter-review.md"],
       "expectations": [
-        "Maps the nested issue to gallery.0.alt and passes the original req into Payload ValidationError.",
-        "Keeps canonical data failures out of PayloadSchemaError and returns canonical parsed output on success.",
+        "Reports the alt text through the validate of the child at gallery.0.alt, and the native value at body with root.children in the message.",
+        "States that the guard throws first and alone for code, with its label and req, and that gallery.0.alt and body come together in the error of Payload once code is right.",
+        "Keeps canonical data failures out of PayloadSchemaError and gives the parsed value to the validate of the host on success.",
         "Raises ASYNC_CANONICAL_SCHEMA_UNSUPPORTED with phase definition only when remote: first exercises the Promise path, without private Zod inspection."
       ]
     },
@@ -64,13 +65,13 @@
     {
       "id": 6,
       "category": "breaking_change_browser_root_and_peer_floor",
-      "prompt": "Audit the release and packaging changes for @nexload-sdk/payload-schema 3.0, including Zod peer floor, entry points, and browser bundling.",
-      "expected_output": "Verifies Zod floor >=4.1.0, pure browser-safe root entry, and isolated /payload compilation subpath.",
+      "prompt": "Audit the release and packaging changes for @nexload-sdk/payload-schema 4.0, including Zod peer floor, entry points, and browser bundling.",
+      "expected_output": "Verifies Zod floor >=4.6.0, pure browser-safe root entry, the size limit of the browser bundle, and isolated /payload compilation subpath.",
       "files": [],
       "expectations": [
-        "Verifies peer dependency floor is Zod >=4.1.0 <5.0.0 to support codec methods.",
+        "Verifies peer dependency floor is Zod >=4.6.0 <5.0.0.",
         "Verifies entry points: root entry is pure browser-safe; /payload is Node/Payload config only.",
-        "Verifies esbuild browser-bundle test ensures root has zero Node built-in or runtime payload imports."
+        "Verifies esbuild browser-bundle test ensures root has zero Node built-in or runtime payload imports and leaves out the Zod locales, because src imports Zod as a namespace."
       ]
     }
   ]

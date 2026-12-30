@@ -27,13 +27,13 @@
 
 ## Overview
 
-`@nexload-sdk/payload-schema` is a single-source-of-truth schema layer for Payload 3 and Zod 4. You define an entity's intrinsic fields once with `defineEntity` and `field` in the browser-safe root entry, derive Zod schemas for forms and APIs via `entity.schema()`, and compile Payload collection fields with `beforeValidate` hooks via `@nexload-sdk/payload-schema/payload` on the server. It is for full-stack TypeScript teams who want forms, RPC contracts, and CMS persistence to share identical validation rules.
+`@nexload-sdk/payload-schema` is a single-source-of-truth schema layer for Payload 3 and Zod 4. You define an entity's intrinsic fields once with `defineEntity` and `field` in the browser-safe root entry, derive Zod schemas for forms and APIs via `entity.schema()`, and compile Payload collection fields that normalize and check each write via `@nexload-sdk/payload-schema/payload` on the server. It is for full-stack TypeScript teams who want forms, RPC contracts, and CMS persistence to share identical validation rules.
 
 What it is not:
 
 - Not a collection or access-control builder; collections, hooks, and persistence types stay in Payload.
 - Not a CRUD DTO generator or populated-relationship modeler.
-- Not an inline Admin UI `validate` generator; server enforcement runs in `beforeValidate`.
+- Not a replacement for the rules of Payload: required values, unique values, drafts and translations stay with Payload.
 
 ## Philosophy
 
@@ -100,7 +100,7 @@ export const productCardSchema = productEntity.schema(({ fields }) =>
 );
 ```
 
-Use the namespace import (`import * as z`) in every file that a browser bundle reaches. One `import { z } from "zod"` in the bundle keeps all of Zod in it, with the messages of every language.
+Use the namespace import (`import * as z`) in every file that a browser bundle reaches, also in your application. One `import { z } from "zod"` in the bundle keeps all of Zod in it, with the messages of every language. The root entry with an entity takes about 34 KB with gzip, and about 98 KB with one such import (esbuild, minified, Zod 4.6.7).
 
 With `{ optional: "auto" }`, `pick()` marks fields without `required: true` as optional; an explicit `required` array still takes precedence.
 
@@ -128,8 +128,11 @@ const content = field.blocks({
   },
   minRows: 1,
   maxRows: 10,
+  required: true,
 });
 ```
+
+`minRows` and `maxRows` are part of the derived schema. As in Payload, a field without `required: true` accepts an empty list whatever `minRows` is.
 
 Block rows form an array discriminated by `blockType`; they also accept Payload-managed `id` (string) and `blockName` (string or null).
 
@@ -153,7 +156,45 @@ A native data field without a schema compiles for Payload but cannot be used in 
 
 `payloadFields(entity)` exposes `.all()`, `.field(key)`, and `.pick(keys)`, each returning fresh Payload field containers.
 
-The compiler rejects non-entities with `PayloadSchemaError` (`INVALID_ENTITY`). Hooks throw Payload `ValidationError` and normalize Payload Admin and Local API writes.
+The compiler rejects non-entities with `PayloadSchemaError` (`INVALID_ENTITY`).
+
+### How a write is checked
+
+A compiled field with a canonical schema checks each write, from the Admin, REST or the Local API:
+
+1. A `beforeValidate` hook, after your own, normalizes a value that fits the schema. It leaves a wrong value as it is.
+2. `validate` reports the wrong value, then asks your own `validate` or the one of Payload. Payload collects all wrong fields into one `ValidationError` (400) with their labels.
+3. A last `beforeChange` hook refuses a wrong value that `validate` may not report. See the table below.
+
+An error has one entry for each field. Its message holds the first three issues, each with its path inside the value. Zod writes these messages in the language of its global configuration: call `z.config()` once in the application.
+
+Give your own rule to the factory. It gets the normalized value, only after the canonical check passes, and is reported with the other fields:
+
+```ts
+const code = field.text({
+  trim: true,
+  pattern: /^\d{10}$/u,
+  payload: { validate: (value: unknown) => value !== "0000000000" || "Choose another code." },
+});
+```
+
+| Case | What happens to a wrong value |
+| --- | --- |
+| Draft | Stored, as with native fields, unless `versions.drafts.validate` is on. Publishing refuses it. Code that reads drafts must accept unfinished values. |
+| `validate` replaced on the compiled field | Refused alone, not together with the other fields, also when yours calls the compiled one. |
+| `admin.condition` on the field or on a container around it | Refused alone, whether the condition shows the field or hides it. |
+| Field in a block of a rich text | Refused alone. |
+| A `group` value that is not an object | Refused alone, also in a draft. |
+| Move to the trash, or back | A stored value that the write does not change is allowed. |
+
+A field that is refused alone has the label of the field without its containers, `D` and not `Group > D`. A stored wrong value in such a field does not block a write that leaves a draft behind.
+
+### Stored values
+
+Payload sends the stored value of a field through the same steps when an update does not touch the field. So:
+
+- A transform in `schema` must be idempotent: a second run must not change its result, and the schema must accept it.
+- A tighter rule refuses every later update of a document that breaks it, as with a native field. Migrate the data before you tighten a rule.
 
 ## API
 
@@ -167,17 +208,22 @@ The compiler rejects non-entities with `PayloadSchemaError` (`INVALID_ENTITY`). 
 | `PayloadSchemaError` | `class` | Structured error with `code`, `phase`, and `data` |
 | `isPayloadSchemaError` | `function` | Type guard for `PayloadSchemaError` |
 | `EntityDefinition`, `*FieldOptions`, `PayloadSchemaError*` | `type` | Entity, field option, and error types |
+| `FieldDefinition`, `RelationshipFieldDefinition`, `GroupFieldDefinition`, `ArrayFieldDefinition`, `BlocksFieldDefinition`, `ZodObjectForPickedFields` | `type` | Types of the definitions and derived schemas, for a project that writes declarations |
 
 ### Payload subpath (`@nexload-sdk/payload-schema/payload`)
 
 | Export | Kind | Summary |
 | --- | --- | --- |
-| `payloadFields` | `function` | Compiles an `EntityDefinition` into Payload fields with `beforeValidate` hooks (Node-only) |
+| `payloadFields` | `function` | Compiles an `EntityDefinition` into Payload fields with hooks and a `validate` (Node-only) |
 | `EntityPayloadFacade` | `type` | Return interface (`all()`, `field(key)`, `pick(keys)`) |
 
 ## Configuration
 
 Field factories accept options including `required`, `nullable`, `defaultValue`, `dynamicDefaultValue`, and `payload` (extra Payload field properties). `text`, `textarea`, `slug`, `number`, `money`, `boolean`, and `date` accept a `schema: (schema) => schema` customizer. `select`, `relationship`, `upload`, and composite fields (`group`, `array`, `blocks`) do not take `schema`. `richText` requires a Zod `schema`; `native` takes an optional Zod `schema` and has no `required` or `nullable` option. `defaultValue` validates at `defineEntity` time; neither `defaultValue` nor `dynamicDefaultValue` adds Zod `.default()` to derived schemas, and providing both is invalid. The canonical `defaultValue` result is passed to Payload; `dynamicDefaultValue` is forwarded opaquely as a native Payload function. Direct `payload.defaultValue` is reserved.
+
+`relationshipIdSchema` of `defineEntity` sets the ID schema of every relationship and upload without its own `idSchema`, also inside `group`, `array` and `blocks`, in the types too.
+
+`inspect()` describes the fields. A container has its fields in `nested`, and a blocks field has them in `blocks`, by block slug.
 
 ## Runtime and compatibility
 
@@ -194,10 +240,37 @@ Field factories accept options including `required`, `nullable`, `defaultValue`,
 > [!WARNING]
 > Child fields inside `field.blocks()` cannot be named `id`, `blockName`, or `blockType`; configuring them throws `PayloadSchemaError` (`INVALID_FIELD_CONFIGURATION`) at definition time.
 
+> [!WARNING]
+> In a draft, a value that the column cannot hold is not refused at its path. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `versions: { drafts: { validate: true } }` refuses such a value at its path.
+
 > [!NOTE]
-> Canonical `beforeValidate` hooks pass `null` and `undefined` through unchanged so Payload's required check handles missing required fields. Required fields then fail with Payload's "This field is required." message instead of a Zod type error. Custom transforms inside `options.schema(...)` are not codec-safe for `z.encode`; use `.refine()` or `.overwrite()` when schemas are used in `@nexload-sdk/payload-operations` outputs.
+> `null` and `undefined` skip the canonical check, so Payload's required check handles missing values with its own message. An optional text, textarea, slug or date that is empty or blank is stored as `null`. Rows from version 3 can still hold `""` until the next write of the document. A derived schema does not accept `""` where a rule forbids it.
+
+> [!NOTE]
+> The length of a text counts UTF-16 units, as Payload does, so most emoji count as two or more. A datetime needs seconds and a timezone: `2026-01-01T10:00:00Z`.
+
+> [!NOTE]
+> `field.blocks()` does not take `payload.blockReferences`. Use `field.native({ payload: { type: "blocks", blockReferences, blocks: [] } })` for shared blocks.
+
+> [!NOTE]
+> Entities, fields and errors of a second installed copy of the same major version are accepted. An entity of another major version is refused, so update every package that defines or compiles entities together.
+
+> [!NOTE]
+> Custom transforms inside `options.schema(...)` are not codec-safe for `z.encode`; use `.refine()` or `.overwrite()` when schemas are used in `@nexload-sdk/payload-operations` outputs.
 
 ## Migration
+
+### From 3.x to 4.0
+
+- Import Zod yourself with `import * as z from "zod"`. `schema()` no longer passes `z`.
+- Remove code that wraps the compiled hooks to add labels or translations. Payload adds them now.
+- Move a `validate` that you set on a compiled field into the `payload` option of its factory.
+- Accept unfinished values where you read drafts, or set `versions: { drafts: { validate: true } }`.
+- Accept `null` next to `""` where you look for an emptied text, slug or date.
+- Set `required: true` on an `array` or `blocks` field that must not be empty, and remove empty static defaults of slugs.
+- Update every package that defines or compiles entities together, and `payload-fields` to 5.
+
+The [migration guide](https://gecut.github.io/nexload-sdk/packages/payload-schema/guides/) has each change with an example.
 
 ### From 2.x to 3.0
 

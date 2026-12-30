@@ -4,16 +4,16 @@
 
 | Factory | Canonical value |
 |---|---|
-| `text`, `textarea`, `slug` | string; slug normalizes NFKC/lowercase/separators; trim/case use `.overwrite()` |
+| `text`, `textarea`, `slug` | string, length in UTF-16 units; slug normalizes NFKC/lowercase/separators and is never empty; trim/case use `.overwrite()` |
 | `number` | finite number with configured constraints |
 | `money` | safe integer in minor units; currency is metadata |
 | `boolean` | boolean |
-| `date` | timezone-qualified datetime normalized to UTC ISO; runtime hook accepts `Date` instances |
+| `date` | datetime with seconds and timezone, normalized to UTC ISO; runtime hook accepts `Date` instances |
 | `select` | one literal or an array of literals |
 | `relationship`, `upload` | ID or polymorphic `{ relationTo, value }`; array when `hasMany` |
 | `group` | strict object when every data descendant has a schema |
-| `array` | array of strict objects; Payload row IDs excluded |
-| `blocks` | array of objects discriminated by `blockType`; Payload `id`/`blockName` accepted |
+| `array` | array of strict objects within `minRows` and `maxRows`; Payload row IDs excluded |
+| `blocks` | array of objects discriminated by `blockType` within `minRows` and `maxRows`; Payload `id`/`blockName` accepted |
 | `richText` | consumer-provided schema; editor/config stays native |
 | `native` | consumer schema when provided; otherwise Payload-only |
 
@@ -55,7 +55,9 @@ const content = field.blocks({
 })
 ```
 
-The canonical schema parses an array of rows discriminated by `blockType`. Child fields retain their own canonical validation hooks. Stored rows accept Payload-managed `id` and `blockName`.
+The canonical schema parses an array of rows discriminated by `blockType`. Child fields retain their own canonical validation hooks. Stored rows accept Payload-managed `id` and `blockName`. Without `required: true` an empty list passes `minRows`, as in Payload.
+
+`payload.blockReferences` is reserved. For shared blocks use `field.native({ payload: { type: "blocks", blockReferences: ["hero"], blocks: [] } })`.
 
 ## Native decision
 
@@ -83,4 +85,4 @@ Keep `tabs`, `row`, `collapsible`, and other layout fields directly in the colle
 
 For groups, arrays, and blocks, a schema-less native child blocks the parent canonical schema. Payload compilation still works. Either provide the child schema, move the native field outside the canonical container, or compose the use-case schema explicitly without pretending the parent is complete.
 
-Payload may add row metadata such as `id` during persistence. Parent array and blocks adapters validate only container shape and row bounds; child adapters validate canonical child values once. Non-required children inside group, array, and blocks are optional and nullable (`child.schema.nullable().optional()`). Array item schemas exclude Payload row metadata, but `field.blocks()` member schemas accept optional `id` (string) and `blockName` (string | null). Child fields inside a block cannot be named `id`, `blockName`, or `blockType`.
+Payload may add row metadata such as `id` during persistence. On a write, an array or blocks field checks only its shape and row bounds, and each child checks its own value. Non-required children inside group, array, and blocks are optional and nullable (`child.schema.nullable().optional()`). Array item schemas exclude Payload row metadata, but `field.blocks()` member schemas accept optional `id` (string) and `blockName` (string | null). Child fields inside a block cannot be named `id`, `blockName`, or `blockType`.

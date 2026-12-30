@@ -17,8 +17,8 @@ Do not hard-code a bootstrap version or Changeset type. Choose release impact fr
 ```text
 test            -> unit contracts on the dist that is there; turbo builds it first
 test:types      -> public inference and compile-time failures
-test:sqlite     -> current-version SQLite integration
-test:postgres   -> Postgres fixture when its environment is available
+test:sqlite     -> the cases of tests/fixtures/cases.mjs on SQLite
+test:postgres   -> the same cases on Postgres; skipped without PAYLOAD_SCHEMA_POSTGRES_URL
 test:consumer   -> packed external consumer at configured current versions
 test:compat     -> the same consumer at the lowest supported peer versions; not a complete version matrix
 test:compat:latest -> the same consumer at the latest peer versions
@@ -33,7 +33,7 @@ Run a suite with `pnpm exec turbo run <suite> --filter=@nexload-sdk/payload-sche
 For a public or packaging change verify, as relevant:
 
 - Pure ESM root runtime import and the exact public runtime export set (`defineEntity`, `field`, `defaultIdSchema`, `PayloadSchemaError`, `isPayloadSchemaError`);
-- Browser bundle test: root entry bundles with esbuild `--platform=browser` with zero Node built-in or `payload` runtime imports;
+- Browser bundle test: root entry bundles with esbuild `--platform=browser` with zero Node built-in or `payload` runtime imports, at most 40,000 bytes with gzip and 4,096 bytes of Zod locales;
 - Compilation subpath `@nexload-sdk/payload-schema/payload` loads in Node/Payload config;
 - Independent declaration compilation without workspace aliases;
 - Payload config loading in an external consumer;
