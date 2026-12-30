@@ -60,7 +60,7 @@ Walk these gates for every candidate log.
 
 ## Tests
 
-Capture the shared logger with `captureLogs()` from `@nexload-sdk/logger/testing`, and call `restore()` in `afterEach`. Use `createTestLogger()` if the code under test takes a logger as an argument. Do not mock `logger` or call `configureLogger({ force: true })` in a test.
+Capture the shared logger with `captureLogs()` from `@nexload-sdk/logger/testing`: make a new capture in `beforeEach` and call its `restore()` in `afterEach`. A capture gets no more lines after `restore()`, so do not make one for the whole file. Use `createTestLogger()` if the code under test takes a logger as an argument. Do not mock `logger` or call `configureLogger({ force: true })` in a test.
 
 ## Anti-patterns
 

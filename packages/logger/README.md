@@ -115,6 +115,7 @@ Next.js also prints such an error itself, with its whole text, and this output d
 A log call or `resolveTraceId()` in a page does not end its prerender. The logger reads the clock and makes the trace id outside the render, in the async context of the `configureLogger()` call. So call `configureLogger()` at startup, not inside a render or a request.
 
 - A line from a prerendered page appears when Next.js renders the page, for example in the output of `next build`. It does not appear for each request, and it can appear more than once in a build.
+- A page that catches a failed read, logs it and shows a fallback can be stored with this fallback until it is rendered again. If that must not happen, let the read throw, or render the section at request time.
 - Next.js 16.5 does not run `instrumentation.ts` in `next build`. There the logger uses its environment defaults. Set `SERVICE_NAME` in the build environment if these lines need a service.
 - Your own clock reads still end the prerender. Measure `durationMs` in a Server Component with `performance.now()`, not with `Date.now()`.
 

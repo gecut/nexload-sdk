@@ -5,7 +5,7 @@ The API of v5 stays. What changes is the platform, the content of some lines, an
 ## Order
 
 1. Update Node.js to 22.12 or later. The package is ESM only. `require()` still loads it there, but a path into `dist` ends in `.js`.
-2. Update the package in every service together, so that all copies in one process are v6.
+2. Inside one service, update every copy of the package together: the one of the application and those of the SDK packages. All copies in one process share their configuration. You can deploy the services in any order.
 3. Go through the tables below. Search for the code in the "Before" column.
 4. Delete what v6 makes unnecessary.
 5. Run one request, one failed request and one job, and read their lines.
@@ -51,15 +51,20 @@ An error below the top level, such as `{ job: { error } }`, is still written wit
 | Own code that cuts `params:` from an error message | nothing, pass the error under `err` |
 | `connection()`, `"use cache"` or a client component only for a log line | nothing |
 | `getPayloadLoggerConfig().options.base.service` | `getLoggerService()` |
-| `configureLogger({ force: true, destination })` in a test | `captureLogs()` with `restore()` |
+| `configureLogger({ force: true, destination })` in a test | `captureLogs()` in `beforeEach`, `restore()` in `afterEach` |
 | `Date.now()` for a duration in a Server Component | `performance.now()` |
 
 ```ts
-import { captureLogs } from "@nexload-sdk/logger/testing";
+import { captureLogs, type LogCapture } from "@nexload-sdk/logger/testing";
 
-const capture = captureLogs({ service: "test", level: "info" });
+let capture: LogCapture;
 
+beforeEach(() => {
+  capture = captureLogs({ service: "test", level: "info" });
+});
 afterEach(() => capture.restore());
 ```
+
+Make the capture in `beforeEach`. After `restore()` it gets no more lines, so a capture made once for the file works only for the first test.
 
 If you have a path that starts with a wildcard, such as `*.iban`, replace it with a path that has a name, such as `customer.iban`. The wildcard makes Pino copy every value of every line.

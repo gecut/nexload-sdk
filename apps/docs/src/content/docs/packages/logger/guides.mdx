@@ -75,6 +75,7 @@ export async function Offers() {
 ```
 
 - The line appears when Next.js renders the page, for example in the output of `next build`. It does not appear for each request, and it can appear more than once in a build.
+- A page that catches a failed read, logs it and shows a fallback, as in this example, can be stored with this fallback until it is rendered again. If that must not happen, let the read throw, or render the section at request time.
 - Next.js 16.5 does not run `instrumentation.ts` in `next build`. There the logger uses the environment defaults, so set `SERVICE_NAME` in the build environment if these lines need a service.
 - `Date.now()`, `new Date()` and `crypto.randomUUID()` in your own code still end the prerender. Measure a duration with `performance.now()`.
 - Call `configureLogger` at startup, not inside a render or a request. The logger reads the clock in the async context of that call.
