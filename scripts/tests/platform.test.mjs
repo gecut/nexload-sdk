@@ -82,6 +82,9 @@ test("payload-fields pins both packages of the calendar to one exact version", (
   assert.equal(dependencies["@daypicker/persian"], dependencies["react-day-picker"]);
 });
 
+/** The page of a major names the old version on almost each line. */
+const isUpgradeGuide = (file) => /\/start\/upgrade-[^/]+\.mdx$/u.test(file);
+
 /** Guides that say how to use or change the packages. Plans, research and scenarios of evaluations may name old versions. */
 const guides = execFileSync(
   "git",
@@ -90,7 +93,7 @@ const guides = execFileSync(
 )
   .trim()
   .split("\n")
-  .filter((file) => !/^docs\/(?:superpowers|research)\/|\/evals\//u.test(file) && existsSync(path.join(root, file)));
+  .filter((file) => !/^docs\/(?:superpowers|research)\/|\/evals\//u.test(file) && !isUpgradeGuide(file) && existsSync(path.join(root, file)));
 
 const readGuide = (file) => readFileSync(path.join(root, file), "utf8");
 

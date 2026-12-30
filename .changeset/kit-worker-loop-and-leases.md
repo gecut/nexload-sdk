@@ -20,7 +20,7 @@ await smsWorker.stop();
 await paymentWorker.stop();
 
 // after: both workers share one grace time
-await Promise.all([smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })]);
+await Promise.all([smsWorker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })]);
 ```
 
 ```ts
