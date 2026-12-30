@@ -1,4 +1,5 @@
 import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
+import { resolveWall, utcTime, wallTime } from "../shared/wall-clock.js";
 import {
   type CalendarDate,
   gregorianToJalali,
@@ -53,7 +54,7 @@ function parseIsoDate(input: string, timeZone: string): Date | null {
   const year = Number(iso[1]), month = Number(iso[2]), day = Number(iso[3]);
   const hour = Number(iso[4] ?? 0), minute = Number(iso[5] ?? 0), second = Number(iso[6] ?? 0);
   const millisecond = Number((iso[7] ?? "").slice(0, 3).padEnd(3, "0"));
-  const target = utc({ year, month, day, hour, minute, second, millisecond });
+  const target = utcTime({ year, month, day, hour, minute, second, millisecond });
   const check = new Date(target);
 
   if (year < 1 || check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return null;
@@ -80,58 +81,6 @@ export function toValidDate(input: DateInput | null | undefined, options: ZoneOp
 
   return Number.isFinite(date.getTime()) ? date : null;
 }
-const wallFormatters = new Map<string, Intl.DateTimeFormat>();
-function wallFormatter(timeZone: string): Intl.DateTimeFormat {
-  let formatter = wallFormatters.get(timeZone);
-
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone, hourCycle: "h23", era: "short", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
-    });
-    wallFormatters.set(timeZone, formatter);
-  }
-
-  return formatter;
-}
-function wall(t: number, timeZone: string) {
-  const p = wallFormatter(timeZone).formatToParts(t);
-
-  if (p.find((v) => v.type === "era")?.value !== "AD") throw new RangeError("Invalid era");
-  const n = (type: string) => Number(p.find((v) => v.type === type)?.value);
-
-  return {
-    year: n("year"),
-    month: n("month"),
-    day: n("day"),
-    hour: n("hour"),
-    minute: n("minute"),
-    second: n("second"),
-    millisecond: ((t % 1000) + 1000) % 1000,
-  };
-}
-function utc(p: {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-  millisecond: number;
-}) {
-  const d = new Date(0);
-  d.setUTCFullYear(p.year, p.month - 1, p.day);
-  d.setUTCHours(p.hour, p.minute, p.second, p.millisecond);
-
-  return d.getTime();
-}
-function resolveWall(target: number, tz: string): Date {
-  const offset = (t: number) => utc(wall(t, tz)) - t;
-  const offsets = [offset(target), offset(target - 86400000), offset(target + 86400000)];
-  offsets.push(offset(target - (offsets[0] ?? 0)));
-  const candidates = offsets.map((o) => target - o).filter((t) => utc(wall(t, tz)) === target);
-
-  return new Date(candidates.length ? Math.min(...candidates) : target - Math.min(...offsets));
-}
 export function toJalali(
   input: DateInput,
   options: ZoneOptions = {},
@@ -139,7 +88,7 @@ export function toJalali(
   const d = toValidDate(input, options);
 
   if (!d) throw new RangeError("Invalid instant");
-  const p = wall(d.getTime(), options.timeZone ?? TEHRAN_TIME_ZONE);
+  const p = wallTime(d.getTime(), options.timeZone ?? TEHRAN_TIME_ZONE);
   const j = gregorianToJalali(p.year, p.month, p.day);
 
   return {
@@ -148,7 +97,7 @@ export function toJalali(
     minute: p.minute,
     second: p.second,
     millisecond: p.millisecond,
-    weekday: (new Date(utc(p)).getUTCDay() + 1) % 7,
+    weekday: (new Date(utcTime(p)).getUTCDay() + 1) % 7,
   };
 }
 export function fromJalali(
@@ -180,7 +129,7 @@ export function fromJalali(
   )
     throw new RangeError("Invalid date");
   const g = jalaliToGregorian(year, month, day);
-  const target = utc({ ...g, hour, minute, second, millisecond });
+  const target = utcTime({ ...g, hour, minute, second, millisecond });
 
   return resolveWall(target, options.timeZone ?? TEHRAN_TIME_ZONE);
 }
@@ -280,7 +229,7 @@ export function startOfJalaliMonth(
 }
 function endOfDay(year: number, month: number, day: number, options: ZoneOptions): Date {
   const g = jalaliToGregorian(year, month, day);
-  const target = utc({ ...g, hour: 0, minute: 0, second: 0, millisecond: 0 }) + 86400000;
+  const target = utcTime({ ...g, hour: 0, minute: 0, second: 0, millisecond: 0 }) + 86400000;
 
   return new Date(resolveWall(target, options.timeZone ?? TEHRAN_TIME_ZONE).getTime() - 1);
 }
