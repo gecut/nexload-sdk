@@ -15,11 +15,11 @@
     "skills:gen:check": "node scripts/skills/gen-doctrine.mjs --check"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.29.8",
+    "@changesets/cli": "^3.2.0",
     "@nexload-sdk/eslint-config": "workspace:*",
     "eslint": "catalog:",
     "prettier": "catalog:",
-    "turbo": "^2.6.3",
+    "turbo": "^2.11.18",
     "typescript": "catalog:"
   }
 }

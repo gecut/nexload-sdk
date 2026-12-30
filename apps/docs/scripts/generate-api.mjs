@@ -10,8 +10,13 @@ const docsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(docsRoot, "../..");
 const outputPath = resolve(docsRoot, "src/generated/api-catalog.json");
 
-function sanitizeSignature(signature) {
-  let clean = signature;
+function sanitizeSignature(signature, sourceFile) {
+  // The compiler names a module of the same package by its path from the source file.
+  let clean = signature.replace(
+    /import\(["'](\.\.?\/[^"']*)["']\)/g,
+    (_, path) =>
+      `import("${resolve(dirname(sourceFile.fileName), path).replaceAll("\\", "/")}")`,
+  );
   for (const entry of apiPackages) {
     const packageRoot = resolve(repositoryRoot, entry.sourcePath).replaceAll(
       "\\",
@@ -67,6 +72,7 @@ function declarationSignature(checker, symbol, declaration) {
             )}`,
         )
         .join("\n"),
+      declaration.getSourceFile(),
     );
   }
 
@@ -81,6 +87,7 @@ function declarationSignature(checker, symbol, declaration) {
   }
   return sanitizeSignature(
     `${symbol.name}: ${checker.typeToString(type, declaration, ts.TypeFormatFlags.NoTruncation)}`,
+    declaration.getSourceFile(),
   );
 }
 
@@ -145,19 +152,13 @@ function createCatalog() {
       entry.entrypoints.map((item) => item.absoluteEntry),
     ),
     {
-      baseUrl: repositoryRoot,
       module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
       paths: Object.fromEntries(
         entries.flatMap((entry) =>
           entry.entrypoints.map((item) => [
             item.exportPath,
-            [
-              relative(repositoryRoot, item.absoluteEntry).replaceAll(
-                "\\",
-                "/",
-              ),
-            ],
+            [item.absoluteEntry.replaceAll("\\", "/")],
           ]),
         ),
       ),

@@ -102,7 +102,7 @@
   "devDependencies": {
     "@nexload-sdk/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "esbuild": "^0.27.2",
+    "esbuild": "^0.28.2",
     "eslint": "catalog:",
     "typescript": "catalog:"
   }

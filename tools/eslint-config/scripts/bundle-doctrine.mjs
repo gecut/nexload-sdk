@@ -7,5 +7,5 @@ await build({
   format: "esm",
   outfile: "dist/doctrine/doctrine.bundle.mjs",
   platform: "node",
-  target: "node20",
+  target: "node22",
 });

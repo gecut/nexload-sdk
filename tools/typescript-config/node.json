@@ -4,10 +4,11 @@
   "compilerOptions": {
     "lib": ["ES2022"],
     "types": ["node"],
-    "outDir": "dist",
+    "rootDir": "${configDir}/src",
+    "outDir": "${configDir}/dist",
     "allowJs": false,
     "allowImportingTsExtensions": false
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["${configDir}/src/**/*.ts"],
+  "exclude": ["${configDir}/node_modules", "${configDir}/dist"]
 }

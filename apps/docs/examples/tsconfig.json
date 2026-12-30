@@ -1,86 +1,85 @@
 {
   "extends": "@nexload-sdk/typescript-config/base.json",
   "compilerOptions": {
-    "baseUrl": "..",
     "declaration": false,
     "declarationMap": false,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "noEmit": true,
     "paths": {
-      "@nexload-sdk/payload-preset": ["../../packages/payload-preset/src/index.ts"],
-      "@nexload-sdk/payload-revalidate": ["../../packages/payload-revalidate/src/index.ts"],
-      "@nexload-sdk/payload-revalidate/next": ["../../packages/payload-revalidate/src/next/index.ts"],
-      "@nexload-sdk/payload-revalidate/testing": ["../../packages/payload-revalidate/src/testing.ts"],
-      "@nexload-sdk/seo": ["../../packages/seo/src/index.ts"],
-      "@nexload-sdk/seo/next": ["../../packages/seo/src/next/index.ts"],
-      "@nexload-sdk/seo/payload": ["../../packages/seo/src/payload/index.ts"],
-      "payload": ["../../packages/seo/node_modules/payload"],
-      "@nexload-sdk/payload-hooks": ["../../packages/payload-hooks/src/index.ts"],
-      "@nexload-sdk/payload-schema/payload": ["../../packages/payload-schema/src/payload/index.ts"],
-      "@nexload-sdk/persian": ["../../packages/persian/src/index.ts"],
-      "@nexload-sdk/persian/*": ["../../packages/persian/src/*/index.ts"],
+      "@nexload-sdk/payload-preset": ["../../../packages/payload-preset/src/index.ts"],
+      "@nexload-sdk/payload-revalidate": ["../../../packages/payload-revalidate/src/index.ts"],
+      "@nexload-sdk/payload-revalidate/next": ["../../../packages/payload-revalidate/src/next/index.ts"],
+      "@nexload-sdk/payload-revalidate/testing": ["../../../packages/payload-revalidate/src/testing.ts"],
+      "@nexload-sdk/seo": ["../../../packages/seo/src/index.ts"],
+      "@nexload-sdk/seo/next": ["../../../packages/seo/src/next/index.ts"],
+      "@nexload-sdk/seo/payload": ["../../../packages/seo/src/payload/index.ts"],
+      "payload": ["../../../packages/seo/node_modules/payload"],
+      "@nexload-sdk/payload-hooks": ["../../../packages/payload-hooks/src/index.ts"],
+      "@nexload-sdk/payload-schema/payload": ["../../../packages/payload-schema/src/payload/index.ts"],
+      "@nexload-sdk/persian": ["../../../packages/persian/src/index.ts"],
+      "@nexload-sdk/persian/*": ["../../../packages/persian/src/*/index.ts"],
       "@nexload-sdk/logger": [
-        "../../packages/logger/src/index.ts"
+        "../../../packages/logger/src/index.ts"
       ],
       "@nexload-sdk/logger/testing": [
-        "../../packages/logger/src/testing.ts"
+        "../../../packages/logger/src/testing.ts"
       ],
       "@nexload-sdk/healthcheck": [
-        "../../packages/healthcheck/core/src/index.ts"
+        "../../../packages/healthcheck/core/src/index.ts"
       ],
       "@nexload-sdk/healthcheck-node": [
-        "../../packages/healthcheck/node/src/index.ts"
+        "../../../packages/healthcheck/node/src/index.ts"
       ],
       "@nexload-sdk/healthcheck-bun": [
-        "../../packages/healthcheck/bun/src/index.ts"
+        "../../../packages/healthcheck/bun/src/index.ts"
       ],
       "@nexload-sdk/healthcheck-next": [
-        "../../packages/healthcheck/next/src/index.ts"
+        "../../../packages/healthcheck/next/src/index.ts"
       ],
       "@nexload-sdk/healthcheck-prometheus": [
-        "../../packages/healthcheck/prometheus/src/index.ts"
+        "../../../packages/healthcheck/prometheus/src/index.ts"
       ],
       "@nexload-sdk/healthcheck-otel": [
-        "../../packages/healthcheck/otel/src/index.ts"
+        "../../../packages/healthcheck/otel/src/index.ts"
       ],
       "@nexload-sdk/healthcheck-payload": [
-        "../../packages/healthcheck/payload/src/index.ts"
+        "../../../packages/healthcheck/payload/src/index.ts"
       ],
       "@nexload-sdk/payload-fields": [
-        "../../packages/payload-fields/src/index.ts"
+        "../../../packages/payload-fields/src/index.ts"
       ],
       "@nexload-sdk/payload-fields/schema": [
-        "../../packages/payload-fields/src/schema/index.ts"
+        "../../../packages/payload-fields/src/schema/index.ts"
       ],
       "@nexload-sdk/payload-fields/*": [
-        "../../packages/payload-fields/src/*/index.ts"
+        "../../../packages/payload-fields/src/*/index.ts"
       ],
       "@nexload-sdk/payload-editor": [
-        "../../packages/payload-editor/src/index.ts"
+        "../../../packages/payload-editor/src/index.ts"
       ],
       "@nexload-sdk/payload-operations": [
-        "../../packages/payload-operations/src/index.ts"
+        "../../../packages/payload-operations/src/index.ts"
       ],
       "@nexload-sdk/payload-operations/*": [
-        "../../packages/payload-operations/src/*/index.ts"
+        "../../../packages/payload-operations/src/*/index.ts"
       ],
       "@nexload-sdk/payload-schema": [
-        "../../packages/payload-schema/src/index.ts"
+        "../../../packages/payload-schema/src/index.ts"
       ],
-      "@nexload-sdk/payment": ["../../packages/payment/src/index.ts"],
-      "@nexload-sdk/payment/payload": ["../../packages/payment/src/payload/index.ts"],
-      "@nexload-sdk/payment/server": ["../../packages/payment/src/server/index.ts"],
-      "@nexload-sdk/payment/server/adapters": ["../../packages/payment/src/server/adapters/index.ts"],
-      "@nexload-sdk/payment/testing": ["../../packages/payment/src/testing/index.ts"],
-      "@nexload-sdk/seal": ["../../packages/seal/src/index.ts"],
-      "@nexload-sdk/seal/open": ["../../packages/seal/src/open/index.ts"],
-      "@nexload-sdk/seal/payload": ["../../packages/seal/src/payload/index.ts"],
-      "@nexload-sdk/sms": ["../../packages/sms/src/index.ts"],
-      "@nexload-sdk/sms/payload": ["../../packages/sms/src/payload/index.ts"],
-      "@nexload-sdk/sms/server": ["../../packages/sms/src/server/index.ts"],
-      "@nexload-sdk/sms/server/adapters": ["../../packages/sms/src/server/adapters/index.ts"],
-      "@nexload-sdk/sms/testing": ["../../packages/sms/src/testing/index.ts"]
+      "@nexload-sdk/payment": ["../../../packages/payment/src/index.ts"],
+      "@nexload-sdk/payment/payload": ["../../../packages/payment/src/payload/index.ts"],
+      "@nexload-sdk/payment/server": ["../../../packages/payment/src/server/index.ts"],
+      "@nexload-sdk/payment/server/adapters": ["../../../packages/payment/src/server/adapters/index.ts"],
+      "@nexload-sdk/payment/testing": ["../../../packages/payment/src/testing/index.ts"],
+      "@nexload-sdk/seal": ["../../../packages/seal/src/index.ts"],
+      "@nexload-sdk/seal/open": ["../../../packages/seal/src/open/index.ts"],
+      "@nexload-sdk/seal/payload": ["../../../packages/seal/src/payload/index.ts"],
+      "@nexload-sdk/sms": ["../../../packages/sms/src/index.ts"],
+      "@nexload-sdk/sms/payload": ["../../../packages/sms/src/payload/index.ts"],
+      "@nexload-sdk/sms/server": ["../../../packages/sms/src/server/index.ts"],
+      "@nexload-sdk/sms/server/adapters": ["../../../packages/sms/src/server/adapters/index.ts"],
+      "@nexload-sdk/sms/testing": ["../../../packages/sms/src/testing/index.ts"]
     }
   },
   "include": ["*.ts"]

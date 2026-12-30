@@ -5,9 +5,11 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "jsxImportSource": "react",
+    "rootDir": "${configDir}/src",
+    "outDir": "${configDir}/dist",
     "emitDeclarationOnly": true,
     "noEmit": false
   },
-  "include": ["src"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["${configDir}/src"],
+  "exclude": ["${configDir}/node_modules", "${configDir}/dist"]
 }

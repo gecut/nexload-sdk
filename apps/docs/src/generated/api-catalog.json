@@ -6923,7 +6923,7 @@
       {
         "name": "kavenegarAdapter",
         "category": "constants",
-        "signature": "kavenegarAdapter: import(\"@nexload-sdk/sms\").SmsAdapter<import(\"zod\").ZodObject<{ apiKey: import(\"zod\").ZodString; }, import(\"zod\").$strip>, import(\"zod\").ZodObject<{ pattern: import(\"zod\").ZodString; }, import(\"zod\").$strip>>",
+        "signature": "kavenegarAdapter: import(\"@nexload-sdk/sms\").SmsAdapter<import(\"zod\").ZodObject<{ apiKey: import(\"zod\").ZodString; }, import(\"zod/v4/core\").$strip>, import(\"zod\").ZodObject<{ pattern: import(\"zod\").ZodString; }, import(\"zod/v4/core\").$strip>>",
         "description": "Public constant exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/server/adapters/kavenegar.ts",
         "line": 72,
@@ -6947,7 +6947,7 @@
       {
         "name": "melipayamakAdapter",
         "category": "constants",
-        "signature": "melipayamakAdapter: import(\"@nexload-sdk/sms\").SmsAdapter<import(\"zod\").ZodObject<{ username: import(\"zod\").ZodString; password: import(\"zod\").ZodString; }, import(\"zod\").$strip>, import(\"zod\").ZodObject<{ bodyId: import(\"zod\").ZodNumber; args: import(\"zod\").ZodOptional<import(\"zod\").ZodArray<import(\"zod\").ZodString>>; }, import(\"zod\").$strip>>",
+        "signature": "melipayamakAdapter: import(\"@nexload-sdk/sms\").SmsAdapter<import(\"zod\").ZodObject<{ username: import(\"zod\").ZodString; password: import(\"zod\").ZodString; }, import(\"zod/v4/core\").$strip>, import(\"zod\").ZodObject<{ bodyId: import(\"zod\").ZodNumber; args: import(\"zod\").ZodOptional<import(\"zod\").ZodArray<import(\"zod\").ZodString>>; }, import(\"zod/v4/core\").$strip>>",
         "description": "Public constant exported by @nexload-sdk/sms.",
         "source": "packages/sms/src/server/adapters/melipayamak.ts",
         "line": 66,

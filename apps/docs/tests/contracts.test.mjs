@@ -49,6 +49,14 @@ test("canonical Markdown contains every public export", () => {
   assert.ok(symbolCount > 163);
 });
 
+test("signatures name modules that a reader can import", () => {
+  for (const entry of Object.values(apiCatalog)) {
+    for (const symbol of entry.symbols) {
+      assert.doesNotMatch(symbol.signature, /import\(["'][./]/, `${entry.name}: ${symbol.name}`);
+    }
+  }
+});
+
 test("each package exposes all three canonical Markdown topics", () => {
   const topics = [
     "index",

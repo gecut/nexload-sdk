@@ -9,6 +9,6 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "esbuild": "^0.27.2"
+    "esbuild": "^0.28.2"
   }
 }

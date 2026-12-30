@@ -36,6 +36,27 @@ For a React UI library:
 }
 ```
 
+## Paths and TypeScript 6
+
+The presets work with TypeScript 5.9 and 6.0. They need TypeScript 5.5 or later, because `include`, `exclude`, `rootDir` and `outDir` use `${configDir}`: every path belongs to the project that extends the preset.
+
+- `node.json` and `react.json` set `rootDir` to `src` and `outDir` to `dist`. A project that also includes files outside `src` sets its own `rootDir`:
+
+  ```json
+  {
+    "extends": "@nexload-sdk/typescript-config/node.json",
+    "include": ["src", "test"],
+    "compilerOptions": {
+      "noEmit": true,
+      "rootDir": "."
+    }
+  }
+  ```
+
+- `base.json` sets no path. Under TypeScript 6, a project that extends it and writes files sets its own `rootDir`.
+- TypeScript 6 loads no `@types` package on its own. A project that extends `base.json`, `react.json` or `vite.json` and uses `process` or `node:fs` sets `"types": ["node"]`. `node.json` sets it already.
+- Payload looks for `payload.config` upwards from `rootDir`. When it finds none, `payload generate:types` does not end, and a development boot of Payload starts that command. In a test that boots Payload without a config file, set `typescript: { autoGenerate: false }` in the Payload config.
+
 ## Compiler Invariants
 
 - Modern module resolution via `Bundler`

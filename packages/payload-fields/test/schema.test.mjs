@@ -90,7 +90,7 @@ schemaFields.iranMobile({ overrides: { required: false } });
 schemaFields.money({ currency: "IRT", required: false });
 `);
   try {
-    const result = spawnSync('pnpm', ['exec', 'tsc', '--noEmit', '--strict', '--skipLibCheck', '--module', 'ESNext', '--moduleResolution', 'bundler', '--target', 'ES2022', source], { encoding: 'utf8' });
+    const result = spawnSync('pnpm', ['exec', 'tsc', '--ignoreConfig', '--noEmit', '--strict', '--skipLibCheck', '--module', 'ESNext', '--moduleResolution', 'bundler', '--target', 'ES2022', source], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
   } finally {
     rmSync(directory, { recursive: true, force: true });

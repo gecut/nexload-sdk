@@ -398,7 +398,7 @@ Public constant exported by @nexload-sdk/sms.
 ### `kavenegarAdapter`
 
 ```ts
-kavenegarAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<{ apiKey: import("zod").ZodString; }, import("zod").$strip>, import("zod").ZodObject<{ pattern: import("zod").ZodString; }, import("zod").$strip>>
+kavenegarAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<{ apiKey: import("zod").ZodString; }, import("zod/v4/core").$strip>, import("zod").ZodObject<{ pattern: import("zod").ZodString; }, import("zod/v4/core").$strip>>
 ```
 
 **Exported from:** `@nexload-sdk/sms/server/adapters`
@@ -422,7 +422,7 @@ Public constant exported by @nexload-sdk/sms.
 ### `melipayamakAdapter`
 
 ```ts
-melipayamakAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<{ username: import("zod").ZodString; password: import("zod").ZodString; }, import("zod").$strip>, import("zod").ZodObject<{ bodyId: import("zod").ZodNumber; args: import("zod").ZodOptional<import("zod").ZodArray<import("zod").ZodString>>; }, import("zod").$strip>>
+melipayamakAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<{ username: import("zod").ZodString; password: import("zod").ZodString; }, import("zod/v4/core").$strip>, import("zod").ZodObject<{ bodyId: import("zod").ZodNumber; args: import("zod").ZodOptional<import("zod").ZodArray<import("zod").ZodString>>; }, import("zod/v4/core").$strip>>
 ```
 
 **Exported from:** `@nexload-sdk/sms/server/adapters`
