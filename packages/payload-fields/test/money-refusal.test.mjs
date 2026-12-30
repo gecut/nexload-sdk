@@ -46,9 +46,10 @@ test("the plugin never hands Payload a text that it could cut", () => {
     ["\u200e\u2212۱۲۵٬۰۰۰", -125000],
     // A fraction stays a number, so that validation can refuse it.
     ["1,250.50", 1250.5],
+    ["125,000.00", 125000],
     ["", null],
     [" \t ", null],
-    ...["125هزار", "125,000 تومان", "125_000", "125,5", "1234,567", "1,2,3", "1e5", "9007199254740993"].map((text) => [text, UNREADABLE_ENTRY]),
+    ...["125هزار", "125,000 تومان", "125_000", "125,5", "1234,567", "1,2,3", "1e5", "9007199254740993", "9007199254740990.9", "125000.00000000000001", `0.${"0".repeat(400)}1`].map((text) => [text, UNREADABLE_ENTRY]),
   ]) assert.equal(normalize([price()], { price: text }).price, expected, text);
 
   const untouched = { price: 125000, title: "125,5" };
@@ -64,9 +65,63 @@ test("the plugin reads an amount in a block row without its type, which Payload 
   assert.deepEqual(read([block("offer", price()), block("quote", text("note"))], { price: "125,5", note: "125,5" }), { id: "a", price: UNREADABLE_ENTRY, note: "125,5" });
   assert.deepEqual(read([block("offer", { type: "row", fields: [price()] }), block("gift", { type: "tabs", tabs: [{ label: "x", fields: [price()] }] })], { price: "125,000" }), { id: "a", price: 125000 });
   assert.deepEqual(read([block("offer", group(price())), block("gift", group(price()))], { sale: { price: "125,000" } }), { id: "a", sale: { price: 125000 } });
+  assert.deepEqual(read([block("offer", group(price())), block("gift", group(text("note")))], { sale: { price: "125,5", note: "125,5" } }), { id: "a", sale: { price: UNREADABLE_ENTRY, note: "125,5" } });
   // The same name can be plain text in another block, and that text must survive.
   assert.deepEqual(read([block("offer", price()), block("quote", text("price"))], { price: "125,5" }), { id: "a", price: "125,5" });
   assert.deepEqual(read([block("offer", price()), block("quote", text("price"))], { blockType: "offer", price: "125,5" }), { id: "a", blockType: "offer", price: UNREADABLE_ENTRY });
+});
+
+/** Three blocks that hold each other under one name, so each level of a row without a type can be any of them. */
+const recursiveConfig = (...extra) => {
+  const children = { name: "children", type: "blocks", blocks: [], blockReferences: ["section", "columns", "card"] };
+
+  return {
+    blocks: ["section", "columns", "card"].map((slug) => ({ slug, fields: [children, ...slug === "card" ? [price(), ...extra] : []] })),
+    collections: [{ slug: "pages", fields: [children] }],
+  };
+};
+const normalizePage = (config, data) => {
+  const { collections: [pages] } = payloadFieldsPlugin()(config);
+
+  return pages.hooks.beforeOperation.at(-1)({ args: { data }, collection: pages }).data;
+};
+
+test("the plugin reads each row once, however deep rows without a type lie in each other", () => {
+  const depth = 300;
+  let reads = 0;
+  let data = { price: "125,000" };
+
+  for (let level = 0; level < depth; level++) {
+    const children = [data];
+
+    data = Object.defineProperty({}, "children", { enumerable: true, get: () => {
+      reads++;
+      assert.ok(reads <= 5 * depth, "a row is read again for each block that it could be");
+
+      return children;
+    } });
+  }
+  let row = normalizePage(recursiveConfig(), data);
+
+  for (let level = 0; level < depth; level++) [row] = row.children;
+  assert.deepEqual(row, { price: 125000 });
+});
+
+test("a row in a row without a type is read by the blocks that it can be", () => {
+  const text = { name: "price", type: "text" };
+  const read = (config, ...rows) => normalizePage(config, { children: [{ children: rows }] }).children[0].children;
+
+  assert.deepEqual(read(recursiveConfig(), { price: "125,5" }, { blockType: "card", price: "125,000" }, { blockType: "section", price: "125,5" }, { blockType: "gone", price: "125,5" }, null, "125,5"), [
+    { price: UNREADABLE_ENTRY }, { blockType: "card", price: 125000 }, { blockType: "section", price: "125,5" }, { blockType: "gone", price: "125,5" }, null, "125,5",
+  ]);
+
+  // The outer row can be a block with other rows under the same name.
+  const mixed = recursiveConfig();
+
+  mixed.blocks[0] = { slug: "section", fields: [{ name: "children", type: "array", fields: [text] }] };
+  assert.deepEqual(read(mixed, { price: "125,5" }, { blockType: "card", price: "125,5" }), [{ price: "125,5" }, { blockType: "card", price: "125,5" }]);
+  mixed.blocks[0] = { slug: "section", fields: [{ name: "children", type: "json" }] };
+  assert.deepEqual(read(mixed, { price: "125,5" }), [{ price: "125,5" }]);
 });
 
 test("the refusal names the field by a label that is a function", async () => {

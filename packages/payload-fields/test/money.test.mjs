@@ -8,6 +8,8 @@ import { mountAdmin } from './admin-harness.mjs';
 test('string input is normalized server-side', async () => {
   const f = moneyField({ name: 'price', currency: 'IRT' });
   assert.equal(await f.hooks.beforeValidate.at(-1)({ value: '۱۲۳٬۴۵۶' }), 123456);
+  assert.equal(await f.hooks.beforeValidate.at(-1)({ value: '125000.5' }), 125000.5);
+  await assert.rejects(f.hooks.beforeValidate.at(-1)({ value: '125000.00000000000001', data: {}, field: f, path: ['price'], collection: { slug: 'orders', flattenedFields: [f] }, req: { payload: { blocks: {} }, i18n: { language: 'en' } } }), /price/i);
 });
 test('displayCurrency rules', () => {
   assert.throws(() => moneyField({ name: 'p', currency: 'IRT', displayCurrency: 'IRT' }));

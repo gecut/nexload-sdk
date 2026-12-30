@@ -647,7 +647,7 @@ test("money text from a client is stored exactly or refused, in every kind of sa
         };
 
         for (const name of ["price", "fee"]) {
-          for (const text of ["125هزار", "125,000 تومان", "125_000", "125,5", "1234,567", "1,2,3"]) await refused({ title: "new", [name]: text }, name);
+          for (const text of ["125هزار", "125,000 تومان", "125_000", "125,5", "1234,567", "1,2,3", "125000.00000000000001"]) await refused({ title: "new", [name]: text }, name);
           // Without validation a draft keeps the fraction, but never a part of the text.
           if (draft) assert.equal((await save({ [name]: "1,250.50" }, draft))[name], 1250.5);
           else await refused({ title: "new", [name]: "1,250.50" }, name);

@@ -554,7 +554,7 @@ jalaliDateField sets components.Filter, except for timeOnly; an own Filter in ov
 - Create: `.changeset/payload-fields-money.md`, `payload-fields-dates.md`, `payload-fields-slug.md`, `payload-fields-admin.md` (all `"@nexload-sdk/payload-fields": major`), `payload-fields-jalali-lists.md` (`minor`)
 
 - [ ] **Step 1: Write the docs.** Each statement matches `src`. They must say:
-  - money: accepted text and the refusal; the plugin is needed for text from the API, and without it Payload cuts the text; money in blocks of a rich text is not read by the plugin; a fraction can stay in a draft; `null` or the refusal word while somebody types is not finished input, so do not alert before blur;
+  - money: accepted text and the refusal; the plugin is needed for text from the API, and without it Payload cuts the text; money in blocks of a rich text is not read by the plugin; send `blockType` with each block row: without it an amount is read only when every block that has its name uses it as an amount, and Payload can cut the text of any other; a fraction can stay in a draft; `null` or the refusal word while somebody types is not finished input, so do not alert before blur;
   - dates: the table of Task 2; bounds by day, month and instant;
   - slug: `null` instead of `""`; next to the suffix rule: two creates at the same moment can still collide, the unique index refuses one with a `ValidationError` at the slug, retry it;
   - search key: rebuild stored keys after the upgrade of `@nexload-sdk/persian`, once for each locale of a localized key, and only after every writer and every query service runs the new version; the B-tree limit of 2,704 bytes on Postgres (some 1,300 Persian characters), `index: false` and a `pg_trgm` index in place of it;

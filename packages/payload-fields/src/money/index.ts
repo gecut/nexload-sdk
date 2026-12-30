@@ -2,12 +2,11 @@ import type { NumberField, NumberFieldSingleValidation } from "payload";
 
 import { number } from "payload/shared";
 
-import { parseNumber } from "@nexload-sdk/persian/digits";
-
 import type { MoneyCurrency, MoneyDisplayOptions } from "./format-money.js";
 
 import { t } from "../i18n/messages.js";
 import { convertEntry } from "../internal/convert-entry.js";
+import { readAmountText } from "../internal/normalize-money.js";
 import { assertProtected } from "../internal/protect.js";
 import { refuseEntry } from "../internal/refuse-entry.js";
 import { resolveCurrency } from "./format-money.js";
@@ -80,7 +79,7 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
         if (!value.trim()) return null;
 
         // A fraction stays a number, so that validation can refuse it.
-        return parseNumber(value) ?? refuseEntry(args, "money.integer");
+        return readAmountText(value) ?? refuseEntry(args, "money.integer");
       }
       // For the same reason a text without a number arrives here as NaN.
       if (value === undefined || value === null || Number.isFinite(value)) return value;
