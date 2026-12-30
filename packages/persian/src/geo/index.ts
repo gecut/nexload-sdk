@@ -54,9 +54,9 @@ export const IRAN_PROVINCES = [
 ] as const;
 export type ProvinceCode = (typeof IRAN_PROVINCES)[number]["code"];
 export type Province = { code: ProvinceCode; nameFa: string; nameEn: string };
-export const PROVINCE_CODES: readonly ProvinceCode[] = IRAN_PROVINCES.map(
-  (p) => p.code,
-);
+// The mark lets a bundler drop the call, and with it the table, when nothing uses it.
+export const PROVINCE_CODES: readonly ProvinceCode[] =
+  /* @__PURE__ */ IRAN_PROVINCES.map((p) => p.code);
 let provinceLookup: ReadonlyMap<string, Province> | undefined;
 
 /** Built on the first lookup, not at import. It holds two entries per province. */
