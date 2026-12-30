@@ -14,8 +14,8 @@ export type RegisteredCallback = {
 
 /** Runs the callbacks of one Payload instance. Each of its promises resolves, whatever the callback does. */
 export interface CallbackRunner {
-  /** Keeps `work` in the set of running work until it settles. */
-  track(work: Promise<void>): Promise<void>;
+  /** Starts `work` and counts it as running until it settles, also while its first turn runs. */
+  track(work: () => Promise<void>): Promise<void>;
   /** Runs a callback of a commit. Resolves when the commit can go on, which a background callback does not hold up. */
   run(key: AfterCommitKey, callback: RegisteredCallback): Promise<void>;
   /** Starts a callback in the next microtask. */
@@ -65,26 +65,28 @@ async function runSafe(
 }
 
 export function createCallbackRunner(log: AfterCommitLogger): CallbackRunner {
-  // Holds the background callbacks, at most `MAX_BACKGROUND`, and the work of saves that are otherwise complete: one
-  // promise for each commit whose callbacks run and one for each callback that had no transaction to wait for.
-  const running = new Set<Promise<void>>();
+  // Counts the background callbacks, each commit whose callbacks run and each callback that had no transaction to wait
+  // for.
+  let running = 0;
   // One entry for each caller that waits, until its deadline at the latest.
   const waiting = new Set<(isSettled: boolean) => void>();
   let background = 0;
 
-  const track = (work: Promise<void>): Promise<void> => {
-    const tracked = work.finally(() => {
-      running.delete(tracked);
+  const track = async (work: () => Promise<void>): Promise<void> => {
+    // Before the work starts, because its first callback can ask at once whether everything has settled.
+    running += 1;
 
-      if (running.size === 0) {
+    try {
+      await work();
+    } finally {
+      running -= 1;
+
+      if (running === 0) {
         for (const finish of waiting) {
           finish(true);
         }
       }
-    });
-    running.add(tracked);
-
-    return tracked;
+    }
   };
 
   return {
@@ -95,17 +97,16 @@ export function createCallbackRunner(log: AfterCommitLogger): CallbackRunner {
       }
 
       background += 1;
-      void track(
-        runSafe(log, key, callback.fn).finally(() => {
-          background -= 1;
-        }),
-      );
+      void track(async () => {
+        await runSafe(log, key, callback.fn);
+        background -= 1;
+      });
     },
     schedule(key, fn) {
-      void track(Promise.resolve().then(() => runSafe(log, key, fn)));
+      void track(() => Promise.resolve().then(() => runSafe(log, key, fn)));
     },
     settled(timeoutMs) {
-      if (running.size === 0) {
+      if (running === 0) {
         return Promise.resolve(true);
       }
 

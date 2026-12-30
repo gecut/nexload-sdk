@@ -100,7 +100,8 @@ export function runAfterCommit(
 
 /**
  * Waits for the callbacks that have started and for those that they start. Gives true when all of them settled and false
- * when some still run at the deadline. It does not wait for a transaction that has not committed.
+ * when some still run at the deadline. It does not wait for a transaction that has not committed, except that a callback
+ * whose request is still beginning its transaction counts until the transaction has its ID.
  *
  * Call it before `payload.destroy()`. A callback that calls it waits for itself until the deadline.
  */

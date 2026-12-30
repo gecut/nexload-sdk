@@ -118,7 +118,7 @@ export function installAfterCommit(
       throw error;
     }
 
-    await runner.track(flush(id, state));
+    await runner.track(() => flush(id, state));
   };
 
   db.rollbackTransaction = async (incomingId) => {
@@ -231,7 +231,7 @@ export function installAfterCommit(
 
       if (!write.known && isThenable(txId)) {
         // Tracked, because the callback starts right after it when the adapter began no transaction.
-        void runner.track(
+        void runner.track(() =>
           Promise.resolve(txId).then(
             (id) => {
               store(decidingFor(write, id));

@@ -340,6 +340,61 @@ test('flush gives false at the deadline and leaves no timer', async () => {
   assert.equal(timers(), before);
 });
 
+test('flush called before the first await of a callback counts that callback', async () => {
+  for (const options of [undefined, BACKGROUND]) {
+    const { commit, payload, req } = await openRequest();
+    const results = [];
+    const askFirst = (name) => async () => {
+      results.push([name, await flushAfterCommit(payload, { timeoutMs: 10 })]);
+    };
+    runAfterCommit(req, 'a', askFirst('commit'), options);
+    await commit();
+    assert.equal(await flushAfterCommit(payload), true);
+
+    runAfterCommit({ payload }, 'b', askFirst('no transaction'), options);
+    assert.equal(await flushAfterCommit(payload), true);
+
+    assert.deepEqual(results, [
+      ['commit', false],
+      ['no transaction', false],
+    ]);
+  }
+});
+
+test('flush waits for a registration whose transaction is still beginning', async () => {
+  const { commit, id, payload, ran } = await openRequest();
+  const begun = deferred();
+  runAfterCommit({ payload, transactionID: begun.promise }, 'a', () => ran.push('a'));
+
+  assert.equal(await flushAfterCommit(payload, { timeoutMs: 10 }), false);
+  begun.resolve(id);
+
+  assert.equal(await flushAfterCommit(payload), true);
+  assert.deepEqual(ran, []);
+  await commit();
+  assert.deepEqual(ran, ['a']);
+});
+
+test('a background callback that registers after the end of the flush gets its callback run', async () => {
+  const { commit, payload, ran, req } = await openRequest();
+  const work = deferred();
+  const again = Symbol('again');
+  runAfterCommit(
+    req,
+    'a',
+    async () => {
+      await work.promise;
+      runAfterCommit(req, again, () => ran.push('again'));
+    },
+    BACKGROUND,
+  );
+  await commit();
+  work.resolve();
+
+  assert.equal(await flushAfterCommit(payload), true);
+  assert.deepEqual(ran, ['again']);
+});
+
 test('flush does not wait for an open transaction', async () => {
   const { commit, payload, ran, req } = await openRequest();
   runAfterCommit(req, 'a', () => ran.push('a'));
