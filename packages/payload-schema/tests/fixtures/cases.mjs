@@ -31,7 +31,7 @@ function draftTargets(payload) {
       return {
         read: (draft) => payload.findByID({ collection, id, draft }),
         saveDraft: (changes) => payload.update({ collection, id, data: changes, draft: true, autosave: true }),
-        update: (changes) => payload.update({ collection, id, data: changes }),
+        update: (changes, options) => payload.update({ collection, id, data: changes, ...options }),
       };
     },
     banner: async (data) => {
@@ -184,6 +184,22 @@ export async function runSchemaCases({ t, config, payload, generatedTypesPath, i
 
     await payload.update({ collection: "records", id: record.id, data: { deletedAt: null }, trash: true });
     assert.equal((await record.read()).code, "2");
+  });
+
+  await t.test("a published note with an unfinished draft goes to the trash and back, and is not published there", async () => {
+    const note = await draftTargets(payload).notes({ title: "Published", _status: "published" });
+    const restore = (changes) => note.update({ deletedAt: null, ...changes }, { trash: true });
+
+    await note.saveDraft({ code: unfinishedCode });
+    await note.update({ deletedAt: new Date().toISOString() });
+    await assert.rejects(note.read(true), { status: 404 });
+
+    assert.deepEqual(await refusedPaths(restore({ _status: "published" })), ["code"]);
+    await assert.rejects(note.read(true), { status: 404 });
+
+    await restore();
+    assert.equal((await note.read(true)).code, unfinishedCode);
+    assert.deepEqual(await refusedPaths(note.update({ _status: "published" })), ["code"]);
   });
 
   await t.test("a transform with a stable result keeps a stored value in unrelated updates", async () => {

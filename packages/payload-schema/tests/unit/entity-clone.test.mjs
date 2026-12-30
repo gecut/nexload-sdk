@@ -192,3 +192,28 @@ test("reserved and invalid entity field names fail fast", () => {
     (error) => isPayloadSchemaError(error, "INVALID_FIELD_NAME"),
   );
 });
+
+test("a getter of one hook list keeps its hooks before the canonical one", () => {
+  const own = ({ value }) => value;
+  let reads = 0;
+  const hooks = {
+    get beforeValidate() {
+      reads += 1;
+      return [own];
+    },
+    get beforeChange() {
+      reads += 1;
+      return undefined;
+    },
+  };
+  const entity = defineEntity({ name: "HookLists", fields: { title: field.text({ payload: { hooks } }) } });
+  const compiled = payloadFields(entity).field("title").hooks;
+
+  assert.equal(reads, 0);
+  const { beforeChange, beforeValidate } = compiled;
+
+  assert.equal(reads, 2);
+  assert.equal(beforeValidate.length, 2);
+  assert.equal(beforeValidate[0], own);
+  assert.equal(beforeChange.length, 1);
+});
