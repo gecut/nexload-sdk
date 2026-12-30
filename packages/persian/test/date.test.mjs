@@ -9,6 +9,7 @@ import {
   parseJalaliDate,
   startOfJalaliMonth,
   startOfJalaliYear,
+  toJalali,
   toValidDate,
 } from "../dist/date/index.js";
 
@@ -78,4 +79,17 @@ test("ISO wall dates and offset variants", () => {
   assert.equal(toValidDate("2025-03-20T21:00:00+2460"), null);
   for (const year of ["1", "12", "123", "12345"]) assert.equal(parseJalaliDate(`${year}/01/01`), null);
   assert.ok(parseJalaliDate("0001/01/01"));
+});
+test("text that is not ISO shaped is no date", () => {
+  for (const text of [
+    "5", "2025", "2025-09", "2025-9-24", "abc 7", "1404/07/02", "2025/09/24", "Wed, 24 Sep 2025 10:30:05 GMT", "Sep 24, 2025",
+    " 2025-09-24", "2025-09-24\n", "", "+002025-09-24T00:00:00Z", "-000001-01-01T00:00:00Z",
+  ]) {
+    assert.equal(toValidDate(text), null, text);
+    assert.equal(formatJalali(text), null, text);
+    assert.throws(() => toJalali(text), RangeError, text);
+  }
+  assert.equal(toValidDate(5)?.getTime(), 5);
+  assert.equal(toValidDate(new Date("2025-09-24T10:30:05Z"))?.toISOString(), "2025-09-24T10:30:05.000Z");
+  for (const value of [Number.NaN, Infinity, 8.64e15 + 1, new Date(Number.NaN)]) assert.equal(toValidDate(value), null);
 });

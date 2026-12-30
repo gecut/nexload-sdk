@@ -1,4 +1,5 @@
-import { z } from "zod";
+// A namespace import: esbuild cannot shake the `z` object and would keep all of Zod.
+import * as z from "zod";
 
 import type { Validation } from "../shared/validation.js";
 

@@ -1,20 +1,24 @@
 import {
   type DateInput,
   formatJalali,
+  TEHRAN_TIME_ZONE,
   toValidDate,
   type ZoneOptions,
 } from "../date/index.js";
 import { toPersianDigits } from "../digits/index.js";
+import { wallFormatter } from "../shared/wall-clock.js";
 export function formatRelativeTime(
   date: DateInput | null | undefined,
   options: ZoneOptions & { now?: DateInput; digits?: "persian" | "latin" } = {},
 ): string | null {
-  const value = toValidDate(date, options),
-    now = toValidDate(options.now ?? new Date(), options);
+  const value = toValidDate(date, options);
 
-  try { new Intl.DateTimeFormat("en", { timeZone: options.timeZone }).format(0); } catch { return null; }
+  if (!value) return null;
+  try { wallFormatter(options.timeZone ?? TEHRAN_TIME_ZONE); } catch { return null; }
+  // The only clock read of the package: a caller that must not read it passes `now`.
+  const now = toValidDate(options.now ?? new Date(), options);
 
-  if (!value || !now) return null;
+  if (!now) return null;
   const delta = value.getTime() - now.getTime(),
     elapsed = Math.abs(delta);
 

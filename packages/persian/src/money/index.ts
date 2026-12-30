@@ -1,4 +1,4 @@
-import { formatNumber, parseNumber } from "../digits/index.js";
+import { formatNumber, normalizeNumberText } from "../digits/index.js";
 export type CurrencyUnit = "IRR" | "IRT";
 export type Money = Readonly<{ amount: number; unit: CurrencyUnit }>;
 export type MoneyRounding = "error" | "floor" | "round" | "ceil";
@@ -34,12 +34,12 @@ export function parseMoney(
   input: string | number | null | undefined,
   unit: CurrencyUnit,
 ): Money | null {
-  if (typeof input === "string" && /[.٫]/.test(input.replace(/[٬,\s]/g, ""))) return null;
-  const value = parseNumber(input);
+  const text = normalizeNumberText(input);
 
-  return value !== null && Number.isSafeInteger(value)
-    ? money(value, unit)
-    : null;
+  if (text === null || text.includes(".")) return null;
+  const amount = Number(text);
+
+  return Number.isSafeInteger(amount) ? money(amount, unit) : null;
 }
 export type MoneyFormatOptions = {
   digits?: "persian" | "latin";
@@ -48,14 +48,24 @@ export type MoneyFormatOptions = {
   rounding?: MoneyRounding;
   zeroLabel?: string;
 };
+/**
+ * Writes an amount with its unit. Returns `null` for an invalid amount or unit,
+ * for an unknown `displayUnit`, and when the amount in `displayUnit` is beyond
+ * the safe integers. Throws `RangeError` only for `rounding: "error"` with an
+ * amount that does not divide.
+ */
 export function formatMoney(
   value: Money | null | undefined,
   options: MoneyFormatOptions = {},
 ): string | null {
   if (!value || typeof value !== "object" || !Number.isSafeInteger(value.amount) || !validUnit(value.unit)) return null;
-  const fallback = options.rounding === undefined && value.unit === "IRR" && options.displayUnit === "IRT" && value.amount % 10 !== 0;
-  const v = options.displayUnit && !fallback
-    ? convertMoney(value, options.displayUnit, { rounding: options.rounding })
+  const { displayUnit } = options;
+
+  if (displayUnit && !validUnit(displayUnit)) return null;
+  if (value.unit === "IRT" && displayUnit === "IRR" && !Number.isSafeInteger(value.amount * 10)) return null;
+  const fallback = options.rounding === undefined && value.unit === "IRR" && displayUnit === "IRT" && value.amount % 10 !== 0;
+  const v = displayUnit && !fallback
+    ? convertMoney(value, displayUnit, { rounding: options.rounding })
     : value;
 
   if (v.amount === 0 && options.zeroLabel !== undefined)

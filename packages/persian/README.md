@@ -80,13 +80,41 @@ if (result.ok) {
 ### Digits and numbers
 
 ```ts
-import { formatNumber, parseNumber } from "@nexload-sdk/persian/digits";
+import { formatNumber, normalizeNumberText, parseNumber } from "@nexload-sdk/persian/digits";
 
 const amount = parseNumber("۱۲٬۳۴۵"); // 12345
 const display = formatNumber(amount); // "۱۲٬۳۴۵"
+const text = normalizeNumberText("۱٬۲۳۴٫۵۰"); // "1234.50"
+const minutes = formatNumber(5, { minimumIntegerDigits: 2 }); // "۰۵"
+const forMachines = formatNumber(-1234, { digits: "latin", grouping: false }); // "-1234"
 ```
 
-`formatNumber` accepts finite numbers with absolute value below `1e21`; strings are parsed via `parseNumber`. Invalid input throws `RangeError`.
+`parseNumber`, `normalizeNumberText` and `parseMoney` read the text of one number by the same rules:
+
+| Part | Accepted |
+| --- | --- |
+| Digits | Persian, Arabic-Indic and ASCII |
+| Sign | None, or one of `-`, `−` (U+2212) and `–` (U+2013) before the digits. `+` is refused |
+| Group separator | `٬`, `,`, `،` or one space character, also a no-break or a thin space. They can be mixed |
+| Groups | The first has one to three digits and does not start with `0`. Each later group has exactly three |
+| Decimal point | `.` or `٫`, once, with a digit on both sides |
+| Ignored | Invisible marks, and whitespace around the text and after the sign |
+
+All other text gives `null`:
+
+```ts
+parseNumber("1,250"); // 1250, never 1.25
+parseNumber("125,5"); // null: a comma is no decimal point
+parseNumber("0,125"); // null
+parseNumber("125,00"); // null: the last group is not finished
+parseNumber("125\n300"); // null: a tab or a line break separates two numbers
+```
+
+An input that parses on each key gets `null` while the person is still typing `125,000`. Keep the raw text in the input and treat `null` as "not finished": show the error when the field loses focus or the person submits, and block the save while the text gives `null`. Never save the last good value in its place: for `125,5` that is 125, for `125,0000` it is 125000. An empty text gives `null` too, so check for it first when the field is optional.
+
+`parseNumber` returns a `number` and gives `null` beyond the safe integers. `normalizeNumberText` returns the text itself, `-?\d+(\.\d+)?` in ASCII with every written digit. Use it for a decimal library, a `bigint` or a `numeric` column.
+
+`formatNumber` accepts finite numbers with absolute value below `1e21`; strings are parsed via `parseNumber`. Invalid input throws `RangeError`. A negative Persian number starts with U+200E and `−` (U+2212), so that the sign stays on the left of the digits in right-to-left text; `parseNumber` reads it back. A number that is shown as zero has no sign. Pass `digits: "latin"` for text that a machine reads, such as a file, a URL or an API field: it uses `-`, `,` and `.`.
 
 ### Text normalization, search, and slugs
 
@@ -108,6 +136,24 @@ const escaped = escapeLikePattern("50%_off"); // "50\\%\\_off"
 const slug = slugify("کتاب فارسی"); // "کتاب-فارسی"
 ```
 
+`toSearchKey`, `toSearchQuery` and `toSearchIndexText` give one key for the spellings that people use for the same word. Do not show a key to a person. `normalizePersianText` and `slugify` keep these letters.
+
+| Letter | In the key | Example |
+| --- | --- | --- |
+| `أ`, `إ`, `ٱ`, `آ` | `ا` | `آینه` and `اینه` |
+| `ؤ` | `و` | `مؤسسه` and `موسسه` |
+| `ئ` | `ی` | `پائیز` and `پاییز` |
+| `ۀ`, `ة` | `ه` | `خانۀ` and `خانه` |
+| `ـ` (kashida) | removed | `سـلام` and `سلام` |
+
+`زكاة` and `زکات` keep different keys, because `ة` becomes `ه`, its usual reading in Persian names.
+
+**Rebuild stored keys** when you upgrade from version 1. An old key holds the old letters, so until it is rebuilt a query with one of these letters can miss its row.
+
+1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
+2. Save or recompute every stored key in bounded batches that can restart. Do the same for an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
+3. Check that no old key is left: each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
+
 `toSearchQuery` escapes `\`, `%`, and `_` with `\`, which matches literally in PostgreSQL `ILIKE` queries (where `\` is the default `ESCAPE` character). SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only. On SQLite, a query containing `%`, `_` or `\` will not match when escaped; SQLite users pass `{ escape: false }` (those characters then act as wildcards). `maxTokens` must be a positive integer, otherwise `toSearchQuery` throws a `TypeError`.
 
 ```ts
@@ -118,13 +164,16 @@ toSearchQuery("100%", { escape: false }); // "100%"
 
 ```ts
 import { toE164Mobile, validateIranMobile } from "@nexload-sdk/persian/mobile";
-import { normalizePostalCode, validateNationalCode } from "@nexload-sdk/persian/identity";
+import { normalizeIranLandline, normalizePostalCode, validateNationalCode } from "@nexload-sdk/persian/identity";
 
 const mobile = validateIranMobile("۰۹۱۲۳۴۵۶۷۸۹"); // { ok: true, value: "09123456789" }
 const e164 = toE164Mobile("۰۹۱۲۳۴۵۶۷۸۹"); // "+989123456789"
 const nationalCode = validateNationalCode("۰۰۸۴۵۷۵۹۴۸");
 const postalCode = normalizePostalCode("۱۲۳۴۵۶۷۸۹۰");
+const landline = normalizeIranLandline("+98 (21) 8888-8888"); // "02188888888"
 ```
+
+A landline can have spaces, hyphens, dots and round brackets, and the prefix `0`, `+98`, `0098` or a bare `98`. The area code is required.
 
 ### Bank cards and Sheba
 
@@ -151,7 +200,7 @@ const label = formatMoney(price, { displayUnit: "IRT" });
 const parsed = parseMoney("۱۲٬۵۰۰", "IRR");
 ```
 
-Amounts are safe integers with explicit units: 10 IRR = 1 IRT. `formatMoney` returns `null` for an invalid amount or unit.
+Amounts are safe integers with explicit units: 10 IRR = 1 IRT. `parseMoney` reads text by the [rules of `parseNumber`](#digits-and-numbers). `formatMoney` returns `null` for an invalid amount or unit, for an unknown `displayUnit`, and when the amount in `displayUnit` is beyond the safe integers.
 
 ### Jalali dates and relative time
 
@@ -169,7 +218,31 @@ const relative = formatRelativeTime("2024-03-20T12:00:00+03:30", {
 });
 ```
 
+Text is a date only in full ISO form: a four-digit year, a two-digit month and day, and no space around the text, such as `2024-03-20` or `2024-03-20T12:00:00+03:30`. `2024-03`, `2024-3-20` and `2024-03-20` after a space are no dates. `toValidDate`, `formatJalali` and `formatRelativeTime` return `null` for all other text; `toJalali` and the start and end functions throw `RangeError`. For another form, parse the text yourself and pass a `Date`: `parseJalaliDate("1404/07/02")` for Jalali text, `new Date(text)` for a format that you know, such as an HTTP date.
+
 Under 45 seconds returns `همین حالا`. Counts are at least one, so 45–59 seconds displays one minute. At 7 days or more, the label falls back to `formatJalali`.
+
+#### Relative time in Next.js
+
+A relative time depends on the time of the visit. With Cache Components, choose where that time comes from:
+
+- **At request time:** wait for the request, then pass `now`. Render the component inside `<Suspense>`.
+
+  ```tsx
+  import { connection } from "next/server";
+  import { formatRelativeTime } from "@nexload-sdk/persian/relative";
+
+  export async function PostedAt({ date }: { date: string }) {
+    await connection();
+
+    return <time dateTime={date}>{formatRelativeTime(date, { now: new Date() })}</time>;
+  }
+  ```
+
+- **From a cached value:** read the time in a function with `"use cache"` and pass it as `now`. The label is then as old as the cache entry.
+- **In the browser:** set the label in an effect of a Client Component, and render fixed text before that, such as `formatJalali(date)`. The server and the browser then render the same text first.
+
+A Client Component that calls `formatRelativeTime(date)` while it renders needs `<Suspense>` around it, because Next.js prerenders it too. The server can also render it at request time, and the browser reads its own clock again at hydration. If the label changed in between, for example from 5 to 6 minutes, React reports a text mismatch. Pass `now` from the server as a prop, or use the effect.
 
 ### Provinces and Zod schemas
 
@@ -181,6 +254,10 @@ const tehran = findProvince("تهران");
 const mobile = iranMobileSchema({ format: "e164" }).safeParse("۰۹۱۲۳۴۵۶۷۸۹");
 const price = moneySchema("IRT").safeParse(1250);
 ```
+
+`findProvince` compares search keys, so `اذربایجان شرقی` finds `آذربایجان شرقی`.
+
+This package imports Zod as a namespace, so that a bundler keeps only the parts in use. If you bundle with esbuild, write `import * as z from "zod"` in your own code too: one `import { z } from "zod"` keeps all of Zod.
 
 ### Canonical forms and validation errors
 
@@ -224,7 +301,7 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 | Subpath | Key exports | Summary |
 | --- | --- | --- |
 | `@nexload-sdk/persian` | All non-Zod exports + `Validation`, `InputValue`, `toInputString` | Full core bundle |
-| `@nexload-sdk/persian/digits` | `toEnglishDigits`, `toPersianDigits`, `parseNumber`, `formatNumber`, `NumberFormatOptions` | Digit conversion and number formatting |
+| `@nexload-sdk/persian/digits` | `toEnglishDigits`, `toPersianDigits`, `normalizeNumberText`, `parseNumber`, `formatNumber`, `NumberFormatOptions` | Digit conversion, number parsing and formatting |
 | `@nexload-sdk/persian/text` | `normalizePersianLetters`, `stripInvisible`, `removeDiacritics`, `normalizePersianText`, `toSearchKey`, `escapeLikePattern`, `toSearchQuery`, `toSearchIndexText`, `slugify` | Text cleanup, search keys/queries, and Unicode slugs |
 | `@nexload-sdk/persian/mobile` | `validateIranMobile`, `normalizeIranMobile`, `isValidIranMobile`, `toE164Mobile`, `formatIranMobile`, `MOBILE_ERROR_MESSAGES_FA` | Iranian mobile validation and formatting |
 | `@nexload-sdk/persian/identity` | `validateNationalCode`, `normalizeNationalCode`, `isValidNationalCode`, `validateLegalId`, `normalizeLegalId`, `isValidLegalId`, `validatePostalCode`, `normalizePostalCode`, `isValidPostalCode`, `validateIranLandline`, `normalizeIranLandline`, `isValidIranLandline`, error message constants | National code, legal ID, postal code, and landline utilities |
@@ -243,7 +320,8 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 | --- | --- | --- | --- | --- |
 | `formatNumber` | `digits` | `"persian" \| "latin"` | `"persian"` | Output digit script |
 | `formatNumber` | `grouping` | `boolean` | `true` | Enables thousands separators |
-| `formatNumber` | `fractionDigits` | `number` | `undefined` | Fixed decimal places |
+| `formatNumber` | `fractionDigits` | `number` | `undefined` | Fixed decimal places, 0 to 100 |
+| `formatNumber` | `minimumIntegerDigits` | `number` | `1` | Shortest integer part, an integer from 1 to 21; zeros fill it from the left, before grouping. `parseNumber` refuses a group after a leading zero, so set `grouping: false` when a number padded beyond three digits is read back |
 | `normalizePersianText` | `digits` | `"keep" \| "latin" \| "persian"` | `"keep"` | Controls digit normalization |
 | `formatJalali` | `timeZone` | `string` | `"Asia/Tehran"` | IANA zone for wall-time formatting |
 | `formatJalali` | `format` | `"short" \| "medium" \| "long" \| "full"` | `"medium"` | Preset format style |
@@ -255,6 +333,8 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 - **Node.js:** `>=22.12.0`.
 - **Bun, Edge, and Browser:** Supported; `sideEffects: false` enables tree-shaking.
 - **Intl dependency:** Timezone conversion in `./date` and `./relative` requires `Intl` timezone data in the host runtime.
+- **Memory:** The package keeps `Intl` formatters for at most 50 time zones and 101 fraction lengths. An unknown time zone is not kept, so many different zone names from requests cannot fill the memory.
+- **Clock:** Only `formatRelativeTime` without `now` reads the clock.
 
 ## Caveats
 
@@ -263,6 +343,9 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 
 > [!WARNING]
 > `parseMoney` rejects decimal strings (including `.0`) and unsafe integers. When `displayUnit` conversion in `formatMoney` is not divisible, `formatMoney` keeps the source unit unless a rounding mode is supplied; `convertMoney` throws `RangeError` without rounding.
+
+> [!WARNING]
+> `formatRelativeTime` without `now` reads the clock. In a Next.js application with Cache Components, `next build` stops with an "unstable value" error when a prerendered component does this, also in a Client Component without a `<Suspense>` parent. See [Relative time in Next.js](#relative-time-in-nextjs).
 
 > [!NOTE]
 > `parseJalaliDate` accepts `yyyy/mm/dd` or `yyyy-mm-dd` Jalali dates with a four-digit year, plus an optional `time` (`HH:MM`, default `12:00`) in `options.timeZone` (`Asia/Tehran` by default).
