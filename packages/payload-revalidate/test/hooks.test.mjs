@@ -3,11 +3,12 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
-import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
 import { createRevalidator } from "../dist/index.js";
+import { createRevalidatorWith } from "../dist/revalidator.js";
 import { createTestRevalidator } from "../dist/testing.js";
-import { makeReq } from "./fake-request.mjs";
+import { advance } from "./clock.mjs";
+import { makeCommitAwarePayload, makeReq } from "./fake-request.mjs";
 
 test("no transaction flushes on microtask", async () => {
   const { logger } = createTestLogger();
@@ -162,7 +163,24 @@ test("two reqs produce two separate batches", async () => {
   ]);
 });
 
-test("wait cap drops batch after ~5000ms when transaction stays open", async () => {
+/** Runs `flush()` on the mock clock, checks that it still waits after 4,999 ms, and gives the time it took. */
+async function timeFlush(t, revalidator) {
+  const start = Date.now();
+  let elapsed;
+
+  void revalidator.flush().then(() => {
+    elapsed = Date.now() - start;
+  });
+  await advance(t, 4999);
+  assert.equal(elapsed, undefined);
+  await advance(t, 1);
+  assert.equal(elapsed, 5000);
+
+  return elapsed;
+}
+
+test("wait cap drops batch after ~5000ms when transaction stays open", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { logger, entries } = createTestLogger();
   const { revalidator, calls } = createTestRevalidator({ logger });
   const { afterChange } = revalidator.hooks("products", {
@@ -178,15 +196,20 @@ test("wait cap drops batch after ~5000ms when transaction stays open", async () 
     collection: { slug: "products" },
   });
 
-  const start = Date.now();
-  await revalidator.flush();
-  const elapsed = Date.now() - start;
+  const elapsed = await timeFlush(t, revalidator);
 
   assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
   assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
   assert.equal(calls.length, 0);
   assert.ok(entries.some((e) => e.event === "revalidate.flush.timeout"));
   assert.ok(!entries.some((e) => e.event === "revalidate.batch.dropped"));
+
+  await advance(t, 10);
+  assert.equal(
+    entries.filter((e) => e.event === "revalidate.batch.dropped").length,
+    1,
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("promise transactionID then resolved id merges into one entry", async () => {
@@ -472,41 +495,24 @@ test("F1: replacing req.transactionID starts a new batch without merging", async
   assert.deepEqual(calls[1], { tags: ["p:b"], paths: [] });
 });
 
-test("F2: flush() bounds unawaited send() by the 5000ms wait cap", async () => {
-  const server = http.createServer(() => {
-    // Intentionally never respond.
-  });
-
-  await new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const { port } = server.address();
+test("F2: flush() bounds unawaited send() by the 5000ms wait cap", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { logger, entries } = createTestLogger();
-  const revalidator = createRevalidator({
-    url: `http://127.0.0.1:${port}`,
-    timeoutMs: 20000,
-    retries: 0,
-    logger,
-  });
+  const revalidator = createRevalidatorWith(
+    { url: "http://test.invalid", logger },
+    () => new Promise(() => {}),
+  );
 
-  try {
-    void revalidator.send({ tags: ["products"] }).catch(() => {});
+  void revalidator.send({ tags: ["products"] }).catch(() => {});
 
-    const start = Date.now();
-    await revalidator.flush();
-    const elapsed = Date.now() - start;
+  const elapsed = await timeFlush(t, revalidator);
 
-    assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
-    assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
-    assert.ok(
-      entries.some((entry) => entry.level === "warn"),
-      "Expected a warn log entry on flush timeout",
-    );
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((resolve) => server.close(resolve));
-  }
+  assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
+  assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
+  assert.deepEqual(
+    entries.filter(({ level }) => level === "warn").map(({ event }) => event),
+    ["revalidate.flush.timeout"],
+  );
 });
 
 test("K1: hook batch logs failed chunk and flushes remaining chunks", async () => {
@@ -686,22 +692,6 @@ test("M1: merging collection hook and global hook drops collection, global, and 
   assert.equal("global" in flushed, false);
   assert.equal("id" in flushed, false);
 });
-
-async function makeCommitAwarePayload() {
-  const payload = {
-    config: { localization: false },
-    db: {
-      findOne: async () => null,
-      findGlobal: async () => null,
-      commitTransaction: async () => {},
-      rollbackTransaction: async () => {},
-    },
-  };
-
-  await afterCommitPlugin()({}).onInit(payload);
-
-  return payload;
-}
 
 async function setupCommitAware() {
   const payload = await makeCommitAwarePayload();

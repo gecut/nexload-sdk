@@ -284,6 +284,33 @@ async function runCases(
     assert.equal("expire" in server.requests[0].body, false);
   });
 
+  // Without the plugin there is one batch per request object.
+  if (commitAware) {
+    await t.test("the requests of one transaction send one request", async () => {
+      await revalidator.flush();
+      server.reset();
+      const req = await createLocalReq({}, payload);
+      assert.equal(await initTransaction(req), true);
+
+      for (const slug of ["shared-1", "shared-2"]) {
+        const own = await createLocalReq({}, payload);
+        own.transactionID = req.transactionID;
+        await payload.create({
+          collection: "products",
+          data: { title: slug, slug, _status: "published" },
+          req: own,
+        });
+      }
+      await commitTransaction(req);
+      await revalidator.flush();
+
+      assert.deepEqual(
+        server.requests.map(({ body }) => body),
+        [{ tags: ["p:shared-1", "p:shared-2"], paths: [] }],
+      );
+    });
+  }
+
   await t.test("rename sends old and new tags", async () => {
     const doc = await payload.create({
       collection: "products",

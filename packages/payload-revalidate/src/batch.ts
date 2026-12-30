@@ -1,10 +1,13 @@
 import type { PayloadRequest } from "payload";
 
+import { setImmediate } from "node:timers/promises";
+
 import type { Logger } from "@nexload-sdk/logger";
 
 import {
   isAfterCommitInstalled,
   runAfterCommit,
+  transactionValue,
 } from "@nexload-sdk/payload-hooks";
 
 import type { TargetSet } from "./target-set.js";
@@ -40,8 +43,6 @@ function isSameTransaction(entry: BatchEntry, currentTxId: unknown): boolean {
 
 const POLL_INTERVAL_MS = 10;
 
-let batcherSequence = 0;
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -56,7 +57,11 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 }
 
 /**
- * Creates a per-request batcher that waits for Payload transactions to settle before sending.
+ * Creates a batcher that collects targets while a transaction is open and sends them after it has ended.
+ *
+ * With `afterCommitPlugin()` there is one batch per transaction, sent after its commit and never after a rollback.
+ * Without it, or without a transaction, there is one batch per request object, sent when Payload clears the
+ * `transactionID` of that object, and dropped when that takes longer than `waitCapMs`.
  */
 export function createBatcher(options: {
   transport: Transport;
@@ -67,81 +72,81 @@ export function createBatcher(options: {
   flush(deadline?: number): Promise<void>;
 } {
   const { transport, logger, waitCapMs } = options;
+  // A symbol, so two batchers never share a batch, also when they come from two copies of this package.
+  const BATCH = Symbol("@nexload-sdk/payload-revalidate/batch");
   const entriesByReq = new WeakMap<PayloadRequest, BatchEntry>();
   const pendingEntries = new Set<BatchEntry>();
   const inFlightSends = new Set<Promise<void>>();
-  const batcherId = ++batcherSequence;
-  let entrySequence = 0;
 
-  async function doFlush(entry: BatchEntry): Promise<void> {
+  async function sendTargets(targets: TargetSet): Promise<void> {
+    const { meta } = targets;
+    const wireBatch = toWireBatch(targets);
+    let failedChunks = 0;
+    let firstError: unknown;
+
+    for (const chunk of chunkBatch(wireBatch)) {
+      try {
+        await transport(chunk, meta);
+      } catch (err) {
+        failedChunks += 1;
+        firstError ??= err;
+      }
+    }
+
+    const fields = {
+      event: "revalidate.batch.flushed",
+      ...meta,
+      tagCount: wireBatch.tags.length,
+      pathCount: wireBatch.paths.length,
+    };
+
+    if (failedChunks === 0) {
+      logger.info({ ...fields, outcome: "ok" }, "revalidate.batch.flushed");
+    } else {
+      logger.error(
+        { ...fields, outcome: "failed", err: firstError },
+        "revalidate.batch.flushed",
+      );
+    }
+  }
+
+  /** Begins to send and returns at once, so that a commit does not wait for HTTP. `flush()` waits for the send. */
+  function start(targets: TargetSet): void {
+    // sendTargets catches the errors of the transport itself, so this one is unexpected.
+    const send = sendTargets(targets).catch((err: unknown) => {
+      logger.error(
+        {
+          event: "revalidate.batch.flushed",
+          ...targets.meta,
+          outcome: "failed",
+          err,
+        },
+        "revalidate.batch.flushed",
+      );
+    });
+    const cleanup = () => {
+      inFlightSends.delete(send);
+    };
+
+    inFlightSends.add(send);
+    send.then(cleanup, cleanup);
+  }
+
+  function forgetEntry(entry: BatchEntry): void {
     if (entriesByReq.get(entry.req) === entry) {
       entriesByReq.delete(entry.req);
     }
 
     pendingEntries.delete(entry);
+  }
 
-    const { meta } = entry.targets;
-    const wireBatch = toWireBatch(entry.targets);
-
-    if (wireBatch.tags.length === 0 && wireBatch.paths.length === 0) {
-      return;
-    }
-
-    const chunks = chunkBatch(wireBatch);
-    const sendPromise = (async () => {
-      let failedChunks = 0;
-      let firstError: unknown;
-
-      for (const chunk of chunks) {
-        try {
-          await transport(chunk, meta);
-        } catch (err) {
-          failedChunks += 1;
-          firstError ??= err;
-        }
-      }
-
-      if (failedChunks === 0) {
-        logger.info(
-          {
-            event: "revalidate.batch.flushed",
-            ...meta,
-            tagCount: wireBatch.tags.length,
-            pathCount: wireBatch.paths.length,
-            outcome: "ok",
-          },
-          "revalidate.batch.flushed",
-        );
-      } else {
-        logger.error(
-          {
-            event: "revalidate.batch.flushed",
-            ...meta,
-            tagCount: wireBatch.tags.length,
-            pathCount: wireBatch.paths.length,
-            outcome: "failed",
-            err: firstError,
-          },
-          "revalidate.batch.flushed",
-        );
-      }
-    })();
-
-    inFlightSends.add(sendPromise);
-    const cleanup = () => {
-      inFlightSends.delete(sendPromise);
-    };
-
-    sendPromise.then(cleanup, cleanup);
-    await sendPromise;
+  function sendEntry(entry: BatchEntry): void {
+    forgetEntry(entry);
+    start(entry.targets);
   }
 
   function dropEntry(entry: BatchEntry): void {
-    if (entriesByReq.get(entry.req) === entry) {
-      entriesByReq.delete(entry.req);
-    }
-
-    pendingEntries.delete(entry);
+    forgetEntry(entry);
     logger.warn(
       {
         event: "revalidate.batch.dropped",
@@ -161,30 +166,24 @@ export function createBatcher(options: {
       await new Promise<void>((resolve) => {
         queueMicrotask(resolve);
       });
-      await doFlush(entry);
+      sendEntry(entry);
 
       return;
     }
 
+    // The entry is dropped after the deadline and not at it, so a flush() with the same deadline ends first and gives its
+    // own warning.
     const deadline = Date.now() + waitCapMs;
     let resolvedId: unknown = t0;
 
     if (isPromiseLike(t0)) {
-      const remaining = deadline - Date.now();
-
-      if (remaining <= 0) {
-        dropEntry(entry);
-
-        return;
-      }
-
       const TIMEOUT = Symbol("timeout");
       let timer: ReturnType<typeof setTimeout> | undefined;
 
       const timeoutPromise = new Promise<typeof TIMEOUT>((resolve) => {
         timer = setTimeout(() => {
           resolve(TIMEOUT);
-        }, remaining);
+        }, waitCapMs + POLL_INTERVAL_MS);
       });
 
       try {
@@ -203,7 +202,7 @@ export function createBatcher(options: {
         entry.resolvedTransactionId = resolvedId;
       } catch {
         // Rejected transactionID promise: treat as cleared and flush immediately.
-        await doFlush(entry);
+        sendEntry(entry);
 
         return;
       } finally {
@@ -216,7 +215,7 @@ export function createBatcher(options: {
         await new Promise<void>((resolve) => {
           queueMicrotask(resolve);
         });
-        await doFlush(entry);
+        sendEntry(entry);
 
         return;
       }
@@ -226,7 +225,7 @@ export function createBatcher(options: {
       entry.req.transactionID === t0 ||
       entry.req.transactionID === resolvedId
     ) {
-      if (Date.now() >= deadline) {
+      if (Date.now() > deadline) {
         dropEntry(entry);
 
         return;
@@ -235,11 +234,58 @@ export function createBatcher(options: {
       await sleep(POLL_INTERVAL_MS);
     }
 
-    await doFlush(entry);
+    sendEntry(entry);
+  }
+
+  /** Needs `afterCommitPlugin()`. */
+  function addToTransaction(
+    req: PayloadRequest,
+    batch: WireBatch,
+    meta: BatchMeta,
+  ): void {
+    const shared = transactionValue(req, BATCH, () =>
+      createTargetSet({ tags: [], paths: [] }, meta),
+    );
+
+    if (shared) {
+      mergeTargets(shared, batch, meta);
+      runAfterCommit(req, BATCH, () => start(shared));
+
+      return;
+    }
+
+    // There is no open transaction to share a batch: its COMMIT was sent already, or it is still beginning. A symbol of
+    // its own, because a callback under a key that has started does not run again.
+    const targets = createTargetSet(batch, meta);
+    let isStarted = false;
+    const startOnce = (): void => {
+      if (!isStarted) {
+        isStarted = true;
+        start(targets);
+      }
+    };
+
+    // runAfterCommit discards the callback without a trace when a thenable transactionID rejects. Match the polling
+    // path, which treats a rejected ID as cleared and sends immediately.
+    if (isPromiseLike(req.transactionID)) {
+      Promise.resolve(req.transactionID).then(undefined, startOnce);
+    }
+
+    runAfterCommit(
+      req,
+      Symbol("@nexload-sdk/payload-revalidate/late"),
+      startOnce,
+    );
   }
 
   return {
     add(req: PayloadRequest, batch: WireBatch, meta: BatchMeta): void {
+      if (req.transactionID && isAfterCommitInstalled(req.payload)) {
+        addToTransaction(req, batch, meta);
+
+        return;
+      }
+
       const existing = entriesByReq.get(req);
 
       if (existing && isSameTransaction(existing, req.transactionID)) {
@@ -266,58 +312,15 @@ export function createBatcher(options: {
       }
 
       entriesByReq.set(req, entry);
-
-      if (req.transactionID && isAfterCommitInstalled(req.payload)) {
-        // Commit-aware mode: afterCommitPlugin fires the callback exactly once
-        // after the adapter committed and never after a rollback. The send is
-        // started without awaiting it so the commit does not wait on HTTP;
-        // flush() waits for it through inFlightSends.
-        let sendStarted = false;
-        const sendOnce = (): void => {
-          if (sendStarted) {
-            return;
-          }
-
-          sendStarted = true;
-          // doFlush catches transport failures itself; this handler only
-          // covers an unexpected throw so it cannot become an unhandled
-          // rejection.
-          doFlush(entry).catch((err: unknown) => {
-            logger.error(
-              {
-                event: "revalidate.batch.flushed",
-                ...entry.targets.meta,
-                outcome: "failed",
-                err,
-              },
-              "revalidate.batch.flushed",
-            );
-          });
-        };
-
-        // runAfterCommit discards the callback without a trace when a
-        // thenable transactionID rejects. Match the polling path, which
-        // treats a rejected ID as cleared and sends immediately.
-        if (isPromiseLike(req.transactionID)) {
-          Promise.resolve(req.transactionID).then(undefined, sendOnce);
-        }
-
-        entrySequence += 1;
-        runAfterCommit(
-          req,
-          `payload-revalidate:${batcherId}:${entrySequence}`,
-          sendOnce,
-        );
-
-        return;
-      }
-
       pendingEntries.add(entry);
       entry.waiter = waitForTransactionAndFlush(entry);
     },
 
     async flush(customDeadline?: number): Promise<void> {
       const deadline = customDeadline ?? Date.now() + waitCapMs;
+
+      // A callback that payload-hooks has scheduled, but not started, counts too.
+      await setImmediate();
 
       while (pendingEntries.size > 0 || inFlightSends.size > 0) {
         const remaining = deadline - Date.now();
