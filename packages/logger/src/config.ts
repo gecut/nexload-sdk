@@ -48,13 +48,32 @@ function resolveLevel(): LogLevel {
   return process.env.NODE_ENV === "production" ? "info" : "debug";
 }
 
+/** Runs only the redaction of pino on a record, for values that need it before pino gets the line. */
+function createPathCensor(redact: { paths: string[]; censor: string }): (record: Record<string, unknown>) => void {
+  let censoring: pino.Logger | undefined;
+
+  return (record) => {
+    censoring ??= pino({
+      redact,
+      level: "info",
+      browser: { asObject: true, write: (censored) => { JSON.stringify(censored); } },
+    }, { write() {} });
+    censoring.info(record);
+  };
+}
+
 function buildPinoOptions(options: Partial<LoggerOptions>) {
   const { paths = [], censor = "[REDACTED]", replaceDefaults = false } = options.redact ?? {};
   const customPaths = replaceDefaults ? [...paths] : paths.filter((path) => !DEFAULT_REDACT_PATHS.includes(path));
-  const redactor = createRedactor({ censor, defaults: !replaceDefaults, hasCustomPaths: customPaths.length > 0 });
+  const redact = { paths: customPaths, censor };
+  const redactor = createRedactor({
+    censor,
+    defaults: !replaceDefaults,
+    ...(customPaths.length > 0 ? { censorPaths: createPathCensor(redact) } : {}),
+  });
 
   return {
-    redact: { paths: customPaths, censor },
+    redact,
     serializers: { err: serializeError },
     hooks: { logMethod: createLogMethod(redactor) },
     onChild: redactor.onChild,

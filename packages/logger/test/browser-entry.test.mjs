@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { inspect } from "node:util";
 
 import * as node from "../dist/index.js";
 
@@ -92,6 +93,67 @@ test("browser logger censors default and custom paths and keeps native values", 
       assert.equal(record.service, "edge");
     }
     assert.equal(fields.user.phone, "p");
+  } finally {
+    globalThis[state] = previous;
+  }
+});
+
+test("browser logger prints the result of toJSON, censored by default and custom paths", async (t) => {
+  const write = t.mock.method(console, "info", () => {});
+  const state = Symbol.for("@nexload-sdk/logger/state");
+  const previous = globalThis[state];
+  delete globalThis[state];
+
+  class Customer {
+    id = 1;
+    phone = "s3cret";
+    nationalCode = "s3cret";
+    internal = "notInJson";
+    _data = { zip: "s3cret", city: "c" };
+
+    get address() {
+      return this._data;
+    }
+
+    toJSON() {
+      return { id: this.id, contact: this.phone, code: this.nationalCode, address: { home: this.address }, iban: "i" };
+    }
+  }
+  class Request {
+    _h = { authorization: "s3cret", host: "h" };
+
+    get headers() {
+      return this._h;
+    }
+  }
+
+  try {
+    const { configureLogger, logger } = await importBrowser();
+    const value = new Customer();
+    const fields = { value, req: new Request() };
+    const calls = [() => logger.info(fields, "m"), () => logger.child(fields).info("m")];
+    const print = (redact, call) => {
+      configureLogger({ service: "edge", level: "info", redact, force: true });
+      call();
+
+      return write.mock.calls.at(-1).arguments[0];
+    };
+    const plain = { id: 1, contact: "[REDACTED]", address: { home: { zip: "s3cret", city: "c" } }, code: "s3cret", iban: "i" };
+
+    for (const call of calls) {
+      assert.deepEqual(print(undefined, call).value, plain);
+      assert.deepEqual(print({ paths: ["*.other"] }, call).value, plain);
+
+      for (const zip of ["*.*.zip", "value.address.zip"]) {
+        const record = print({ paths: ["*.nationalCode", "*.iban", zip] }, call);
+        assert.deepEqual(record.value, {
+          id: 1, contact: "[REDACTED]", address: { home: { zip: "[REDACTED]", city: "c" } }, code: "[REDACTED]", iban: "[REDACTED]",
+        });
+        assert.deepEqual({ ...record.req }, { _h: { authorization: "[REDACTED]", host: "h" } });
+        assert.doesNotMatch(inspect(record, { depth: 9, showHidden: true, getters: true }), /s3cret|notInJson/);
+      }
+    }
+    assert.equal(value._data.zip, "s3cret");
   } finally {
     globalThis[state] = previous;
   }

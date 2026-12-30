@@ -108,7 +108,7 @@ Payload creates its own Pino logger using the SDK's redaction, error serializer,
 Pass the options on as a whole. You can add serializers, redaction paths, base fields, or a log formatter, but keep `hooks` and `onChild`: they are part of the redaction.
 
 > [!NOTE]
-> The bindings of the very first child of Payload's logger are censored after they became text, if that logger has not written a line yet. The default keys are censored there too, but a value whose `toJSON` returns `phone` under another name stays readable, and an `Error` writes its own properties. Write one line, or call `payload.logger.child({})` once, before you bind such a value. Loggers from this package do not have this limit.
+> The bindings of the very first child of Payload's logger are censored after they became text, if that logger has not written a line yet. The default keys are censored there too, but a value whose `toJSON` returns `phone` under another name stays readable, and an `Error` writes its own properties. Call `payload.logger.child({})` once before you bind such a value. A first line helps too, but only at an enabled level. Loggers from this package do not have this limit.
 
 ### Log levels
 
@@ -140,6 +140,11 @@ configureLogger({
 ```
 
 Set `replaceDefaults: true` to replace `DEFAULT_REDACT_PATHS`, or `censor` to change the replacement string.
+
+Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and to what it returns.
+
+> [!NOTE]
+> Pino censors your own paths on a copy of the value, and it does not always copy every level. If an exact path and a wildcard path meet in the same value, such as `customer.address.zip` and `customer.*.geo.lat`, it can write the censor into your object, or fail on a frozen one. Use only one of the two forms for a value. The default paths never change your object.
 
 ### Error serialization
 

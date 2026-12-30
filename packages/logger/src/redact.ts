@@ -1,3 +1,8 @@
+import type { Fields as AnyFields } from "./copy.js";
+import type { LoggerPaths, Stringify } from "./custom-paths.js";
+
+import { cloneInstance, isObject, replaceObject, setOwn } from "./copy.js";
+import { findSymbol, hasGetters, pathsOf, readCensored, UNSERIALIZABLE } from "./custom-paths.js";
 import { serializeError } from "./serialize-error.js";
 
 const KEYS = ["password", "token", "secret", "apiKey", "authorization", "cookie", "otp", "phone", "mobile", "merchant"];
@@ -5,7 +10,6 @@ const HEADER_KEYS = ["authorization", "cookie"];
 // `body` is a sensitive key at the top level and in `req`, but not in other values.
 const KEYS_AND_BODY = [...KEYS, "body"];
 const NO_KEYS: string[] = [];
-const UNSERIALIZABLE = "[unable to serialize]";
 
 export const DEFAULT_REDACT_PATHS: readonly string[] = [
   ...KEYS.flatMap((key) => [key, `*.${key}`]),
@@ -18,7 +22,7 @@ type ToJSON = (this: unknown, key: string) => unknown;
 
 /** The parts of a pino instance that the redactor reads. `child` and `setBindings` are public. */
 type PinoInstance = {
-  child(bindings: Fields, options?: { serializers?: Serializers }): PinoInstance;
+  child(bindings: Fields, options?: { serializers?: Serializers; redact?: unknown }): PinoInstance;
   setBindings(bindings: Fields): void;
   [SERIALIZERS]?: Serializers;
   [FORMATTERS]?: { log?: (record: Fields) => Fields };
@@ -31,17 +35,16 @@ export type Redactor = {
   argument(value: unknown): unknown;
   /** The `onChild` option of pino: censors the bindings of the child. */
   onChild(child: object): void;
-  /** Puts the redaction behind the serializers and the log formatter that a caller gave to this pino instance. */
-  adopt(logger: object): void;
+  /**
+   * Runs a call that writes a line of this pino instance. It puts the redaction behind the serializers and the log
+   * formatter that a caller gave to the instance, and the redactor censors the paths of the instance meanwhile.
+   */
+  run(logger: object, call: () => void): void;
 };
 
 // Pino shares these two symbols between all of its versions.
 const SERIALIZERS = Symbol.for("pino.serializers");
 const FORMATTERS = Symbol.for("pino.formatters");
-
-function isObject(value: unknown): value is Fields {
-  return typeof value === "object" && value !== null;
-}
 
 function hasOwnKey(source: object, keys: readonly string[]): boolean {
   for (const key of keys) {
@@ -49,50 +52,6 @@ function hasOwnKey(source: object, keys: readonly string[]): boolean {
   }
 
   return false;
-}
-
-/** Each copy of pino has its own symbols for the internals of a logger. The copies of a process are few. */
-const pinoSymbols = new Map<string, symbol[]>();
-
-function findSymbol(logger: object, description: string): symbol | undefined {
-  const symbols = pinoSymbols.get(description) ?? [];
-  const known = symbols.find((symbol) => symbol in logger);
-
-  if (known) return known;
-
-  for (let owner: object | null = logger; owner; owner = Object.getPrototypeOf(owner) as object | null) {
-    const found = Object.getOwnPropertySymbols(owner).find((symbol) => symbol.description === description);
-
-    if (found) {
-      pinoSymbols.set(description, [...symbols, found]);
-
-      return found;
-    }
-  }
-
-  return undefined;
-}
-
-const pathsInForce = new WeakMap<object, boolean>();
-
-/**
- * Whether pino censors paths for this logger. The options of a child, or options that a caller extended, can have
- * paths that the redactor does not know. Pino keeps a function for each first segment, and always one for messages.
- */
-function hasPaths(logger: object): boolean {
-  const symbol = findSymbol(logger, "pino.stringifiers");
-  const stringifiers = symbol && (logger as Record<symbol, unknown>)[symbol];
-
-  if (!isObject(stringifiers)) return true;
-
-  let result = pathsInForce.get(stringifiers);
-
-  if (result === undefined) {
-    result = Object.keys(stringifiers).length > 0 || Object.getOwnPropertySymbols(stringifiers).length > 1;
-    pathsInForce.set(stringifiers, result);
-  }
-
-  return result;
 }
 
 /** Pino keeps the bindings of a logger as text. */
@@ -126,22 +85,28 @@ function maskInstance(
   children: Iterable<string> = NO_KEYS,
   maskChild: (name: string, child: Fields) => Fields = (_name, child) => child,
 ): Fields {
-  let properties: PropertyDescriptorMap | undefined;
+  let result = source;
 
   const set = (name: string, value: unknown) => {
-    properties ??= Object.getOwnPropertyDescriptors(source) as PropertyDescriptorMap;
-    const enumerable = Object.hasOwn(properties, name) && properties[name]?.enumerable;
-    properties[name] = { value, enumerable: enumerable === true, writable: true, configurable: true };
+    if (result === source) result = cloneInstance(source);
+    setOwn(result, name, value);
   };
 
   for (const name of children) {
-    const child = source[name];
+    const child = result[name];
 
     if (!isObject(child) || Array.isArray(child)) continue;
 
     const masked = maskChild(name, child);
 
-    if (masked !== child) set(name, masked);
+    if (masked === child) continue;
+    if (!Object.hasOwn(source, name)) {
+      // A getter gives an object that the source keeps under another name. It must also give the masked one, so that
+      // a custom path through it still reaches that name.
+      result = replaceObject(result, child, masked);
+      if (result[name] === masked) continue;
+    }
+    set(name, masked);
   }
   for (const key of keys) {
     const property = Object.getOwnPropertyDescriptor(source, key);
@@ -149,61 +114,12 @@ function maskInstance(
     if (property && !("value" in property && property.value === undefined)) set(key, censor);
   }
 
-  return properties ? Object.create(Object.getPrototypeOf(source) as object | null, properties) as Fields : source;
+  return result;
 }
 
-/**
- * Stands for `source`, whose `toJSON` returned `result`, until pino writes the line. Pino censors the paths of the
- * caller on a clone of each value, and only pino knows these paths: a child logger can have its own.
- * So this object shows pino the properties of the source and those of the result, which it censors both.
- * Then `toJSON` compares the clone with what pino got: `read` runs again only if pino changed the source.
- */
-function createView(source: Fields, result: unknown, names: readonly string[], read: (source: Fields) => unknown): Fields {
-  const prototype = Object.getPrototypeOf(source) as object | null;
-  const added = isObject(result) ? Object.keys(result).filter((name) => !Object.hasOwn(source, name)) : [];
-  const values: Fields = {};
-
-  for (const name of names) values[name] = source[name];
-  for (const name of added) values[name] = (result as Fields)[name];
-  delete values.toJSON;
-
-  function toJSON(this: Fields): unknown {
-    if (this === view) return result;
-
-    const changed = Object.keys(values).filter((name) => !Object.is(this[name], values[name]));
-
-    if (changed.length === 0) return result;
-
-    // Nothing in the source reads these, not even through a getter.
-    if (changed.every((name) => added.includes(name) && !(name in source))) {
-      return Object.assign(Array.isArray(result) ? [...result as unknown[]] : { ...result as Fields },
-        Object.fromEntries(changed.map((name) => [name, this[name]])));
-    }
-
-    const properties: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(source);
-
-    for (const name of changed) {
-      if (name in source) properties[name] = { value: this[name], enumerable: true, writable: true, configurable: true };
-    }
-
-    try {
-      return read(Object.create(prototype, properties) as Fields);
-    } catch {
-      return UNSERIALIZABLE;
-    }
-  }
-
-  const methods = Object.create(prototype) as Fields;
-
-  // Pino assigns the properties of its clone. A getter or a read-only property of the prototype would throw there.
-  for (const name in values) {
-    if (prototype && name in prototype) Object.defineProperty(methods, name, { writable: true, configurable: true });
-  }
-  Object.defineProperty(methods, "toJSON", { value: toJSON });
-
-  const view = Object.create(methods, Object.getOwnPropertyDescriptors(values)) as Fields;
-
-  return view;
+/** What JSON writes for an object without `toJSON`. */
+function ownProperties(this: unknown): Fields {
+  return { ...this as Fields };
 }
 
 /** `%s` and `%d` of a format string read the original value, only `%j` reads the censored one. */
@@ -216,10 +132,12 @@ function textOf(original: unknown) {
 /**
  * Censors the default keys at the top level and one level below. Pino could do this from `DEFAULT_REDACT_PATHS`,
  * but its wildcard paths clone every value of every line, which is slow and breaks a `URL` or a `Buffer`.
- * Pino censors the caller's own paths, after the redactor.
- * `hasCustomPaths` tells that there are some, so that values with `toJSON` wait for pino.
+ * Pino censors the caller's own paths, after the redactor. `censorPaths` does the same for a record that is not
+ * part of a line, and is there only if the caller set some paths.
  */
-export function createRedactor(options: { censor: string; defaults: boolean; hasCustomPaths: boolean }): Redactor {
+export function createRedactor(options: {
+  censor: string; defaults: boolean; censorPaths?: (record: Fields) => void;
+}): Redactor {
   const { censor } = options;
   const keysOf = (keys: string[]) => options.defaults ? keys : NO_KEYS;
   const topKeys = new Set(keysOf(KEYS_AND_BODY));
@@ -248,54 +166,88 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
 
   /** What the default paths reach in a format argument. It is like a whole record. */
   function maskArgument(source: Fields): Fields {
-    return options.defaults
-      ? maskInstance(source, censor, KEYS_AND_BODY, new Set([...Object.keys(source), "req", "headers"]), maskField)
-      : source;
+    if (!options.defaults) return source;
+
+    const children = new Set(["req", "headers"]);
+
+    // The paths also reach what the prototype shows.
+    for (const name in source) children.add(name);
+
+    return maskInstance(source, censor, KEYS_AND_BODY, children, maskField);
+  }
+
+  /** The paths of the pino instance that writes a line now. A line is written without a pause. */
+  let paths: LoggerPaths | undefined;
+
+  function withPaths<Result>(next: LoggerPaths | undefined, call: () => Result): Result {
+    const previous = paths;
+
+    paths = next;
+    try {
+      return call();
+    } finally {
+      paths = previous;
+    }
+  }
+
+  /** Censors the custom paths in the value of a field, or gives nothing if no path can name it. */
+  function censorOf(key: string): Stringify | undefined {
+    if (paths) return Object.hasOwn(paths.byKey, key) ? paths.byKey[key] : paths.others;
+
+    const { censorPaths } = options;
+
+    return censorPaths && ((value) => { censorPaths({ [key]: value }); });
+  }
+
+  /** The same for a value one level deeper. */
+  function censorIn(censorParent: Stringify | undefined, key: string): Stringify | undefined {
+    return censorParent && ((value) => censorParent({ [key]: value }));
   }
 
   /**
    * Takes the result of `toJSON` before the keys are read, because it can show a key that the value does not have.
-   * `toJSON` itself reads a copy that `maskSource` censored, because it can rename or move a value.
-   * `isFinal` tells that pino has no paths to censor after this.
+   * `toJSON` itself reads a copy that `maskSource` and the custom paths censored, because it can rename or move a value.
    */
   function toPlain(
     source: Fields,
     key: string,
     maskSource: (source: Fields) => Fields,
     finish: (plain: unknown) => unknown,
-    isFinal: boolean,
+    censorPaths: Stringify | undefined,
   ): unknown {
     const { toJSON } = source as { toJSON?: unknown };
+    const isBytes = ArrayBuffer.isView(source);
+    let write: ToJSON = ownProperties;
 
-    if (typeof toJSON !== "function") return finish(source);
+    if (typeof toJSON === "function") write = toJSON as ToJSON;
+    // A path can reach the own properties through a getter.
+    else if (isBytes || !hasGetters(source)) return finish(source);
+
     if (source instanceof Date) return new Date(source.getTime()).toJSON();
 
-    const read = (target: Fields) => {
-      const result = (toJSON as ToJSON).call(target, key);
+    const read = (target: AnyFields) => {
+      const result = write.call(target, key);
 
       // JSON does not call `toJSON` on the result again.
       return finish(isObject(result) && typeof result.toJSON === "function" ? { ...result, toJSON: undefined } : result);
     };
 
     // Pino cannot censor bytes, and a copy of them is large.
-    if (ArrayBuffer.isView(source)) return read(source as Fields);
+    if (isBytes) return read(source as Fields);
 
     const target = maskSource(source);
-    const result = read(target);
-    const names = isFinal ? NO_KEYS : Object.keys(target);
 
-    // Without own properties, such as in a `URL`, pino has only the result to censor.
-    return names.length === 0 ? result : createView(target, result, names, read);
+    return censorPaths ? readCensored(target, censorPaths, read) : read(target);
   }
 
-  function headersOf(headers: Fields, isFinal: boolean): unknown {
+  function headersOf(headers: Fields, censorPaths: Stringify | undefined): unknown {
     try {
       return toPlain(
         headers,
         "headers",
         (source) => maskInstance(source, censor, HEADER_KEYS),
         (plain) => isObject(plain) ? mask(plain, HEADER_KEYS) : plain,
-        isFinal,
+        censorPaths,
       );
     } catch {
       return UNSERIALIZABLE;
@@ -303,7 +255,7 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
   }
 
   /** Censors an object that is the value of a field. */
-  function value(key: string, source: Fields, isFinal = false): unknown {
+  function value(key: string, source: Fields, censorPaths: Stringify | undefined): unknown {
     try {
       if (source instanceof Error) return serializeError(source);
       if (Array.isArray(source)) return source;
@@ -313,19 +265,20 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
 
         const masked = mask(plain, keysOf(isRequest(key) ? KEYS_AND_BODY : KEYS));
 
-        if (!isRequest(key) || !Object.hasOwn(masked, "headers") || !isObject(masked.headers)) return masked;
+        // JSON does not write headers that are only a getter.
+        if (!isRequest(key) || !Object.keys(masked).includes("headers") || !isObject(masked.headers)) return masked;
 
-        const headers = headersOf(masked.headers, isFinal);
+        const headers = headersOf(masked.headers, censorIn(censorPaths, "headers"));
 
         return headers === masked.headers ? masked : { ...masked, headers };
-      }, isFinal);
+      }, censorPaths);
     } catch {
       return UNSERIALIZABLE;
     }
   }
 
   /** A value with a serializer is left to it: the serializer must get the original value. */
-  function redact(record: Fields, serializers: Serializers, isFinal = false): Fields {
+  function redact(record: Fields, serializers: Serializers, censorPathsOf = censorOf): Fields {
     let copy: Fields | undefined;
 
     for (const key in record) {
@@ -336,7 +289,7 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
         if (current === undefined) continue;
         next = censor;
       } else if (isObject(current) && !Object.hasOwn(serializers, key)) {
-        next = value(key, current, isFinal);
+        next = value(key, current, censorPathsOf(key));
       } else {
         continue;
       }
@@ -350,10 +303,12 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
   // Pino runs its own serializer for `err`, which is `serializeError`.
   const ownSerializers: Serializers = { err: serializeError };
   const noSerializers: Serializers = {};
-  const fields = (record: Fields) => redact(record, ownSerializers, !options.hasCustomPaths);
+  const fields = (record: Fields) => redact(record, ownSerializers);
 
   function argument(source: unknown): unknown {
     if (!isObject(source)) return source;
+
+    const censorPaths = paths?.argument;
 
     try {
       if (source instanceof Error) {
@@ -363,21 +318,28 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
       }
 
       if (Array.isArray(source)) {
-        const items = source.map((item: unknown, index) => isObject(item) ? value(String(index), item) : item);
+        const values: unknown[] = source;
+        const censorAt = (index: number): Stringify | undefined => censorPaths && ((view) => {
+          const list: unknown[] = [];
 
-        return items.some((item, index) => item !== source[index]) ? items : source;
+          list[index] = view;
+
+          return censorPaths(list);
+        });
+        const items = values.map((item, index) => isObject(item) ? value(String(index), item, censorAt(index)) : item);
+
+        return items.some((item, index) => item !== values[index]) ? items : source;
       }
 
       const plain = toPlain(source, "", maskArgument, (result) =>
-        isObject(result) && !Array.isArray(result) ? redact(result, noSerializers) : result, false);
+        isObject(result) && !Array.isArray(result)
+          ? redact(result, noSerializers, (key) => censorIn(censorPaths, key))
+          : result, censorPaths);
 
       if (plain === source || Array.isArray(plain)) return plain;
       if (!isObject(plain)) return { toJSON: () => plain, ...textOf(source) };
 
-      // The `toJSON` of a view is on its prototype.
-      return typeof plain.toJSON === "function"
-        ? Object.assign(plain, textOf(source))
-        : { ...plain, ...textOf(source) };
+      return { ...plain, ...textOf(source) };
     } catch {
       return UNSERIALIZABLE;
     }
@@ -421,23 +383,30 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
     const { child, setBindings } = logger;
 
     logger.child = function protectedChild(this: PinoInstance, bindings, childOptions) {
-      // The serializers of this logger, and those of the child, also run on the bindings.
       adopt(this);
 
-      const inherited = this[SERIALIZERS] ?? ownSerializers;
+      // The bindings are written with the paths of the child. A child without bindings shows them.
+      const next = pathsOf(childOptions?.redact ? child.call(this, {}, { redact: childOptions.redact }) : this);
 
-      if (!childOptions?.serializers) return child.call(this, redact(bindings, inherited), childOptions);
+      return withPaths(next, () => {
+        // The serializers of this logger, and those of the child, also run on the bindings.
+        const inherited = this[SERIALIZERS] ?? ownSerializers;
 
-      const serializers = guardAll(childOptions.serializers);
+        if (!childOptions?.serializers) return child.call(this, redact(bindings, inherited), childOptions);
 
-      return child.call(this, redact(bindings, { ...inherited, ...serializers }), { ...childOptions, serializers });
+        const serializers = guardAll(childOptions.serializers);
+
+        return child.call(this, redact(bindings, { ...inherited, ...serializers }), { ...childOptions, serializers });
+      });
     };
     logger.setBindings = function protectedSetBindings(this: PinoInstance, bindings) {
       adopt(this);
 
       const before = bindingsText(this);
 
-      setBindings.call(this, redact(bindings, this[SERIALIZERS] ?? ownSerializers));
+      withPaths(pathsOf(this), () => {
+        setBindings.call(this, redact(bindings, this[SERIALIZERS] ?? ownSerializers));
+      });
       cleanBindings(this, before);
     };
     protectedMethods.add(logger.child);
@@ -447,7 +416,7 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
    * Pino runs no formatter on the bindings of a child, and it calls this hook after it wrote them as text. So the
    * hook reads the text, which also holds the results of serializers. It also protects the parent, so that the
    * next bindings are censored while they are still values. The text is all there is for the first child of a
-   * logger that Payload built, if that logger has not written a line yet: `adopt` protects it too.
+   * logger that Payload built, if that logger has not written a line yet: `run` protects it too.
    */
   function onChild(child: object): void {
     const parent = Object.getPrototypeOf(child) as PinoInstance;
@@ -463,7 +432,7 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
   const guarded = new WeakSet<object>();
   // By the log formatter that `adopt` made: what it was made for, and the formatter of the caller.
   const adopted = new WeakMap<object, {
-    serializers: Serializers; log: ((record: Fields) => Fields) | undefined; isFinal: boolean;
+    serializers: Serializers; log: ((record: Fields) => Fields) | undefined;
   }>();
 
   function guard(key: string, serializer: (value: unknown) => unknown) {
@@ -472,7 +441,7 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
 
       if (topKeys.has(key)) return result === undefined ? result : censor;
 
-      return isObject(result) ? value(key, result) : result;
+      return isObject(result) ? value(key, result, censorOf(key)) : result;
     };
     guarded.add(guardedSerializer);
 
@@ -501,24 +470,28 @@ export function createRedactor(options: { censor: string; defaults: boolean; has
 
     if (!serializers || !formatters) return;
 
-    const isFinal = !hasPaths(logger);
-    let isOwn = formatters.log === fields && (isFinal || options.hasCustomPaths);
+    let isOwn = formatters.log === fields;
 
     for (const key in serializers) isOwn &&= serializers[key] === serializeError;
     if (isOwn) return;
 
     const known = formatters.log && adopted.get(formatters.log);
 
-    if (known && known.serializers === serializers && (isFinal || !known.isFinal)) return;
+    if (known?.serializers === serializers) return;
 
     const safe = guardAll(serializers);
     const format = known ? known.log : formatters.log === fields ? undefined : formatters.log;
-    const log = (record: Fields) => redact(format ? format(record) : record, safe, isFinal);
+    const log = (record: Fields) => redact(format ? format(record) : record, safe);
 
-    adopted.set(log, { serializers: safe, log: format, isFinal });
+    adopted.set(log, { serializers: safe, log: format });
     logger[SERIALIZERS] = safe;
     logger[FORMATTERS] = { ...formatters, log };
   }
 
-  return { fields, argument, onChild, adopt: adopt as (logger: object) => void };
+  function run(logger: object, call: () => void): void {
+    adopt(logger as PinoInstance);
+    withPaths(pathsOf(logger), call);
+  }
+
+  return { fields, argument, onChild, run };
 }

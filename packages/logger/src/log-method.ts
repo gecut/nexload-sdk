@@ -24,18 +24,18 @@ function findError(record: unknown): object | undefined {
  */
 export function createLogMethod(redactor: Redactor): LogMethodHook {
   return function logMethod(args, method) {
-    redactor.adopt(this);
+    redactor.run(this, () => {
+      if (args[1] === undefined) {
+        const error = findError(args[0]);
 
-    if (args[1] === undefined) {
-      const error = findError(args[0]);
+        if (error) args[1] = errorMessage(error);
+      }
 
-      if (error) args[1] = errorMessage(error);
-    }
+      for (let index = 1; index < args.length; index++) {
+        if (typeof args[index] === "object") args[index] = redactor.argument(args[index]);
+      }
 
-    for (let index = 1; index < args.length; index++) {
-      if (typeof args[index] === "object") args[index] = redactor.argument(args[index]);
-    }
-
-    method.apply(this, args);
+      method.apply(this, args);
+    });
   };
 }

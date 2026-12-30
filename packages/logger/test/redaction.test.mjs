@@ -242,6 +242,254 @@ for (const [name, create] of Object.entries(loggers)) {
     });
   });
 
+  test(`${name}: headers behind a getter are censored where the request keeps them`, () => {
+    class Request {
+      constructor(key) {
+        this.method = "GET";
+        this[key] = { authorization: SECRET, host: "h" };
+      }
+    }
+    class Shallow extends Request {
+      constructor() {
+        super("_h");
+      }
+      get headers() {
+        return this._h;
+      }
+    }
+    class Renaming extends Shallow {
+      toJSON() {
+        return { h: this._h, same: this.headers === this._h };
+      }
+    }
+    class Deep {
+      method = "GET";
+      state = { list: [{ authorization: SECRET, host: "h" }], self: undefined };
+      constructor() {
+        this.state.self = this.state;
+      }
+      get headers() {
+        return this.state.list[0];
+      }
+      toJSON() {
+        return { h: this.state.self.list[0] };
+      }
+    }
+    class Unusual extends Shallow {
+      get headers() {
+        return this[Symbol.for("test.headers")] ??= this._h;
+      }
+      toJSON() {
+        return { h: this[Symbol.for("test.headers")] };
+      }
+    }
+    const { lineOf } = setup();
+    const headers = { authorization: CENSORED, host: "h" };
+
+    for (const [req, written] of [
+      [new Shallow(), { method: "GET", _h: headers }],
+      [Object.freeze(new Shallow()), { method: "GET", _h: headers }],
+      [new Renaming(), { h: headers, same: true }],
+      [new Deep(), { h: headers }],
+      [new Unusual(), { h: headers }],
+    ]) {
+      const before = req._h ?? req.state.list[0];
+
+      for (const call of [(log) => log.info({ req }), (log) => log.child({ req }).info("m")]) {
+        assert.deepEqual(JSON.parse(lineOf(call)).req, written);
+      }
+      if (name !== "SDK logger") {
+        assert.equal(JSON.parse(lineOf((log) => log.info("%j", { req }))).msg, JSON.stringify({ req: written }));
+      }
+      assert.equal(before.authorization, SECRET);
+    }
+  });
+
+  test(`${name}: a custom path through a getter with the name of a returned key`, () => {
+    class Aliased {
+      _data = { zip: SECRET, city: "c" };
+      get address() {
+        return this._data;
+      }
+      toJSON() {
+        return { address: { home: this.address } };
+      }
+    }
+    class Reshaped {
+      profile = { zip: SECRET, name: "n" };
+      get address() {
+        return this.profile;
+      }
+      toJSON() {
+        return { address: { zip: this.address.zip, label: this.address.name }, text: `c ${this.address.name}` };
+      }
+    }
+    class Direct {
+      _data = { zip: SECRET, city: "c" };
+      get address() {
+        return this._data;
+      }
+      toJSON() {
+        return { zip: this._data.zip, city: this._data.city };
+      }
+    }
+    class Hidden {
+      id = 1;
+      constructor() {
+        Object.defineProperty(this, "_data", { value: { zip: SECRET, city: "c" } });
+      }
+      get address() {
+        return this._data;
+      }
+      toJSON() {
+        return { home: this.address, keys: Object.keys(this) };
+      }
+    }
+    const home = { zip: CENSORED, city: "c" };
+
+    for (const [path, Value, written] of [
+      ["*.*.zip", Aliased, { address: { home } }],
+      ["*.address.zip", Aliased, { address: { home } }],
+      ["value.address.zip", Aliased, { address: { home } }],
+      ["*.address.zip", Reshaped, { address: { zip: CENSORED, label: "n" }, text: "c n" }],
+      ["*.*.zip", Reshaped, { address: { zip: CENSORED, label: "n" }, text: "c n" }],
+      ["*.address.zip", Direct, { zip: CENSORED, city: "c" }],
+      ["*.address.zip", Hidden, { home, keys: ["id"] }],
+    ]) {
+      const { lineOf } = setup({ paths: [path] });
+      const value = new Value();
+
+      for (const call of [(log) => log.info({ value }), (log) => log.child({ value }).info("m")]) {
+        assert.deepEqual(JSON.parse(lineOf(call)).value, written, path);
+      }
+      assert.equal((value._data ?? value.profile).zip, SECRET);
+    }
+  });
+
+  test(`${name}: a custom path through a getter of a class without toJSON`, () => {
+    class Customer {
+      phone = SECRET;
+      _data = { zip: SECRET, city: "c" };
+      get address() {
+        return this._data;
+      }
+    }
+    const { lineOf } = setup({ paths: ["*.address.zip"] });
+    const customer = new Customer();
+
+    for (const call of [(log) => log.info({ customer }), (log) => log.child({ customer }).info("m")]) {
+      assert.deepEqual(JSON.parse(lineOf(call)).customer, { phone: CENSORED, _data: { zip: CENSORED, city: "c" } });
+    }
+    assert.equal(customer._data.zip, SECRET);
+  });
+
+  test(`${name}: a default and a custom path through the same getter`, () => {
+    class Request {
+      _h = { cookie: SECRET, "x-key": SECRET, host: "h" };
+      get headers() {
+        return this._h;
+      }
+    }
+    class Fresh extends Request {
+      #count = 1;
+      get headers() {
+        return { ...this._h, count: this.#count };
+      }
+    }
+    const { lineOf } = setup({ paths: ["req.headers.x-key"] });
+
+    for (const call of [(log) => log.info({ req: new Request() }), (log) => log.child({ req: new Request() }).info("m")]) {
+      assert.deepEqual(JSON.parse(lineOf(call)).req, { _h: { cookie: CENSORED, "x-key": CENSORED, host: "h" } });
+    }
+    assert.equal(JSON.parse(lineOf((log) => log.info({ req: new Fresh() }))).req._h.host, "h");
+  });
+
+  test(`${name}: exact and wildcard custom paths leave the caller's object alone`, () => {
+    class Order {
+      constructor(address) {
+        this.address = address;
+      }
+      toJSON() {
+        return { place: this.address };
+      }
+    }
+    const { lineOf } = setup({ paths: ["value.*.zip", "value.place.city", "*.place.*"] });
+
+    for (const address of [{ zip: SECRET, city: "c" }, Object.freeze({ zip: SECRET, city: "c" })]) {
+      const written = JSON.parse(lineOf((log) => log.info({ value: new Order(address) }))).value;
+      assert.deepEqual(written, { place: { zip: CENSORED, city: CENSORED } });
+      assert.deepEqual(address, { zip: SECRET, city: "c" });
+    }
+
+    class Inner {
+      _data = { zip: SECRET };
+      get address() {
+        return this._data;
+      }
+    }
+    const inner = new Inner();
+    const through = setup({ paths: ["value.address.*"] });
+
+    through.lineOf((log) => log.info({ value: { inner, toJSON() { return this.inner; } } }));
+    through.lineOf((log) => log.info({ value: { toJSON: () => inner } }));
+    assert.equal(inner._data.zip, SECRET);
+  });
+
+  test(`${name}: a value with private fields keeps its form when no custom path matches`, () => {
+    class Money {
+      currency = { code: "EUR" };
+      #amount = 5;
+      toJSON() {
+        return { amount: this.#amount, code: this.currency.code };
+      }
+    }
+    const { entryOf } = setup({ paths: ["*.*.iban"] });
+
+    assert.deepEqual(entryOf((log) => log.info({ value: new Money() })).value, { amount: 5, code: "EUR" });
+  });
+
+  test(`${name}: native values stay whole next to a custom path that looks into every value`, () => {
+    class Visit {
+      url = new URL("http://a.example/x");
+      bytes = Buffer.from("ab");
+      tags = new Map([["a", { zip: SECRET }]]);
+      at = new Date(0);
+      get address() {
+        return this.tags.get("a");
+      }
+      toJSON() {
+        return { host: this.url.host, size: this.bytes.length, zip: this.tags.get("a").zip, at: this.at.getTime() };
+      }
+    }
+    class Plain {
+      url = new URL("http://a.example/x");
+      get host() {
+        return this.url.host;
+      }
+    }
+    const { entryOf } = setup({ paths: ["*.*.*.iban", "*.address.zip", "*.code"] });
+
+    assert.deepEqual(entryOf((log) => log.info({ visit: new Visit() })).visit, { host: "a.example", size: 2, zip: CENSORED, at: 0 });
+    assert.deepEqual(setup({ paths: ["*.url"] }).entryOf((log) => log.info({ plain: new Plain() })).plain, { url: CENSORED });
+  });
+
+  test(`${name}: a toJSON that writes another line does not change the paths of the first`, () => {
+    class Customer {
+      nationalCode = SECRET;
+      toJSON() {
+        other.logger.info({ value: { toJSON: () => ({ a: 1 }) } });
+
+        return { code: this.nationalCode };
+      }
+    }
+    const other = createTestLogger();
+    const { entryOf } = setup({ paths: ["*.nationalCode"] });
+    const entry = entryOf((log) => log.info({ first: new Customer(), second: new Customer() }));
+
+    assert.deepEqual([entry.first, entry.second], [{ code: CENSORED }, { code: CENSORED }]);
+    assert.deepEqual(other.entries[0].value, { a: 1 });
+  });
+
   test(`${name}: an error in bindings is written like err`, () => {
     const { entryOf, log } = setup();
     const error = Object.assign(new Error("m"), { params: [SECRET], code: "23505" });
