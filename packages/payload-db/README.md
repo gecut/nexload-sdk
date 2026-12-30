@@ -25,7 +25,8 @@ Every helper runs on the request's transaction when there is one. Any other data
 
 ### How `withTransaction` ends
 
-- The call that opened the transaction (the owner) commits it when `work` resolves and rolls it back when `work` throws. Calls on the same request join it. The owner first waits for all of them, so do not await the owner inside a joined call.
+- The call that opened the transaction (the owner) commits it when `work` resolves and rolls it back when `work` throws. Calls of `withTransaction`, `transition` and `endLease` on the same request join it. The owner first waits for all that are running, so do not await the owner inside a joined call.
+- Several calls in a row in a branch beside the owner are not one unit. When one has settled, the owner can end, and the next call then gets a transaction of its own. Wrap them in one `withTransaction` to store all or nothing.
 - A joined call neither commits nor rolls back. What it wrote is stored only when the owner commits.
 - Payload rolls the transaction back when one of its operations fails, and Postgres when a statement fails. The owner then rejects, even if `work` caught the error. What `work` writes after such an error can be stored on its own, so let the error of a database call leave `work`.
 - A transaction that Payload itself opened, for example around the hooks of an operation, does not wait for the calls that join it.

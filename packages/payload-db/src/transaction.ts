@@ -5,7 +5,7 @@ type TransactionId = string | number;
 /** The parts of an open transaction in `payload.db.sessions` that this package reads. A Postgres handle has `execute`. */
 type Session = { db?: { execute?: (query: string) => Promise<unknown> } };
 
-/** For each request with a transaction that `withTransaction` opened: the calls that joined it. */
+/** For each request with a transaction that `withTransaction` opened: the joined calls that are still running. */
 const joinedCalls = new WeakMap<PayloadRequest, Set<Promise<unknown>>>();
 
 /** For each request: the commit or rollback of `withTransaction` that is running. */
@@ -20,15 +20,10 @@ function rolledBack(options?: ErrorOptions): Error {
   return new Error("The transaction was rolled back before its commit, because an operation inside it failed.", options);
 }
 
-/** Waits until every joined call has settled, including those that join during the wait. */
-async function settleAll(joined: Set<Promise<unknown>>): Promise<void> {
-  // A set also hands out the entries that are added during the loop.
-  for (const call of joined) await Promise.allSettled([call]);
-}
-
 /**
  * Takes the transaction `id` off the request and ends it with `finish`. A new call on the request must not join a
- * transaction that is ending, so `withTransaction` waits for it and then opens its own.
+ * transaction that is ending, so `withTransaction` waits for it and then opens its own. For the same reason, callers
+ * must not await anything between their last look at the joined calls and this call.
  */
 async function end(req: PayloadRequest, id: TransactionId, finish: () => Promise<void>): Promise<void> {
   if (req.transactionID === id) delete req.transactionID;
@@ -46,11 +41,8 @@ async function end(req: PayloadRequest, id: TransactionId, finish: () => Promise
 
 /** Commits the transaction `id`. Throws when it cannot store what `work` wrote. */
 async function commit(req: PayloadRequest, id: TransactionId, joined: Set<Promise<unknown>>): Promise<void> {
-  let settled: number;
-
   do {
-    await settleAll(joined);
-    settled = joined.size;
+    while (joined.size > 0) await Promise.allSettled(joined);
 
     try {
       // Postgres answers the COMMIT of a transaction with a failed statement like any other, but stores nothing.
@@ -58,7 +50,8 @@ async function commit(req: PayloadRequest, id: TransactionId, joined: Set<Promis
     } catch (error) {
       throw rolledBack({ cause: error });
     }
-  } while (joined.size !== settled);
+    // Another call can join during the check. From here to the commit there is no await, so none can join after it.
+  } while (joined.size > 0);
 
   // Payload rolls back and forgets the transaction when one of its operations fails, even if `work` catches the error.
   // Payload does not require `sessions` of an adapter. Without it, the transaction ID is the only sign.
@@ -68,9 +61,10 @@ async function commit(req: PayloadRequest, id: TransactionId, joined: Set<Promis
 }
 
 async function rollBack(req: PayloadRequest, id: TransactionId, joined: Set<Promise<unknown>>): Promise<void> {
-  await settleAll(joined);
+  while (joined.size > 0) await Promise.allSettled(joined);
 
   try {
+    // No await since the last look at the joined calls, so none is missed.
     await end(req, id, () => req.payload.db.rollbackTransaction(id));
   } catch {
     // The caller gets the error that led to the rollback. The database drops the transaction with its connection.
@@ -112,7 +106,8 @@ async function runJoined<T>(req: PayloadRequest, work: () => Promise<T>): Promis
 /**
  * Runs `work` on the request's transaction, opening one when there is none. The call that opened the transaction
  * commits it when `work` resolves and rolls it back when `work` throws, in both cases after every call that joined it
- * has settled. A joined call neither commits nor rolls back: what it wrote is stored only when the owner commits.
+ * has settled. A joined call neither commits nor rolls back: what it wrote is stored only when the owner commits. A call
+ * that starts after the last joined one has settled can find the transaction ending. It then opens its own.
  *
  * The owner rejects when its transaction ended before the commit. Payload rolls the transaction back when one of its
  * operations fails, and Postgres when a statement fails, even if `work` catches the error. What `work` writes after
@@ -129,8 +124,18 @@ export async function withTransaction<T>(req: PayloadRequest, work: () => Promis
 
   const running = runJoined(req, work);
 
-  // Without an await before it, or an owner that ends in the same tick misses this call.
-  joinedCalls.get(req)?.add(running);
+  const joined = joinedCalls.get(req);
+
+  if (joined) {
+    const leave = (): void => {
+      joined.delete(running);
+    };
+
+    // Without an await before it, or an owner that ends in the same tick misses this call.
+    joined.add(running);
+    // The caller handles the error.
+    void running.then(leave, leave);
+  }
 
   return running;
 }

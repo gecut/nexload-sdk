@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { withTransaction } from "../../dist/index.js";
+import { transition, withTransaction } from "../../dist/index.js";
 
 import { JOBS, onPostgres, setup, usesTransactions } from "./fixture.mjs";
 
@@ -209,6 +209,81 @@ test("a failing owner waits for joined work before it rolls back", async (t) => 
   assert.deepEqual(calls, ["begin", "rollback"]);
   assert.equal(req.transactionID, undefined);
   assert.deepEqual(await notes("failing"), []);
+});
+
+for (const fails of [false, true]) {
+  test(`two transitions in a row beside a ${fails ? "failing" : "succeeding"} owner each run inside a transaction`, async (t) => {
+    const { db } = h.payload;
+    const original = db.updateOne;
+    const jobs = [await h.create(), await h.create()];
+    const calls = record(t);
+    const req = await h.req();
+    const failure = new Error("owner failed");
+    const updates = [];
+
+    // Notes for every update whether one transaction was open from its start to its end.
+    db.updateOne = async function noted(args) {
+      const id = await args.req.transactionID;
+      const open = () => Boolean(id && this.sessions[id]);
+      const before = open();
+      const doc = await original.call(this, args);
+
+      updates.push(before && open());
+
+      return doc;
+    };
+    t.after(() => {
+      db.updateOne = original;
+    });
+
+    const [owner, branch] = await Promise.allSettled([
+      withTransaction(req, async () => {
+        await add(req, `row-${fails}`);
+        if (fails) throw failure;
+      }),
+      (async () => {
+        const first = await transition(req, JOBS, jobs[0].id, "queued", { status: "sent" });
+        const second = await transition(req, JOBS, jobs[1].id, "queued", { status: "sent" });
+
+        return [first?.status, second?.status];
+      })(),
+    ]);
+
+    assert.equal(owner.reason, fails ? failure : undefined);
+    assert.deepEqual(branch.value, ["sent", "sent"]);
+    // Each transition writes twice.
+    assert.deepEqual(updates, [true, true, true, true]);
+    assert.equal(calls.filter((name) => name === "begin").length * 2, calls.length);
+    assert.equal(req.transactionID, undefined);
+
+    // The first one joined the owner and shares its end.
+    assert.equal((await h.read(jobs[0].id)).status, fails ? "queued" : "sent");
+    if (!fails) assert.equal((await h.read(jobs[1].id)).status, "sent");
+    assert.deepEqual(await notes(`row-${fails}`), fails ? [] : [`row-${fails}`]);
+  });
+}
+
+test("a call that fails right after a joined one beside a failing owner stores nothing", async (t) => {
+  const job = await h.create({ note: "before" });
+  const calls = record(t);
+  const req = await h.req();
+  const results = await Promise.allSettled([
+    withTransaction(req, async () => {
+      throw new Error("owner failed");
+    }),
+    (async () => {
+      await transition(req, JOBS, job.id, "queued", { status: "sent" });
+      await withTransaction(req, async () => {
+        await h.payload.update({ collection: JOBS, id: job.id, data: { note: "kept" }, depth: 0, req });
+        throw new Error("second failed");
+      });
+    })(),
+  ]);
+
+  assert.deepEqual(results.map((result) => result.reason?.message), ["owner failed", "second failed"]);
+  assert.equal((await h.read(job.id)).note, "before");
+  assert.equal(calls.filter((name) => name === "begin").length * 2, calls.length);
+  assert.equal(req.transactionID, undefined);
 });
 
 test("a call that starts during the commit waits and gets a transaction of its own", async (t) => {

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 
 import { claimField, claimLease, claimUnset, endLease, holdRow, touchRow, transition, withTransaction } from "../../dist/index.js";
 
@@ -267,6 +270,109 @@ test("a rollback that fails keeps the error of work", async () => {
     /boom/,
   );
   assert.equal(req.transactionID, undefined);
+});
+
+/** Lets `count` microtasks pass. */
+async function ticks(count) {
+  for (let i = 0; i < count; i += 1) await undefined;
+}
+
+/** A request whose adapter keeps `sessions` like Payload does, under a new id for each transaction. */
+function sessionReq({ execute } = {}) {
+  const { req } = fakeReq([]);
+  const events = [];
+  let begun = 0;
+  const end = (name) => async (id) => {
+    delete req.payload.db.sessions[id];
+    events.push(`${name} ${id}`);
+  };
+
+  Object.assign(req.payload.db, {
+    sessions: {},
+    async beginTransaction() {
+      begun += 1;
+      req.payload.db.sessions[`t${begun}`] = { db: { execute } };
+      events.push(`begin t${begun}`);
+      return `t${begun}`;
+    },
+    commitTransaction: end("commit"),
+    rollbackTransaction: end("rollback"),
+  });
+
+  return { req, events };
+}
+
+test("a transaction never ends under a call that starts right after another one", async () => {
+  const failure = new Error("owner failed");
+
+  // The owner notices the end of the first call some microtasks later, so the second one starts at each of them.
+  for (const execute of [undefined, async () => {}]) {
+    for (const fails of [false, true]) {
+      for (let gap = 0; gap < 20; gap += 1) {
+        const { req, events } = sessionReq({ execute });
+        const { sessions } = req.payload.db;
+        const name = `gap ${gap}, ${fails ? "failing" : "succeeding"} owner, ${execute ? "with" : "without"} a check`;
+        let used;
+
+        const [owner, branch] = await Promise.allSettled([
+          withTransaction(req, async () => {
+            if (fails) throw failure;
+          }),
+          (async () => {
+            await withTransaction(req, () => sleep(1));
+            await ticks(gap);
+            await withTransaction(req, async () => {
+              used = req.transactionID;
+              assert.ok(sessions[used], `${name}: open at the start`);
+              await ticks(50);
+              assert.equal(req.transactionID, used, `${name}: still on the request`);
+              assert.ok(sessions[used], `${name}: open at the end`);
+            });
+          })(),
+        ]);
+
+        assert.equal(owner.reason, fails ? failure : undefined, name);
+        assert.equal(branch.reason, undefined, name);
+
+        const first = `${fails ? "rollback" : "commit"} t1`;
+        assert.deepEqual(events, used === "t1" ? ["begin t1", first] : ["begin t1", first, "begin t2", "commit t2"], name);
+        assert.equal(req.transactionID, undefined, name);
+      }
+    }
+  }
+});
+
+test("the owner waits for a call that joins during its check before the commit", async () => {
+  let late;
+  const { req, events } = sessionReq({
+    execute: async () => {
+      late ??= withTransaction(req, async () => {
+        await sleep(10);
+        events.push(`late in ${req.transactionID}`);
+      });
+    },
+  });
+
+  await withTransaction(req, async () => {});
+  await late;
+  assert.deepEqual(events, ["begin t1", "late in t1", "commit t1"]);
+});
+
+test("a request does not keep the results of its finished calls", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  const { req } = sessionReq();
+  // The adapter runs without transactions, so Payload leaves a promise of null on the request and every call joins it.
+  req.payload.db.beginTransaction = async () => null;
+
+  const results = [];
+  for (let i = 0; i < 5; i += 1) results.push(new WeakRef(await withTransaction(req, async () => ({ i }))));
+
+  // A WeakRef holds its target until the running job ends.
+  await sleep(1);
+  gc();
+  assert.deepEqual(results.map((ref) => ref.deref()), results.map(() => undefined));
+  assert.equal(await req.transactionID, null);
 });
 
 test("withTransaction never commits a joined transaction", async () => {
