@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { captureLogs } from "@nexload-sdk/logger/testing";
-import { createLocalReq, restoreVersionOperation } from "payload";
+import { createLocalReq, restoreVersionOperation, ValidationError } from "payload";
 
 import { toRedirectKey } from "../../dist/index.js";
 import { createFreshnessConfig, createNoRedirectsConfig } from "./fixture.mjs";
@@ -122,6 +122,31 @@ async function backfillPublishedAt(payload, originalDate) {
       });
     }
   }
+}
+
+/** The script of the docs that stores `from` of older redirects as the key of the lookup. */
+async function normalizeRedirects(payload) {
+  const { docs } = await payload.find({
+    collection: "redirects",
+    // A save makes a row a manual one, so leave out the rows that the plugin has marked. They have the key already.
+    where: { seoAutomatic: { not_equals: true } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+  });
+  const refused = [];
+
+  for (const { id, from } of docs) {
+    try {
+      await payload.update({ collection: "redirects", id, data: { from }, depth: 0, overrideAccess: true });
+    } catch (err) {
+      // A second row with the same key, or a row whose page is gone. Change or delete it by hand.
+      if (!(err instanceof ValidationError)) throw err;
+      refused.push({ id, from, reason: err.message });
+    }
+  }
+
+  return refused;
 }
 
 /**
@@ -894,6 +919,48 @@ export async function runSeoCases(t, open) {
         });
         assert.equal(saved.from, row.from);
       }
+    });
+
+    await t.test("the script for older redirects stores the lookup key and names the rows that it cannot save", async () => {
+      const to = { type: "custom", url: "/shop" };
+      // The state of a row from before the mark: no hook ran, and the new column is empty.
+      const storeOld = (from, target = to) =>
+        payload.db.create({ collection: "redirects", data: { from, to: target, seoAutomatic: null } });
+      const post = await publishPost(payload, "script-1");
+      const lost = await publishPost(payload, "script-lost");
+
+      await renamePost(payload, post.id, "script-2");
+      const plain = await storeOld("/script-typed/");
+      const twin = await storeOld("/script-typed//");
+      const literal = await storeOld("/script-typed-2?x");
+      const orphan = await storeOld("/script-orphan/", {
+        type: "reference",
+        reference: { relationTo: "posts", value: lost.id },
+      });
+      await payload.delete({ collection: "posts", id: lost.id });
+
+      const { docs: withSyntax } = await payload.find({
+        collection: "redirects",
+        where: { or: [{ from: { contains: "?" } }, { from: { contains: "#" } }] },
+        depth: 0,
+        pagination: false,
+      });
+      assert.deepEqual(withSyntax.map(({ id }) => id), [literal.id]);
+
+      const refused = await normalizeRedirects(payload);
+      const fromOf = async ({ id }) =>
+        (await payload.findByID({ collection: "redirects", id, depth: 0 })).from;
+      const typed = [await fromOf(plain), await fromOf(twin)];
+
+      // One of the two gets the key. The unique `from` refuses the other one.
+      assert.equal(typed.filter((from) => from === "/script-typed").length, 1);
+      assert.equal(await fromOf(literal), "/script-typed-2");
+      assert.deepEqual(
+        new Set(refused.map(({ from }) => from)),
+        new Set([typed.find((from) => from !== "/script-typed"), await fromOf(orphan)]),
+      );
+      // A save makes a row a manual one, so the script leaves the rows of the plugin alone.
+      assert.equal((await redirectFrom(payload, "/blog/script-1")).seoAutomatic, true);
     });
 
     await t.test("a user cannot mark a redirect as automatic", async () => {
