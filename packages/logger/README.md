@@ -108,11 +108,13 @@ export const onRequestError: Instrumentation.onRequestError = async (err, reques
 
 Log `context.routePath`, the pattern of the route. `request.path` holds the values from the URL. Next.js calls this function outside your `withLogContext`, so the line has no request bindings. A wrapper that logs an error and throws it again gives a second line, so let only one of the two log it.
 
+Next.js also prints such an error itself, with its whole text, and this output does not go through the logger. Catch a failed query in your handler, log it there, and respond, so that its parameters do not reach that output.
+
 #### `cacheComponents`
 
 A log call or `resolveTraceId()` in a page does not end its prerender. The logger reads the clock and makes the trace id outside the render, in the async context of the `configureLogger()` call. So call `configureLogger()` at startup, not inside a render or a request.
 
-- A line from a prerendered page appears when Next.js renders the page, for example in the output of `next build`. It does not appear for each request.
+- A line from a prerendered page appears when Next.js renders the page, for example in the output of `next build`. It does not appear for each request, and it can appear more than once in a build.
 - Next.js 16.5 does not run `instrumentation.ts` in `next build`. There the logger uses its environment defaults. Set `SERVICE_NAME` in the build environment if these lines need a service.
 - Your own clock reads still end the prerender. Measure `durationMs` in a Server Component with `performance.now()`, not with `Date.now()`.
 

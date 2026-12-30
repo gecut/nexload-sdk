@@ -60,7 +60,7 @@ export async function register() {
 }
 ```
 
-Export `onRequestError` from the same file to log what reaches the framework. It is then the outermost place for an error that a wrapper throws again, so such a wrapper writes only the summary. It runs outside `withLogContext`, so its line has no request bindings.
+Export `onRequestError` from the same file to log what reaches the framework. It is then the outermost place for an error that a wrapper throws again, so such a wrapper writes only the summary. It runs outside `withLogContext`, so its line has no request bindings. Next.js also prints such an error itself, with its whole text, and this output does not go through the logger. Catch a failed query in your handler, log it there, and respond, so that its parameters do not reach that output.
 
 ```ts
 import type { Instrumentation } from "next";
@@ -77,7 +77,7 @@ In a standalone service, call `configureLogger` in the entry file before accepti
 
 A log call and `resolveTraceId` do not end the prerender of a page. So a Server Component logs a degraded section directly, without `connection()`, `"use cache"` or a client component for the log line.
 
-- The line appears when Next.js renders the page, for example in the output of `next build`, not for each request. Do not count requests with it.
+- The line appears when Next.js renders the page, for example in the output of `next build`, not for each request, and it can appear more than once in a build. Do not count requests with it.
 - Next.js 16.5 does not run `instrumentation.ts` in `next build`. Set `SERVICE_NAME` in the build environment if these lines need a service.
 - `Date.now()`, `new Date()` and `crypto.randomUUID()` in the component itself still end the prerender. Use `performance.now()` for `durationMs`.
 - A page that catches a failed read and shows a fallback can be stored with this fallback. If that must not happen, let the read throw, or render the section at request time.
