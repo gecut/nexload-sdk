@@ -30,9 +30,11 @@ Rename the rules in overrides and disable comments. ESLint reports a disable com
 | `react/self-closing-comp` | `@stylistic/jsx-self-closing-comp` |
 | `react/jsx-no-undef`, `react/jsx-uses-vars` | `no-undef` and `no-unused-vars` of ESLint, which reads JSX names itself |
 | `react/no-is-mounted`, `react/no-unescaped-entities` | dropped, no replacement |
+| `react/no-deprecated` for `ReactDOM.unmountComponentAtNode` and `ReactDOMServer.renderToNodeStream` | dropped; the types of React 19 have neither, so TypeScript reports them |
 
 More code can fail:
 
+- `nexload-jsx/no-string-refs` also reports a template string as `ref`. The old rule did that only with an option.
 - The recommended rules of ESLint 10 add `no-unassigned-vars`, `no-useless-assignment` and `preserve-caught-error`.
 - `unicorn/prefer-default-parameters` finds more cases. Take a default only where the value is never `null`.
 - ESLint 10 looks for `eslint.config.*` from the folder of each file, not from the current folder.
