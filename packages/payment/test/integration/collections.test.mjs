@@ -244,13 +244,15 @@ test("operations reject a missing or wrong service token", async () => {
 });
 
 test("all contract operations are mounted", () => {
-  const paths = payload.config.endpoints.filter((e) => e.method === "post").map((e) => e.path);
+  // One endpoint serves the whole contract; its path names every operation.
+  const { path } = payload.config.endpoints.find((e) => e.method === "post" && e.path.startsWith("/operations/"));
+  const names = /\((.*)\)$/.exec(path)[1].split("|");
 
   for (const name of [
     "listMethods", "startAttempt", "attachAuthority", "failAttempt", "beginVerify", "recordVerification",
     "submitCardToCard", "withdrawCardToCard", "listStuckAttempts", "claimTasks", "reportTask",
   ]) {
-    assert.ok(paths.includes(`/operations/payment/${name}`), name);
+    assert.ok(names.includes(`payment/${name}`), name);
   }
 });
 

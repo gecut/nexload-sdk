@@ -27,7 +27,7 @@ export function isCMSOperation (value: unknown): value is CMSOperationContract {
 
 export function flattenCMSOperations (
   operations: CMSOperationsTree,
-  basePath = "/operations"
+  basePath?: string
 ): readonly FlattenedCMSOperation[] {
   const normalizedBasePath = normalizeBasePath(basePath);
   const flattened: FlattenedCMSOperation[] = [];
@@ -44,7 +44,7 @@ export function flattenCMSOperations (
   return Object.freeze(flattened);
 }
 
-export function normalizeBasePath (basePath: string): string {
+export function normalizeBasePath (basePath = "/operations"): string {
   if (typeof basePath !== "string" || basePath.length === 0) {
     throw new TypeError("Operation base path must be a non-empty string.");
   }
@@ -91,11 +91,14 @@ function visitTree (
     if (isCMSOperation(value)) {
       const path = `${basePath}/${segments.join("/")}`;
 
-      if (paths.has(path)) {
+      // Payload matches paths without regard to letter case.
+      const matchedPath = path.toLowerCase();
+
+      if (paths.has(matchedPath)) {
         throw new TypeError(`Duplicate operation path: ${path}`);
       }
 
-      paths.add(path);
+      paths.add(matchedPath);
       flattened.push(Object.freeze({
         definition: value,
         name: segments.join("."),

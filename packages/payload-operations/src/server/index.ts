@@ -8,10 +8,13 @@ export type {
   CMSOperationAccess,
   CMSOperationAccessContext,
   CMSOperationAccessOverrides,
+  CMSOperationBodyLimitOverrides,
+  CMSOperationBodyLimits,
   CMSOperationHandler,
   CMSOperationHandlerContext,
   CMSOperationHandlers,
   CMSOperationMetadata,
+  CMSOperationSettledEvent,
   CreatePayloadEndpointsOptions,
   PayloadOperationEndpoints
 } from "./types.js";

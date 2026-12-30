@@ -1,26 +1,40 @@
 # Contract model
 
-Define each leaf with `operation({ input, output, errors? })`, then pass the direct nested object to `defineCMSOperations`. Path segments start with a letter and may contain letters, digits, `_`, or `-`; promise-like, JSON, constructor, and prototype-sensitive names are rejected.
+Define each leaf with `operation({ input, output, errors?, async? })`, then pass the direct nested object to `defineCMSOperations`. Path segments start with a letter and may contain letters, digits, `_`, or `-`; promise-like, JSON, constructor, and prototype-sensitive names are rejected. So are two names on one level that differ only in letter case, because Payload ignores the case of a path.
 
 ## Codec wire model
 
 The data flow uses bidirectional Zod codecs on the wire:
 
-- **Caller input:** caller supplies `z.input<InputSchema>` (must be JSON-serializable). The client pre-validates with `safeParseAsync` (rejecting invalid input with 422 `INPUT_VALIDATION_FAILED`), then transmits the original input value.
-- **Handler input:** server parses input with `safeParseAsync` → handler receives `z.output<InputSchema>`. Defaults and transforms run once, on the server.
+- **Caller input:** caller supplies `z.input<InputSchema>` (must be JSON-serializable). The client pre-validates (rejecting invalid input with 422 `INPUT_VALIDATION_FAILED`), then transmits the original input value.
+- **Handler input:** server parses input → handler receives `z.output<InputSchema>`. Defaults and transforms run once, on the server.
 - **Handler return:** handler returns `z.output<OutputSchema>`.
-- **Wire encoding:** server encodes the handler return value with `z.encodeAsync(output, result)`. Unrecognized keys on `z.object` schemas are automatically dropped, preventing internal or sensitive properties from leaking.
-- **Client decoded result:** client decodes the JSON response with `z.decodeAsync(output, json)` → caller receives `z.output<OutputSchema>`.
-- **Defined error data:** handler factory receives `z.output<DataSchema>`, server encodes with `z.encodeAsync(data, value)`, and client decodes with `z.decodeAsync(data, json)`.
+- **Wire encoding:** server encodes the handler return value with the output schema (`z.encode`). Unrecognized keys on `z.object` schemas are automatically dropped, preventing internal or sensitive properties from leaking.
+- **Client decoded result:** client decodes the JSON response with the output schema (`z.decode`) → caller receives `z.output<OutputSchema>`.
+- **Defined error data:** handler factory receives `z.output<DataSchema>`, server encodes it and client decodes it with the `data` schema.
 
 ## Codec safety rule
 
-Because responses are encoded via `z.encodeAsync`, output schemas and defined-error `data` schemas must be **codec-safe**:
+Because responses are encoded, output schemas and defined-error `data` schemas must be **codec-safe**:
 - Plain schemas (`z.string()`, `z.number()`, `z.boolean()`, `z.object()`, `z.array()`)
 - Checks and overwrites (`z.string().trim()`, `z.string().toLowerCase()`)
 - Symmetrical codecs via `z.codec(wireSchema, targetSchema, { decode, encode })`
 
-Unidirectional `.transform()` calls in output or error-data schemas cannot be encoded by `z.encodeAsync` and cause the server to return 500 `INTERNAL_SERVER_ERROR`.
+Unidirectional `.transform()` calls in output or error-data schemas cannot be encoded and cause the server to return 500 `INTERNAL_SERVER_ERROR`.
+
+## Asynchronous schemas
+
+Schemas run synchronously, which is faster. Set `async: true` when a refinement, transform or codec of the operation returns a promise:
+
+```ts
+operation({
+  async: true,
+  input: z.object({ code: z.string().refine(async (code) => hasValidChecksum(code)) }),
+  output: z.object({ percent: z.number() }),
+});
+```
+
+Without it the call fails: on the client with a `TypeError`, or with it as the `cause` of a `CMSOperationError`; on the server with a logged 500. When the promise rejects, Node.js also reports an unhandled rejection. The input schema runs on the client too, so keep database checks in the handler.
 
 ## Date handling with `z.codec`
 

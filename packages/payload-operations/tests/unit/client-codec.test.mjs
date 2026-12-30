@@ -8,6 +8,7 @@ import { createCMSClient } from "../../dist/cms/index.js";
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { CMSOperationError, isCMSOperationError } from "../../dist/errors/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 function createDateCodec () {
   return z.codec(z.iso.datetime(), z.date(), {
@@ -20,7 +21,7 @@ function createDateCodec () {
 // Requirement 1: Success response decoding
 // ---------------------------------------------------------------------------
 
-test("success response: client decodes output with z.decodeAsync (Date codec)", async () => {
+test("success response: client decodes output (Date codec)", async () => {
   const dateCodec = createDateCodec();
 
   const operations = defineCMSOperations({
@@ -142,7 +143,7 @@ test("success response: 204 status with non-undefined output schema rejects with
 // Requirement 2: Defined-error response decoding
 // ---------------------------------------------------------------------------
 
-test("defined-error response: data is decoded with z.decodeAsync (Date codec)", async () => {
+test("defined-error response: data is decoded (Date codec)", async () => {
   const dateCodec = createDateCodec();
 
   const operations = defineCMSOperations({
@@ -198,7 +199,7 @@ test("defined-error response: data is decoded with z.decodeAsync (Date codec)", 
   );
 });
 
-test("defined-error response: data decode mismatch rejects with INTERNAL_SERVER_ERROR", async () => {
+test("defined-error response: data decode mismatch keeps the HTTP status but is not a defined error", async () => {
   const dateCodec = createDateCodec();
 
   const operations = defineCMSOperations({
@@ -244,8 +245,8 @@ test("defined-error response: data decode mismatch rejects with INTERNAL_SERVER_
     async () => client.sensitiveAction({}),
     (error) => {
       assert.ok(isCMSOperationError(error));
-      assert.equal(error.code, "INTERNAL_SERVER_ERROR");
-      assert.equal(error.status, 500);
+      assert.equal(error.code, "UNAUTHORIZED");
+      assert.equal(error.status, 401);
       assert.equal(error.defined, false);
       return true;
     }
@@ -302,7 +303,7 @@ test("defined-error response: error without data preserves defined error with un
 // Requirement 3: Input processing order
 // ---------------------------------------------------------------------------
 
-test("input (a): safeParseAsync fails -> rejects INPUT_VALIDATION_FAILED and does not call fetch", async () => {
+test("input (a): validation fails -> rejects INPUT_VALIDATION_FAILED and does not call fetch", async () => {
   let fetchCalled = false;
 
   const operations = defineCMSOperations({
@@ -511,9 +512,7 @@ test("end-to-end: server endpoints wired to client fetch (204 undefined & looseO
     baseURL: "https://cms.example.com",
     fetch: async (url, init) => {
       const urlObj = new URL(url);
-      const endpoint = endpoints.find(
-        (ep) => ep.method === init.method.toLowerCase() && ep.path === urlObj.pathname
-      );
+      const endpoint = init.method === "POST" ? postEndpoint(endpoints, urlObj.pathname) : undefined;
 
       if (!endpoint) {
         return new Response("Not Found", { status: 404 });

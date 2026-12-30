@@ -7,6 +7,7 @@ import {
   isTimeoutError,
   operation,
   safe,
+  toResult,
   type CMSDefinedErrorFactories,
   type CMSDefinedOperationError,
   type CMSOperation,
@@ -15,8 +16,10 @@ import {
   type CMSOperationErrorDefinition,
   type CMSOperationErrorDefinitions,
   type CMSOperationErrorJSON,
+  type CMSOperationResult,
   type CMSOperationsTree,
   type CMSSafeResult,
+  type CMSSerializedError,
   type CMSValidationErrorData,
   type InferHandlerOutput,
   type InferOperationInput,
@@ -48,6 +51,7 @@ import {
   isCMSOperationError as errorsIsCMSOperationError,
   isDefinedError as errorsIsDefinedError,
   safe as errorsSafe,
+  toResult as errorsToResult,
 } from "../../src/errors/index.js";
 import {
   isTimeoutError as timeoutIsTimeoutError,
@@ -61,10 +65,13 @@ import {
   type CMSOperationAccess,
   type CMSOperationAccessContext,
   type CMSOperationAccessOverrides,
+  type CMSOperationBodyLimitOverrides,
+  type CMSOperationBodyLimits,
   type CMSOperationHandler,
   type CMSOperationHandlerContext,
   type CMSOperationHandlers,
   type CMSOperationMetadata,
+  type CMSOperationSettledEvent,
   type CreatePayloadEndpointsOptions,
   type PayloadOperationEndpoints,
 } from "../../src/server/index.js";
@@ -93,6 +100,15 @@ const operations = defineCMSOperations({
     }),
   },
 });
+
+// async is optional in the definition and always a boolean on the operation
+const assertOperationAsync: Exact<typeof operations.ping.async, boolean> = true;
+const asyncOperation = operation({ async: true, input: z.void(), output: z.boolean() });
+const assertAsyncOutput: Exact<InferOperationOutput<typeof asyncOperation>, boolean> = true;
+void [assertOperationAsync, assertAsyncOutput];
+
+// @ts-expect-error async must be a boolean
+operation({ async: "yes", input: z.void(), output: z.boolean() });
 
 type OperationsTree = typeof operations;
 const assertTreeExtends: OperationsTree extends CMSOperationsTree ? true : false = true;
@@ -182,13 +198,71 @@ async function testSafe() {
 }
 void testSafe;
 
+const orders = defineCMSOperations({
+  buy: operation({
+    errors: {
+      NOT_FOUND: { data: z.object({ id: z.string() }), message: "Not found", status: 404 },
+      SOLD_OUT: { message: "Sold out", status: 409 },
+    },
+    input: z.void(),
+    output: z.object({ id: z.string() }),
+  }),
+});
+const ordersClient = createOperationsClient({ baseURL: "https://example.com/api", operations: orders });
+
+async function testToResult() {
+  const result = await toResult(ordersClient.buy(undefined));
+
+  if (result.ok) {
+    const assertData: Exact<typeof result.data, { id: string }> = true;
+    void assertData;
+    // @ts-expect-error a success has no error
+    void result.error;
+  } else if (result.error.code === "NOT_FOUND") {
+    const assertErrorData: Exact<typeof result.error.data, { id: string }> = true;
+    const assertStatus: Exact<typeof result.error.status, number> = true;
+    void [assertErrorData, assertStatus];
+  } else {
+    const assertCode: Exact<typeof result.error.code, "SOLD_OUT"> = true;
+    const assertNoData: Exact<typeof result.error.data, undefined> = true;
+    void [assertCode, assertNoData];
+  }
+
+  // An operation without errors
+  const withoutErrors = await toResult(opsClient.nested.run(undefined));
+  if (!withoutErrors.ok) {
+    const assertNever: Exact<typeof withoutErrors.error, never> = true;
+    void assertNever;
+  }
+  const assertNoErrorCodes: Exact<typeof operations.nested.run.errors, Readonly<Record<string, never>>> = true;
+  void assertNoErrorCodes;
+
+  // A promise that does not name its errors, such as that of an async function
+  const untyped = await toResult(Promise.resolve("x"));
+  if (!untyped.ok) {
+    const assertUntypedCode: Exact<typeof untyped.error.code, string> = true;
+    const assertUntypedData: Exact<typeof untyped.error.data, unknown> = true;
+    void [assertUntypedCode, assertUntypedData];
+  }
+}
+void testToResult;
+
 // 5. Plugins (./plugins/timeout and ./client)
 const plugin: CMSClientPlugin = timeoutPlugin({ timeout: 5000 });
+const perOperationTimeout: CMSClientPlugin = timeoutPlugin({
+  timeout: (request) => request.operation?.name === "files.upload" ? 30_000 : 5000,
+});
+// @ts-expect-error a timeout function returns milliseconds
+timeoutPlugin({ timeout: () => "5s" });
 const customPlugin: CMSClientPlugin = defineClientPlugin({
   name: "custom",
-  wrapTransport: (next) => (req) => next(req),
+  wrapTransport: (next) => (req) => {
+    req.onSettled?.(() => undefined);
+
+    return next(req);
+  },
 });
-void [plugin, customPlugin];
+void [plugin, perOperationTimeout, customPlugin];
 
 // 6. Server endpoints (./server)
 const assertDefaultMaxBodyBytes: Exact<typeof DEFAULT_MAX_BODY_BYTES, 1_048_576> = true;
@@ -211,6 +285,62 @@ const endpoints = createPayloadEndpoints({
 });
 void endpoints;
 
+const handlers: CMSOperationHandlers<typeof operations> = {
+  ping: async ({ input }) => ({ reply: input.message }),
+  nested: { run: async () => true },
+};
+const access = { default: () => true };
+
+createPayloadEndpoints({
+  access,
+  handlers: {
+    nested: {
+      run: async ({ errors }) => {
+        // @ts-expect-error the operation declares no errors
+        throw errors.NOT_FOUND();
+      },
+    },
+    ping: handlers.ping,
+  },
+  operations,
+});
+
+createPayloadEndpoints({ access, handlers, maxBodyBytes: {}, operations });
+createPayloadEndpoints({
+  access,
+  handlers,
+  maxBodyBytes: { default: 1024, overrides: { nested: { run: 2048 } } },
+  operations,
+});
+
+// @ts-expect-error a limit for an unknown operation
+createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { unknown: 1 } }, operations });
+
+// @ts-expect-error a limit for an unknown operation of a namespace
+createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { nested: { unknown: 1 } } }, operations });
+
+// @ts-expect-error a limit is a number
+createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { ping: "1" } }, operations });
+
+createPayloadEndpoints({
+  access,
+  handlers,
+  logFailures: false,
+  onSettled: (event) => {
+    const assertEvent: Exact<typeof event, CMSOperationSettledEvent> = true;
+    const assertCode: Exact<typeof event.code, string | undefined> = true;
+    const assertError: Exact<typeof event.error, unknown> = true;
+    const assertNumbers: Exact<[typeof event.durationMs, typeof event.status], [number, number]> = true;
+    const assertOperation: Exact<typeof event.operation, CMSOperationMetadata> = true;
+    void [assertEvent, assertCode, assertError, assertNumbers, assertOperation, event.req.payload];
+  },
+  operations,
+});
+createPayloadEndpoints({ access, handlers, onSettled: async () => {}, operations });
+
+// @ts-expect-error an observer is a function
+createPayloadEndpoints({ access, handlers, onSettled: true, operations });
+
 const serverError = new CMSOperationError({
   code: "NOT_FOUND",
   status: 404,
@@ -224,6 +354,7 @@ void serverError;
 const assertContractOp: Exact<typeof operation, typeof contractOperation> = true;
 const assertContractDef: Exact<typeof defineCMSOperations, typeof contractDefineCMSOperations> = true;
 const assertErrorsSafe: Exact<typeof safe, typeof errorsSafe> = true;
+const assertErrorsToResult: Exact<typeof toResult, typeof errorsToResult> = true;
 const assertErrorsDefined: Exact<typeof isDefinedError, typeof errorsIsDefinedError> = true;
 const assertTimeoutIsTimeout: Exact<typeof isTimeoutError, typeof timeoutIsTimeoutError> = true;
 const assertErrorsCMSOpError: Exact<typeof CMSOperationError, typeof errorsCMSOperationError> = true;
@@ -232,6 +363,7 @@ void [
   assertContractOp,
   assertContractDef,
   assertErrorsSafe,
+  assertErrorsToResult,
   assertErrorsDefined,
   assertTimeoutIsTimeout,
   assertErrorsCMSOpError,
@@ -268,6 +400,10 @@ type _T26 = CMSOperationHandlers<typeof operations>;
 type _T27 = CMSOperationMetadata;
 type _T28 = CreatePayloadEndpointsOptions<typeof operations>;
 type _T29 = PayloadOperationEndpoints;
+type _T30 = CMSOperationBodyLimits<typeof operations>;
+type _T31 = CMSOperationBodyLimitOverrides<typeof operations>;
+type _T32 = CMSOperationResult<string, CMSDefinedOperationError<typeof operations.ping>>;
+type _T33 = CMSSerializedError<CMSDefinedOperationError<typeof operations.ping>>;
 
 // @ts-expect-error createPayloadEndpoints without access
 createPayloadEndpoints({ operations, handlers: { ping: async () => ({ reply: "" }), nested: { run: async () => true } } });

@@ -20,10 +20,16 @@ export function operation<
     Record<string, never>
   >
 > (definition: {
+  /**
+   * Set it to `true` when a refinement, a transform or a codec of the operation returns a promise.
+   * Without it the schemas run synchronously, which is faster, and such a schema fails the call.
+   */
+  async?: boolean
   errors?: TErrors
   input: TInput
   output: TOutput
-}): CMSOperation<TInput, TOutput, TErrors> {
+  // `NoInfer`: inside an operations tree, the type of the tree must not stand in for missing errors.
+}): CMSOperation<TInput, TOutput, NoInfer<TErrors>> {
   if (!isRecord(definition)) {
     throw new TypeError("Operation definition must be an object.");
   }
@@ -35,11 +41,18 @@ export function operation<
     definition.output, "output"
   );
 
+  const isAsync: unknown = definition.async === undefined ? false : definition.async;
+
+  if (typeof isAsync !== "boolean") {
+    throw new TypeError("Operation async must be a boolean.");
+  }
+
   const errors = (definition.errors ?? EMPTY_ERRORS) as TErrors;
   assertErrorDefinitions(errors);
 
   return Object.freeze({
     [CMS_OPERATION_SYMBOL]: true as const,
+    async: isAsync,
     errors,
     input: definition.input,
     output: definition.output,

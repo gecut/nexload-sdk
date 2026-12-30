@@ -1,12 +1,11 @@
 import { z } from "zod";
 
-import type {
-  CMSOperationContract,
-  CMSOperationErrorDefinition
-} from "../contract/types.js";
+import type { CMSOperationContract } from "../contract/types.js";
 import type { CMSDefinedErrorFactories } from "./types.js";
 
+import { encodeValue, isAsyncSchemaError } from "../internal/codec.js";
 import { CMSOperationError } from "./cms-operation-error.js";
+import { sanitizeZodIssues } from "./validation-error.js";
 
 export function createDefinedErrorFactories<
   TOperation extends CMSOperationContract
@@ -46,62 +45,75 @@ export function createDefinedErrorFactories<
   return Object.freeze(factories) as CMSDefinedErrorFactories<TOperation>;
 }
 
+type DefinedErrorValidation
+  = | { readonly error: CMSOperationError<string, unknown, true> }
+    | { readonly reason: string };
+
+/**
+ * Compares a thrown error with the contract and encodes its data. A mismatch resolves to a `reason`
+ * for the log, which never holds the data. Rejects only when the data schema is asynchronous and the
+ * operation does not say so.
+ */
 export async function validateDefinedError (
   error: CMSOperationError,
-  operation: CMSOperationContract
-): Promise<CMSOperationError<string, unknown, true> | undefined> {
-  if (!error.defined) {
-    return undefined;
+  operation: CMSOperationContract,
+  name: string
+): Promise<DefinedErrorValidation> {
+  const definition = Object.hasOwn(operation.errors, error.code)
+    ? operation.errors[error.code]
+    : undefined;
+
+  if (!error.defined || definition === undefined) {
+    return { reason: "the contract does not declare it", };
   }
 
-  const definition = operation.errors[error.code];
-
-  if (
-    definition === undefined
-    || definition.status !== error.status
-    || definition.message !== error.message
-  ) {
-    return undefined;
+  if (definition.status !== error.status) {
+    return { reason: `its status is ${error.status}, the contract declares ${definition.status}`, };
   }
 
-  const parsedData = await parseDefinedErrorData(
-    definition, error.data
-  );
-
-  if (!parsedData.success) {
-    return undefined;
+  if (definition.message !== error.message) {
+    return { reason: "its message is not the one of the contract", };
   }
 
-  return new CMSOperationError({
-    cause: error.cause,
-    code: error.code,
-    data: parsedData.data,
-    defined: true,
-    message: definition.message,
-    status: definition.status,
-  });
+  let data: unknown;
+
+  if (definition.data !== undefined) {
+    try {
+      data = await encodeValue(
+        definition.data, error.data, { async: operation.async, name, }
+      );
+    } catch (schemaError) {
+      if (isAsyncSchemaError(schemaError)) {
+        throw schemaError;
+      }
+
+      return { reason: describeDataError(schemaError), };
+    }
+  } else if (error.data !== undefined) {
+    return { reason: "the contract declares no data for it", };
+  }
+
+  return {
+    error: new CMSOperationError({
+      cause: error.cause,
+      code: error.code,
+      data,
+      defined: true,
+      message: definition.message,
+      status: definition.status,
+    }),
+  };
 }
 
-async function parseDefinedErrorData (
-  definition: CMSOperationErrorDefinition<z.ZodType | undefined>,
-  data: unknown
-): Promise<
-  | { data: unknown, success: true }
-  | { success: false }
-> {
-  if (definition.data === undefined) {
-    return data === undefined
-      ? { data: undefined, success: true, }
-      : { success: false, };
+/** The message of an error that a codec throws can hold the value, so only the name of that error is given. */
+function describeDataError (error: unknown): string {
+  if (error instanceof z.core.$ZodError) {
+    const issues = sanitizeZodIssues(error.issues).map(({ message, path, }) => (path.length === 0
+      ? `: ${message}`
+      : ` at "${path.join(".")}": ${message}`));
+
+    return `data is invalid${issues.join(";")}`;
   }
 
-  try {
-    const encoded = await z.encodeAsync(
-      definition.data, data
-    );
-
-    return { data: encoded, success: true, };
-  } catch {
-    return { success: false, };
-  }
+  return `its data schema threw ${error instanceof Error ? error.name : typeof error}`;
 }

@@ -27,7 +27,7 @@ export function createCMSClient<
     terminal, options.plugins ?? []
   );
   const sdkFetch = createPayloadFetchAdapter(transport);
-  const payload = new PayloadSDK<TPayloadConfig>({
+  const payload = new PlainHeadersPayloadSDK<TPayloadConfig>({
     baseInit: options.payload.baseInit,
     baseURL,
     fetch: sdkFetch,
@@ -47,6 +47,36 @@ export function createCMSClient<
   });
 }
 
+/**
+ * The SDK spreads the headers of `baseInit` and of the call into one object. That drops a `Headers`
+ * instance or an entry list, and joins two values when the letter case of a name differs. Plain
+ * objects with lower-case names merge as they should.
+ */
+class PlainHeadersPayloadSDK<TPayloadConfig extends PayloadTypesShape> extends PayloadSDK<TPayloadConfig> {
+  override request (options: Parameters<PayloadSDK<TPayloadConfig>["request"]>[0]): Promise<Response> {
+    const sdk = new PayloadSDK<TPayloadConfig>({
+      baseInit: {
+        ...this.baseInit,
+        headers: toPlainHeaders(this.baseInit.headers),
+      },
+      baseURL: this.baseURL,
+      fetch: this.fetch,
+    });
+
+    return sdk.request({
+      ...options,
+      init: {
+        ...options.init,
+        headers: toPlainHeaders(options.init?.headers),
+      },
+    });
+  }
+}
+
+function toPlainHeaders (headers: RequestInit["headers"]): Record<string, string> {
+  return Object.fromEntries(new Headers(headers));
+}
+
 export function createPayloadFetchAdapter (transport: CMSClientTransport): typeof fetch {
   return (
     input, init
@@ -62,15 +92,8 @@ export function createPayloadFetchAdapter (transport: CMSClientTransport): typeo
       requestInit = init ?? {};
     } else {
       url = input.url;
-      const fromRequest: RequestInit = {
-        body: input.body,
-        credentials: input.credentials,
-        headers: input.headers,
-        method: input.method,
-        signal: input.signal,
-      };
       requestInit = {
-        ...fromRequest,
+        ...initOfRequest(input),
         ...init,
       };
     }
@@ -81,4 +104,26 @@ export function createPayloadFetchAdapter (transport: CMSClientTransport): typeo
       url,
     });
   };
+}
+
+function initOfRequest (request: Request): RequestInit {
+  // The `RequestInit` of the Node types misses some of these, so this is not an object literal of it.
+  const init = {
+    body: request.body,
+    cache: request.cache,
+    credentials: request.credentials,
+    headers: request.headers,
+    integrity: request.integrity,
+    method: request.method,
+    redirect: request.redirect,
+    referrer: request.referrer,
+    referrerPolicy: request.referrerPolicy,
+    signal: request.signal,
+    // `fetch` refuses this mode in an init.
+    ...request.mode === "navigate" ? {} : { mode: request.mode, },
+    // The body is a stream here: `fetch` needs `duplex` for it, and refuses `keepalive`.
+    ...request.body === null ? { keepalive: request.keepalive, } : { duplex: "half" as const, },
+  };
+
+  return init;
 }

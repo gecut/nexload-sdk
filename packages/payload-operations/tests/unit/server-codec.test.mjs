@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 function createFakeRequest({
   body,
@@ -51,9 +52,7 @@ test("handler returns { id, email, passwordHash } with output z.object({ id, ema
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/getUser"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/getUser");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -96,9 +95,7 @@ test("codec Date -> ISO string", async () => {
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/getTimestamp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/getTimestamp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -131,9 +128,7 @@ test("unidirectional transform output -> 500 without cause", async () => {
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/transformOp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/transformOp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -171,9 +166,7 @@ test("handler output failing the schema -> 500", async () => {
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/invalidOp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/invalidOp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -223,9 +216,7 @@ test("defined error data with extra key 'internal' -> envelope data lacks it", a
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/failOp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/failOp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -266,9 +257,7 @@ test("definition without data -> envelope without data", async () => {
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/failNoDataOp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/failNoDataOp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -301,9 +290,7 @@ test("output z.undefined() -> 204", async () => {
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/noContentOp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/noContentOp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });
@@ -347,9 +334,7 @@ test("defined error data failing its schema -> 500", async () => {
     operations,
   });
 
-  const endpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/failBadDataOp"
-  );
+  const endpoint = postEndpoint(endpoints, "/operations/failBadDataOp");
   assert.ok(endpoint);
 
   const req = createFakeRequest({ body: {} });

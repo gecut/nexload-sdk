@@ -7,6 +7,7 @@ export type {
   CMSOperationContract,
   CMSOperationErrorDefinition,
   CMSOperationErrorDefinitions,
+  CMSOperationPromise,
   CMSOperationsTree,
   InferHandlerOutput,
   InferOperationInput,

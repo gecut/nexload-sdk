@@ -47,7 +47,7 @@ const cms = createCMSClient({
 });
 
 const stock = await cms.operations.inventory.check({ sku: "TSHIRT-BLK-M" });
-console.log(stock.available); // typed as number
+const available: number = stock.available; // typed by the output schema
 ```
 
 ---
@@ -56,8 +56,10 @@ console.log(stock.available); // typed as number
 
 - **Single Source of Truth**: Define input, output, and domain error schemas once; TypeScript infers both client and server types automatically.
 - **Hierarchical Operation Trees**: Group operations logically (`auth.login`, `orders.create`, `inventory.reserve`) without flat route chaos.
-- **Asynchronous Zod Parsing**: Full support for input transformations, client-side pre-flight sanitization, and output projections.
-- **Discriminated Domain Errors**: Explicit error definitions with typed data payloads, status codes, and deterministic client pattern matching.
+- **Zod Schemas at Both Ends**: Input transforms and defaults, a check on the client before anything is sent, and an output that holds only the declared keys. Asynchronous schemas work with `async: true`.
+- **Discriminated Domain Errors**: Explicit error definitions with typed data payloads, status codes, and deterministic client pattern matching. Any other failure keeps its real HTTP status.
+- **Errors That Survive a Cache**: `toResult` returns declared errors as plain data from a `"use cache"` function and never lets an outage into the cache.
+- **Observation on the Server**: `onSettled` reports the name, duration, status and code of every call.
 - **Native Payload Integration**: Handlers receive the authentic `PayloadRequest`, providing full access to `req.payload.find`, `req.payload.create`, and user session context.
 - **Shared Transport Pipeline**: A unified fetch client with plugin support (timeouts, custom Bearer authentication, distributed tracing) shared between custom operations and the official Payload SDK.
 
@@ -97,14 +99,14 @@ The contract is a shared, platform-neutral module containing only Zod schemas an
 
 ### 2. Dual Boundary Validation & Codec Wire Model
 - **Client Boundary**: Validates input before sending a network request. If invalid, fails immediately with `INPUT_VALIDATION_FAILED` without unnecessary HTTP traffic. The client sends the original JSON-serializable input (`z.input`), ensuring defaults and transforms execute once, on the server.
-- **Server Boundary**: Re-validates the original input inside the Payload endpoint before executing the handler, protecting backend business logic. The handler returns `z.output<output>`. The server encodes output using `z.encodeAsync(output, result)`, dropping unknown keys so internal or secret fields never leak (`z.looseObject` allows extras as an explicit opt-in). Output and error-data schemas must be codec-safe (e.g. `z.codec` for dates). The client decodes the JSON response with `z.decodeAsync`.
+- **Server Boundary**: Re-validates the original input inside the Payload endpoint before executing the handler, protecting backend business logic. The handler returns `z.output<output>`. The server encodes it with the output schema, dropping unknown keys so internal or secret fields never leak (`z.looseObject` allows extras as an explicit opt-in). Output and error-data schemas must be codec-safe (e.g. `z.codec` for dates). The client decodes the JSON response with the same schema.
 
 ### 3. Server Endpoints Mount (`@nexload-sdk/payload-operations/server`)
 `createPayloadEndpoints` transforms your contract into Payload-compatible `Endpoint` definitions:
-- `POST` handlers for each operation route (e.g. `/api/operations/inventory/reserve`).
-- `OPTIONS` handlers to support CORS pre-flight across frontend origins.
+- One `POST` endpoint that answers for every operation of the set (e.g. `/api/operations/inventory/reserve`).
+- One `OPTIONS` endpoint to support CORS pre-flight across frontend origins.
 - Required access control: `access.default` is required (e.g. `({ req }) => Boolean(req.user)`), throwing a `TypeError` at config time if omitted. Granular per-operation access overrides can be specified in `access.overrides`.
-- Request body limits: Incoming request bodies are bounded by `maxBodyBytes` (defaults to 1 MiB / `1_048_576`), rejecting oversized payloads with 413 `PAYLOAD_TOO_LARGE`.
+- Request body limits: Incoming request bodies are bounded by `maxBodyBytes` (defaults to 1 MiB / `1_048_576`), rejecting oversized payloads with 413 `PAYLOAD_TOO_LARGE`. One operation can have a larger or smaller limit through `maxBodyBytes.overrides`.
 
 ---
 
@@ -153,7 +155,7 @@ import { cmsOperations } from "./operations/contract";
 
 const operationEndpoints = createPayloadEndpoints({
   operations: cmsOperations,
-  basePath: "/api/operations",
+  basePath: "/operations", // the default; Payload adds its API route, "/api"
   access: {
     // Required: access.default is mandatory
     default: ({ req }) => Boolean(req.user),
@@ -202,7 +204,7 @@ export default buildConfig({
 
 ### Step 3: Instantiate and Call from Client
 
-In your frontend application or Next.js App Router:
+In your frontend application or Next.js App Router. `baseURL` includes Payload's API route, and `basePath` is the same as on the server:
 
 ```ts
 import { isDefinedError, safe } from "@nexload-sdk/payload-operations";
@@ -211,9 +213,9 @@ import { cmsOperations } from "./operations/contract";
 
 const cms = createCMSClient({
   operations: cmsOperations,
-  basePath: "/api/operations",
+  basePath: "/operations",
   payload: {
-    baseURL: "https://cms.example.com",
+    baseURL: "https://cms.example.com/api",
     baseInit: { credentials: "include" },
   },
 });
@@ -231,12 +233,12 @@ export async function submitOrder() {
     return;
   }
 
-  if (error) {
+  if (error || !order) {
     alert("Unexpected order failure.");
     return;
   }
 
-  console.log("Order confirmed:", order.orderId);
+  alert(`Order ${order.orderId} is confirmed.`);
 }
 ```
 

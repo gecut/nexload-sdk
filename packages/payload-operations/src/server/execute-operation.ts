@@ -1,13 +1,13 @@
 import type { PayloadRequest } from "payload";
 
-import { z } from "zod";
-
 import type { CMSOperationContract } from "../contract/types.js";
 import type { CMSOperationError } from "../errors/cms-operation-error.js";
+import type { CMSDefinedErrorFactories } from "../errors/types.js";
 import type {
   CMSOperationAccess,
   CMSOperationHandler,
-  CMSOperationMetadata
+  CMSOperationMetadata,
+  CMSOperationSettledEvent
 } from "./types.js";
 
 import {
@@ -16,33 +16,69 @@ import {
   createInternalError
 } from "../errors/built-in-errors.js";
 import { isCMSOperationError } from "../errors/cms-operation-error.js";
-import {
-  createDefinedErrorFactories,
-  validateDefinedError
-} from "../errors/defined-error.js";
+import { validateDefinedError } from "../errors/defined-error.js";
 import { sanitizeZodIssues } from "../errors/validation-error.js";
-import { DEFAULT_MAX_BODY_BYTES } from "./constants.js";
+import { type CodecContext, encodeValue, parseValue } from "../internal/codec.js";
+import { notifyObserver, reportFailure, withoutData } from "./report.js";
+import { readRequestInput } from "./request-body.js";
 import { createErrorResponse, createSuccessResponse } from "./responses.js";
 
-export interface ExecuteOperationOptions {
-  access: CMSOperationAccess
-  definition: CMSOperationContract
-  handler: CMSOperationHandler<CMSOperationContract>
-  maxBodyBytes?: number
-  metadata: CMSOperationMetadata
-  req: PayloadRequest
+/** What a set knows about one operation before a request arrives. */
+export interface OperationEntry {
+  readonly access: CMSOperationAccess
+  readonly definition: CMSOperationContract
+  readonly errors: CMSDefinedErrorFactories<CMSOperationContract>
+  readonly handler: CMSOperationHandler<CMSOperationContract>
+  readonly logFailures: boolean
+  readonly maxBodyBytes: number
+  readonly metadata: CMSOperationMetadata
+  readonly onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void
 }
 
-export async function executeOperation (options: ExecuteOperationOptions): Promise<Response> {
+/** The response, and the error that an observer gets with it. */
+interface OperationOutcome {
+  readonly code?: string
+  readonly error?: unknown
+  readonly response: Response
+}
+
+/** Runs the operation and tells the observer of the set once how it ended. */
+export async function executeOperation (
+  entry: OperationEntry,
+  req: PayloadRequest
+): Promise<Response> {
+  const startedAt = performance.now();
+  const { response, ...failure } = await runOperation(entry, req);
+
+  if (entry.onSettled !== undefined) {
+    void notifyObserver(entry.onSettled, {
+      ...failure,
+      durationMs: performance.now() - startedAt,
+      operation: entry.metadata,
+      req,
+      status: response.status,
+    });
+  }
+
+  return response;
+}
+
+async function runOperation (
+  entry: OperationEntry,
+  req: PayloadRequest
+): Promise<OperationOutcome> {
+  const { name, } = entry.metadata;
+  const context: CodecContext = { async: entry.definition.async, name, };
+
   try {
-    const allowed = await options.access({
-      operation: options.metadata,
-      req: options.req,
+    const allowed = await entry.access({
+      operation: entry.metadata,
+      req,
     });
 
     if (!allowed) {
-      return createErrorResponse(
-        options.req, options.req.user
+      return respondWithError(
+        entry, req, req.user
           ? createFrameworkError(
             "FORBIDDEN", "Forbidden"
           )
@@ -52,268 +88,111 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
       );
     }
 
-    const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-    const rawInput = await parseRequestInput(options.req, maxBodyBytes);
-    const inputResult = await options.definition.input.safeParseAsync(rawInput);
+    let rawInput: unknown;
+
+    try {
+      rawInput = await readRequestInput(req, entry.maxBodyBytes, name);
+    } catch (error) {
+      return isCMSOperationError(error)
+        ? respondWithError(entry, req, error)
+        : respondWithFailure(entry, req, error);
+    }
+
+    const inputResult = await parseValue(
+      entry.definition.input, rawInput, context
+    );
 
     if (!inputResult.success) {
-      return createErrorResponse(
-        options.req, createInputValidationError(
+      return respondWithError(
+        entry, req, createInputValidationError(
           sanitizeZodIssues(inputResult.error.issues), inputResult.error
         )
       );
     }
 
-    const handlerResult = await options.handler({
-      errors: createDefinedErrorFactories(options.definition),
+    const handlerResult = await entry.handler({
+      errors: entry.errors,
       input: inputResult.data,
-      operation: options.metadata,
-      req: options.req,
+      operation: entry.metadata,
+      req,
     });
-    let encodedOutput: unknown;
 
     try {
-      encodedOutput = await z.encodeAsync(
-        options.definition.output, handlerResult
+      const encodedOutput = await encodeValue(
+        entry.definition.output, handlerResult, context
       );
+
+      return {
+        response: createSuccessResponse(
+          req, encodedOutput
+        ),
+      };
     } catch (error) {
-      const internalError = createInternalError(error);
-
-      reportInternalError(options, internalError);
-
-      return createErrorResponse(
-        options.req, internalError
-      );
+      return respondWithFailure(entry, req, error);
     }
-
-    return createSuccessResponse(
-      options.req, encodedOutput
-    );
   } catch (error) {
-    const normalizedError = await normalizeHandlerError(
-      error, options.definition
-    );
-
-    reportInternalError(options, normalizedError);
-
-    return createErrorResponse(
-      options.req, normalizedError
-    );
+    return respondWithThrown(entry, req, error);
   }
 }
 
-/**
- * Logs the original failure behind a 500 response. Other statuses are expected
- * outcomes and are not logged. Logging never changes the response.
- */
-function reportInternalError (
-  options: ExecuteOperationOptions,
-  error: CMSOperationError
-): void {
-  if (error.code !== "INTERNAL_SERVER_ERROR") {
-    return;
-  }
-
-  try {
-    const payload = options.req.payload as { logger?: { error?: unknown } } | undefined;
-    const logger = payload?.logger;
-
-    if (typeof logger?.error !== "function") {
-      return;
-    }
-
-    (logger.error as (fields: object, message: string) => void).call(
-      logger,
-      {
-        err: error.cause ?? error,
-        event: "payload_operations.operation.failed",
-        operation: options.metadata.name,
-        outcome: "failure",
-      },
-      "Operation failed"
-    );
-  } catch {
-    // Logging must never change the response.
-  }
-}
-
-async function parseRequestInput (
+/** Only an error that the contract declares reaches the caller as it is. */
+async function respondWithThrown (
+  entry: OperationEntry,
   req: PayloadRequest,
-  maxBodyBytes: number
-): Promise<unknown> {
-  const contentLengthHeader = req.headers.get("content-length");
-
-  if (contentLengthHeader !== null) {
-    const contentLength = Number(contentLengthHeader.trim());
-
-    if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
-      throw createFrameworkError(
-        "PAYLOAD_TOO_LARGE", "Request payload exceeds size limit."
-      );
-    }
-  }
-
-  let body: string;
-  const rawBody = req.body as unknown;
-
-  if (
-    rawBody !== null
-    && rawBody !== undefined
-    && typeof (rawBody as { getReader?: unknown }).getReader === "function"
-  ) {
-    body = await readBodyStream(rawBody as ReadableStream<Uint8Array>, maxBodyBytes);
-  } else {
-    const readText = req.text as unknown;
-
-    if (typeof readText !== "function") {
-      throw createFrameworkError(
-        "BAD_REQUEST", "Request body is unavailable."
-      );
-    }
-
-    body = await (readText as () => Promise<string>).call(req);
-    const bodyBytes = typeof Buffer !== "undefined"
-      ? Buffer.byteLength(body, "utf8")
-      : new TextEncoder().encode(body).byteLength;
-
-    if (bodyBytes > maxBodyBytes) {
-      throw createFrameworkError(
-        "PAYLOAD_TOO_LARGE", "Request payload exceeds size limit."
-      );
-    }
-  }
-
-  if (body.length === 0) {
-    return undefined;
-  }
-
-  const contentType = req.headers.get("Content-Type");
-
-  if (
-    contentType === null
-    || !contentType.toLowerCase().startsWith("application/json")
-  ) {
-    throw createFrameworkError(
-      "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json."
-    );
+  error: unknown
+): Promise<OperationOutcome> {
+  if (!isCMSOperationError(error) || !error.defined) {
+    return respondWithFailure(entry, req, error);
   }
 
   try {
-    return JSON.parse(body) as unknown;
-  } catch (error) {
-    throw createFrameworkError(
-      "BAD_REQUEST", "Malformed JSON request body.", { cause: error, }
+    const result = await validateDefinedError(
+      error, entry.definition, entry.metadata.name
+    );
+
+    return "error" in result
+      ? respondWithError(entry, req, result.error)
+      : respondWithFailure(
+        entry, req, new Error(
+          `Defined error "${error.code}" was refused: ${result.reason}`, { cause: error, }
+        )
+      );
+  } catch (schemaError) {
+    return respondWithFailure(entry, req, schemaError);
+  }
+}
+
+/** Answers with the error, or with a logged 500 when JSON cannot hold its data. */
+function respondWithError (
+  entry: OperationEntry,
+  req: PayloadRequest,
+  error: CMSOperationError
+): OperationOutcome {
+  try {
+    return { code: error.code, error, response: createErrorResponse(req, error), };
+  } catch (serializationError) {
+    return respondWithFailure(
+      entry, req, new Error(
+        `Error "${error.code}" (status ${error.status}) could not be sent: JSON cannot hold its data`, { cause: serializationError, }
+      )
     );
   }
 }
 
-async function readBodyStream (
-  bodyStream: ReadableStream<Uint8Array>,
-  maxBodyBytes: number
-): Promise<string> {
-  const reader = bodyStream.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-
-      if (done) {
-        break;
-      }
-
-      const chunkBytes = toUint8Array(value);
-      totalBytes += chunkBytes.byteLength;
-
-      if (totalBytes > maxBodyBytes) {
-        try {
-          await reader.cancel();
-        } catch {
-          // Ignore stream cancellation errors
-        }
-        throw createFrameworkError(
-          "PAYLOAD_TOO_LARGE", "Request payload exceeds size limit."
-        );
-      }
-
-      chunks.push(chunkBytes);
-    }
-  } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignored
-    }
-  }
-
-  if (chunks.length === 0) {
-    return "";
-  }
-
-  if (chunks.length === 1) {
-    return new TextDecoder().decode(chunks[0]);
-  }
-
-  const totalLength = chunks.reduce((acc, chunk) => acc + chunk.byteLength, 0);
-  const fullBuffer = new Uint8Array(totalLength);
-  let offset = 0;
-
-  for (const chunk of chunks) {
-    fullBuffer.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  return new TextDecoder().decode(fullBuffer);
-}
-
-function toUint8Array (value: unknown): Uint8Array {
-  if (value instanceof Uint8Array) {
-    return value;
-  }
-
-  if (typeof value === "string") {
-    return new TextEncoder().encode(value);
-  }
-
-  if (ArrayBuffer.isView(value)) {
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  }
-
-  if (value instanceof ArrayBuffer) {
-    return new Uint8Array(value);
-  }
-
-  throw createFrameworkError(
-    "BAD_REQUEST", "Unsupported request body chunk."
+/** Logs the cause and tells the caller only that the server failed. */
+function respondWithFailure (
+  entry: OperationEntry,
+  req: PayloadRequest,
+  cause: unknown
+): OperationOutcome {
+  const error = createInternalError(cause);
+  const reported = withoutData(
+    cause ?? new Error(`The operation threw ${String(cause)}`), "was kept from the caller"
   );
-}
 
-async function normalizeHandlerError (
-  error: unknown,
-  operation: CMSOperationContract
-) {
-  if (isCMSOperationError(error)) {
-    if (!error.defined) {
-      const safeCodes = new Set([
-        "BAD_REQUEST",
-        "PAYLOAD_TOO_LARGE",
-        "UNSUPPORTED_MEDIA_TYPE"
-      ]);
-
-      return safeCodes.has(error.code)
-        ? error
-        : createInternalError(error);
-    }
-
-    const definedError = await validateDefinedError(
-      error, operation
-    );
-
-    if (definedError !== undefined) {
-      return definedError;
-    }
+  if (entry.logFailures) {
+    reportFailure(req, entry.metadata.name, reported);
   }
 
-  return createInternalError(error);
+  return { code: error.code, error: reported, response: createErrorResponse(req, error), };
 }

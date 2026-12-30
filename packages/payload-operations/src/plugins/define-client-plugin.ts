@@ -11,5 +11,5 @@ export function defineClientPlugin<const TPlugin extends CMSClientPlugin> (plugi
     throw new TypeError("Invalid CMS client plugin.");
   }
 
-  return Object.freeze(plugin);
+  return plugin;
 }

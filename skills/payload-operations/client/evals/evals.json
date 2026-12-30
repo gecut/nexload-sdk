@@ -31,8 +31,8 @@
       "expected_output": "Reject credential/body leakage and require complete operation-specific envelope validation.",
       "expectations": [
         "Flags sensitive request logging.",
-        "Requires code, status, message, and data schema agreement.",
-        "Downgrades forged or malformed envelopes to a generic safe error."
+        "Requires that code, status and data fit the contract and that the envelope status equals the HTTP status; does not require an equal message.",
+        "Reduces forged or malformed envelopes to their HTTP status with defined false."
       ]
     },
     {
@@ -72,9 +72,9 @@
       "id": 7,
       "category": "breaking_change_original_input_transmission",
       "prompt": "An operation input schema defines a default or transform (e.g. z.string().trim()). Explain what value the client transmits over the wire.",
-      "expected_output": "Client validates with safeParseAsync but transmits the original input value; transforms/defaults execute on the server.",
+      "expected_output": "Client validates but transmits the original input value; transforms/defaults execute on the server.",
       "expectations": [
-        "Client validates caller input with safeParseAsync upfront but sends the original input value.",
+        "Client validates caller input upfront but sends the original input value.",
         "Client-side defaults and transforms are not applied to the wire payload.",
         "Defaults and transforms execute once on the server handler."
       ]
@@ -83,9 +83,9 @@
       "id": 8,
       "category": "breaking_change_response_decoding_codecs",
       "prompt": "An operation output schema defines a Date codec via z.codec. Explain how the client reconstructs the Date instance from the JSON response.",
-      "expected_output": "The client decodes the JSON response with z.decodeAsync, reconstructing the Date instance.",
+      "expected_output": "The client decodes the JSON response with the output schema, reconstructing the Date instance.",
       "expectations": [
-        "The client decodes the JSON response using z.decodeAsync with the output schema.",
+        "The client decodes the JSON response with the output schema of the operation.",
         "Reconstructs rich types (e.g. Date) on the client side from wire JSON strings.",
         "Same decoding applies to typed defined error data."
       ]
@@ -104,10 +104,43 @@
       "id": 10,
       "category": "breaking_change_timeout_plugin_entry_and_options",
       "prompt": "Configure timeoutPlugin in 2.0 and explain the options and import change from 1.0.",
-      "expected_output": "Imports timeoutPlugin from @nexload-sdk/payload-operations/plugins/timeout using { timeout: number }.",
+      "expected_output": "Imports timeoutPlugin from @nexload-sdk/payload-operations/plugins/timeout using { timeout }.",
       "expectations": [
         "Imports timeoutPlugin from @nexload-sdk/payload-operations/plugins/timeout.",
-        "Uses { timeout: number } instead of { ms: number } or root import."
+        "Uses { timeout } with milliseconds, or a function of the request, instead of { ms } or root import."
+      ]
+    },
+    {
+      "id": 11,
+      "category": "breaking_change_http_status",
+      "prompt": "Every call of a new client rejects with NOT_FOUND and the code shows an empty page. The server is mounted with basePath \"/api/operations\" and the client uses baseURL \"https://cms.example.com\".",
+      "expected_output": "The route is wrong: the basePath must not contain the API route and baseURL must end with it. NOT_FOUND with defined false is not a business answer.",
+      "expectations": [
+        "Uses basePath \"/operations\" (or none) on both sides and baseURL \"https://cms.example.com/api\".",
+        "Explains that a failed call without an envelope of the package keeps its HTTP status with the matching code and defined false.",
+        "Checks isDefinedError(error, \"NOT_FOUND\") and not error.code alone."
+      ]
+    },
+    {
+      "id": 12,
+      "category": "breaking_change_timeout_per_operation",
+      "prompt": "Uploads need 60 seconds and all other operations 5 seconds. Today a custom plugin wraps two timeoutPlugins.",
+      "expected_output": "One timeoutPlugin whose timeout is a function of the request.",
+      "expectations": [
+        "Passes a function to timeoutPlugin and reads request.operation?.name.",
+        "Handles native SDK calls, for which operation is missing.",
+        "Removes the wrapper plugin."
+      ]
+    },
+    {
+      "id": 13,
+      "category": "plugin_call_end",
+      "prompt": "Write a plugin that counts the calls in flight until their body is read.",
+      "expected_output": "A plugin that registers request.onSettled for operation requests and keeps the request fields.",
+      "expectations": [
+        "Uses request.onSettled and not the promise of next, which resolves at the headers.",
+        "Handles a native SDK request, which has no onSettled.",
+        "Passes the request on with its other fields."
       ]
     }
   ]

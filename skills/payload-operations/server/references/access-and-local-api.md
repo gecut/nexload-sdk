@@ -23,6 +23,8 @@ const endpoints = createPayloadEndpoints({
 
 A denial returns 401 when `req.user` is absent and 403 when an authenticated user is denied.
 
+An access function gets `req` and `operation`, not the input. It must not read the body: after `req.json()` or `req.text()` the call fails with a logged 500. Check a rule that depends on the input, such as ownership by id, in the handler and throw a declared error. `req.clone()` works, but it buffers the body without `maxBodyBytes`.
+
 Authentication remains Payload's responsibility. Do not decode cookies, JWTs, or API keys inside an operation handler.
 
 ## Local API overrideAccess caveat

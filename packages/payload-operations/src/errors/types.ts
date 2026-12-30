@@ -4,6 +4,7 @@ import type {
   CMSOperationContract,
   CMSOperationErrorDefinition
 } from "../contract/types.js";
+import type { CMS_OPERATION_PROMISE_ERROR_SYMBOL } from "../internal/symbols.js";
 import type { CMSOperationError } from "./cms-operation-error.js";
 
 export interface CMSOperationErrorJSON {
@@ -65,3 +66,34 @@ export type CMSSafeResult<TData, TDefinedError>
       isDefined: true
     ]
     | readonly [error: unknown, data: undefined, isDefined: false];
+
+/** The data of a call. */
+export type AwaitedData<TPromise> = TPromise extends PromiseLike<infer TData>
+  ? Awaited<TData>
+  : never;
+
+/** The defined errors of a call. `never` when the promise does not name them. */
+export type DefinedErrorOf<TPromise> = TPromise extends { readonly [CMS_OPERATION_PROMISE_ERROR_SYMBOL]?: infer TError }
+  ? TError
+  : never;
+
+/** The defined errors a call can reject with: any of them when the promise does not name them. */
+export type RejectedErrorOf<TPromise>
+  = typeof CMS_OPERATION_PROMISE_ERROR_SYMBOL extends keyof TPromise
+    ? DefinedErrorOf<TPromise>
+    : CMSOperationError;
+
+/** A defined error as plain data. A union of errors gives a union that `code` narrows. */
+export type CMSSerializedError<TDefinedError = CMSOperationError>
+  = TDefinedError extends CMSOperationError<infer TCode, infer TData>
+    ? {
+      readonly code: TCode
+      readonly data: TData
+      readonly message: string
+      readonly status: number
+    }
+    : never;
+
+export type CMSOperationResult<TData, TDefinedError = CMSOperationError>
+  = | { readonly data: TData, readonly ok: true }
+    | { readonly error: CMSSerializedError<TDefinedError>, readonly ok: false };

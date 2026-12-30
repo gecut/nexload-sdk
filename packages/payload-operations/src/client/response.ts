@@ -1,71 +1,100 @@
-import { z } from "zod";
+import type { z } from "zod";
 
 import type { CMSOperationContract } from "../contract/types.js";
 
 import { createInternalError } from "../errors/built-in-errors.js";
-import { CMSOperationError } from "../errors/cms-operation-error.js";
+import { CMSOperationError, isCMSOperationError } from "../errors/cms-operation-error.js";
+import { isControlFlowError } from "../errors/control-flow.js";
 import { parseErrorEnvelope } from "../errors/error-envelope.js";
+import { createHTTPStatusError } from "../errors/http-status-error.js";
+import {
+  type CodecContext,
+  decodeValue,
+  isAsyncSchemaError
+} from "../internal/codec.js";
 import { CMSClientTimeoutError } from "../plugins/timeout/cms-client-timeout-error.js";
 import { isTimeoutError } from "../plugins/timeout/is-timeout-error.js";
 
+export interface OperationResponseContext {
+  readonly name: string
+  /** The signal of the caller, as the transport got it. */
+  readonly signal?: AbortSignal | null
+}
+
 export async function parseOperationResponse (
   response: Response,
-  operation: CMSOperationContract
+  operation: CMSOperationContract,
+  { name, signal, }: OperationResponseContext
 ): Promise<unknown> {
+  const context: CodecContext = { async: operation.async, name, };
+  const value = response.status === 204
+    ? undefined
+    : await readBody(
+      response, signal
+    );
+
   if (!response.ok) {
-    throw await parseFailureResponse(
-      response, operation
+    throw await createResponseError(
+      response, value, operation, context
     );
   }
 
   try {
-    const value = response.status === 204
-      ? undefined
-      : await response.json();
-
-    return await z.decodeAsync(
-      operation.output, value
+    return await decodeValue(
+      operation.output, value, context
     );
   } catch (error) {
+    throw createInternalError(error);
+  }
+}
+
+/**
+ * Only this step can end in a timeout or an abort. Before the headers arrive, `fetch` rejects with
+ * the reason of the signal, so an abort while the body loads does the same. An error that Next.js
+ * throws to steer a render passes through.
+ */
+async function readBody (
+  response: Response,
+  signal: AbortSignal | null | undefined
+): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (isControlFlowError(error)) {
+      throw error;
+    }
+
     if (isTimeoutError(error)) {
       throw new CMSClientTimeoutError(
         undefined, error
       );
     }
 
-    if (error instanceof CMSOperationError) {
+    signal?.throwIfAborted();
+
+    if (isCMSOperationError(error)) {
       throw error;
     }
 
-    throw createInternalError(error);
+    throw createHTTPStatusError(
+      response.status, error
+    );
   }
 }
 
-async function parseFailureResponse (
+async function createResponseError (
   response: Response,
-  operation: CMSOperationContract
+  value: unknown,
+  operation: CMSOperationContract,
+  context: CodecContext
 ): Promise<CMSOperationError> {
-  let value: unknown;
-
-  try {
-    value = await response.json();
-  } catch (error) {
-    if (isTimeoutError(error)) {
-      return new CMSClientTimeoutError(
-        undefined, error
-      );
-    }
-
-    return createInternalError(error);
-  }
-
   const envelope = parseErrorEnvelope(value);
 
   if (
     envelope === undefined
     || envelope.status !== response.status
   ) {
-    return createInternalError(value);
+    return createHTTPStatusError(response.status, value);
   }
 
   if (!envelope.defined) {
@@ -83,17 +112,19 @@ async function parseFailureResponse (
   if (
     definition === undefined
     || definition.status !== envelope.status
-    || definition.message !== envelope.message
   ) {
-    return createInternalError(value);
+    return createHTTPStatusError(response.status, value);
   }
 
   const data = await parseDefinedData(
-    definition.data, envelope.data
+    definition.data, envelope.data, context
   );
 
   if (!data.success) {
-    return createInternalError(value);
+    // A contract that misses `async: true` is a mistake of this side, so the cause names it.
+    return createHTTPStatusError(
+      response.status, isAsyncSchemaError(data.error) ? data.error : value
+    );
   }
 
   return new CMSOperationError({
@@ -107,10 +138,11 @@ async function parseFailureResponse (
 
 async function parseDefinedData (
   schema: z.ZodType | undefined,
-  value: unknown
+  value: unknown,
+  context: CodecContext
 ): Promise<
   | { data: unknown, success: true }
-  | { success: false }
+  | { error?: unknown, success: false }
 > {
   if (schema === undefined) {
     return value === undefined
@@ -119,12 +151,12 @@ async function parseDefinedData (
   }
 
   try {
-    const data = await z.decodeAsync(
-      schema, value
+    const data = await decodeValue(
+      schema, value, context
     );
 
     return { data, success: true, };
-  } catch {
-    return { success: false, };
+  } catch (error) {
+    return { error, success: false, };
   }
 }

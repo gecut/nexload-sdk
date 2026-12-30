@@ -8,6 +8,7 @@ export type {
   CMSOperationContract,
   CMSOperationErrorDefinition,
   CMSOperationErrorDefinitions,
+  CMSOperationPromise,
   CMSOperationsTree,
   InferHandlerOutput,
   InferOperationInput,
@@ -17,13 +18,16 @@ export type {
 
 export {
   isDefinedError,
-  safe
+  safe,
+  toResult
 } from "./errors/index.js";
 export type {
   CMSDefinedErrorFactories,
   CMSDefinedOperationError,
   CMSOperationErrorJSON,
+  CMSOperationResult,
   CMSSafeResult,
+  CMSSerializedError,
   CMSValidationErrorData
 } from "./errors/index.js";
 
