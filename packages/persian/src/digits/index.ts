@@ -11,7 +11,7 @@ export function toPersianDigits(input: string | number | null | undefined): stri
   );
 }
 function isGroupSeparator(char: string): boolean {
-  return char === "," || char === "٬" || char === "،" || /\s/.test(char);
+  return char === "," || char === "٬" || char === "،" || /\p{Zs}/u.test(char);
 }
 /**
  * Reads the text of one number and returns it as ASCII `-?\d+(\.\d+)?`, or
@@ -20,10 +20,13 @@ function isGroupSeparator(char: string): boolean {
  *
  * - Persian, Arabic-Indic and ASCII digits. Invisible marks and outer
  *   whitespace are ignored.
- * - An optional sign first: `-`, U+2212 or U+2013.
- * - Group separators are `٬`, `,`, `،` or one whitespace character. They may be
- *   mixed. The first group has one to three digits and does not start with a
- *   zero; each later group has exactly three.
+ * - An optional sign first: `-`, U+2212 or U+2013. Whitespace after the sign is
+ *   ignored.
+ * - Group separators are `٬`, `,`, `،` or one space character, such as U+0020,
+ *   U+00A0, U+2009 or U+202F. A tab or a line break is none, because it
+ *   separates two numbers. Separators may be mixed. The first group has one to
+ *   three digits and does not start with a zero; each later group has exactly
+ *   three.
  * - One decimal point, `.` or `٫`, with a digit on both sides and no separator
  *   after it.
  */

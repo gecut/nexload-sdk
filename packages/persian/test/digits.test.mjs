@@ -90,6 +90,12 @@ test("parseNumber accepts separators only between groups of three", () => {
   ])
     assert.equal(parseNumber(text), null, text);
 });
+test("a line break or a tab does not join two numbers", () => {
+  for (const text of ["125\n300", "125\r300", "125\t300", "125\u2028300", "1,234\n567"])
+    assert.equal(parseNumber(text), null, JSON.stringify(text));
+  for (const text of ["125 300", "125\u00a0300", "125\u2009300", "125\u202f300", "\t125 300\n"])
+    assert.equal(parseNumber(text), 125300, JSON.stringify(text));
+});
 test("an unfinished group is never read as another number", () => {
   const typed = [..."125,000"].map((_, i) => parseNumber("125,000".slice(0, i + 1)));
 
