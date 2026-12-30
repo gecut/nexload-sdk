@@ -1,7 +1,8 @@
 import { createSealer, isSealError } from "@nexload-sdk/seal";
 import { createOpener } from "@nexload-sdk/seal/open";
 import { sealedCredentialsField } from "@nexload-sdk/seal/payload";
-import { z } from "zod";
+import { type CollectionConfig, APIError } from "payload";
+import * as z from "zod";
 
 // ============================================================================
 // 1. CMS: seal with the public key only
@@ -16,9 +17,27 @@ export const smsCredentials = sealedCredentialsField({
   discriminatorField: "provider",
 });
 
-export const smsProviders = {
+export const smsProviders: CollectionConfig = {
   slug: "sms-providers",
-  fields: [{ name: "provider", type: "select" as const, required: true, options: ["kavenegar"] }, ...smsCredentials.fields],
+  fields: [
+    { name: "provider", type: "select", required: true, options: ["kavenegar"] },
+    { name: "isActive", type: "checkbox", defaultValue: false },
+    ...smsCredentials.fields,
+  ],
+  hooks: {
+    beforeChange: [
+      // A provider without credentials, a copy for example, must not become active.
+      ({ data, operation, originalDoc }) => {
+        const isActive = data.isActive ?? originalDoc?.isActive;
+
+        if (isActive && !smsCredentials.willHoldCredentials({ data, operation, originalDoc })) {
+          throw new APIError("Enter the credentials before you activate this provider.", 422, undefined, true);
+        }
+
+        return data;
+      },
+    ],
+  },
 };
 
 export const sealer = createSealer({ publicKey: "<NEXLOAD_SEAL_PUBLIC_KEY>", purpose: "nexload:sms" });
