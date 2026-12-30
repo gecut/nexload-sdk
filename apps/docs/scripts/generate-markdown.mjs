@@ -175,14 +175,12 @@ function packageGridMarkdown(source) {
 function installationMatrixMarkdown() {
   const rows = Object.values(packageMetadata).map((entry) => {
     const manifest = entry.manifest;
-    const format = JSON.stringify(manifest.exports ?? "").includes('"require"') || manifest.main?.endsWith(".cjs")
-      ? "ESM and CJS" : manifest.type === "module" ? "ESM only" : "See package exports";
     const peers = Object.entries(manifest.peerDependencies ?? {}).map(([name, version]) =>
-      `\`${name} ${version}\`${manifest.peerDependenciesMeta?.[name]?.optional ? " (optional)" : ""}`.replaceAll("|", "\\|"),
+      `\`${name} ${version.startsWith("workspace:") ? "of the same release" : version}\`${manifest.peerDependenciesMeta?.[name]?.optional ? " (optional)" : ""}`.replaceAll("|", "\\|"),
     ).join(", ") || "None";
-    return `| ${entry.name} | ${format} | ${peers} |`;
+    return `| ${entry.name} | \`${manifest.engines?.node.replaceAll("|", "\\|")}\` | ${peers} |`;
   });
-  return ["| Package | Module format | Peer dependencies |", "| --- | --- | --- |", ...rows].join("\n");
+  return ["| Package | Node.js | Peer dependencies |", "| --- | --- | --- |", ...rows].join("\n");
 }
 
 function transformChildren(children, source) {

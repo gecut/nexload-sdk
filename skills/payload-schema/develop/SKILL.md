@@ -55,7 +55,7 @@ Inspect only the seams affected by the request, plus package manifest and worktr
 - Built-in normalizations use `.overwrite()`, making derived schemas codec-safe for `z.encode`.
 - Group/array/blocks parent adapters validate containers and never recursively parse children; non-required composite children are optional and nullable (`child.schema.nullable().optional()`). Block child names `id`, `blockName`, and `blockType` are reserved and rejected with `INVALID_FIELD_CONFIGURATION`.
 - Error data is bounded and deterministic and excludes raw values, schemas, functions, config, secrets, stack, and serialized cause.
-- Payload and Zod are peer dependencies (Payload `>=3.85.0 <4`, Zod `>=4.1.0 <5`); core has no Lexical runtime dependency.
+- Payload and Zod are peer dependencies (Payload `>=3.95.0 <4.0.0`, Zod `>=4.6.0 <5.0.0`); core has no Lexical runtime dependency.
 
 ## Security and edge cases
 
@@ -69,7 +69,7 @@ Distinguish a current-version packed smoke from a supported-version matrix. Run 
 
 - Read [architecture boundaries](references/architecture-invariants.md) for root vs `/payload` entry split, seed/entity/compiler/adapter/cloning behavior, and mutable-input caveat.
 - Read [factory and error contract](references/factory-error-contract.md) before changing validation, blocks, defaults, relationships, errors, codec safety, or async behavior.
-- Read [release evidence](references/release-matrix.md) for live version discovery, peer dependencies (Zod 4.1+), actual commands, distribution proof, and CI-claim rules.
+- Read [release evidence](references/release-matrix.md) for live version discovery, peer dependencies (Zod 4.6+), actual commands, distribution proof, and CI-claim rules.
 
 ## Handoff requirements
 

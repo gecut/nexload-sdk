@@ -211,6 +211,15 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 `auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `isAfterCommitInstalled(payload): boolean` returns `true` after `afterCommitPlugin()` ran `onInit` for that Payload instance; use it to choose commit-exact behaviour without a throw. `logOperation` is deprecated; see the [migration guide](../guides/).
 
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
+| `payload` | `>=3.95.0 <4.0.0` |
+
+ESM only. `require()` also loads the package on these Node versions.
+
 ---
 
 # Production Guides & Recipes
@@ -293,7 +302,7 @@ Keep callbacks short (enqueue work rather than sending it directly), because `co
 * **Registration during commit:** A registration made while the adapter is still committing joins the same queue; it runs if the commit succeeds and is dropped if it fails.
 * **Destroy and repeated installs:** `db.destroy()` clears pending callbacks and stops a flush in progress after its current callback. Listing the plugin twice installs it once; the first `logger` wins.
 * **Error isolation:** Callback errors are caught and logged at `error` level (`payload-hooks.after_commit.callback_failed` with `key` and `err`) without failing the commit or stopping later callbacks.
-* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability), and Payload's Drizzle adapters (3.86) swallow a failed `COMMIT` so callbacks still run in that rare case.
+* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability). A failed `COMMIT` drops them; Payload before 3.95.0, which the peer range excludes, reported it as success.
 
 ---
 
@@ -328,7 +337,7 @@ import { auditPlugin } from "@nexload-sdk/payload-hooks";
 const plugins = [auditPlugin({ operations: ["create", "update", "delete", "read", "auth"] })];
 ```
 
-Reads are off by default; auth is on for auth collections. See [guides](./guides/) for event names, options, and transaction caveats. Payload `>=3.85.0 <4.0.0` is a peer dependency; the hooks run in Node.js Payload configuration.
+Reads are off by default; auth is on for auth collections. See [guides](./guides/) for event names, options, and transaction caveats. Payload `>=3.95.0 <4.0.0` is a peer dependency; the hooks run in Node.js Payload configuration.
 
 ## Next steps
 

@@ -6,11 +6,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/healthcheck-node)](https://www.npmjs.com/package/@nexload-sdk/healthcheck-node)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node](https://img.shields.io/badge/runtime-Node-lightgrey.svg)
-
-> [!IMPORTANT]
-> A new major release is pending across the healthcheck family in `.changeset/healthcheck-major.md` (import ordering updates, no runtime behavior changes).
 
 ## Table of contents
 
@@ -142,7 +139,8 @@ const containerCheck = containerResourceCheck({
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `>=22.12.0`.
 - **Runtime:** Node.js only (`node:dns/promises`, `node:net`, `node:fs/promises`, `node:os`, `node:process`, and Linux `/sys/fs/cgroup` reads).
 
 ## Caveats

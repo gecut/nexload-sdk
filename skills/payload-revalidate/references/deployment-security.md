@@ -68,7 +68,7 @@ Atomic validation: a batch with even one invalid target is rejected by the recei
 
 ## Runtime Constraints
 
-- **Sender (`.`):** Node.js (`>=20.9.0`), dual ESM/CJS, never imports `next` or `next/*`.
+- **Sender (`.`):** Node.js (`^22.23.5 || ^24.22.3 || >=26.13.1`), ESM only, never imports `next` or `next/*`.
 - **Receiver (`./next`):** Next.js App Router Node.js runtime (`next/cache`). Do not export `runtime = "edge"`.
 
 ## Limitations (from README)

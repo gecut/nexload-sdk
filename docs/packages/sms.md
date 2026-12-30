@@ -62,11 +62,11 @@ API (createSmsServer) --smsContract + service token--> CMS
 ## Verification
 
 ```bash
-pnpm -C packages/sms build
-pnpm -C packages/sms lint
-pnpm -C packages/sms test
-pnpm -C packages/sms test:integration
+pnpm exec turbo run build lint test test:integration --filter=@nexload-sdk/sms
+SMS_POSTGRES_URL=postgres://… pnpm exec turbo run test:postgres --filter=@nexload-sdk/sms
 ```
+
+`test:postgres` runs the files of `test:integration` on Postgres and fails without the variable. Each boot uses a schema of its own.
 
 ## Migrating persianpartshop
 

@@ -84,6 +84,14 @@ export const richArticleEditor = createEditor({
 
 `extendFeatures` appends providers after managed features. If a native provider replaces a built-in feature, set the managed key to `false` in `features`.
 
+In your own features, import Lexical only through `@payloadcms/richtext-lexical/lexical/*`. A separate `lexical` or `@lexical/*` package can bring a second Lexical version, whose nodes the editor does not know.
+
+---
+
+## Limiting the collections of uploads and relationships
+
+`allowedCollections` of `upload` and `relationship` is a server rule, not only a filter in the Admin. Payload refuses a save that holds a node of another collection, and does not populate such a node. When you narrow the list, a document that already has a node of a removed collection fails on its next save, so move or remove these nodes first. For `link` the list only limits the choice in the Admin.
+
 ---
 
 ## Troubleshooting & Common Pitfalls
@@ -112,4 +120,4 @@ features: {
 ```bash
 pnpm add @payloadcms/richtext-lexical
 ```
-Ensure its version matches your `payload` core version (`3.85.0` or higher).
+Use the exact version of `payload` for it (`3.95.0` or later).

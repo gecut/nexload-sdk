@@ -4,7 +4,7 @@
 
 Before planning or claiming release coverage, inspect:
 
-1. `packages/payload-schema/package.json` for current version, peers (`payload: >=3.85.0 <4`, `zod: >=4.1.0 <5`), scripts, files, and exports (`.` and `./payload`);
+1. `packages/payload-schema/package.json` for current version, peers (`payload: >=3.95.0 <4.0.0`, `zod: >=4.6.0 <5.0.0`), scripts, files, and exports (`.` and `./payload`);
 2. `CHANGELOG.md` and pending Changesets for released/pending impact;
 3. `.github/workflows` for automation that actually exists;
 4. compatibility helpers and fixtures for what they truly execute;
@@ -15,17 +15,18 @@ Do not hard-code a bootstrap version or Changeset type. Choose release impact fr
 ## Current command meanings
 
 ```text
-test            -> build plus unit contracts
+test            -> unit contracts on the dist that is there; turbo builds it first
 test:types      -> public inference and compile-time failures
 test:sqlite     -> current-version SQLite integration
 test:postgres   -> Postgres fixture when its environment is available
 test:consumer   -> packed external consumer at configured current versions
 test:compat     -> the same consumer at the lowest supported peer versions; not a complete version matrix
+test:compat:latest -> the same consumer at the latest peer versions
 ```
 
 Read scripts before relying on these summaries because repository behavior can change.
 
-The compatibility shell helper installs matched Payload-family packages and runs broader checks when invoked with explicit environment variables. A helper file alone is not CI automation. Claim PR/main/tag/manual lanes only when a matching workflow file is present and inspected.
+Run a suite with `pnpm exec turbo run <suite> --filter=@nexload-sdk/payload-schema`. The integration job of `.github/workflows/test.yml` also runs the SQLite and Postgres suites on the lowest Payload version of the peer range; `scripts/ci/set-payload-version.mjs` sets that version. Claim PR/main/tag/manual lanes only when a matching workflow file is present and inspected.
 
 ## Distribution proof
 

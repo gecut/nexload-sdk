@@ -102,11 +102,13 @@ The test logger captures parsed entries independently of global configuration. `
 
 ---
 
-Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; `import` and `require` select Node bundles. The `./testing` subpath provides Node import and require bundles.
+Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; every other import gets the Node build. The `./testing` subpath is for Node.js only.
 
 Default redaction covers the ten sensitive keys listed in the [guide](../guides/) at the top level and one level below, plus the explicit header and body paths. It does not recursively redact deeper keys. The censor defaults to `[REDACTED]`. Error serialization includes type, a 500-character message, a matching uppercase code, at most two nested causes, and a stack outside production.
 
 ## Runtime Compatibility Matrix
+
+The package is ESM only and needs Node.js `>=22.12.0`, where `require()` also loads it.
 
 | Runtime | Logging | Request context |
 |---|---|---|

@@ -62,7 +62,7 @@ npm install @nexload-sdk/healthcheck
 bun add @nexload-sdk/healthcheck
 ```
 
-Requires Node `>=20.9.0` or Bun `>=1.0.0`. The package is ESM-only and side-effect free.
+Requires Node `>=22.12.0` or Bun `>=1.0.0`. The package is ESM-only and side-effect free.
 
 ***
 

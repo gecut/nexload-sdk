@@ -37,9 +37,9 @@ For the optional `./zod` subpath, install `zod` separately.
 
 | Runtime | Requirements |
 |---|---|
-| Node.js | 20 or newer |
+| Node.js | 22.12 or later |
 | Bun, Edge, browser | `Intl` timezone data for dates |
-| Zod subpath | Zod 4.1 or newer, below 5, installed separately |
+| Zod subpath | Zod 4.6 or later, below 5, installed separately |
 
 The core has no runtime dependencies.
 

@@ -193,7 +193,7 @@ Public interface exported by @nexload-sdk/healthcheck-node.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
+| **Node.js** | `>=22.12.0` | Tested on Node 22 and 24 |
 | **Linux Cgroups** | v1 & v2 | Verified in Docker & Kubernetes |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |

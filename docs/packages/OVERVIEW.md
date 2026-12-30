@@ -9,21 +9,21 @@ This document provides the authoritative inventory matrix and dependency graph f
 | Package Name | Monorepo Path | Role & Domain | Runtime Target | Status |
 | --- | --- | --- | --- | --- |
 | **`@nexload-sdk/healthcheck`** | `packages/healthcheck/core` | Core healthcheck manager, check runner, report aggregator | Isomorphic (Node, Bun, Browser) | Implemented |
-| **`@nexload-sdk/healthcheck-node`** | `packages/healthcheck/node` | Node.js process stats, Linux cgroups, TCP reachability, DNS | Node.js (>=20) | Implemented |
+| **`@nexload-sdk/healthcheck-node`** | `packages/healthcheck/node` | Node.js process stats, Linux cgroups, TCP reachability, DNS | Node.js (>=22.12) | Implemented |
 | **`@nexload-sdk/healthcheck-bun`** | `packages/healthcheck/bun` | Bun runtime identification & `Bun.serve` probe adapter | Bun (>=1.1) | Implemented |
-| **`@nexload-sdk/healthcheck-next`** | `packages/healthcheck/next` | Next.js App Router route handlers (`no-store`, JSON/Prometheus) | Next.js (>=15) | Implemented |
+| **`@nexload-sdk/healthcheck-next`** | `packages/healthcheck/next` | Next.js App Router route handlers (`no-store`, JSON/Prometheus) | Next.js (>=16.4.5) | Implemented |
 | **`@nexload-sdk/healthcheck-prometheus`** | `packages/healthcheck/prometheus` | Prometheus & OpenMetrics plain text serializer | Isomorphic | Implemented |
 | **`@nexload-sdk/healthcheck-otel`** | `packages/healthcheck/otel` | OpenTelemetry metric record & resource attribute mapper | Isomorphic | Implemented |
-| **`@nexload-sdk/healthcheck-payload`** | `packages/healthcheck/payload` | Payload CMS Local API ping and database readiness probe | Node.js (Payload >=3) | Implemented |
+| **`@nexload-sdk/healthcheck-payload`** | `packages/healthcheck/payload` | Payload CMS Local API ping and database readiness probe | Node.js (Payload >=3.95) | Implemented |
 | **`@nexload-sdk/payload-schema`** | `packages/payload-schema` | Canonical field definitions compiled to Payload & Zod | Isomorphic | Implemented |
 | **`@nexload-sdk/payload-operations`** | `packages/payload-operations` | Contract-first custom operations, endpoints & client SDK | Node.js / Isomorphic Client | Implemented |
 | **`@nexload-sdk/payload-editor`** | `packages/payload-editor` | Semantic presets & feature builder for Payload Lexical | Node.js / React UI | Implemented |
 | **`@nexload-sdk/payload-fields`** | `packages/payload-fields` | Semantic fields: Unicode slug, Jalali date, integer money, Iranian contact/identity | Node.js / React 19 UI | Implemented |
-| **`@nexload-sdk/payload-hooks`** | `packages/payload-hooks` | Type-safe collection operation logging hooks | Node.js (Payload >=3) | Implemented |
+| **`@nexload-sdk/payload-hooks`** | `packages/payload-hooks` | Type-safe collection operation logging hooks | Node.js (Payload >=3.95) | Implemented |
 | **`@nexload-sdk/logger`** | `packages/logger` | Configure-once structured logging with redaction and child bindings | Isomorphic / Node / Bun | Implemented |
 | **`@nexload-sdk/persian`** | `packages/persian` | Persian/Iranian utilities; core has zero runtime dependencies, `./zod` needs the optional Zod peer | Isomorphic (Node, Bun, Edge, Browser) | Implemented |
-| **`@nexload-sdk/bundler`** | `tools/bundler` | Workspace build runner: esbuild dual ESM/CJS & dts generator | Node.js CLI / Tooling | Internal Tooling |
-| **`@nexload-sdk/eslint-config`** | `tools/eslint-config` | Shared ESLint 9 flat config for TypeScript & React | Tooling | Internal Tooling |
+| **`@nexload-sdk/bundler`** | `tools/bundler` | Workspace build runner: `buildPackage` bundles ESM with esbuild and writes declarations | Node.js CLI / Tooling | Internal Tooling |
+| **`@nexload-sdk/eslint-config`** | `tools/eslint-config` | Shared ESLint 10 flat config for TypeScript & React | Tooling | Internal Tooling |
 | **`@nexload-sdk/typescript-config`** | `tools/typescript-config` | Base `tsconfig.json` configurations (Node, DOM, Library) | Tooling | Internal Tooling |
 
 ---

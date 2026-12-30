@@ -36,7 +36,7 @@ In this repository, inspect `packages/payload-operations/src`, package metadata,
 
 ## Required inspection
 
-Inspect package exports, contract/error types, the operation tree, relevant Zod schemas, consumer call sites, and exact installed Payload SDK, Payload, and Zod versions (`zod >=4.1.0 <5.0.0`). Read only the routed references needed.
+Inspect package exports, contract/error types, the operation tree, relevant Zod schemas, consumer call sites, and exact installed Payload SDK, Payload, and Zod versions (`zod >=4.6.0 <5.0.0`). Read only the routed references needed.
 
 ## Decision flow
 
@@ -68,7 +68,7 @@ Inspect package exports, contract/error types, the operation tree, relevant Zod 
 - Namespaces mirror directly with no `query` or `command` wrapper.
 - Reserved path keys, malformed segments, invalid statuses, and invalid error codes fail early.
 - Universal entrypoints do not import Payload server runtime.
-- Zod peer dependency is `>=4.1.0 <5.0.0`; `@payloadcms/sdk` is an optional peer dependency.
+- Zod peer dependency is `>=4.6.0 <5.0.0`; `@payloadcms/sdk` is an optional peer dependency.
 
 ## Security and edge cases
 

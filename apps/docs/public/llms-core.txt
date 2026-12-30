@@ -377,11 +377,13 @@ The test logger captures parsed entries independently of global configuration. `
 
 ***
 
-Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; `import` and `require` select Node bundles. The `./testing` subpath provides Node import and require bundles.
+Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; every other import gets the Node build. The `./testing` subpath is for Node.js only.
 
 Default redaction covers the ten sensitive keys listed in the [guide](../guides/) at the top level and one level below, plus the explicit header and body paths. It does not recursively redact deeper keys. The censor defaults to `[REDACTED]`. Error serialization includes type, a 500-character message, a matching uppercase code, at most two nested causes, and a stack outside production.
 
 ## Runtime Compatibility Matrix
+
+The package is ESM only and needs Node.js `>=22.12.0`, where `require()` also loads it.
 
 | Runtime | Logging | Request context |
 |---|---|---|
@@ -401,7 +403,7 @@ Configure the logger per runtime and use request context, trace headers, redacti
 
 Call `configureLogger` in the Node.js or Bun service entry point. Configure a browser bundle separately at its startup if it needs custom settings. The lazy logger uses environment fallbacks before configuration. `SERVICE_NAME` defaults to `unknown`, `RELEASE` supplies the release, and `LOG_LEVEL` defaults to `info` in production and `debug` elsewhere.
 
-The configuration is stored once per JavaScript realm, under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Every copy of the package in the same process shares it: the ESM build, the CJS build, and copies inlined into separate Next.js server bundles. One `configureLogger` call therefore applies to route handlers, server components and libraries alike. A different runtime (Edge, browser, a worker thread) has its own realm and needs its own call.
+The configuration is stored once per JavaScript realm, under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Every copy of the package in the same process shares it: copies loaded with `import` or `require()`, two installed copies, and copies inlined into separate Next.js server bundles. One `configureLogger` call therefore applies to route handlers, server components and libraries alike. A different runtime (Edge, browser, a worker thread) has its own realm and needs its own call.
 
 A second configuration call returns the existing logger and emits a warning with event `logger.reconfigure.ignored`. Use `force: true` when you intentionally need to replace it.
 
@@ -2098,6 +2100,16 @@ Public type exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L35)
 
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `>=22.12.0` |
+| Bun, Edge, browser | `Intl` timezone data for dates |
+| `zod` | `>=4.6.0 <5.0.0`, optional, for `./zod` |
+
+ESM only. `require()` also loads the package on these Node versions.
+
 ---
 
 # Guides & Recipes
@@ -2212,7 +2224,7 @@ Province data is included; there is no city list.
 
 ## Zod
 
-Install Zod `>=4.1.0 <5` separately for this optional `./zod` subpath.
+Install Zod `>=4.6.0 <5.0.0` separately for this optional `./zod` subpath.
 
 ```ts
 import { iranMobileSchema, moneySchema } from "@nexload-sdk/persian/zod";
@@ -2309,9 +2321,9 @@ For the optional `./zod` subpath, install `zod` separately.
 
 | Runtime | Requirements |
 |---|---|
-| Node.js | 20 or newer |
+| Node.js | 22.12 or later |
 | Bun, Edge, browser | `Intl` timezone data for dates |
-| Zod subpath | Zod 4.1 or newer, below 5, installed separately |
+| Zod subpath | Zod 4.6 or later, below 5, installed separately |
 
 The core has no runtime dependencies.
 

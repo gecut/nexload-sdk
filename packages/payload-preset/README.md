@@ -7,9 +7,6 @@
 ![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Payload 3](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203-lightgrey.svg)
 
-> [!IMPORTANT]
-> Version 1.0.0 is pending initial release in `.changeset/payload-preset-initial.md` and is not published to npm yet.
-
 ## Table of contents
 
 - [Overview](#overview)
@@ -65,11 +62,11 @@ bun add @nexload-sdk/payload-preset payload @payloadcms/translations @payloadcms
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.85.0 <4.0.0` | Required |
-| `@payloadcms/translations` | `>=3.85.0 <4.0.0` | Required |
-| `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Required (admin components of `payloadFieldsPlugin`) |
-| `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required (admin components of `payloadFieldsPlugin`) |
-| `react-dom` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required (admin components of `payloadFieldsPlugin`) |
+| `payload` | `>=3.95.0 <4.0.0` | Required |
+| `@payloadcms/translations` | `>=3.95.0 <4.0.0` | Required |
+| `@payloadcms/ui` | `>=3.95.0 <4.0.0` | Required (admin components of `payloadFieldsPlugin`) |
+| `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Required (admin components of `payloadFieldsPlugin`) |
+| `react-dom` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Required (admin components of `payloadFieldsPlugin`) |
 
 ## Quick start
 
@@ -150,8 +147,9 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 ## Runtime and compatibility
 
 - **Module format:** ESM-only (`type: "module"`).
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **Runtime:** Node.js Payload configuration only.
-- **Payload version:** `payload`, `@payloadcms/translations` and `@payloadcms/ui` `>=3.85.0 <4.0.0`; React 19 (`react`, `react-dom`).
+- **Payload version:** `payload`, `@payloadcms/translations` and `@payloadcms/ui` `>=3.95.0 <4.0.0`; `react` and `react-dom` `~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`.
 
 ## Caveats
 

@@ -38,7 +38,7 @@ For a React UI library:
 
 ## Paths and TypeScript 6
 
-The presets work with TypeScript 5.9 and 6.0. They need TypeScript 5.5 or later, because `include`, `exclude`, `rootDir` and `outDir` use `${configDir}`: every path belongs to the project that extends the preset.
+The presets work with TypeScript 5.9 and 6.0. They need Node `>=22.12.0` and TypeScript 5.5 or later, because `include`, `exclude`, `rootDir` and `outDir` use `${configDir}`: every path belongs to the project that extends the preset.
 
 - `node.json` and `react.json` set `rootDir` to `src` and `outDir` to `dist`. A project that also includes files outside `src` sets its own `rootDir`:
 

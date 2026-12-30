@@ -31,12 +31,10 @@ admin browser --seal(publicKey)--> CMS (stores token only) --token--> API --open
 
 - New consumer: pick a `nexload:<package>` purpose, use `sealedCredentialsField` on CMS and `createOpener` on API with the same purpose.
 - New error code: none without a spec change; consumers map the four codes.
-- Peer floor: `zod >=4.2.0` (admin panel uses `z.fromJSONSchema`).
+- Peer floor: `zod >=4.6.0`. The full ranges are in the README.
 
 ## Verification
 
 ```bash
-pnpm -C packages/seal build
-pnpm -C packages/seal lint
-pnpm -C packages/seal test
+pnpm exec turbo run build lint test --filter=@nexload-sdk/seal
 ```

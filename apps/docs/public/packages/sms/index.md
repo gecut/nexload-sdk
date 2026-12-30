@@ -34,7 +34,7 @@ Templates and their token names live in code, in one module imported by both ser
 pnpm add @nexload-sdk/sms zod
 ```
 
-ESM only, Node `>=20.9.0`. SQL database adapters only; MongoDB is not supported.
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only; MongoDB is not supported.
 
 ## Quick Start
 

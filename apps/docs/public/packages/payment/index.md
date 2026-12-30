@@ -34,7 +34,7 @@ This release ships the core, the Payload plugin, the API server and worker, the 
 pnpm add @nexload-sdk/payment zod
 ```
 
-ESM only, Node `>=20.9.0`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported.
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported.
 
 ## Quick Start
 

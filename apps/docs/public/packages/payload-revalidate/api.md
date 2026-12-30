@@ -293,9 +293,10 @@ Public type exported by @nexload-sdk/payload-revalidate.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** Dual ESM (`import`) and CJS (`require`).
-* **`@nexload-sdk/payload-revalidate`:** Runs in Node.js on the Payload CMS server and never imports `next` or `next/*`.
-* **`@nexload-sdk/payload-revalidate/next`:** Uses `next/cache` (`revalidateTag(tag, "max")`, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
+* **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+* **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
+* **`@nexload-sdk/payload-revalidate`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`) and never imports `next` or `next/*`.
+* **`@nexload-sdk/payload-revalidate/next`:** Needs `next >=16.4.5 <17.0.0`. Uses `next/cache` (`revalidateTag(tag, "max")`, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
 * **`@nexload-sdk/payload-revalidate/testing`:** Exports `createTestRevalidator(options?)` returning `{ revalidator, calls, clear }` for zero-network in-memory tests.
 
 ## Wire Format

@@ -67,7 +67,7 @@ For `date = "2024-03-19T21:00:00Z"` and `timeZone: "Asia/Tehran"`:
 
 ## Zod
 
-Install Zod `>=4.1.0 <5` to use the `/zod` subpath.
+Install Zod `>=4.6.0 <5.0.0` to use the `/zod` subpath.
 
 Every schema export is a factory function; call it before parsing. All options are optional:
 

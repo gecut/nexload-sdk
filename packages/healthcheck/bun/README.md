@@ -6,11 +6,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/healthcheck-bun)](https://www.npmjs.com/package/@nexload-sdk/healthcheck-bun)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Bun](https://img.shields.io/badge/runtime-Bun-lightgrey.svg)
-
-> [!IMPORTANT]
-> A new major release is pending across the healthcheck family in `.changeset/healthcheck-major.md` (import ordering updates, no runtime behavior changes).
 
 ## Table of contents
 
@@ -100,7 +97,8 @@ const runtimeCheck = bunRuntimeInfoCheck({ scopes: ["diagnostics"] });
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `>=22.12.0`, for tools that load the package outside Bun.
 - **Runtime:** Designed for Bun.
 
 ## Caveats

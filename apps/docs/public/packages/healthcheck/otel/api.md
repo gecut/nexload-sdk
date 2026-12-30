@@ -60,7 +60,7 @@ Public interface exported by @nexload-sdk/healthcheck-otel.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
+| **Node.js** | `>=22.12.0` | Tested on Node 22 and 24 |
 | **Bun** | `>=1.0.0` | Verified on Bun 1.1+ |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |

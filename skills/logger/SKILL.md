@@ -56,7 +56,7 @@ Walk these gates for every candidate log.
 
 ## Configuration scope
 
-`configureLogger` state lives once per JavaScript realm under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. ESM, CJS and separately bundled copies of the package in one process share it, so one call in the service entry point (or Next.js `instrumentation.ts`) covers route handlers, server components and libraries. A different runtime (Edge, browser, worker thread) is a different realm and needs its own call. Libraries never call `configureLogger`; they import `logger`. A second call is ignored with `logger.reconfigure.ignored` unless `force: true`.
+`configureLogger` state lives once per JavaScript realm under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Copies loaded with `import` or `require()`, two installed copies and separately bundled copies in one process share it, so one call in the service entry point (or Next.js `instrumentation.ts`) covers route handlers, server components and libraries. A different runtime (Edge, browser, worker thread) is a different realm and needs its own call. Libraries never call `configureLogger`; they import `logger`. A second call is ignored with `logger.reconfigure.ignored` unless `force: true`.
 
 ## Anti-patterns
 

@@ -31,7 +31,7 @@ State which environments each entrypoint supports before implementation:
 - Next.js server/client;
 - Payload server/Admin.
 
-Do not infer a universal ESM/CJS policy from current packages. Select ESM-only or dual output from real consumer needs, then test every declared lane. Keep application lifecycle outside an adapter unless the package genuinely owns it.
+In the nexload-sdk repository every package is ESM only, and Node.js 22.12 or later loads it with `require()` too. In another repository select ESM only or a second CommonJS build from real consumer needs. Test every declared lane. Keep application lifecycle outside an adapter unless the package genuinely owns it.
 
 ## Stateful APIs
 

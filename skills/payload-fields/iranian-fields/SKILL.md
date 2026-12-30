@@ -90,7 +90,7 @@ export const Customers = {
 
 ## Verification
 
-Run `pnpm -C packages/payload-fields test`, `test:sqlite` and `lint` for package work. In a consumer project, test one valid and one invalid value per field, Persian-digit input, the unique constraint with two spellings of the same number, and a search query against `searchKey`.
+Run `pnpm exec turbo run test test:sqlite lint --filter=@nexload-sdk/payload-fields` for package work. In a consumer project, test one valid and one invalid value per field, Persian-digit input, the unique constraint with two spellings of the same number, and a search query against `searchKey`.
 
 ## Handoff requirements
 

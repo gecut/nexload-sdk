@@ -4,11 +4,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/logger)](https://www.npmjs.com/package/@nexload-sdk/logger)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Bun | Edge | Browser](https://img.shields.io/badge/runtime-Node%20%7C%20Bun%20%7C%20Edge%20%7C%20Browser-lightgrey.svg)
-
-> [!IMPORTANT]
-> Version 5.0.0 is pending in `.changeset/`: log levels in structured output are lowercase (`LOG_LEVEL` accepts uppercase), `NexloadLogger`, custom renderers, and `./log-test` are removed, and `getPayloadLoggerConfig()` (with `PayloadLoggerConfig`) is added to bridge SDK options into Payload's logger.
 
 ## Table of contents
 
@@ -236,10 +233,11 @@ clear();
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`) via conditional `exports`.
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `>=22.12.0`.
 - **Node.js and Bun:** Full support, including `AsyncLocalStorage` request context, pretty stream, and `destination`.
 - **Edge and Browser:** Selected automatically via `browser`, `edge-light`, and `worker` export conditions. Uses Pino browser object output; `pretty` and `destination` do not configure a server stream, `withLogContext` is pass-through, and `getLogContext()` returns `{}`.
-- **Testing subpath (`./testing`):** Node ESM and CJS only.
+- **Testing subpath (`./testing`):** Node.js only.
 - **Environment fallbacks:** Reads `SERVICE_NAME`, `LOG_LEVEL` (case-insensitive), `RELEASE`, and `NODE_ENV`.
 
 ## Caveats

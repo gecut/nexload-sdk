@@ -78,4 +78,4 @@ Keep callbacks short (enqueue work rather than sending it directly), because `co
 * **Registration during commit:** A registration made while the adapter is still committing joins the same queue; it runs if the commit succeeds and is dropped if it fails.
 * **Destroy and repeated installs:** `db.destroy()` clears pending callbacks and stops a flush in progress after its current callback. Listing the plugin twice installs it once; the first `logger` wins.
 * **Error isolation:** Callback errors are caught and logged at `error` level (`payload-hooks.after_commit.callback_failed` with `key` and `err`) without failing the commit or stopping later callbacks.
-* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability), and Payload's Drizzle adapters (3.86) swallow a failed `COMMIT` so callbacks still run in that rare case.
+* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability). A failed `COMMIT` drops them; Payload before 3.95.0, which the peer range excludes, reported it as success.

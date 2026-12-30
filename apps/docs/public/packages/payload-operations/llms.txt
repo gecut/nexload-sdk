@@ -842,10 +842,10 @@ To preserve clean bundle boundaries and prevent leaking Payload server code into
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload 3.86.0 |
-| **`@payloadcms/sdk`** | `>=3.85.0 <4.0.0` | Optional peer dependency (verified on SDK 3.86.0; required only for `./cms`) |
-| **Zod** | `>=4.1.0 <5.0.0` | Verified on Zod 4.4.3 |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **`@payloadcms/sdk`** | `>=3.95.0 <4.0.0` | Optional peer dependency (required only for `./cms`) |
+| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.7 |
 | **Module Format** | ESM only | Native ECMAScript Modules (`"type": "module"`) |
 | **Side Effects** | `false` | Tree-shaking enabled across all bundlers |
 
@@ -1652,10 +1652,10 @@ bun add @nexload-sdk/payload-operations payload @payloadcms/sdk zod
 
 | Package / Runtime | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Required for server runtime and AbortSignal support |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Server endpoints & Local API engine |
-| **`@payloadcms/sdk`** | `>=3.85.0 <4.0.0` | Optional peer dependency (required for `./cms`) |
-| **Zod** | `>=4.1.0 <5.0.0` | Contract schema validation |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Required for server runtime and AbortSignal support |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Server endpoints & Local API engine |
+| **`@payloadcms/sdk`** | `>=3.95.0 <4.0.0` | Optional peer dependency (required for `./cms`) |
+| **Zod** | `>=4.6.0 <5.0.0` | Contract schema validation |
 
 Keep `payload` and `@payloadcms/sdk` pinned to compatible versions. The package is ESM-only and side-effect free.
 
@@ -1851,7 +1851,7 @@ Requests over 1 MiB return `413 PAYLOAD_TOO_LARGE` by default. Set `maxBodyBytes
 
 ## Separate server and universal imports
 
-The `./server` subpath requires Node.js 20.9 or newer. The root, contract, errors, client, CMS, and timeout plugin subpaths are universal.
+The `./server` subpath needs Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`. The root, contract, errors, client, CMS, and timeout plugin subpaths are universal.
 
 ## Sources
 

@@ -6,11 +6,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/healthcheck-otel)](https://www.npmjs.com/package/@nexload-sdk/healthcheck-otel)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Bun | Edge | Browser](https://img.shields.io/badge/runtime-Node%20%7C%20Bun%20%7C%20Edge%20%7C%20Browser-lightgrey.svg)
-
-> [!IMPORTANT]
-> A new major release is pending across the healthcheck family in `.changeset/healthcheck-major.md` (import ordering updates, no runtime behavior changes).
 
 ## Table of contents
 
@@ -105,7 +102,8 @@ Neither `toOtelResourceAttributes` nor `toOtelMetricRecords` takes additional co
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `>=22.12.0`.
 - **Runtimes:** Pure TypeScript; runs in Node.js, Bun, Edge, and browsers.
 
 ## Caveats

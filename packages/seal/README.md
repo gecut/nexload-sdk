@@ -38,7 +38,14 @@ A CMS stores provider credentials (API keys, merchant ids) that only a separate 
 pnpm add @nexload-sdk/seal
 ```
 
-For the Payload field also install `payload`, `@payloadcms/ui`, `react` and `zod >=4.2.0 <5.0.0` (all optional peers; only `./payload` and `./payload/client` need them).
+The Payload field needs more packages. All are optional peers:
+
+| Package | Range | Needed by |
+| --- | --- | --- |
+| `payload` | `>=3.95.0 <4.0.0` | `./payload` |
+| `zod` | `>=4.6.0 <5.0.0` | `./payload`, `./payload/client` |
+| `@payloadcms/ui` | `>=3.95.0 <4.0.0` | `./payload/client` |
+| `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | `./payload/client` |
 
 ## Keys and environment
 
@@ -173,7 +180,7 @@ Messages are fixed texts. No message, `cause` or data holds plaintext. `isSealEr
 
 ## Runtime constraints
 
-- ESM only, Node `>=20.9.0` (WebCrypto X25519).
+- ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1` (WebCrypto X25519).
 - Browsers that seal in the admin panel need WebCrypto X25519: Chrome 133+, Firefox 130+, Safari 17+.
 - `@nexload-sdk/seal` and `./payload*` never import `./open`; a test checks the built files.
 - The package logs nothing and reads no env.

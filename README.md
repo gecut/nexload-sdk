@@ -30,6 +30,11 @@ Contributors and coding agents: read the project intent in
 [`docs/README.md`](./docs/README.md#project-intent) before designing a new
 package.
 
+All packages are ES modules. The lowest supported versions are Node.js 22.12,
+Payload 3.95.0, Next.js 16.4.5 and Zod 4.6.0; packages with a Payload peer need a
+newer Node.js patch. See
+[supported versions](https://gecut.github.io/nexload-sdk/start/installation/).
+
 This repository currently documents and supports twelve released packages. Install
 only the package that owns your task. Package versions, peer dependencies, and
 runtime compatibility are listed in the
@@ -126,8 +131,8 @@ when upgrading.
 
 ## Repository development
 
-The workspace uses pnpm and Turbo. Node.js 20 or newer and pnpm 10 are
-recommended for repository development.
+The workspace uses pnpm and Turbo. Repository development needs pnpm 10 and
+Node.js `^22.23.5`, `^24.22.3` or `>=26.13.1`, the range of Payload.
 
 ```bash
 pnpm install

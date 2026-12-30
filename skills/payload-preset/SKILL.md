@@ -144,7 +144,6 @@ export default buildConfig({
 
 Run the test suite across affected packages:
 ```bash
-pnpm -C packages/payload-hooks test && pnpm -C packages/payload-hooks lint
-pnpm -C packages/payload-preset test && pnpm -C packages/payload-preset lint
+pnpm exec turbo run test lint --filter=@nexload-sdk/payload-hooks --filter=@nexload-sdk/payload-preset
 pnpm -C packages/payload-preset exec tsc --noEmit -p tsconfig.json
 ```

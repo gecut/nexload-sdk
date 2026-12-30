@@ -4,11 +4,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/payload-hooks)](https://www.npmjs.com/package/@nexload-sdk/payload-hooks)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Payload 3](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203-lightgrey.svg)
-
-> [!IMPORTANT]
-> Version 3.0.0 is pending in `.changeset/payload-hooks-audit-plugin.md`: it introduces `auditPlugin`, deprecates `logOperation`, and makes `payload >=3.85.0 <4.0.0` a required peer dependency.
 
 ## Table of contents
 
@@ -58,7 +55,7 @@ bun add @nexload-sdk/payload-hooks payload
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.85.0 <4.0.0` | Required |
+| `payload` | `>=3.95.0 <4.0.0` | Required |
 
 ## Quick start
 
@@ -184,9 +181,10 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **Runtime:** Node.js / Payload 3 server configuration only.
-- **Payload version:** `>=3.85.0 <4.0.0`.
+- **Payload version:** `>=3.95.0 <4.0.0`.
 
 ## Caveats
 
@@ -202,8 +200,8 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 > [!WARNING]
 > **In-memory only:** `runAfterCommit` callbacks live in process memory. A crash between database commit and callback execution loses the callback; use an outbox for guaranteed delivery.
 
-> [!WARNING]
-> **Swallowed `COMMIT` in Drizzle:** Payload's Drizzle adapters (3.86) swallow a failed `COMMIT`, so in that rare case `commitTransaction` still resolves and callbacks still run.
+> [!NOTE]
+> **A failed `COMMIT` drops the callbacks.** This needs Payload 3.95.0 or later, the lowest version that the peer range accepts. Before that version Payload's Drizzle adapters reported a failed `COMMIT` as success, so callbacks could run for data that was not saved.
 
 > [!NOTE]
 > **Transaction-scoped deduplication and commit latency:** `key` deduplicates only within a single transaction, and `commitTransaction` waits for all callbacks to finish, so slow callbacks slow down the save.

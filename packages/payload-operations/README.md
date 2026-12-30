@@ -9,9 +9,6 @@
 ![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Edge | Browser | Payload 3](https://img.shields.io/badge/runtime-Node%20%7C%20Edge%20%7C%20Browser%20%7C%20Payload%203-lightgrey.svg)
 
-> [!IMPORTANT]
-> Version 2.0.0 is pending in `.changeset/payload-operations-2.md`: `createCMSClient` moved to `./cms`, `timeoutPlugin` moved to `./plugins/timeout`, `access.default` is required on `createPayloadEndpoints`, output schemas must be codec-safe (`z.encodeAsync`), and `maxBodyBytes` defaults to `1_048_576` (1 MiB).
-
 ## Table of contents
 
 - [Overview](#overview)
@@ -64,9 +61,9 @@ pnpm add @payloadcms/sdk
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.85.0 <4.0.0` | Required (for `./server`) |
-| `zod` | `>=4.1.0 <5.0.0` | Required |
-| `@payloadcms/sdk` | `>=3.85.0 <4.0.0` | Optional (required only for `./cms`) |
+| `payload` | `>=3.95.0 <4.0.0` | Required (for `./server`) |
+| `zod` | `>=4.6.0 <5.0.0` | Required |
+| `@payloadcms/sdk` | `>=3.95.0 <4.0.0` | Optional (required only for `./cms`) |
 
 ## Quick start
 
@@ -227,9 +224,9 @@ export const orderOperation = operation({
 ## Runtime and compatibility
 
 - **Module format:** ESM-only (`type: "module"`).
-- **Node.js:** `>=20.9.0` for `./server`.
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1` for `./server`.
 - **Universal subpaths:** Root, `./contract`, `./errors`, `./client`, `./cms`, and `./plugins/timeout` run in Node.js, Bun, Edge, and browsers.
-- **Peers:** `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0`, optional `@payloadcms/sdk >=3.85.0 <4.0.0`.
+- **Peers:** `payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0`, optional `@payloadcms/sdk >=3.95.0 <4.0.0`.
 
 ## Observability
 

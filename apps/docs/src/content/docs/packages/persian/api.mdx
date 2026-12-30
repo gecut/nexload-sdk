@@ -13,3 +13,13 @@ import ApiInventory from "../../../../components/docs/ApiInventory.astro";
 The inventory is generated from the root and each subpath. See the [guides](../guides/) for canonical values, validation errors and runtime caveats.
 
 <ApiInventory packageId="persian" />
+
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `>=22.12.0` |
+| Bun, Edge, browser | `Intl` timezone data for dates |
+| `zod` | `>=4.6.0 <5.0.0`, optional, for `./zod` |
+
+ESM only. `require()` also loads the package on these Node versions.

@@ -38,13 +38,9 @@ Prefer an exact text snapshot plus targeted assertions that explain policy.
 
 ## Commands
 
-Run build before tests because tests consume `dist`:
+The tests consume `dist`. Turbo builds it first:
 
 ```bash
-pnpm -C packages/healthcheck/prometheus build
-pnpm -C packages/healthcheck/prometheus lint
-pnpm -C packages/healthcheck/prometheus test
-pnpm -C packages/healthcheck/otel build
-pnpm -C packages/healthcheck/otel lint
-pnpm -C packages/healthcheck/otel test
+pnpm exec turbo run build lint test --filter=@nexload-sdk/healthcheck-prometheus
+pnpm exec turbo run build lint test --filter=@nexload-sdk/healthcheck-otel
 ```

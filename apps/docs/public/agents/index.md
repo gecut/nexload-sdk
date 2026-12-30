@@ -56,7 +56,7 @@ Rather than treating skills as an unstructured list of tools, the Nexload ecosys
 
 - [Cognitive Graph (Tier 1)](/agents/reasoning/) — Explore the Kernel and 6 cognitive specialists: Discovery, Investigation, Ideation, Design, Evaluation, Execution.
 
-* [Engineering Standards (Tier 2)](/agents/engineering/) — Enforce foundational standards: TypeScript narrowing, React render purity, dual ESM/CJS packaging, and CTO review.
+* [Engineering Standards (Tier 2)](/agents/engineering/) — Enforce foundational standards: TypeScript narrowing, React render purity, package boundaries, and CTO review.
 
 - [Domain Specialists (Tier 3)](/agents/domain-skills/) — Battle-tested skills for @nexload-sdk/healthcheck and @nexload-sdk/payload suite packages.
 

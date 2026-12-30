@@ -16,12 +16,10 @@ Update REST, GraphQL, Local API clients, hooks, fixtures, and stored data togeth
 
 ## Package validation
 
-Run in this order because tests consume `dist`:
+The tests consume `dist`. Turbo builds it first:
 
 ```bash
-pnpm -C packages/payload-fields build
-pnpm -C packages/payload-fields lint
-pnpm -C packages/payload-fields test
+pnpm exec turbo run build lint test --filter=@nexload-sdk/payload-fields
 ```
 
 Add export smoke tests for root and documented subpaths when packaging changes. Use `pnpm pack --dry-run` when publish contents or exports change.
@@ -33,6 +31,7 @@ Add export smoke tests for root and documented subpaths when packaging changes. 
 - open create/edit forms for each changed field;
 - verify localization/read-only/access behavior;
 - exercise REST/GraphQL/Local API values;
+- write a localized number or money field one locale at a time: Payload 3.90 and later refuses an update with `locale: "all"` in a collection that has one;
 - run data migration against representative fixtures.
 
 ## Release/docs

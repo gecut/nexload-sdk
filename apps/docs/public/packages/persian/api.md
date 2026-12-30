@@ -1398,3 +1398,13 @@ type ZoneOptions = { timeZone?: string };
 Public type exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L35)
+
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `>=22.12.0` |
+| Bun, Edge, browser | `Intl` timezone data for dates |
+| `zod` | `>=4.6.0 <5.0.0`, optional, for `./zod` |
+
+ESM only. `require()` also loads the package on these Node versions.

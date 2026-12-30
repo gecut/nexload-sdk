@@ -48,12 +48,12 @@ pnpm add @payloadcms/ui react
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `zod` | `>=4.2.0 <5.0.0` | Required |
-| `payload` | `>=3.85.0 <4.0.0` | Optional, needed by `./payload` |
-| `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Optional, needed by `./payload/client` |
-| `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Optional, needed by `./payload/client` |
+| `zod` | `>=4.6.0 <5.0.0` | Required |
+| `payload` | `>=3.95.0 <4.0.0` | Optional, needed by `./payload` |
+| `@payloadcms/ui` | `>=3.95.0 <4.0.0` | Optional, needed by `./payload/client` |
+| `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Optional, needed by `./payload/client` |
 
-The package is ESM-only and needs Node `>=20.9.0`.
+The package is ESM-only and needs Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 
 ## Entry points
 
@@ -310,7 +310,7 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 - CMS makes no outbound network calls. `src/payload/**` never uses `fetch`; only API talks to providers.
 - `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
 - SQL database adapters only (Postgres, SQLite). MongoDB is not supported.
-- Node `>=20.9.0` for `./server`.
+- Node `^22.23.5 || ^24.22.3 || >=26.13.1` for `./server`.
 
 ## Caveats
 

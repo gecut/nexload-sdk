@@ -6,11 +6,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/healthcheck-payload)](https://www.npmjs.com/package/@nexload-sdk/healthcheck-payload)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Payload 3](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203-lightgrey.svg)
-
-> [!IMPORTANT]
-> A new major release is pending across the healthcheck family in `.changeset/healthcheck-major.md` (import ordering updates, no runtime behavior changes).
 
 ## Table of contents
 
@@ -51,7 +48,7 @@ npm install @nexload-sdk/healthcheck @nexload-sdk/healthcheck-payload payload
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3` | Optional peer, used only for types; your app supplies an initialized Payload instance |
+| `payload` | `>=3.95.0 <4.0.0` | Optional peer, used only for types; your app supplies an initialized Payload instance |
 
 ## Quick start
 
@@ -115,8 +112,9 @@ const seededCheck = payloadHealthCheck(payload, {
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
-- **Runtime:** Node.js / Payload 3 (`>=3`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
+- **Runtime:** Node.js / Payload `>=3.95.0 <4.0.0`.
 
 ## Caveats
 

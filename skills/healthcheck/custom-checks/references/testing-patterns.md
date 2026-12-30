@@ -27,7 +27,7 @@ Register the real definition in `createHealthManager` and assert:
 - collector failure isolation;
 - public serializer suppression when details/errors exist.
 
-Use a fake runtime for deterministic clocks where duration matters. Build before tests because current package tests import `dist/index.mjs`.
+Use a fake runtime for deterministic clocks where duration matters. The package tests import `dist/index.js`, so run them through turbo, which builds first.
 
 ## Review checklist
 

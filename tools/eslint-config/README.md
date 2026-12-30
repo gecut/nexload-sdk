@@ -2,7 +2,7 @@
 
 Authoritative, modern ESLint 10 Flat Configurations for the Nexload SDK monorepo and ecosystem.
 
-Needs `eslint` 10.4 or later, TypeScript 6.0 or earlier, and Node `^22.13.0 || >=24`.
+Needs `eslint` `^10.4.0`, TypeScript 6.0 or earlier, and Node `^22.13.0 || >=24`.
 
 ## Features
 
@@ -25,7 +25,7 @@ In `eslint.config.mjs`:
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  // options: node | react | next | payload
+  // options: node, react, next, payload, doctrine, files, ignores, rules
 });
 ```
 
@@ -109,7 +109,7 @@ export default [
 - `no-console` reports every console call, `console.warn` and `console.error` included. Use a logger, or turn the rule off for scripts.
 - `@typescript-eslint/no-floating-promises` accepts `test()`, `it()`, `describe()` and `suite()` of `node:test`.
 - `unicorn/filename-case` checks the name of a file, not the names of its folders.
-- The React presets use [`@eslint-react/eslint-plugin`](https://www.eslint-react.xyz), `eslint-plugin-react-hooks` and two rules of this package: `nexload-jsx/no-duplicate-props` and `nexload-jsx/no-string-refs`. They have no `react/*` rules, so a disable comment for one of those has no effect.
+- The React presets use [`@eslint-react/eslint-plugin`](https://www.eslint-react.xyz), `eslint-plugin-react-hooks` and two rules of this package: `nexload-jsx/no-duplicate-props` and `nexload-jsx/no-string-refs`. They have no `react/*` rules: a disable comment or an override that still names one is an error (`Definition for rule … was not found`, or `Could not find plugin "react"`). The [guide](https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/#react-rules) lists the old and new names.
 
 ## Doctrine (opt-in)
 

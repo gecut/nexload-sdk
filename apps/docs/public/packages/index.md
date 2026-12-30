@@ -38,7 +38,7 @@ Choose semantic fields, explicit Lexical configuration, canonical Payload-and-Zo
 
 ## Developer Tooling & Standards
 
-Shared TypeScript compiler configurations, ESLint 9 Flat Config presets, and canonical architectural standards.
+Shared TypeScript compiler configurations, ESLint 10 Flat Config presets, and canonical architectural standards.
 
 * [@nexload-sdk/typescript-config](/nexload-sdk/packages/typescript-config/) — Shared TypeScript configurations for the Nexload SDK monorepo (v5.9.3)
 * [@nexload-sdk/eslint-config](/nexload-sdk/packages/eslint-config/) — Shared authoritative ESLint configurations for the Nexload SDK monorepo (v9.40.0)

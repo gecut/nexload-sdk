@@ -9,9 +9,6 @@
 ![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Edge | Browser | Payload 3](https://img.shields.io/badge/runtime-Node%20%7C%20Edge%20%7C%20Browser%20%7C%20Payload%203-lightgrey.svg)
 
-> [!IMPORTANT]
-> Version 3.0.0 is pending in `.changeset/payload-schema-3.md`: `entity.payload.*` moves to `payloadFields(entity).*` from `@nexload-sdk/payload-schema/payload`, Zod `>=4.1.0 <5.0.0` is required, `field.blocks()` and `pick(..., { optional: "auto" })` are added, and built-in normalizations use `.overwrite()` for `z.encode` safety.
-
 ## Table of contents
 
 - [Overview](#overview)
@@ -59,8 +56,8 @@ bun add @nexload-sdk/payload-schema payload zod
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.85.0 <4.0.0` | Required |
-| `zod` | `>=4.1.0 <5.0.0` | Required |
+| `payload` | `>=3.95.0 <4.0.0` | Required |
+| `zod` | `>=4.6.0 <5.0.0` | Required |
 
 ## Quick start
 
@@ -182,8 +179,8 @@ Field factories accept options including `required`, `nullable`, `defaultValue`,
 
 - **Module format:** ESM-only (`type: "module"`).
 - **Root entry:** Universal (Browser, Edge, Bun, Node.js).
-- **Payload subpath (`./payload`):** Node.js `>=20.9.0` / Payload config only.
-- **Peers:** `payload >=3.85.0 <4.0.0`, `zod >=4.1.0 <5.0.0`.
+- **Payload subpath (`./payload`):** Node.js `^22.23.5 || ^24.22.3 || >=26.13.1` for a Payload config only.
+- **Peers:** `payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0`.
 
 ## Caveats
 

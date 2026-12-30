@@ -342,10 +342,10 @@ Upload value as Payload REST returns it at depth=1, or an unpopulated id.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** ESM only (`"type": "module"`).
+* **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 * **`@nexload-sdk/seo`:** Universal (Node.js and browser). Never imports `next`, `payload`, or any `@payloadcms/*` package.
-* **`@nexload-sdk/seo/next`:** Runs in Next.js 16 App Router (`next >=16.0.0 <17.0.0`). Never imports `payload` or any `@payloadcms/*` package.
-* **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.85.0 <4.0.0`, `@payloadcms/plugin-seo >=3.85.0 <4.0.0`). Never imports `next`.
+* **`@nexload-sdk/seo/next`:** Runs in Next.js 16 App Router (`next >=16.4.5 <17.0.0`). Never imports `payload` or any `@payloadcms/*` package.
+* **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`, `@payloadcms/plugin-seo >=3.95.0 <4.0.0`). Never imports `next`.
 * **`@nexload-sdk/seo/payload/admin.css`:** Payload Admin UI stylesheet for bidirectional/RTL search preview rules (`.nexload-seo-meta`).
 
 ## Logging Events

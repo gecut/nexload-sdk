@@ -53,13 +53,13 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - New contract operation: add to `src/contract`, handler in `src/payload/operations`, call from `src/server`. Datetimes use `z.iso.datetime()` (UTC `Z`).
 - Migrations on Postgres hosts: first install needs one for every `payment-*` collection (all are new), and each new stored field needs another. With receipts: hidden `paymentOwner` on the receipt collection and a unique `receipt` on attempts.
 - `providerRef` is readable by the invoice owner (owners read attempts): never store personal data in it.
-- Peer floor: `zod >=4.2.0` (admin panel uses `z.fromJSONSchema`).
+- Peer floor: `zod >=4.6.0`. The full ranges are in the README.
 
 ## Verification
 
 ```bash
-pnpm -C packages/payment build
-pnpm -C packages/payment lint
-pnpm -C packages/payment test
-pnpm -C packages/payment test:integration
+pnpm exec turbo run build lint test test:integration --filter=@nexload-sdk/payment
+PAYMENT_POSTGRES_URL=postgres://… pnpm exec turbo run test:postgres --filter=@nexload-sdk/payment
 ```
+
+`test:postgres` runs the files of `test:integration` on Postgres and fails without the variable. Each boot uses a schema of its own.

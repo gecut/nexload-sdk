@@ -30,7 +30,7 @@ In this repository, inspect client, transport, timeout, errors, package exports,
 
 ## Required inspection
 
-Inspect the operation contract, client options, base URL/base path, base and call `RequestInit`, plugin order, custom fetch, abort signals, expected response schemas, and exact peer versions (`zod >=4.1.0 <5.0.0`).
+Inspect the operation contract, client options, base URL/base path, base and call `RequestInit`, plugin order, custom fetch, abort signals, expected response schemas, and exact peer versions (`zod >=4.6.0 <5.0.0`).
 
 ## Decision flow
 

@@ -1,6 +1,6 @@
 # Overview & Quick Start
 
-Strict, zero-compromise ESLint 9 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
+Strict, zero-compromise ESLint 10 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
 **Package:** `@nexload-sdk/eslint-config` v9.40.0
@@ -13,7 +13,7 @@ Shared authoritative ESLint configurations for the Nexload SDK monorepo
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/eslint-config) · [Source](https://github.com/gecut/nexload-sdk/tree/main/tools/eslint-config)
 
-`@nexload-sdk/eslint-config` provides a unified, strict ESLint 9 Flat Config system for TypeScript repositories. Built on `typescript-eslint` v8, `eslint-plugin-perfectionist`, and `eslint-plugin-unicorn`, it enforces clean architectural discipline, deterministic import order, semantic whitespace padding, and zero-`any` type safety.
+`@nexload-sdk/eslint-config` provides a unified, strict ESLint 10 Flat Config system for TypeScript repositories. Built on `typescript-eslint` v8, `eslint-plugin-perfectionist`, and `eslint-plugin-unicorn`, it enforces clean architectural discipline, deterministic import order, semantic whitespace padding, and zero-`any` type safety.
 
 ***
 
@@ -25,8 +25,7 @@ Create `eslint.config.mjs` in your project root using the `nexloadConfig()` univ
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "next", // "next" | "react" | "node" | "payload" | "none"
-  typeAware: true,
+  next: true, // or react, payload, node; combine them as needed
 });
 ```
 
@@ -67,7 +66,11 @@ Blank lines are enforced around returns, classes, exports, and multi-line declar
 
 ### 5. Floating Promise Prevention (`@typescript-eslint/no-floating-promises`)
 
-Async operations must be explicitly awaited or handled with `.catch()`. Unhandled background promises fail CI immediately.
+Async operations must be explicitly awaited or handled with `.catch()`. The calls `test()`, `it()`, `describe()` and `suite()` of `node:test` are accepted, because the runner waits for them.
+
+### 6. No Console (`no-console`)
+
+Every console call is an error, `console.warn` and `console.error` included. Use a logger, or turn the rule off for scripts.
 
 ***
 
@@ -77,8 +80,9 @@ Async operations must be explicitly awaited or handled with `.catch()`. Unhandle
 |---|---|---|
 | `baseConfig` | Universal TypeScript foundation | `typescript-eslint`, `perfectionist`, `unicorn`, `@stylistic`, `prettier` |
 | `nodeConfig` | Node.js backend services | Base + Node globals and environment rules |
-| `reactConfig` | React libraries & SPAs | Base + `react-hooks` |
-| `nextjsConfig` | Next.js App Router | Base + `react-hooks` + `@next/eslint-plugin-next` |
+| `nodeGlobalsConfig` | Node.js globals only, to add to another preset | None |
+| `reactConfig` | React libraries & SPAs | Base + `@eslint-react`, `react-hooks`, `nexload-jsx` |
+| `nextjsConfig` | Next.js App Router | React + `@next/eslint-plugin-next` |
 | `payloadConfig` | Payload CMS applications | Base + `react-hooks` + Payload-specific admin & server boundary rules |
 | `nexloadConfig(options)` | Universal configurable factory | Combines presets, custom rules, ignores, and overrides in one call |
 
@@ -87,10 +91,10 @@ Async operations must be explicitly awaited or handled with `.catch()`. Unhandle
 ## Installation & Requirements
 
 ```bash
-pnpm add -D @nexload-sdk/eslint-config eslint@^9.0.0 typescript
+pnpm add -D @nexload-sdk/eslint-config eslint@^10.4.0 typescript
 ```
 
-Peer requirements: `eslint >= 9.0.0`, `typescript >= 5.0.0`.
+Requirements: `eslint ^10.4.0`, TypeScript 6.0 or earlier, Node.js `^22.13.0 || >=24`.
 
 ## Next steps
 

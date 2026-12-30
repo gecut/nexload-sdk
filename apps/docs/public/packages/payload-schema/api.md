@@ -799,8 +799,8 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload >=3.85 |
-| **Zod** | `>=4.1.0 <5.0.0` | Verified on Zod 4.4.3 (requires codecs support) |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.7 (requires codecs support) |
 | **Module Format** | ESM only | Root entry is browser-safe; `/payload` is Node/Payload-config only |
 | **Side Effects** | `false` | Fully tree-shakeable |

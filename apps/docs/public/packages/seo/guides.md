@@ -434,7 +434,7 @@ The plugin does not normalize slugs itself; configure a unique, required slug fi
 * **Not supported in v1 (startup error):** Payload content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, an existing top-level `meta`, `publishedAt` or `contentUpdatedAt` field.
 * **Known limitations:**
   * Two concurrent renames of the same document can record only one redirect (no row locking).
-  * Local API `payload.restoreVersion({ draft: true })` in Payload 3.86 drops the draft flag and publishes.
+  * Local API `payload.restoreVersion({ draft: true })` in Payload 3.97 drops the draft flag and publishes.
   * Unpublish then republish at a new path needs a manual redirect.
   * Single sitemap file (sitemaps allow at most `50,000` URLs; `createSitemap` warns at `45,000`, does not split, and stops any source after `1,000` pages). Split larger sites into several sitemap routes/sources yourself.
   * Next.js 16 writes sitemap URLs into XML unescaped, so the package escapes them (`&`, `<`, `>`, `"`, `'`).

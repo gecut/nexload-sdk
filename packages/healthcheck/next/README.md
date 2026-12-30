@@ -6,11 +6,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/healthcheck-next)](https://www.npmjs.com/package/@nexload-sdk/healthcheck-next)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Next.js | Node | Edge](https://img.shields.io/badge/runtime-Next.js%20%7C%20Node%20%7C%20Edge-lightgrey.svg)
-
-> [!IMPORTANT]
-> A new major release is pending across the healthcheck family in `.changeset/healthcheck-major.md` (import ordering updates, no runtime behavior changes).
 
 ## Table of contents
 
@@ -145,7 +142,9 @@ Metrics route options also include `prefix` (string, default `"nexload"`) and `d
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `>=22.12.0`.
+- **Next.js:** `>=16.4.5 <17.0.0`. The package does not import `next`, so it declares no peer.
 - **Runtime:** Uses Web Standard `Request`, `Response`, `Headers`, `TextEncoder`, and `atob`—compatible with Next.js Node.js and Edge runtimes (use `runtime = "nodejs"` if your `HealthManager` uses `@nexload-sdk/healthcheck-node`).
 
 ## Caveats

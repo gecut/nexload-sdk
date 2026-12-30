@@ -7,30 +7,37 @@ This document covers internal tooling packages located in `tools/*` that standar
 ## 1. `@nexload-sdk/bundler`
 
 ### Overview
-- **Location:** `tools/bundler`
-- **Role:** The authoritative build runner for all publishable packages in the workspace.
-- **Underlying Technology:** `esbuild` for ultra-fast compilation + `tsc` for TypeScript declaration (`.d.ts`) generation.
+- **Location:** `tools/bundler`, private. Full reference: [`tools/bundler/README.md`](../../tools/bundler/README.md).
+- **Role:** builds every package of the workspace.
+- **Technology:** `esbuild` for the code, and the `tsc` of the package itself for the declarations.
 
-### Dual ESM/CJS Output Standard
-Every package built by `@nexload-sdk/bundler` generates a clean dual-format distribution in `dist/`:
-- **ESM:** `dist/index.mjs` (for modern bundlers, Next.js, Vite, and ESM Node)
-- **CJS:** `dist/index.cjs` (for legacy CommonJS Node environments)
-- **Types:** `dist/index.d.ts` (with declaration maps)
+### Output
+- **Code:** ESM only, for `es2022`, one file for each entry with source maps: `dist/index.js`, `dist/payload/index.js`.
+- **Shared code:** what several entries use goes to a chunk below `dist/internal/`, so two entries share one module state.
+- **Types:** `dist/**/*.d.ts` without declaration maps. The build fails when the compiler reports an error, and when a declaration imports a relative path without an extension, because that does not resolve under NodeNext.
+- **Repeatable:** the banner holds the name and version, no time. Two builds of one source are byte-identical.
 
-### Key Features:
-- **Automatic Peer Dependency Externalization:** Automatically reads `package.json` and ensures dependencies, `peerDependencies`, and Node built-ins (`fs`, `path`, `crypto`, `net`) are marked external, preventing duplicate bundled runtimes.
-- **Custom Entrypoints:** Supports packages with subpath exports (e.g., `@nexload-sdk/payload-fields/slug`, `@nexload-sdk/payload-fields/admin/jalali-date-field`) by declaring multiple entry configurations.
-- **Declaration Generation:** Invokes TypeScript compiler programmatically with `emitDeclarationOnly: true` to ensure 100% accurate type definitions.
+### `esbuild.config.mjs` of a package
 
-### Typical `esbuild.config.mjs` in a Package:
 ```javascript
-import { buildPackage } from '@nexload-sdk/bundler';
+import { buildPackage } from "@nexload-sdk/bundler";
 
 await buildPackage({
-  entryPoints: ['src/index.ts'],
-  outdir: 'dist',
+  entryPoints: ["src/index.ts", "src/payload/index.ts"],
+  esbuild: { platform: "neutral" },
 });
 ```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `entryPoints` | required | Source files below `src`. Each one keeps its path in `outdir`. |
+| `cwd` | `process.cwd()` | Folder of the package. |
+| `outdir` | `"dist"` | Output folder, removed first. |
+| `esbuild` | `{}` | `esbuild` options that replace the defaults of the main build. |
+| `extraBuilds` | `[]` | More `esbuild` builds after the main one, for example a browser entry. |
+| `copy` | `{}` | Files to copy: source path to path inside `outdir`. |
+
+`dependencies` and `peerDependencies` stay external; `devDependencies` are bundled. An entry that starts with `"use client"` keeps the directive.
 
 ---
 
@@ -39,13 +46,16 @@ await buildPackage({
 ### Overview
 - **Location:** `tools/eslint-config`
 - **Role:** Shared linting rules enforcing consistent style, clean imports, and preventing common runtime errors.
-- **Standard:** Modern ESLint 9 configuration with TypeScript parser and React rules.
+- **Standard:** ESLint 10 flat config with `typescript-eslint` 8. Peer `eslint ^10.4.0`, Node `^22.13.0 || >=24`.
 
 ### Enforced Invariants:
-- Strict unused variable elimination (`no-unused-vars` / `@typescript-eslint/no-unused-vars`).
-- Explicit function return types where appropriate.
-- Disallowing dangerous `any` when explicit types can be inferred or specified.
-- React hooks rules (exhaustive deps, no conditional hooks).
+- No unused variables (`@typescript-eslint/no-unused-vars`) and no `any` (`@typescript-eslint/no-explicit-any`).
+- No console call, `console.warn` and `console.error` included (`no-console`).
+- No floating promises. `test()`, `it()`, `describe()` and `suite()` of `node:test` are accepted.
+- File names in kebab case (`unicorn/filename-case`), sorted imports (`perfectionist/*`).
+- React presets: `@eslint-react/*`, `react-hooks/*` and the two rules `nexload-jsx/no-duplicate-props` and `nexload-jsx/no-string-refs`. There are no `react/*` rules.
+
+`nexloadConfig` takes `react`, `next`, `payload`, `node`, `doctrine`, `files`, `ignores` and `rules`. `node` combines with every other option, and `files` limits the presets and `rules`.
 
 ### Doctrine (opt-in)
 
@@ -79,6 +89,12 @@ export default nexloadConfig({ doctrine: true });
 - **Role:** Canonical base TypeScript compiler options shared via `extends` in package `tsconfig.json` files.
 
 ### Base Presets:
-- `base.json`: Common compiler flags (`strict: true`, `target: ES2022`, `moduleResolution: Bundler`, `skipLibCheck: true`).
-- `node.json`: Tailored for Node.js backend services and probes.
-- `react.json`: Tailored for React 19 UI components (Payload Admin field components).
+- `base.json`: common flags (`strict`, `noUncheckedIndexedAccess`, `target: ES2022`, `moduleResolution: Bundler`, `skipLibCheck`). Sets no path.
+- `node.json`: Node.js packages and services, with `types: ["node"]`.
+- `react.json`: React 19 component packages, declarations only.
+- `next.json`, `vite.json`: applications, no output.
+
+### TypeScript versions and paths
+- The presets need TypeScript 5.5 or later. The repository compiles with 6.0.3, and the presets are tested with 5.9.3 too.
+- `node.json` and `react.json` set `rootDir` to `src` and `outDir` to `dist` of the project that extends them. A project that also includes files outside `src` sets its own `rootDir`, for example `"."` together with `"noEmit": true`.
+- TypeScript 6 loads no `@types` package on its own. With `base.json`, `react.json` and `vite.json` the project names its `types` itself.

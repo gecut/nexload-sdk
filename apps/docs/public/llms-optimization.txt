@@ -276,7 +276,7 @@ Relational preset features default to a maximum depth of one. Account for this w
 
 ## Keep Payload versions aligned
 
-Use matching versions of `payload` and all `@payloadcms/*` packages. The supported Payload and Lexical peer range is `>=3.68.5 <4`.
+Use matching versions of `payload` and all `@payloadcms/*` packages. The supported Payload and Lexical peer range is `>=3.95.0 <4.0.0`.
 
 ## Configure on the server
 
@@ -367,7 +367,7 @@ Requests over 1 MiB return `413 PAYLOAD_TOO_LARGE` by default. Set `maxBodyBytes
 
 ## Separate server and universal imports
 
-The `./server` subpath requires Node.js 20.9 or newer. The root, contract, errors, client, CMS, and timeout plugin subpaths are universal.
+The `./server` subpath needs Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`. The root, contract, errors, client, CMS, and timeout plugin subpaths are universal.
 
 ## Sources
 
@@ -640,7 +640,7 @@ The React preset emits declarations only. The Next.js and Vite presets set `noEm
 
 ## Include the intended sources
 
-Set `include` and output paths for the consuming project. The Node preset defaults to `src/**/*.ts` and excludes `dist` and `node_modules`.
+The Node preset compiles `src/**/*.ts` to `dist` and excludes `dist` and `node_modules`. Set `include` and `rootDir` yourself when the project also has files outside `src`.
 
 ## Sources
 

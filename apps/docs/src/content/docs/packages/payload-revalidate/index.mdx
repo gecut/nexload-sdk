@@ -14,11 +14,11 @@ import { packageByName } from "../../../../lib/package-catalog";
 
 <PackageHero entry={packageByName("@nexload-sdk/payload-revalidate")} eyebrow="Payload CMS cache revalidation" />
 
-`@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It ships dual ESM and CJS builds; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
+`@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It is ESM only; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
 
 ## Installation
 
-<InstallTabs packages="@nexload-sdk/payload-revalidate @nexload-sdk/logger payload" peers={["payload >=3.85.0 <4.0.0", "next >=16.0.0 <17 (optional, ./next only)"]} />
+<InstallTabs packages="@nexload-sdk/payload-revalidate @nexload-sdk/logger payload" peers={["payload >=3.95.0 <4.0.0", "next >=16.4.5 <17.0.0 (optional, ./next only)"]} />
 
 ## Quick Start
 

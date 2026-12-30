@@ -2,7 +2,7 @@
 
 ## `@nexload-sdk/payload-revalidate` (`.`)
 
-Runtime: Node.js (`>=20.9.0`), ESM + CJS, `payload >=3.85.0 <4.0.0`. Never imports `next` or `next/*`.
+Runtime: Node.js (`^22.23.5 || ^24.22.3 || >=26.13.1`), ESM only, `payload >=3.95.0 <4.0.0`. Never imports `next` or `next/*`.
 
 ```ts
 import type {
@@ -126,7 +126,7 @@ export function verifyRevalidateRequest(input: {
 
 ## `@nexload-sdk/payload-revalidate/next` (`./next`)
 
-Runtime: Next.js App Router Node.js runtime (`next >=16.0.0 <17`, uses `next/cache.js`). Do not use `runtime = "edge"`.
+Runtime: Next.js App Router Node.js runtime (`next >=16.4.5 <17.0.0`, uses `next/cache.js`). Do not use `runtime = "edge"`.
 
 ```ts
 import type { Logger } from "@nexload-sdk/logger";

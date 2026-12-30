@@ -159,8 +159,8 @@ Public interface exported by @nexload-sdk/healthcheck-next.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Next.js** | `>=14.0.0` | Verified on Next.js 14 & 15 App Router |
-| **Node.js** | `>=20.9.0` | Node.js Route Handler runtime |
+| **Next.js** | `>=16.4.5 <17.0.0` | App Router. The package does not import `next` |
+| **Node.js** | `>=22.12.0` | Node.js Route Handler runtime |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -317,7 +317,7 @@ npm install @nexload-sdk/healthcheck-next @nexload-sdk/healthcheck next
 bun add @nexload-sdk/healthcheck-next @nexload-sdk/healthcheck next
 ```
 
-Requires Next.js `>=14.0.0` and Node.js `>=20.9.0`.
+Requires Next.js `>=16.4.5 <17.0.0` and Node.js `>=22.12.0`.
 
 ***
 

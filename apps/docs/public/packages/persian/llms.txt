@@ -1444,6 +1444,16 @@ Public type exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L35)
 
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `>=22.12.0` |
+| Bun, Edge, browser | `Intl` timezone data for dates |
+| `zod` | `>=4.6.0 <5.0.0`, optional, for `./zod` |
+
+ESM only. `require()` also loads the package on these Node versions.
+
 ---
 
 # Guides & Recipes
@@ -1558,7 +1568,7 @@ Province data is included; there is no city list.
 
 ## Zod
 
-Install Zod `>=4.1.0 <5` separately for this optional `./zod` subpath.
+Install Zod `>=4.6.0 <5.0.0` separately for this optional `./zod` subpath.
 
 ```ts
 import { iranMobileSchema, moneySchema } from "@nexload-sdk/persian/zod";
@@ -1655,9 +1665,9 @@ For the optional `./zod` subpath, install `zod` separately.
 
 | Runtime | Requirements |
 |---|---|
-| Node.js | 20 or newer |
+| Node.js | 22.12 or later |
 | Bun, Edge, browser | `Intl` timezone data for dates |
-| Zod subpath | Zod 4.1 or newer, below 5, installed separately |
+| Zod subpath | Zod 4.6 or later, below 5, installed separately |
 
 The core has no runtime dependencies.
 

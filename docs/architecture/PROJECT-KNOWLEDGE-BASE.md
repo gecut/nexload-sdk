@@ -86,10 +86,32 @@ packages/
 
 ---
 
+## Supported Platform
+
+`scripts/tests/platform.test.mjs` holds these values: the manifests, the pnpm catalog, the READMEs and the API pages must agree with them. `eslint-config` and `typescript-config` have ranges of their own.
+
+| Item | Supported range | Tested with | Why |
+| --- | --- | --- | --- |
+| Payload (`payload`, `@payloadcms/*`) | `>=3.95.0 <4.0.0` | 3.95.0, 3.97.0 | Before 3.95.0 a failed `COMMIT` looks like success |
+| React (`react`, `react-dom`) | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | 19.3.1 | The range that Payload accepts |
+| Next.js (`next`) | `>=16.4.5 <17.0.0` | 16.5.3 | An earlier Next.js 16 is outside the range of Payload itself |
+| Zod (`zod`) | `>=4.6.0 <5.0.0` | 4.6.7 | Zod 4.5 keeps the last parsed value of a recursive schema in memory |
+| Node.js, packages with a Payload peer | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | 22, 24 | The range of Payload |
+| Node.js, all other packages | `>=22.12.0` | 22, 24 | The first Node.js 22 that loads ES modules with `require()` |
+| Node.js, `eslint-config` | `^22.13.0 \|\| >=24` | 22, 24 | The range of ESLint 10 |
+| ESLint, for `eslint-config` | `^10.4.0` | 10.17.0 | The presets use ESLint 10 and plugins made for it |
+| TypeScript, for `typescript-config` | 5.5 or later | 5.9.3, 6.0.3 | The presets use `${configDir}` |
+
+Recommend Payload 3.97.0 and Next.js 16.5.2 or later. The versions that the repository builds with are in the catalog of `pnpm-workspace.yaml`; a manifest refers to them with `catalog:`.
+
+Known upstream limit: Payload 3.90 and later refuses an update with `locale: "all"` in a collection that has a localized number field, `moneyField` included. Write one locale at a time.
+
+---
+
 ## Invariant Rules for Autonomous Agents
 
 1. **Map Before Grepping:** Use enola (`enola impact <symbol>`, `enola locate`, `enola flows`, or the enola MCP tools) before running blind file system searches.
 2. **Never Edit `dist/`:** All packages bundle from `src/` to `dist/` via `esbuild.config.mjs`. Never make manual modifications in `dist/`.
-3. **Build Targets:** Packages build ESM and CJS by default (`createBundler()`), plus TypeScript declarations. Exception: `payload-schema`, `payload-operations`, `payload-editor` and `payload-fields` are ESM-only (`createBundler(..., false)`), because Payload 3 itself is ESM-only.
+3. **Build Targets:** Every package is ESM only (`buildPackage()` of `@nexload-sdk/bundler`), with declarations that resolve under NodeNext. No CommonJS build: the supported Node versions load an ES module with `require()`. One format means one module state per process.
 4. **Documentation Synchronization:** Whenever modifying a package's public API or runtime behavior, update its `README.md` and the relevant file in `docs/packages/` within the same commit.
 5. **Architectural Gate:** Pin a baseline before editing (`enola baseline pin`) and run `enola check` before concluding any work session that modifies code. Never commit `.enola/`.

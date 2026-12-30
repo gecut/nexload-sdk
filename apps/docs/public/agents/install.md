@@ -116,7 +116,7 @@ To avoid installing unneeded skills, use these battle-tested combinations:
 |---|---|---|
 | **Next.js Full-Stack App** | `nexload-reasoning``nexload-way``nexload-design``healthcheck-nextjs-routes` | Combines structured reasoning with strict React render purity, semantic tokens, and zero-cache health endpoints for Kubernetes or Dokploy. |
 | **Node.js / Bun Microservice** | `nexload-reasoning``nexload-way``healthcheck-core``healthcheck-node` (or `bun`) | Ensures boundary narrowing, monitors Linux cgroup resource limits, and prevents container OOM restarts. |
-| **TypeScript Library / Monorepo** | `nexload-reasoning``nexload-way``nexload-package``nexload-cto-review` | Enforces dual CJS/ESM exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
+| **TypeScript Library / Monorepo** | `nexload-reasoning``nexload-way``nexload-package``nexload-cto-review` | Enforces clean package exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
 | **Payload CMS Enterprise App** | `nexload-reasoning``nexload-way``payload-fields-core``payload-editor-core``payload-schema-use` | Enforces atomic field validation, deterministic rich-text presets, and single-source-of-truth Zod schema derivation. |
 | **Complex Refactor / Migration** | `nexload-reasoning``nexload-reasoning-discovery``nexload-reasoning-design``nexload-reasoning-evaluation``nexload-reasoning-execution` | Full 6+1 cognitive graph pipeline to frame scope, design boundaries, stress-test trade-offs, and verify atomic delivery. |
 

@@ -1,6 +1,6 @@
 # Testing
 
-Build before test because the package suite imports `dist/index.mjs`.
+The package suite imports `dist/index.js`, so run it through turbo, which builds first.
 
 ## Exact query
 
@@ -34,7 +34,5 @@ Include a fake sensitive cause in a thrown error, then serialize through core de
 Commands:
 
 ```bash
-pnpm -C packages/healthcheck/payload build
-pnpm -C packages/healthcheck/payload lint
-pnpm -C packages/healthcheck/payload test
+pnpm exec turbo run build lint test --filter=@nexload-sdk/healthcheck-payload
 ```

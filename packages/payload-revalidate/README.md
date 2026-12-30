@@ -4,7 +4,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/payload-revalidate)](https://www.npmjs.com/package/@nexload-sdk/payload-revalidate)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Payload 3 | Next 16](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203%20%7C%20Next%2016-lightgrey.svg)
 
 ## Table of contents
@@ -41,12 +41,13 @@ pnpm add @nexload-sdk/payload-revalidate next
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.85.0 <4.0.0` | Required |
-| `next` | `>=16.0.0 <17` | Optional (`@nexload-sdk/payload-revalidate/next` only) |
+| `payload` | `>=3.95.0 <4.0.0` | Required |
+| `next` | `>=16.4.5 <17.0.0` | Optional (`@nexload-sdk/payload-revalidate/next` only) |
 
 ## Runtime constraints
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`).
+- **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **Sender (`@nexload-sdk/payload-revalidate`):** Runs in Node.js on the Payload CMS server. The root entry never imports `next` or `next/*`.
 - **Receiver (`@nexload-sdk/payload-revalidate/next`):** Runs in the Next.js Node.js runtime (`next/cache`). Do not configure the route handler with `runtime = "edge"`.
 - **Testing (`@nexload-sdk/payload-revalidate/testing`):** In-memory test revalidator with zero network calls.

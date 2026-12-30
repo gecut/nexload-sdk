@@ -51,7 +51,7 @@ const body = toPrometheusText(report, { prefix: "shop_api" });
 pnpm add @nexload-sdk/healthcheck-prometheus @nexload-sdk/healthcheck
 ```
 
-Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
+Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 
 ***
 

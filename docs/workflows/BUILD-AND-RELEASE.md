@@ -15,8 +15,10 @@ packages:
 ```
 
 Task orchestration and caching are governed by `turbo.json`:
-- **`build`:** Compiles TypeScript source across all packages using each package's `esbuild.config.mjs`. Cached based on `src/**` changes.
-- **`lint`:** Runs ESLint across packages and apps.
+- **`build`:** runs the `esbuild.config.mjs` of each package, after the packages that it depends on.
+- **`lint`:** ESLint across packages, tools and apps.
+- **`test` and `test:*`:** need the build of the package. The scripts themselves do not build, so `pnpm -C packages/<name> test` uses the `dist` that is there.
+- A test task gets only the environment variables that `turbo.json` lists for it.
 
 ### Core CLI Commands
 ```bash
@@ -31,6 +33,15 @@ pnpm -C packages/payload-operations build
 
 # Lint a single package
 pnpm -C packages/payload-operations lint
+
+# Build and test a single package
+pnpm exec turbo run test --filter=@nexload-sdk/payload-operations
+
+# Other suites: test:types, test:tz, test:sqlite, test:integration, test:postgres, test:consumer, test:compat
+pnpm exec turbo run test:types test:sqlite --filter=@nexload-sdk/payload-operations
+
+# Rules of the repository: exports, peers, documented versions, CI steps
+pnpm test:repo
 ```
 
 ---
@@ -39,19 +50,22 @@ pnpm -C packages/payload-operations lint
 
 Each publishable package contains an `esbuild.config.mjs` in its root:
 ```javascript
-import { buildPackage } from '@nexload-sdk/bundler';
+import { buildPackage } from "@nexload-sdk/bundler";
 
 await buildPackage({
-  entryPoints: ['src/index.ts'],
-  outdir: 'dist',
+  entryPoints: ["src/index.ts", "src/payload/index.ts"],
+  esbuild: { platform: "neutral" },
 });
 ```
 
-### Standard Output Distribution in `dist/`:
-- `dist/index.mjs` (ESM module format)
-- `dist/index.cjs` (CommonJS module format)
-- `dist/index.d.ts` (TypeScript type declarations)
-- `dist/index.d.ts.map` (Declaration sourcemaps)
+The options are in [`SHARED-TOOLS.md`](../packages/SHARED-TOOLS.md#1-nexload-sdkbundler).
+
+### Output in `dist/`:
+- `dist/index.js` and one file for each further entry (ESM only), with source maps
+- `dist/internal/*.js` (code that several entries share)
+- `dist/**/*.d.ts` (declarations, without declaration maps)
+
+A compiler error fails the build and is printed.
 
 > [!CAUTION]
 > Never manually edit files in `dist/`. All changes must be authored in `src/` and compiled via the build command.
@@ -81,23 +95,32 @@ pnpm changeset
 
 ---
 
-## 4. Continuous Integration (`.github/workflows/test.yml`)
+## 4. Continuous Integration
 
-The `Test` workflow runs on pushes to `main` and on pull requests.
+### `.github/workflows/test.yml`
 
-### `unit` job
-1. `pnpm install --frozen-lockfile`
-2. `pnpm build`
-3. `pnpm lint`
-4. `pnpm test`: runs the `test` script of every package through turbo.
-5. Type tests: `test:types` for `payload-schema` and `payload-operations`.
-6. SQLite suites: `test:sqlite` for `payload-schema`, `payload-operations`, `payload-fields`, `payload-preset` and `payload-revalidate`.
-7. `payload-hooks` `test:integration`.
-8. Time-zone suites (`TZ=America/New_York`): `test:tz` for `persian` and `payload-fields`.
-9. `seo` `test:integration` (builds a Next.js fixture; the Postgres part is skipped here).
+Runs on pushes to `main`, on pull requests, by hand, and every Monday. Every job restores the turbo cache of its Node version.
 
-### `postgres` job
-Starts a `postgres:17` service and sets `PAYLOAD_HOOKS_POSTGRES_URL`, `PAYLOAD_SCHEMA_POSTGRES_URL`, `PAYLOAD_FIELDS_POSTGRES_URL`, `PAYLOAD_REVALIDATE_POSTGRES_URL` and `SEO_POSTGRES_URL`. It builds the five packages with their dependencies, then runs:
-- `payload-hooks` `test:integration`
-- `payload-schema`, `payload-fields` and `payload-revalidate` `test:postgres`
-- `seo` `test:integration`, which now includes the Postgres suite
+**`unit` (Node 22 and 24)**
+1. Install, build and lint, without the docs site.
+2. `pnpm skills:check` and `node scripts/audit-reasoning-skills.mjs`.
+3. `pnpm test:repo`: the rules of the repository in `scripts/tests/`.
+4. `test`, `test:types` and `test:tz` of all packages.
+
+**`integration`** starts a `postgres:17` service and runs `test:sqlite`, `test:integration` and `test:postgres` of all packages.
+
+| Node | Payload | When |
+| --- | --- | --- |
+| 22 and 24 | the version of the lockfile | always |
+| 22 | 3.95.0, the lowest version of the peer range | always |
+| 24 | the latest version | Mondays and by hand |
+
+`scripts/ci/set-payload-version.mjs` writes the other Payload version into the catalog. The suites read seven variables: `PAYLOAD_FIELDS_POSTGRES_URL`, `PAYLOAD_HOOKS_POSTGRES_URL`, `PAYLOAD_REVALIDATE_POSTGRES_URL`, `PAYLOAD_SCHEMA_POSTGRES_URL`, `PAYMENT_POSTGRES_URL`, `SEO_POSTGRES_URL` and `SMS_POSTGRES_URL`. All of them may name the same database.
+
+`payment`, `sms` and `payload-revalidate` run all their cases on SQLite and Postgres. `payload-operations` and `payload-preset` run only on SQLite. The other packages have fewer cases on Postgres.
+
+**`consumer` (Node 22)** packs `payload-editor` and `payload-schema` and installs them in a new project: `test:consumer` with the versions of the repository, `test:compat` with the lowest peers, and on Mondays or by hand `test:compat:latest`.
+
+### `.github/workflows/docs.yml`
+
+Checks the generated files, builds the site and tests it in a browser. A new suite needs its task and variables in `turbo.json` and a step in a workflow; `scripts/tests/tasks.test.mjs` fails without them.

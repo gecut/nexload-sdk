@@ -157,7 +157,7 @@ export function toRedirectKey(path: string): string;
 
 ## `@nexload-sdk/seo/next` (`./next`)
 
-Runtime: Next.js App Router (`next >=16.0.0 <17.0.0`). Never imports `payload` or `@payloadcms/*`.
+Runtime: Next.js App Router (`next >=16.4.5 <17.0.0`). Never imports `payload` or `@payloadcms/*`.
 
 ```ts
 import type { Metadata, MetadataRoute } from "next";
@@ -230,7 +230,7 @@ export function createRobots(options: {
 
 ## `@nexload-sdk/seo/payload` (`./payload`)
 
-Runtime: Node.js / Payload CMS (`payload >=3.85.0 <4.0.0`, `@payloadcms/plugin-seo >=3.85.0 <4.0.0`). Never imports `next`. Admin stylesheet: `@nexload-sdk/seo/payload/admin.css`.
+Runtime: Node.js / Payload CMS (`payload >=3.95.0 <4.0.0`, `@payloadcms/plugin-seo >=3.95.0 <4.0.0`). Never imports `next`. Admin stylesheet: `@nexload-sdk/seo/payload/admin.css`.
 
 ```ts
 import type { GlobalConfig, Plugin } from "payload";

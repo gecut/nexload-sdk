@@ -10,7 +10,7 @@
 ![Runtime: Node | Payload 3 | React 19](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203%20%7C%20React%2019-lightgrey.svg)
 
 > [!IMPORTANT]
-> Since version 4.0.0 the package is ESM-only and targets Payload `>=3.85.0 <4.0.0` (React 19), slugs are unique by default, validation messages adapt to `fa` vs other locales, and `./schema` adds `@nexload-sdk/payload-schema` integration.
+> Since version 4.0.0 the package is ESM-only and targets Payload `>=3.95.0 <4.0.0` (React 19), slugs are unique by default, validation messages adapt to `fa` vs other locales, and `./schema` adds `@nexload-sdk/payload-schema` integration.
 
 ## Table of contents
 
@@ -65,12 +65,12 @@ pnpm add @nexload-sdk/payload-schema zod
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.85.0 <4.0.0` | Required |
-| `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Required |
-| `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required |
-| `react-dom` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Required |
-| `@nexload-sdk/payload-schema` | `>=3.0.0` | Optional (for `./schema`) |
-| `zod` | `>=4.1.0 <5.0.0` | Optional (for `./schema`) |
+| `payload` | `>=3.95.0 <4.0.0` | Required |
+| `@payloadcms/ui` | `>=3.95.0 <4.0.0` | Required |
+| `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Required |
+| `react-dom` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Required |
+| `@nexload-sdk/payload-schema` | the version released together with this package, same major | Optional (for `./schema`) |
+| `zod` | `>=4.6.0 <5.0.0` | Optional (for `./schema`) |
 
 ## Quick start
 
@@ -144,7 +144,7 @@ A new document always builds its slug. Later, a locked slug follows its source, 
 }),
 ```
 
-An update that does not send the lock, for example a partial update through the API, uses the stored one. So an unlocked slug stays as it is when only the title changes, and a new slug without the lock is stored. While the stored lock is on, a new slug is ignored: send `slugLock: false` with it. A duplicate copies an open lock too, so the copy does not follow its own title. `overrides: { lock: { hooks: { beforeDuplicate: [() => true] } } }` prevents that. Where Payload knows the field option `disableDuplicate` (3.94.2 does, 3.86.0 ignores it), `overrides: { lock: { disableDuplicate: true } }` does the same.
+An update that does not send the lock, for example a partial update through the API, uses the stored one. So an unlocked slug stays as it is when only the title changes, and a new slug without the lock is stored. While the stored lock is on, a new slug is ignored: send `slugLock: false` with it. A duplicate copies an open lock too, so the copy does not follow its own title. `overrides: { lock: { hooks: { beforeDuplicate: [() => true] } } }` prevents that. `overrides: { lock: { disableDuplicate: true } }` does the same.
 
 For Admin CSS, the text has the class `slug-field-component__text`.
 
@@ -263,9 +263,10 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 ## Runtime and compatibility
 
 - **Module format:** ESM-only (`type: "module"`).
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **Runtime:** Field factories and `payloadFieldsPlugin` run in Node.js / Payload config. Admin components under `./admin/*` are React 19 `"use client"` components.
 - **Browser bundles:** The factories load `payload` only when they refuse a value. The `browser` entry of `package.json` leaves it out of browser bundles, so shared code may import this package.
-- **Payload version:** `payload` and `@payloadcms/ui` `>=3.85.0 <4.0.0` with React 19.
+- **Payload version:** `payload` and `@payloadcms/ui` `>=3.95.0 <4.0.0` with React `~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`.
 - **Bilingual validation:** Errors follow `req.i18n.language` / `useTranslation()` (`fa*` receives Persian; all other locales receive English).
 
 ## Caveats
@@ -275,6 +276,14 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 
 > [!WARNING]
 > When the Admin date or money field cannot read the typed text, it sends the fixed word `UNREADABLE_ENTRY` (`"ناخوانا"`) instead. The field says at once, while somebody types, that it cannot read the text, and carries the class `error`. The server then refuses the save and names the field; the typed text stays visible while the field stays on the page. Payload mounts a field again after a tab change and when an array row moves; the input then shows «ناخوانا» or "Unreadable" instead of the typed text, and the form still holds the fixed word. Payload skips validation when it saves a draft (unless the collection or global sets `versions.drafts.validate: true`), and always for a field whose `admin.condition` fails. An unreadable date or amount is refused there as well, by the `beforeValidate` hook of the field, so an answer names one unreadable field at a time (measured on SQLite with Payload 3.86.0). Up to 4.2.0 such a save could store `NaN` as an amount. The money field shows a stored `NaN`, and any other number that is not a safe integer, as an amount that cannot be read; the next save from the Admin turns `NaN` into `null`, because JSON has no `NaN`.
+
+> [!WARNING]
+> Write a localized number or money field one locale at a time. Payload 3.90 and later refuses every `update` with `locale: "all"` in a collection that has such a field. The answer is `This field has an invalid input.`, also when the save does not touch the field and when the document has no amount. A plain Payload `number` field behaves the same. Reading with `locale: "all"` works.
+>
+> ```ts
+> await payload.update({ collection: "products", id, data: { price: 7 }, locale: "fa" });
+> await payload.update({ collection: "products", id, data: { price: 8 }, locale: "en" });
+> ```
 
 > [!WARNING]
 > `slugField` is unique by default (`unique: true`), but automatic collision suffixing (`-2`, `-3`) only runs for top-level slug fields. For slugs nested inside arrays, groups, or named tabs, pass `unique: false` (otherwise database unique errors apply instead of suffixes).

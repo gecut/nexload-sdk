@@ -18,7 +18,7 @@ Ship one correct publishing path: Payload stores SEO data, Next.js renders metad
 |---|---|---|
 | `@nexload-sdk/seo` | anywhere | `toSeoSite`, `toSeoDocument`, `toRedirectKey`, types `SeoDocument`, `SeoSite`, `SeoRoute`, `SeoSettingsDoc` |
 | `@nexload-sdk/seo/next` | Next.js 16 server | `resolveSeo`, `createSitemap`, `createRobots` |
-| `@nexload-sdk/seo/payload` | Payload 3.85+ | `nexloadSeo` plugin |
+| `@nexload-sdk/seo/payload` | Payload 3.95+ | `nexloadSeo` plugin |
 
 The root and `/next` entries never import `payload`. The web app reads public JSON from the CMS over HTTP and maps it with `toSeoDocument` / `toSeoSite`. Never call `getPayload()` from Next.js for SEO.
 
@@ -80,7 +80,7 @@ Content localization (`config.localization`), `experimental.localizeStatus`, aut
 
 - Unpublish, then republish at a new path: add the redirect manually.
 - Two concurrent renames of the same document can record one redirect.
-- Local API `payload.restoreVersion({ draft: true })` in Payload 3.86 publishes.
+- Local API `payload.restoreVersion({ draft: true })` in Payload 3.97 publishes.
 - One sitemap file; a warning is logged at 45,000 URLs.
 - Cache policy belongs to the consumer. If pages, sitemap or robots are cached, revalidate current and old paths on publish, unpublish, rename and settings changes (see `payload-revalidate`).
 

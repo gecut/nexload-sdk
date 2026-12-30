@@ -30,7 +30,7 @@ Seal JSON values to a project public key (JWE, X25519) so only the private-key h
 pnpm add @nexload-sdk/seal
 ```
 
-ESM only, Node `>=20.9.0`. Browsers that seal need WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+).
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. Browsers that seal need WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+).
 
 ## Quick Start
 

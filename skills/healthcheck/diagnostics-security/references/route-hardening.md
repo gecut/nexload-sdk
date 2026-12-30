@@ -18,9 +18,9 @@ Invalid config must fail route construction, not wait for the first request.
 
 Configured policy classes use AND semantics. Bearer plus IP requires both. `allowIps` plus `allowCidrs` also requires membership in both lists.
 
-Missing/incorrect credentials, a missing proxy header, or an invalid proxy IP return 401 with a stable unauthorized body. The default proxy header is `x-forwarded-for`; only the first comma-separated value is used. Direct socket IP is not inspected.
+Missing/incorrect credentials, a missing proxy header, or an invalid proxy IP return 401 with a stable unauthorized body. The default proxy header is `x-forwarded-for`; the address is taken from the right end of the header, by the configured number of trusted hops: `trustedProxyHops` (default `1`) is the number of proxies between the client and the app. Proxies append to the header, so the entries further left come from the client and prove nothing. A header with fewer entries than hops is denied. Direct socket IP is not inspected.
 
-`trustProxy: true` only asserts that the configured header can be trusted. Verify the reverse proxy overwrites untrusted client values and that no path bypasses it.
+`trustProxy: true` only asserts that the configured header can be trusted. Verify that every proxy appends or overwrites the header, that `trustedProxyHops` matches their number, and that no path bypasses them.
 
 ## Cache and headers
 

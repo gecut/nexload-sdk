@@ -65,7 +65,7 @@ npm install @nexload-sdk/healthcheck-node @nexload-sdk/healthcheck
 bun add @nexload-sdk/healthcheck-node @nexload-sdk/healthcheck
 ```
 
-Requires Node.js `>=20.9.0`.
+Requires Node.js `>=22.12.0`.
 
 ***
 

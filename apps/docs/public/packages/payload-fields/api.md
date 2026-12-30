@@ -966,8 +966,11 @@ Public type exported by @nexload-sdk/payload-fields.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload 3.86.0 |
-| **React / React-DOM** | `^19.0.0` | Required for Payload 3 Admin UI |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **`@payloadcms/ui`** | `>=3.95.0 <4.0.0` | The version of `payload` |
+| **`react`** and **`react-dom`** | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | The range that Payload accepts |
+| **`@nexload-sdk/payload-schema`** | Released together, same major | Optional, for `./schema` |
+| **`zod`** | `>=4.6.0 <5.0.0` | Optional, for `./schema` |
 | **Module Format** | ESM only | Server and Admin Import Map safe |
 | **Side Effects** | `false` | Fully tree-shakeable |

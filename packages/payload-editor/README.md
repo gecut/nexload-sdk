@@ -9,9 +9,6 @@
 ![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Payload 3](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203-lightgrey.svg)
 
-> [!NOTE]
-> Version 2.0.0 is pending in `.changeset/payload-editor-2.md` alongside the Payload suite majors, with no public API changes since 1.1.0.
-
 ## Table of contents
 
 - [Overview](#overview)
@@ -58,8 +55,8 @@ bun add @nexload-sdk/payload-editor payload @payloadcms/richtext-lexical
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `payload` | `>=3.68.5 <4` | Required |
-| `@payloadcms/richtext-lexical` | `>=3.68.5 <4` | Required |
+| `payload` | `>=3.95.0 <4.0.0` | Required |
+| `@payloadcms/richtext-lexical` | `>=3.95.0 <4.0.0` | Required |
 
 ## Quick start
 
@@ -123,6 +120,8 @@ export const editor = createEditor({
 });
 ```
 
+Import Lexical only through `@payloadcms/richtext-lexical/lexical/*` in your own features, for example `@payloadcms/richtext-lexical/lexical/utils`. A separate `lexical` or `@lexical/*` package can bring a second Lexical version, whose nodes the editor does not know.
+
 ## API
 
 ### Root entry (`@nexload-sdk/payload-editor`)
@@ -158,13 +157,17 @@ export const editor = createEditor({
 ## Runtime and compatibility
 
 - **Module format:** ESM-only (`type: "module"`).
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **Runtime:** Node.js / Payload 3 server configuration only; no React, Admin UI, CSS, or browser globals.
-- **Payload version:** `payload` and `@payloadcms/richtext-lexical` `>=3.68.5 <4`. Keep `payload` and all `@payloadcms/*` packages on the exact same version.
+- **Payload version:** `payload` and `@payloadcms/richtext-lexical` `>=3.95.0 <4.0.0`. Keep `payload` and all `@payloadcms/*` packages on the exact same version.
 
 ## Caveats
 
 > [!WARNING]
 > Duplicate feature keys across `features` and `extendFeatures` fail synchronously with `PayloadEditorConfigError`. Set the managed feature to `false` before supplying a native replacement.
+
+> [!WARNING]
+> `allowedCollections` of `upload` and `relationship` is a server rule, not only a filter in the Admin. Payload refuses a save that holds a node of another collection, and does not populate such a node. When you narrow the list, a document that already has a node of a removed collection fails on its next save, so move or remove these nodes first. For `link` the list only limits the choice in the Admin.
 
 > [!NOTE]
 > Relational preset features (`link`, `upload`, `relationship`) default to `maxDepth: 1`. Block-level code highlighting is not a managed feature; use `inlineCode` for inline code or add a native Payload Block via `extendFeatures`.

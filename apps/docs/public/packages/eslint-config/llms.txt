@@ -104,6 +104,14 @@ Exported configuration entries for @nexload-sdk/eslint-config.
 **Topic:** api
 **Package:** `@nexload-sdk/eslint-config` v9.40.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/api/
+## Requirements
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `^22.13.0 \|\| >=24` |
+| `eslint` | `^10.4.0` |
+| `typescript` | 6.0 or earlier |
+
 ## Public entries
 
 * `.`
@@ -117,12 +125,13 @@ Exported configuration entries for @nexload-sdk/eslint-config.
 * `./nextjs.js`
 * `./payload`
 * `./payload.js`
+* `./doctrine`
 * `./*`
 * `./*.js`
 
 ## Usage
 
-Use the default nexloadConfig factory or compose named presets for base, node, react, nextjs and payload. The .js aliases resolve through the package export map.
+Use the default nexloadConfig factory with the options `react`, `next`, `payload`, `node`, `doctrine`, `files`, `ignores` and `rules`, or compose named presets for base, node, react, nextjs and payload. `nodeGlobalsConfig` holds only the globals of Node.js. The .js aliases resolve through the package export map.
 
 [Package manifest](https://github.com/gecut/nexload-sdk/blob/main/tools/eslint-config/package.json).
 
@@ -137,7 +146,7 @@ Type-aware linting with projectService, customizing factory rules, and migrating
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/
 ## Type-Aware Linting with `projectService`
 
-`@nexload-sdk/eslint-config` uses `typescript-eslint` v8's `projectService: true` instead of static `project: "./tsconfig.json"` arrays.
+`@nexload-sdk/eslint-config` uses `typescript-eslint` v8's `projectService: true` instead of static `project: "./tsconfig.json"` arrays. Type-aware rules are always on for TypeScript files; there is no option for them.
 
 ### Benefits of `projectService`
 
@@ -148,41 +157,65 @@ Type-aware linting with projectService, customizing factory rules, and migrating
 ```js title="eslint.config.mjs"
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
-export default nexloadConfig({
-  typeAware: true, // Enables full type-checked rules
-});
+export default nexloadConfig();
 ```
 
 ***
 
 ## Customizing Rules with `nexloadConfig`
 
-The `nexloadConfig` factory accepts custom rules, extra flat configs, and custom ignore patterns:
+The `nexloadConfig` factory takes presets, rules, ignores and `files` as options. More flat configs follow as further arguments:
 
 ```js title="eslint.config.mjs"
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
-export default nexloadConfig({
-  framework: "next",
-  ignores: [
-    "dist/**",
-    ".next/**",
-    "public/static/**",
-  ],
-  rules: {
-    // Override or add project-specific rules safely
-    "no-console": ["warn", { allow: ["warn", "error"] }],
-  },
-  extraConfigs: [
-    {
-      files: ["scripts/**/*.mjs"],
-      rules: {
-        "no-console": "off",
-      },
+export default nexloadConfig(
+  {
+    next: true,
+    node: true, // Node.js globals for next.config.mjs and scripts
+    ignores: ["public/static/**"],
+    rules: {
+      "no-alert": "error",
     },
-  ],
-});
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    rules: {
+      "no-console": "off",
+    },
+  },
+);
 ```
+
+`files` limits the presets and the `rules` option to a part of the project. Ignores stay global, and the configs after the options keep their own `files`:
+
+```js title="eslint.config.mjs"
+export default nexloadConfig({ node: true, files: ["src/**"], ignores: ["generated/**"] });
+```
+
+***
+
+## React Rules
+
+The React and Next.js presets use [`@eslint-react/eslint-plugin`](https://www.eslint-react.xyz), `eslint-plugin-react-hooks` and two rules of this package. `eslint-plugin-react` does not support ESLint 10 and is gone. ESLint reports a disable comment that still names a `react/*` rule as an error, and refuses a configuration that turns one on. Rename them:
+
+| `eslint-plugin-react` | Now |
+| --- | --- |
+| `react/jsx-key` | `@eslint-react/no-missing-key` |
+| `react/no-direct-mutation-state` | `@eslint-react/no-direct-mutation-state` |
+| `react/no-unstable-nested-components` | `@eslint-react/no-nested-component-definitions` |
+| `react/no-children-prop` | `@eslint-react/jsx-no-children-prop` |
+| `react/jsx-no-useless-fragment` | `@eslint-react/jsx-no-useless-fragment` |
+| `react/no-danger-with-children` | `@eslint-react/dom-no-dangerously-set-innerhtml-with-children` |
+| `react/no-find-dom-node` | `@eslint-react/dom-no-find-dom-node` |
+| `react/no-render-return-value` | `@eslint-react/dom-no-render-return-value` |
+| `react/no-unknown-property` | `@eslint-react/dom-no-unknown-property` |
+| `react/no-deprecated` | `@eslint-react/dom-no-render`, `dom-no-hydrate`, `dom-no-use-form-state`, `no-component-will-mount`, `no-component-will-receive-props`, `no-component-will-update` |
+| `react/jsx-no-duplicate-props` | `nexload-jsx/no-duplicate-props` |
+| `react/no-string-refs` | `nexload-jsx/no-string-refs` |
+| `react/self-closing-comp` | `@stylistic/jsx-self-closing-comp` |
+| `react/jsx-no-undef`, `react/jsx-uses-vars` | `no-undef` and `no-unused-vars`: ESLint 10 reads JSX names itself |
+| `react/no-is-mounted`, `react/no-unescaped-entities` | dropped, no replacement |
 
 ***
 
@@ -219,13 +252,13 @@ Remove legacy files from the repository root:
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "node", // Select: "node", "react", "next", or "payload"
+  node: true, // or react, next, payload
 });
 ```
 
 ### Step 4: Update Package Scripts
 
-ESLint 9 Flat Config lints JavaScript and TypeScript by default. Remove deprecated `--ext` flags from `package.json`:
+ESLint 10 lints JavaScript and TypeScript by default. Remove deprecated `--ext` flags from `package.json`:
 
 ```json title="package.json"
 {
@@ -248,7 +281,7 @@ This automatically sorts imports according to perfectionist groupings, normalize
 
 # Overview & Quick Start
 
-Strict, zero-compromise ESLint 9 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
+Strict, zero-compromise ESLint 10 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
 **Package:** `@nexload-sdk/eslint-config` v9.40.0
@@ -261,7 +294,7 @@ Shared authoritative ESLint configurations for the Nexload SDK monorepo
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/eslint-config) · [Source](https://github.com/gecut/nexload-sdk/tree/main/tools/eslint-config)
 
-`@nexload-sdk/eslint-config` provides a unified, strict ESLint 9 Flat Config system for TypeScript repositories. Built on `typescript-eslint` v8, `eslint-plugin-perfectionist`, and `eslint-plugin-unicorn`, it enforces clean architectural discipline, deterministic import order, semantic whitespace padding, and zero-`any` type safety.
+`@nexload-sdk/eslint-config` provides a unified, strict ESLint 10 Flat Config system for TypeScript repositories. Built on `typescript-eslint` v8, `eslint-plugin-perfectionist`, and `eslint-plugin-unicorn`, it enforces clean architectural discipline, deterministic import order, semantic whitespace padding, and zero-`any` type safety.
 
 ***
 
@@ -273,8 +306,7 @@ Create `eslint.config.mjs` in your project root using the `nexloadConfig()` univ
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "next", // "next" | "react" | "node" | "payload" | "none"
-  typeAware: true,
+  next: true, // or react, payload, node; combine them as needed
 });
 ```
 
@@ -315,7 +347,11 @@ Blank lines are enforced around returns, classes, exports, and multi-line declar
 
 ### 5. Floating Promise Prevention (`@typescript-eslint/no-floating-promises`)
 
-Async operations must be explicitly awaited or handled with `.catch()`. Unhandled background promises fail CI immediately.
+Async operations must be explicitly awaited or handled with `.catch()`. The calls `test()`, `it()`, `describe()` and `suite()` of `node:test` are accepted, because the runner waits for them.
+
+### 6. No Console (`no-console`)
+
+Every console call is an error, `console.warn` and `console.error` included. Use a logger, or turn the rule off for scripts.
 
 ***
 
@@ -325,8 +361,9 @@ Async operations must be explicitly awaited or handled with `.catch()`. Unhandle
 |---|---|---|
 | `baseConfig` | Universal TypeScript foundation | `typescript-eslint`, `perfectionist`, `unicorn`, `@stylistic`, `prettier` |
 | `nodeConfig` | Node.js backend services | Base + Node globals and environment rules |
-| `reactConfig` | React libraries & SPAs | Base + `react-hooks` |
-| `nextjsConfig` | Next.js App Router | Base + `react-hooks` + `@next/eslint-plugin-next` |
+| `nodeGlobalsConfig` | Node.js globals only, to add to another preset | None |
+| `reactConfig` | React libraries & SPAs | Base + `@eslint-react`, `react-hooks`, `nexload-jsx` |
+| `nextjsConfig` | Next.js App Router | React + `@next/eslint-plugin-next` |
 | `payloadConfig` | Payload CMS applications | Base + `react-hooks` + Payload-specific admin & server boundary rules |
 | `nexloadConfig(options)` | Universal configurable factory | Combines presets, custom rules, ignores, and overrides in one call |
 
@@ -335,10 +372,10 @@ Async operations must be explicitly awaited or handled with `.catch()`. Unhandle
 ## Installation & Requirements
 
 ```bash
-pnpm add -D @nexload-sdk/eslint-config eslint@^9.0.0 typescript
+pnpm add -D @nexload-sdk/eslint-config eslint@^10.4.0 typescript
 ```
 
-Peer requirements: `eslint >= 9.0.0`, `typescript >= 5.0.0`.
+Requirements: `eslint ^10.4.0`, TypeScript 6.0 or earlier, Node.js `^22.13.0 || >=24`.
 
 ## Next steps
 

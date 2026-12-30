@@ -50,13 +50,13 @@ pnpm add @payloadcms/ui react
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `zod` | `>=4.2.0 <5.0.0` | Required (the admin panel uses `z.fromJSONSchema`) |
-| `payload` | `>=3.85.0 <4.0.0` | Optional, needed by `./payload` |
+| `zod` | `>=4.6.0 <5.0.0` | Required (the admin panel uses `z.fromJSONSchema`) |
+| `payload` | `>=3.95.0 <4.0.0` | Optional, needed by `./payload` |
 | `@nexload-sdk/payload-hooks` | workspace version | Optional, needed by `./payload` |
-| `@payloadcms/ui` | `>=3.85.0 <4.0.0` | Optional, needed by `./payload/client` |
-| `react` | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Optional, needed by `./payload/client` |
+| `@payloadcms/ui` | `>=3.95.0 <4.0.0` | Optional, needed by `./payload/client` |
+| `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Optional, needed by `./payload/client` |
 
-The package is ESM-only and needs Node `>=20.9.0`.
+The package is ESM-only and needs Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 
 ## Environment
 

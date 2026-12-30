@@ -59,7 +59,7 @@ Default JSON serialization excludes details, error messages, causes, and stacks.
 
 ## Verification
 
-Run `pnpm -C packages/healthcheck/core build`, `pnpm -C packages/healthcheck/core lint`, and `pnpm -C packages/healthcheck/core test`. Add focused assertions for every changed scope, status, timeout, retry, or redaction contract.
+Run `pnpm exec turbo run build lint test --filter=@nexload-sdk/healthcheck`. Add focused assertions for every changed scope, status, timeout, retry, or redaction contract.
 
 ## Reference routing
 

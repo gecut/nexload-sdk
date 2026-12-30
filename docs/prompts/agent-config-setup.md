@@ -22,8 +22,8 @@ Follow this phased protocol systematically:
 Install the required modern configuration packages using the detected package manager:
 - @nexload-sdk/typescript-config
 - @nexload-sdk/eslint-config
-- eslint@^9.0.0
-- typescript@^5.9.0
+- eslint@^10.4.0 (needs Node ^22.13.0 or >=24)
+- typescript@~6.0.3
 - prettier (if not already installed)
 
 ### Phase 3: Modernize tsconfig.json
@@ -33,23 +33,20 @@ Update the project's tsconfig.json (or workspace package tsconfigs):
    - For React/Vite: "@nexload-sdk/typescript-config/vite.json" (or "/react.json")
    - For Node.js: "@nexload-sdk/typescript-config/node.json"
    - For core libraries/shared: "@nexload-sdk/typescript-config/base.json"
-2. Keep local paths, outDir, rootDir, and include/exclude definitions intact.
+2. Keep local paths, outDir, rootDir, and include/exclude definitions intact. node.json and react.json set rootDir to src: a project that includes files outside src needs its own "rootDir": ".". Replace baseUrl by paths relative to the tsconfig.json.
+   TypeScript 6 loads no @types package on its own: with base.json, react.json or vite.json set "types" yourself, for example ["node"].
 3. Verify strictness flags are active (moduleDetection: "force", forceConsistentCasingInFileNames: true).
 
-### Phase 4: Configure ESLint 9 Flat Config (eslint.config.mjs)
+### Phase 4: Configure ESLint 10 Flat Config (eslint.config.mjs)
 Create or replace eslint.config.mjs in the project root:
 ```js
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "<DETECTED_FRAMEWORK>", // "next" | "react" | "node" | "payload" | "none"
-  typeAware: true,
-  ignores: [
-    "dist/**",
-    ".next/**",
-    "build/**",
-    "node_modules/**",
-  ],
+  // Set what the project uses: next, react, payload, node. Node.js globals combine with the others.
+  node: true,
+  // dist, build, .next, coverage and node_modules are ignored already.
+  ignores: [],
 });
 ```
 

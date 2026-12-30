@@ -59,7 +59,7 @@ Serializer redaction does not sanitize `check.metrics`. Never emit tokens, conne
 
 ## Verification
 
-Build before testing because package tests consume `dist`: `pnpm -C packages/healthcheck/core build`, then lint and test. Assert the underlying client receives the signal and the exact attempt count/status/error code.
+The package tests consume `dist`, and turbo builds it first: `pnpm exec turbo run build lint test --filter=@nexload-sdk/healthcheck`. Assert the underlying client receives the signal and the exact attempt count/status/error code.
 
 ## Reference routing
 

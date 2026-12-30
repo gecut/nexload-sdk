@@ -83,9 +83,9 @@ bun add @nexload-sdk/payload-schema payload zod
 
 | Package / Runtime | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Required for `@nexload-sdk/payload-schema/payload` |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Collection fields engine |
-| **Zod** | `>=4.1.0 <5.0.0` | Codec-safe schema engine |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Required for `@nexload-sdk/payload-schema/payload` |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Collection fields engine |
+| **Zod** | `>=4.6.0 <5.0.0` | Codec-safe schema engine |
 | **Module Format** | ESM only | Root entry is browser-safe; `/payload` is Node/Payload-config only |
 
 ***

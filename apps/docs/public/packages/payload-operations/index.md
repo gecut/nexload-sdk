@@ -79,10 +79,10 @@ bun add @nexload-sdk/payload-operations payload @payloadcms/sdk zod
 
 | Package / Runtime | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Required for server runtime and AbortSignal support |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Server endpoints & Local API engine |
-| **`@payloadcms/sdk`** | `>=3.85.0 <4.0.0` | Optional peer dependency (required for `./cms`) |
-| **Zod** | `>=4.1.0 <5.0.0` | Contract schema validation |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Required for server runtime and AbortSignal support |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Server endpoints & Local API engine |
+| **`@payloadcms/sdk`** | `>=3.95.0 <4.0.0` | Optional peer dependency (required for `./cms`) |
+| **Zod** | `>=4.6.0 <5.0.0` | Contract schema validation |
 
 Keep `payload` and `@payloadcms/sdk` pinned to compatible versions. The package is ESM-only and side-effect free.
 

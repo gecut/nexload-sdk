@@ -49,6 +49,7 @@ Inspect the managed enabled keys, extension provider keys/order, feature depende
 - Replacement requires disabling the managed feature.
 - Payload owns dependency and priority sorting.
 - Native provider objects are not frozen or mutated by Nexload.
+- Extensions import Lexical through `@payloadcms/richtext-lexical/lexical/*`, never from a separate `lexical` or `@lexical/*` package.
 - No extension callback, public registry, or public resolver ships.
 
 ## Security and edge cases

@@ -70,5 +70,6 @@ Public interface exported by @nexload-sdk/healthcheck-bun.
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
 | **Bun** | `>=1.0.0` | Verified on Bun 1.1+ |
+| **Node.js** | `>=22.12.0` | For tools that load the package outside Bun |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |

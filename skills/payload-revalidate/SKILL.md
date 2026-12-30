@@ -117,6 +117,6 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 
 Run package tests, lint, and typecheck:
 ```bash
-pnpm -C packages/payload-revalidate test && pnpm -C packages/payload-revalidate lint
+pnpm exec turbo run test lint --filter=@nexload-sdk/payload-revalidate
 pnpm -C packages/payload-revalidate exec tsc --noEmit -p tsconfig.json
 ```

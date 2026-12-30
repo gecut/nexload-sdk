@@ -22,7 +22,7 @@ The React preset emits declarations only. The Next.js and Vite presets set `noEm
 
 ## Include the intended sources
 
-Set `include` and output paths for the consuming project. The Node preset defaults to `src/**/*.ts` and excludes `dist` and `node_modules`.
+The Node preset compiles `src/**/*.ts` to `dist` and excludes `dist` and `node_modules`. Set `include` and `rootDir` yourself when the project also has files outside `src`.
 
 ## Sources
 

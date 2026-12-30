@@ -50,7 +50,7 @@ const records = toOtelMetricRecords(report);
 pnpm add @nexload-sdk/healthcheck-otel @nexload-sdk/healthcheck
 ```
 
-Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
+Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 
 ***
 

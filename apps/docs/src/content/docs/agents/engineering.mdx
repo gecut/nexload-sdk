@@ -32,7 +32,7 @@ The primary standard for placing, naming and structuring TypeScript and React co
 
 Governs packages intended for npm publication or monorepo sharing.
 
-- **Core Engineering Mission**: Enforces dual ESM/CJS compatibility, clean `package.json` `exports` subpaths, external dependency restraint, and bundle size discipline.
+- **Core Engineering Mission**: Enforces a deliberate module format, clean `package.json` `exports` subpaths, external dependency restraint, and bundle size discipline.
 - **When to Use**: Designing or refactoring packages in `packages/*`, editing package exports, managing peer dependencies, preparing releases, and diagnosing bundling issues.
 - **When NOT to Use**: Internal non-exported application code, feature styling, or database schemas.
 
@@ -75,6 +75,6 @@ npx skills add gecut/nexload-sdk --skill nexload-cto-review
 | Skill Name | CLI Identifier | Primary Engineering Focus | Boundary Rule |
 |---|---|---|---|
 | **nexload-way** | `nexload-way` | File roles, module layout, helper placement, React components | Code structure only |
-| **nexload-package** | `nexload-package` | Clean dual exports, zero bundle bloat | Package boundaries only |
+| **nexload-package** | `nexload-package` | Clean exports, zero bundle bloat | Package boundaries only |
 | **nexload-design** | `nexload-design` | Semantic tokens, responsive/RTL safety | Styling and layout only |
 | **nexload-cto-review** | `nexload-cto-review` | Principal audit, approval verdicts | Reviewer only — never writes code |

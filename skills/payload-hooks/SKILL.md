@@ -96,7 +96,7 @@ export default buildConfig({
 ## Caveats
 
 - **In-memory only:** a crash between the database commit and the callback loses the callback (and the audit entry). Use an outbox for guaranteed delivery.
-- **Swallowed `COMMIT` in Drizzle adapters (Payload 3.86):** a failed `COMMIT` can still resolve, so callbacks can run in that rare case.
+- **A failed `COMMIT` needs Payload 3.95.0 or later:** older versions reported it as success, so callbacks could run. The peer range excludes them.
 - **Key scope:** `key` deduplicates inside one transaction only.
 - **Implicit `users` collection:** Payload creates it after plugins run, so `auditPlugin` cannot audit it. Declare the auth collection explicitly.
 - **Unknown slug:** an unknown slug in `collections` or `exclude` throws `auditPlugin: unknown collection "<slug>"` at config time.
@@ -114,8 +114,7 @@ export default buildConfig({
 ## Verification
 
 ```bash
-pnpm -C packages/payload-hooks test && pnpm -C packages/payload-hooks test:integration
-pnpm -C packages/payload-hooks lint
+pnpm exec turbo run test test:integration lint --filter=@nexload-sdk/payload-hooks
 ```
 
 In a consumer project, test a rollback: make a later hook throw and assert that the side effect and the audit entry did not happen.

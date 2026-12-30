@@ -17,10 +17,10 @@ This skill owns validation, normalization and formatting in plain TypeScript, Zo
 ```bash
 pnpm add @nexload-sdk/persian
 # For the /zod subpath
-pnpm add 'zod@>=4.1.0 <5'
+pnpm add 'zod@>=4.6.0 <5.0.0'
 ```
 
-The core works in Node.js 20+, Bun, Edge, and browsers. Date conversion uses the runtime's `Intl` timezone data.
+The core works in Node.js 22.12+, Bun, Edge, and browsers. Date conversion uses the runtime's `Intl` timezone data.
 
 ## Decision flow
 

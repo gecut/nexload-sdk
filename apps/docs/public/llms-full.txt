@@ -202,7 +202,7 @@ npx skills add gecut/nexload-sdk --skill nexload-way
 
 Governs packages intended for npm publication or monorepo sharing.
 
-* **Core Engineering Mission**: Enforces dual ESM/CJS compatibility, clean `package.json` `exports` subpaths, external dependency restraint, and bundle size discipline.
+* **Core Engineering Mission**: Enforces a deliberate module format, clean `package.json` `exports` subpaths, external dependency restraint, and bundle size discipline.
 * **When to Use**: Designing or refactoring packages in `packages/*`, editing package exports, managing peer dependencies, preparing releases, and diagnosing bundling issues.
 * **When NOT to Use**: Internal non-exported application code, feature styling, or database schemas.
 
@@ -245,7 +245,7 @@ npx skills add gecut/nexload-sdk --skill nexload-cto-review
 | Skill Name | CLI Identifier | Primary Engineering Focus | Boundary Rule |
 |---|---|---|---|
 | **nexload-way** | `nexload-way` | File roles, module layout, helper placement, React components | Code structure only |
-| **nexload-package** | `nexload-package` | Clean dual exports, zero bundle bloat | Package boundaries only |
+| **nexload-package** | `nexload-package` | Clean exports, zero bundle bloat | Package boundaries only |
 | **nexload-design** | `nexload-design` | Semantic tokens, responsive/RTL safety | Styling and layout only |
 | **nexload-cto-review** | `nexload-cto-review` | Principal audit, approval verdicts | Reviewer only — never writes code |
 
@@ -309,7 +309,7 @@ Rather than treating skills as an unstructured list of tools, the Nexload ecosys
 
 - [Cognitive Graph (Tier 1)](/agents/reasoning/) — Explore the Kernel and 6 cognitive specialists: Discovery, Investigation, Ideation, Design, Evaluation, Execution.
 
-* [Engineering Standards (Tier 2)](/agents/engineering/) — Enforce foundational standards: TypeScript narrowing, React render purity, dual ESM/CJS packaging, and CTO review.
+* [Engineering Standards (Tier 2)](/agents/engineering/) — Enforce foundational standards: TypeScript narrowing, React render purity, package boundaries, and CTO review.
 
 - [Domain Specialists (Tier 3)](/agents/domain-skills/) — Battle-tested skills for @nexload-sdk/healthcheck and @nexload-sdk/payload suite packages.
 
@@ -459,7 +459,7 @@ To avoid installing unneeded skills, use these battle-tested combinations:
 |---|---|---|
 | **Next.js Full-Stack App** | `nexload-reasoning``nexload-way``nexload-design``healthcheck-nextjs-routes` | Combines structured reasoning with strict React render purity, semantic tokens, and zero-cache health endpoints for Kubernetes or Dokploy. |
 | **Node.js / Bun Microservice** | `nexload-reasoning``nexload-way``healthcheck-core``healthcheck-node` (or `bun`) | Ensures boundary narrowing, monitors Linux cgroup resource limits, and prevents container OOM restarts. |
-| **TypeScript Library / Monorepo** | `nexload-reasoning``nexload-way``nexload-package``nexload-cto-review` | Enforces dual CJS/ESM exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
+| **TypeScript Library / Monorepo** | `nexload-reasoning``nexload-way``nexload-package``nexload-cto-review` | Enforces clean package exports, minimal dependencies, bundle discipline, and principal reviewer-only signoff. |
 | **Payload CMS Enterprise App** | `nexload-reasoning``nexload-way``payload-fields-core``payload-editor-core``payload-schema-use` | Enforces atomic field validation, deterministic rich-text presets, and single-source-of-truth Zod schema derivation. |
 | **Complex Refactor / Migration** | `nexload-reasoning``nexload-reasoning-discovery``nexload-reasoning-design``nexload-reasoning-evaluation``nexload-reasoning-execution` | Full 6+1 cognitive graph pipeline to frame scope, design boundaries, stress-test trade-offs, and verify atomic delivery. |
 
@@ -899,6 +899,14 @@ Exported configuration entries for @nexload-sdk/eslint-config.
 **Topic:** api
 **Package:** `@nexload-sdk/eslint-config` v9.40.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/api/
+## Requirements
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `^22.13.0 \|\| >=24` |
+| `eslint` | `^10.4.0` |
+| `typescript` | 6.0 or earlier |
+
 ## Public entries
 
 * `.`
@@ -912,12 +920,13 @@ Exported configuration entries for @nexload-sdk/eslint-config.
 * `./nextjs.js`
 * `./payload`
 * `./payload.js`
+* `./doctrine`
 * `./*`
 * `./*.js`
 
 ## Usage
 
-Use the default nexloadConfig factory or compose named presets for base, node, react, nextjs and payload. The .js aliases resolve through the package export map.
+Use the default nexloadConfig factory with the options `react`, `next`, `payload`, `node`, `doctrine`, `files`, `ignores` and `rules`, or compose named presets for base, node, react, nextjs and payload. `nodeGlobalsConfig` holds only the globals of Node.js. The .js aliases resolve through the package export map.
 
 [Package manifest](https://github.com/gecut/nexload-sdk/blob/main/tools/eslint-config/package.json).
 
@@ -932,7 +941,7 @@ Type-aware linting with projectService, customizing factory rules, and migrating
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/
 ## Type-Aware Linting with `projectService`
 
-`@nexload-sdk/eslint-config` uses `typescript-eslint` v8's `projectService: true` instead of static `project: "./tsconfig.json"` arrays.
+`@nexload-sdk/eslint-config` uses `typescript-eslint` v8's `projectService: true` instead of static `project: "./tsconfig.json"` arrays. Type-aware rules are always on for TypeScript files; there is no option for them.
 
 ### Benefits of `projectService`
 
@@ -943,41 +952,65 @@ Type-aware linting with projectService, customizing factory rules, and migrating
 ```js title="eslint.config.mjs"
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
-export default nexloadConfig({
-  typeAware: true, // Enables full type-checked rules
-});
+export default nexloadConfig();
 ```
 
 ***
 
 ## Customizing Rules with `nexloadConfig`
 
-The `nexloadConfig` factory accepts custom rules, extra flat configs, and custom ignore patterns:
+The `nexloadConfig` factory takes presets, rules, ignores and `files` as options. More flat configs follow as further arguments:
 
 ```js title="eslint.config.mjs"
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
-export default nexloadConfig({
-  framework: "next",
-  ignores: [
-    "dist/**",
-    ".next/**",
-    "public/static/**",
-  ],
-  rules: {
-    // Override or add project-specific rules safely
-    "no-console": ["warn", { allow: ["warn", "error"] }],
-  },
-  extraConfigs: [
-    {
-      files: ["scripts/**/*.mjs"],
-      rules: {
-        "no-console": "off",
-      },
+export default nexloadConfig(
+  {
+    next: true,
+    node: true, // Node.js globals for next.config.mjs and scripts
+    ignores: ["public/static/**"],
+    rules: {
+      "no-alert": "error",
     },
-  ],
-});
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    rules: {
+      "no-console": "off",
+    },
+  },
+);
 ```
+
+`files` limits the presets and the `rules` option to a part of the project. Ignores stay global, and the configs after the options keep their own `files`:
+
+```js title="eslint.config.mjs"
+export default nexloadConfig({ node: true, files: ["src/**"], ignores: ["generated/**"] });
+```
+
+***
+
+## React Rules
+
+The React and Next.js presets use [`@eslint-react/eslint-plugin`](https://www.eslint-react.xyz), `eslint-plugin-react-hooks` and two rules of this package. `eslint-plugin-react` does not support ESLint 10 and is gone. ESLint reports a disable comment that still names a `react/*` rule as an error, and refuses a configuration that turns one on. Rename them:
+
+| `eslint-plugin-react` | Now |
+| --- | --- |
+| `react/jsx-key` | `@eslint-react/no-missing-key` |
+| `react/no-direct-mutation-state` | `@eslint-react/no-direct-mutation-state` |
+| `react/no-unstable-nested-components` | `@eslint-react/no-nested-component-definitions` |
+| `react/no-children-prop` | `@eslint-react/jsx-no-children-prop` |
+| `react/jsx-no-useless-fragment` | `@eslint-react/jsx-no-useless-fragment` |
+| `react/no-danger-with-children` | `@eslint-react/dom-no-dangerously-set-innerhtml-with-children` |
+| `react/no-find-dom-node` | `@eslint-react/dom-no-find-dom-node` |
+| `react/no-render-return-value` | `@eslint-react/dom-no-render-return-value` |
+| `react/no-unknown-property` | `@eslint-react/dom-no-unknown-property` |
+| `react/no-deprecated` | `@eslint-react/dom-no-render`, `dom-no-hydrate`, `dom-no-use-form-state`, `no-component-will-mount`, `no-component-will-receive-props`, `no-component-will-update` |
+| `react/jsx-no-duplicate-props` | `nexload-jsx/no-duplicate-props` |
+| `react/no-string-refs` | `nexload-jsx/no-string-refs` |
+| `react/self-closing-comp` | `@stylistic/jsx-self-closing-comp` |
+| `react/jsx-no-undef`, `react/jsx-uses-vars` | `no-undef` and `no-unused-vars`: ESLint 10 reads JSX names itself |
+| `react/no-is-mounted`, `react/no-unescaped-entities` | dropped, no replacement |
 
 ***
 
@@ -1014,13 +1047,13 @@ Remove legacy files from the repository root:
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "node", // Select: "node", "react", "next", or "payload"
+  node: true, // or react, next, payload
 });
 ```
 
 ### Step 4: Update Package Scripts
 
-ESLint 9 Flat Config lints JavaScript and TypeScript by default. Remove deprecated `--ext` flags from `package.json`:
+ESLint 10 lints JavaScript and TypeScript by default. Remove deprecated `--ext` flags from `package.json`:
 
 ```json title="package.json"
 {
@@ -1043,7 +1076,7 @@ This automatically sorts imports according to perfectionist groupings, normalize
 
 # Overview & Quick Start
 
-Strict, zero-compromise ESLint 9 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
+Strict, zero-compromise ESLint 10 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
 **Package:** `@nexload-sdk/eslint-config` v9.40.0
@@ -1056,7 +1089,7 @@ Shared authoritative ESLint configurations for the Nexload SDK monorepo
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/eslint-config) · [Source](https://github.com/gecut/nexload-sdk/tree/main/tools/eslint-config)
 
-`@nexload-sdk/eslint-config` provides a unified, strict ESLint 9 Flat Config system for TypeScript repositories. Built on `typescript-eslint` v8, `eslint-plugin-perfectionist`, and `eslint-plugin-unicorn`, it enforces clean architectural discipline, deterministic import order, semantic whitespace padding, and zero-`any` type safety.
+`@nexload-sdk/eslint-config` provides a unified, strict ESLint 10 Flat Config system for TypeScript repositories. Built on `typescript-eslint` v8, `eslint-plugin-perfectionist`, and `eslint-plugin-unicorn`, it enforces clean architectural discipline, deterministic import order, semantic whitespace padding, and zero-`any` type safety.
 
 ***
 
@@ -1068,8 +1101,7 @@ Create `eslint.config.mjs` in your project root using the `nexloadConfig()` univ
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "next", // "next" | "react" | "node" | "payload" | "none"
-  typeAware: true,
+  next: true, // or react, payload, node; combine them as needed
 });
 ```
 
@@ -1110,7 +1142,11 @@ Blank lines are enforced around returns, classes, exports, and multi-line declar
 
 ### 5. Floating Promise Prevention (`@typescript-eslint/no-floating-promises`)
 
-Async operations must be explicitly awaited or handled with `.catch()`. Unhandled background promises fail CI immediately.
+Async operations must be explicitly awaited or handled with `.catch()`. The calls `test()`, `it()`, `describe()` and `suite()` of `node:test` are accepted, because the runner waits for them.
+
+### 6. No Console (`no-console`)
+
+Every console call is an error, `console.warn` and `console.error` included. Use a logger, or turn the rule off for scripts.
 
 ***
 
@@ -1120,8 +1156,9 @@ Async operations must be explicitly awaited or handled with `.catch()`. Unhandle
 |---|---|---|
 | `baseConfig` | Universal TypeScript foundation | `typescript-eslint`, `perfectionist`, `unicorn`, `@stylistic`, `prettier` |
 | `nodeConfig` | Node.js backend services | Base + Node globals and environment rules |
-| `reactConfig` | React libraries & SPAs | Base + `react-hooks` |
-| `nextjsConfig` | Next.js App Router | Base + `react-hooks` + `@next/eslint-plugin-next` |
+| `nodeGlobalsConfig` | Node.js globals only, to add to another preset | None |
+| `reactConfig` | React libraries & SPAs | Base + `@eslint-react`, `react-hooks`, `nexload-jsx` |
+| `nextjsConfig` | Next.js App Router | React + `@next/eslint-plugin-next` |
 | `payloadConfig` | Payload CMS applications | Base + `react-hooks` + Payload-specific admin & server boundary rules |
 | `nexloadConfig(options)` | Universal configurable factory | Combines presets, custom rules, ignores, and overrides in one call |
 
@@ -1130,10 +1167,10 @@ Async operations must be explicitly awaited or handled with `.catch()`. Unhandle
 ## Installation & Requirements
 
 ```bash
-pnpm add -D @nexload-sdk/eslint-config eslint@^9.0.0 typescript
+pnpm add -D @nexload-sdk/eslint-config eslint@^10.4.0 typescript
 ```
 
-Peer requirements: `eslint >= 9.0.0`, `typescript >= 5.0.0`.
+Requirements: `eslint ^10.4.0`, TypeScript 6.0 or earlier, Node.js `^22.13.0 || >=24`.
 
 ## Next steps
 
@@ -1289,6 +1326,7 @@ Public interface exported by @nexload-sdk/healthcheck-bun.
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
 | **Bun** | `>=1.0.0` | Verified on Bun 1.1+ |
+| **Node.js** | `>=22.12.0` | For tools that load the package outside Bun |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -2393,7 +2431,7 @@ Public type exported by @nexload-sdk/healthcheck.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
+| **Node.js** | `>=22.12.0` | Tested on Node 22 and 24 |
 | **Bun** | `>=1.0.0` | Verified on Bun 1.1+ |
 | **Edge Runtimes** | V8 / Cloudflare Workers | Core orchestration is edge-safe |
 | **Module Format** | ESM only | Native ECMAScript Modules |
@@ -2550,7 +2588,7 @@ npm install @nexload-sdk/healthcheck
 bun add @nexload-sdk/healthcheck
 ```
 
-Requires Node `>=20.9.0` or Bun `>=1.0.0`. The package is ESM-only and side-effect free.
+Requires Node `>=22.12.0` or Bun `>=1.0.0`. The package is ESM-only and side-effect free.
 
 ***
 
@@ -2824,8 +2862,8 @@ Public interface exported by @nexload-sdk/healthcheck-next.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Next.js** | `>=14.0.0` | Verified on Next.js 14 & 15 App Router |
-| **Node.js** | `>=20.9.0` | Node.js Route Handler runtime |
+| **Next.js** | `>=16.4.5 <17.0.0` | App Router. The package does not import `next` |
+| **Node.js** | `>=22.12.0` | Node.js Route Handler runtime |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -2982,7 +3020,7 @@ npm install @nexload-sdk/healthcheck-next @nexload-sdk/healthcheck next
 bun add @nexload-sdk/healthcheck-next @nexload-sdk/healthcheck next
 ```
 
-Requires Next.js `>=14.0.0` and Node.js `>=20.9.0`.
+Requires Next.js `>=16.4.5 <17.0.0` and Node.js `>=22.12.0`.
 
 ***
 
@@ -3268,7 +3306,7 @@ Public interface exported by @nexload-sdk/healthcheck-node.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
+| **Node.js** | `>=22.12.0` | Tested on Node 22 and 24 |
 | **Linux Cgroups** | v1 & v2 | Verified in Docker & Kubernetes |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
@@ -3402,7 +3440,7 @@ npm install @nexload-sdk/healthcheck-node @nexload-sdk/healthcheck
 bun add @nexload-sdk/healthcheck-node @nexload-sdk/healthcheck
 ```
 
-Requires Node.js `>=20.9.0`.
+Requires Node.js `>=22.12.0`.
 
 ***
 
@@ -3567,7 +3605,7 @@ Public interface exported by @nexload-sdk/healthcheck-otel.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
+| **Node.js** | `>=22.12.0` | Tested on Node 22 and 24 |
 | **Bun** | `>=1.0.0` | Verified on Bun 1.1+ |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
@@ -3701,7 +3739,7 @@ const records = toOtelMetricRecords(report);
 pnpm add @nexload-sdk/healthcheck-otel @nexload-sdk/healthcheck
 ```
 
-Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
+Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 
 ***
 
@@ -3866,8 +3904,8 @@ Public interface exported by @nexload-sdk/healthcheck-payload.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload 3.86.0 |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -3971,7 +4009,7 @@ export const health = createHealthManager({
 pnpm add @nexload-sdk/healthcheck-payload @nexload-sdk/healthcheck payload
 ```
 
-Requires Payload CMS `>=3.85.0 <4.0.0` and Node.js `>=20.9.0`.
+Requires Payload CMS `>=3.95.0 <4.0.0` and Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`.
 
 ***
 
@@ -4147,7 +4185,7 @@ Public type exported by @nexload-sdk/healthcheck-prometheus.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
+| **Node.js** | `>=22.12.0` | Tested on Node 22 and 24 |
 | **Bun** | `>=1.0.0` | Verified on Bun 1.1+ |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
@@ -4276,7 +4314,7 @@ const body = toPrometheusText(report, { prefix: "shop_api" });
 pnpm add @nexload-sdk/healthcheck-prometheus @nexload-sdk/healthcheck
 ```
 
-Requires Node.js `>=20.9.0` or Bun `>=1.0.0`.
+Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 
 ***
 
@@ -4385,7 +4423,7 @@ Choose semantic fields, explicit Lexical configuration, canonical Payload-and-Zo
 
 ## Developer Tooling & Standards
 
-Shared TypeScript compiler configurations, ESLint 9 Flat Config presets, and canonical architectural standards.
+Shared TypeScript compiler configurations, ESLint 10 Flat Config presets, and canonical architectural standards.
 
 * [@nexload-sdk/typescript-config](/nexload-sdk/packages/typescript-config/) — Shared TypeScript configurations for the Nexload SDK monorepo (v5.9.3)
 * [@nexload-sdk/eslint-config](/nexload-sdk/packages/eslint-config/) — Shared authoritative ESLint configurations for the Nexload SDK monorepo (v9.40.0)
@@ -4775,11 +4813,13 @@ The test logger captures parsed entries independently of global configuration. `
 
 ***
 
-Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; `import` and `require` select Node bundles. The `./testing` subpath provides Node import and require bundles.
+Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; every other import gets the Node build. The `./testing` subpath is for Node.js only.
 
 Default redaction covers the ten sensitive keys listed in the [guide](../guides/) at the top level and one level below, plus the explicit header and body paths. It does not recursively redact deeper keys. The censor defaults to `[REDACTED]`. Error serialization includes type, a 500-character message, a matching uppercase code, at most two nested causes, and a stack outside production.
 
 ## Runtime Compatibility Matrix
+
+The package is ESM only and needs Node.js `>=22.12.0`, where `require()` also loads it.
 
 | Runtime | Logging | Request context |
 |---|---|---|
@@ -4799,7 +4839,7 @@ Configure the logger per runtime and use request context, trace headers, redacti
 
 Call `configureLogger` in the Node.js or Bun service entry point. Configure a browser bundle separately at its startup if it needs custom settings. The lazy logger uses environment fallbacks before configuration. `SERVICE_NAME` defaults to `unknown`, `RELEASE` supplies the release, and `LOG_LEVEL` defaults to `info` in production and `debug` elsewhere.
 
-The configuration is stored once per JavaScript realm, under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Every copy of the package in the same process shares it: the ESM build, the CJS build, and copies inlined into separate Next.js server bundles. One `configureLogger` call therefore applies to route handlers, server components and libraries alike. A different runtime (Edge, browser, a worker thread) has its own realm and needs its own call.
+The configuration is stored once per JavaScript realm, under `globalThis[Symbol.for("@nexload-sdk/logger/state")]`. Every copy of the package in the same process shares it: copies loaded with `import` or `require()`, two installed copies, and copies inlined into separate Next.js server bundles. One `configureLogger` call therefore applies to route handlers, server components and libraries alike. A different runtime (Edge, browser, a worker thread) has its own realm and needs its own call.
 
 A second configuration call returns the existing logger and emits a warning with event `logger.reconfigure.ignored`. Use `force: true` when you intentionally need to replace it.
 
@@ -5388,9 +5428,9 @@ Public type exported by @nexload-sdk/payload-editor.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload 3.86.0 |
-| **`@payloadcms/richtext-lexical`** | `>=3.85.0 <4.0.0` | Verified on Lexical 3.86.0 |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **`@payloadcms/richtext-lexical`** | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
 | **Module Format** | ESM only | Server and configuration safe |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -5479,6 +5519,14 @@ export const richArticleEditor = createEditor({
 
 `extendFeatures` appends providers after managed features. If a native provider replaces a built-in feature, set the managed key to `false` in `features`.
 
+In your own features, import Lexical only through `@payloadcms/richtext-lexical/lexical/*`. A separate `lexical` or `@lexical/*` package can bring a second Lexical version, whose nodes the editor does not know.
+
+***
+
+## Limiting the collections of uploads and relationships
+
+`allowedCollections` of `upload` and `relationship` is a server rule, not only a filter in the Admin. Payload refuses a save that holds a node of another collection, and does not populate such a node. When you narrow the list, a document that already has a node of a removed collection fails on its next save, so move or remove these nodes first. For `link` the list only limits the choice in the Admin.
+
 ***
 
 ## Troubleshooting & Common Pitfalls
@@ -5513,7 +5561,7 @@ features: {
 pnpm add @payloadcms/richtext-lexical
 ```
 
-Ensure its version matches your `payload` core version (`3.85.0` or higher).
+Use the exact version of `payload` for it (`3.95.0` or later).
 
 ---
 
@@ -5592,9 +5640,9 @@ bun add @nexload-sdk/payload-editor @payloadcms/richtext-lexical payload
 
 | Package / Runtime | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Server/config safe |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Core headless CMS |
-| **`@payloadcms/richtext-lexical`** | `>=3.85.0 <4.0.0` | Native Lexical editor provider |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Server/config safe |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Core headless CMS |
+| **`@payloadcms/richtext-lexical`** | `>=3.95.0 <4.0.0` | Native Lexical editor provider |
 | **Module Format** | ESM only | Declarative config safe |
 
 ***
@@ -5640,7 +5688,7 @@ Relational preset features default to a maximum depth of one. Account for this w
 
 ## Keep Payload versions aligned
 
-Use matching versions of `payload` and all `@payloadcms/*` packages. The supported Payload and Lexical peer range is `>=3.68.5 <4`.
+Use matching versions of `payload` and all `@payloadcms/*` packages. The supported Payload and Lexical peer range is `>=3.95.0 <4.0.0`.
 
 ## Configure on the server
 
@@ -6713,9 +6761,12 @@ Public type exported by @nexload-sdk/payload-fields.
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload 3.86.0 |
-| **React / React-DOM** | `^19.0.0` | Required for Payload 3 Admin UI |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **`@payloadcms/ui`** | `>=3.95.0 <4.0.0` | The version of `payload` |
+| **`react`** and **`react-dom`** | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | The range that Payload accepts |
+| **`@nexload-sdk/payload-schema`** | Released together, same major | Optional, for `./schema` |
+| **`zod`** | `>=4.6.0 <5.0.0` | Optional, for `./schema` |
 | **Module Format** | ESM only | Server and Admin Import Map safe |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -6963,7 +7014,7 @@ If Payload Admin displays plain number or text inputs instead of the Jalali date
   ```bash
   pnpm payload generate:importmap
   ```
-* Ensure `@payloadcms/ui` and `payload` are `>=3.85.0 <4.0.0` and React is `^19.0.0`.
+* Ensure `@payloadcms/ui` and `payload` are `>=3.95.0 <4.0.0` and React is `~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`.
 
 ### 2. Money Strings Rejected by REST or Local API
 
@@ -7061,11 +7112,11 @@ pnpm add @nexload-sdk/payload-schema zod
 
 | Runtime / Dependency | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Required for Payload 3 server |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Core headless CMS |
-| **React / React-DOM** | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` | Matches Payload 3 Admin UI runtime |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Required for Payload 3 server |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Core headless CMS |
+| **React / React-DOM** | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Matches Payload 3 Admin UI runtime |
 | **Module Format** | ESM only | Server & Admin Import Map safe |
-| **Optional Peers** | `@nexload-sdk/payload-schema` `>=3.0.0`, `zod` `>=4.1.0 <5.0.0` | Only needed when importing `./schema` |
+| **Optional Peers** | `@nexload-sdk/payload-schema` of the same major, `zod` `>=4.6.0 <5.0.0` | Only needed when importing `./schema` |
 
 ***
 
@@ -7394,6 +7445,15 @@ Public type exported by @nexload-sdk/payload-hooks.
 
 `auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `isAfterCommitInstalled(payload): boolean` returns `true` after `afterCommitPlugin()` ran `onInit` for that Payload instance; use it to choose commit-exact behaviour without a throw. `logOperation` is deprecated; see the [migration guide](../guides/).
 
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
+| `payload` | `>=3.95.0 <4.0.0` |
+
+ESM only. `require()` also loads the package on these Node versions.
+
 ---
 
 # Production Guides & Recipes
@@ -7476,7 +7536,7 @@ Keep callbacks short (enqueue work rather than sending it directly), because `co
 * **Registration during commit:** A registration made while the adapter is still committing joins the same queue; it runs if the commit succeeds and is dropped if it fails.
 * **Destroy and repeated installs:** `db.destroy()` clears pending callbacks and stops a flush in progress after its current callback. Listing the plugin twice installs it once; the first `logger` wins.
 * **Error isolation:** Callback errors are caught and logged at `error` level (`payload-hooks.after_commit.callback_failed` with `key` and `err`) without failing the commit or stopping later callbacks.
-* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability), and Payload's Drizzle adapters (3.86) swallow a failed `COMMIT` so callbacks still run in that rare case.
+* **Caveats:** Callbacks live in memory (a crash between commit and execution loses them; use an outbox for durability). A failed `COMMIT` drops them; Payload before 3.95.0, which the peer range excludes, reported it as success.
 
 ---
 
@@ -7511,7 +7571,7 @@ import { auditPlugin } from "@nexload-sdk/payload-hooks";
 const plugins = [auditPlugin({ operations: ["create", "update", "delete", "read", "auth"] })];
 ```
 
-Reads are off by default; auth is on for auth collections. See [guides](./guides/) for event names, options, and transaction caveats. Payload `>=3.85.0 <4.0.0` is a peer dependency; the hooks run in Node.js Payload configuration.
+Reads are off by default; auth is on for auth collections. See [guides](./guides/) for event names, options, and transaction caveats. Payload `>=3.95.0 <4.0.0` is a peer dependency; the hooks run in Node.js Payload configuration.
 
 ## Next steps
 
@@ -8394,10 +8454,10 @@ To preserve clean bundle boundaries and prevent leaking Payload server code into
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload 3.86.0 |
-| **`@payloadcms/sdk`** | `>=3.85.0 <4.0.0` | Optional peer dependency (verified on SDK 3.86.0; required only for `./cms`) |
-| **Zod** | `>=4.1.0 <5.0.0` | Verified on Zod 4.4.3 |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **`@payloadcms/sdk`** | `>=3.95.0 <4.0.0` | Optional peer dependency (required only for `./cms`) |
+| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.7 |
 | **Module Format** | ESM only | Native ECMAScript Modules (`"type": "module"`) |
 | **Side Effects** | `false` | Tree-shaking enabled across all bundlers |
 
@@ -9204,10 +9264,10 @@ bun add @nexload-sdk/payload-operations payload @payloadcms/sdk zod
 
 | Package / Runtime | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Required for server runtime and AbortSignal support |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Server endpoints & Local API engine |
-| **`@payloadcms/sdk`** | `>=3.85.0 <4.0.0` | Optional peer dependency (required for `./cms`) |
-| **Zod** | `>=4.1.0 <5.0.0` | Contract schema validation |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Required for server runtime and AbortSignal support |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Server endpoints & Local API engine |
+| **`@payloadcms/sdk`** | `>=3.95.0 <4.0.0` | Optional peer dependency (required for `./cms`) |
+| **Zod** | `>=4.6.0 <5.0.0` | Contract schema validation |
 
 Keep `payload` and `@payloadcms/sdk` pinned to compatible versions. The package is ESM-only and side-effect free.
 
@@ -9403,7 +9463,7 @@ Requests over 1 MiB return `413 PAYLOAD_TOO_LARGE` by default. Set `maxBodyBytes
 
 ## Separate server and universal imports
 
-The `./server` subpath requires Node.js 20.9 or newer. The root, contract, errors, client, CMS, and timeout plugin subpaths are universal.
+The `./server` subpath needs Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`. The root, contract, errors, client, CMS, and timeout plugin subpaths are universal.
 
 ## Sources
 
@@ -9562,6 +9622,14 @@ Public type exported by @nexload-sdk/payload-preset.
 `nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. Options: `persian`, `logger`, `afterCommit`, `fields`, `audit`; each accepts `false` to leave that plugin out. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
 
 Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields`, and `auditPlugin` and `afterCommitPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
+
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
+| `payload`, `@payloadcms/translations`, `@payloadcms/ui` | `>=3.95.0 <4.0.0` |
+| `react`, `react-dom` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` |
 
 ---
 
@@ -10026,9 +10094,10 @@ Public type exported by @nexload-sdk/payload-revalidate.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** Dual ESM (`import`) and CJS (`require`).
-* **`@nexload-sdk/payload-revalidate`:** Runs in Node.js on the Payload CMS server and never imports `next` or `next/*`.
-* **`@nexload-sdk/payload-revalidate/next`:** Uses `next/cache` (`revalidateTag(tag, "max")`, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
+* **Module format:** ESM only. `require()` also loads it on the supported Node versions.
+* **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
+* **`@nexload-sdk/payload-revalidate`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`) and never imports `next` or `next/*`.
+* **`@nexload-sdk/payload-revalidate/next`:** Needs `next >=16.4.5 <17.0.0`. Uses `next/cache` (`revalidateTag(tag, "max")`, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
 * **`@nexload-sdk/payload-revalidate/testing`:** Exports `createTestRevalidator(options?)` returning `{ revalidator, calls, clear }` for zero-network in-memory tests.
 
 ## Wire Format
@@ -10313,7 +10382,7 @@ Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-revalidate) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate)
 
-`@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It ships dual ESM and CJS builds; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
+`@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It is ESM only; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
 
 ## Installation
 
@@ -11266,9 +11335,9 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Verified on Node 20 & 22 |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Verified on Payload >=3.85 |
-| **Zod** | `>=4.1.0 <5.0.0` | Verified on Zod 4.4.3 (requires codecs support) |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.7 (requires codecs support) |
 | **Module Format** | ESM only | Root entry is browser-safe; `/payload` is Node/Payload-config only |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -11973,9 +12042,9 @@ bun add @nexload-sdk/payload-schema payload zod
 
 | Package / Runtime | Supported Range | Notes |
 |---|---|---|
-| **Node.js** | `>=20.9.0` | Required for `@nexload-sdk/payload-schema/payload` |
-| **Payload CMS** | `>=3.85.0 <4.0.0` | Collection fields engine |
-| **Zod** | `>=4.1.0 <5.0.0` | Codec-safe schema engine |
+| **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Required for `@nexload-sdk/payload-schema/payload` |
+| **Payload CMS** | `>=3.95.0 <4.0.0` | Collection fields engine |
+| **Zod** | `>=4.6.0 <5.0.0` | Codec-safe schema engine |
 | **Module Format** | ESM only | Root entry is browser-safe; `/payload` is Node/Payload-config only |
 
 ***
@@ -13493,10 +13562,10 @@ Public type exported by @nexload-sdk/payment.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+* **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`. Needs `zod >=4.6.0 <5.0.0`.
 * **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
-* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
-* **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
+* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
+* **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
 * **Database:** SQL adapters only. MongoDB is not supported.
 * **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.
 * **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points.
@@ -13909,7 +13978,7 @@ This release ships the core, the Payload plugin, the API server and worker, the 
 pnpm add @nexload-sdk/payment zod
 ```
 
-ESM only, Node `>=20.9.0`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported.
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported.
 
 ## Quick Start
 
@@ -15490,6 +15559,16 @@ Public type exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L35)
 
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `>=22.12.0` |
+| Bun, Edge, browser | `Intl` timezone data for dates |
+| `zod` | `>=4.6.0 <5.0.0`, optional, for `./zod` |
+
+ESM only. `require()` also loads the package on these Node versions.
+
 ---
 
 # Guides & Recipes
@@ -15604,7 +15683,7 @@ Province data is included; there is no city list.
 
 ## Zod
 
-Install Zod `>=4.1.0 <5` separately for this optional `./zod` subpath.
+Install Zod `>=4.6.0 <5.0.0` separately for this optional `./zod` subpath.
 
 ```ts
 import { iranMobileSchema, moneySchema } from "@nexload-sdk/persian/zod";
@@ -15701,9 +15780,9 @@ For the optional `./zod` subpath, install `zod` separately.
 
 | Runtime | Requirements |
 |---|---|
-| Node.js | 20 or newer |
+| Node.js | 22.12 or later |
 | Bun, Edge, browser | `Intl` timezone data for dates |
-| Zod subpath | Zod 4.1 or newer, below 5, installed separately |
+| Zod subpath | Zod 4.6 or later, below 5, installed separately |
 
 The core has no runtime dependencies.
 
@@ -16181,11 +16260,11 @@ Public type exported by @nexload-sdk/seal.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+* **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 * **`@nexload-sdk/seal`:** CMS, browser and API. Never imports `payload`, `zod`, React or `./open`.
 * **`@nexload-sdk/seal/open`:** API only. Holds the private keys and the in-memory cache.
-* **`@nexload-sdk/seal/payload`:** Payload server (`payload >=3.85.0 <4.0.0`, `zod >=4.2.0 <5.0.0`). Never imports `./open`.
-* **`@nexload-sdk/seal/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`, `zod`). Needs WebCrypto X25519.
+* **`@nexload-sdk/seal/payload`:** Payload server (`payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0`). Never imports `./open`.
+* **`@nexload-sdk/seal/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`, `zod`). Needs WebCrypto X25519.
 * **Format:** JWE compact, protected header `{ alg: "ECDH-ES", enc: "A256GCM", kid, purpose }`; `kid` is the RFC 7638 thumbprint.
 
 ## Error Codes
@@ -16359,7 +16438,7 @@ Seal JSON values to a project public key (JWE, X25519) so only the private-key h
 pnpm add @nexload-sdk/seal
 ```
 
-ESM only, Node `>=20.9.0`. Browsers that seal need WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+).
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. Browsers that seal need WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+).
 
 ## Quick Start
 
@@ -16832,10 +16911,10 @@ Upload value as Payload REST returns it at depth=1, or an unpopulated id.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** ESM only (`"type": "module"`).
+* **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 * **`@nexload-sdk/seo`:** Universal (Node.js and browser). Never imports `next`, `payload`, or any `@payloadcms/*` package.
-* **`@nexload-sdk/seo/next`:** Runs in Next.js 16 App Router (`next >=16.0.0 <17.0.0`). Never imports `payload` or any `@payloadcms/*` package.
-* **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.85.0 <4.0.0`, `@payloadcms/plugin-seo >=3.85.0 <4.0.0`). Never imports `next`.
+* **`@nexload-sdk/seo/next`:** Runs in Next.js 16 App Router (`next >=16.4.5 <17.0.0`). Never imports `payload` or any `@payloadcms/*` package.
+* **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`, `@payloadcms/plugin-seo >=3.95.0 <4.0.0`). Never imports `next`.
 * **`@nexload-sdk/seo/payload/admin.css`:** Payload Admin UI stylesheet for bidirectional/RTL search preview rules (`.nexload-seo-meta`).
 
 ## Logging Events
@@ -17288,7 +17367,7 @@ The plugin does not normalize slugs itself; configure a unique, required slug fi
 * **Not supported in v1 (startup error):** Payload content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, an existing top-level `meta`, `publishedAt` or `contentUpdatedAt` field.
 * **Known limitations:**
   * Two concurrent renames of the same document can record only one redirect (no row locking).
-  * Local API `payload.restoreVersion({ draft: true })` in Payload 3.86 drops the draft flag and publishes.
+  * Local API `payload.restoreVersion({ draft: true })` in Payload 3.97 drops the draft flag and publishes.
   * Unpublish then republish at a new path needs a manual redirect.
   * Single sitemap file (sitemaps allow at most `50,000` URLs; `createSitemap` warns at `45,000`, does not split, and stops any source after `1,000` pages). Split larger sites into several sitemap routes/sources yourself.
   * Next.js 16 writes sitemap URLs into XML unescaped, so the package escapes them (`&`, `<`, `>`, `"`, `'`).
@@ -18514,10 +18593,10 @@ Public type exported by @nexload-sdk/sms.
 
 ## Entrypoints and Runtime Constraints
 
-* **Module format:** ESM only (`"type": "module"`), Node `>=20.9.0`.
+* **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`. Needs `zod >=4.6.0 <5.0.0`.
 * **`@nexload-sdk/sms`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
-* **`@nexload-sdk/sms/payload`:** Payload server only (`payload >=3.85.0 <4.0.0`). Never imports `./server` and never calls `fetch`.
-* **`@nexload-sdk/sms/payload/client`:** Payload admin panel only (`@payloadcms/ui`, `react`).
+* **`@nexload-sdk/sms/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`). Never imports `./server` and never calls `fetch`.
+* **`@nexload-sdk/sms/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
 * **Database:** SQL adapters only. MongoDB is not supported.
 * **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:sms`, exported as `SMS_SEAL_PURPOSE`).
 * **Errors:** `SmsError` with `code` and Persian `messageFa`. `isSmsError(error)` and `error instanceof SmsError` both work across entry points.
@@ -18823,7 +18902,7 @@ Templates and their token names live in code, in one module imported by both ser
 pnpm add @nexload-sdk/sms zod
 ```
 
-ESM only, Node `>=20.9.0`. SQL database adapters only; MongoDB is not supported.
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only; MongoDB is not supported.
 
 ## Quick Start
 
@@ -19012,6 +19091,13 @@ Exported configuration entries for @nexload-sdk/typescript-config.
 **Topic:** api
 **Package:** `@nexload-sdk/typescript-config` v5.9.3
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/api/
+## Requirements
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `>=22.12.0` |
+| `typescript` | 5.5 or later |
+
 ## Public entries
 
 * `./base.json`
@@ -19022,7 +19108,7 @@ Exported configuration entries for @nexload-sdk/typescript-config.
 
 ## Usage
 
-Set extends to the package name followed by a preset subpath, for example @nexload-sdk/typescript-config/next.json. Set include and output paths in the consuming project.
+Set extends to the package name followed by a preset subpath, for example @nexload-sdk/typescript-config/next.json. The paths of a preset belong to the project that extends it. See [Paths and TypeScript 6](../guides/#paths-and-typescript-6).
 
 [Package manifest](https://github.com/gecut/nexload-sdk/blob/main/tools/typescript-config/package.json).
 
@@ -19064,13 +19150,36 @@ Inside individual packages, point `extends` to the preset matching that package'
   "compilerOptions": {
     "rootDir": "./src",
     "outDir": "./dist",
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true
+    "composite": true
   },
   "include": ["src/**/*"]
 }
 ```
+
+***
+
+## Paths and TypeScript 6
+
+The paths of a preset belong to the project that extends it, through `${configDir}`. This needs TypeScript 5.5 or later; the presets are tested with 5.9.3 and 6.0.3.
+
+`node.json` and `react.json` set `rootDir` to `src` and `outDir` to `dist` of the project. A project that also includes files outside `src`, for example tests, sets its own `rootDir`:
+
+```json title="tsconfig.json"
+{
+  "extends": "@nexload-sdk/typescript-config/node.json",
+  "include": ["src", "test"],
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  }
+}
+```
+
+`base.json` sets no path. Under TypeScript 6, a project that extends it and writes files sets its own `rootDir`.
+
+TypeScript 6 loads no `@types` package on its own. A project that extends `base.json`, `react.json` or `vite.json` and uses `process` or `node:fs` sets `"types": ["node"]`. `node.json` sets it already.
+
+Payload looks for `payload.config` upwards from `rootDir`. When it finds none, `payload generate:types` does not end, and a development boot of Payload starts that command. In a test that boots Payload without a config file, set `typescript: { autoGenerate: false }` in the Payload config.
 
 ***
 
@@ -19081,8 +19190,8 @@ Presets are designed to be composable. When overriding options in your local `ts
 ### Safe to Customize
 
 * **`rootDir` and `outDir`**: Configure directory output paths according to your build tool (esbuild, tsup, tsc).
-* **`declaration` and `declarationMap`**: Enable when publishing dual packages with source-linked `.d.ts.map` files.
-* **`paths` / `baseUrl`**: Add path aliases (e.g., `~/*` or `@/*`) if required by your framework bundler.
+* **`declaration` and `declarationMap`**: On in `base.json`. Turn `declarationMap` off when the package does not ship its `src`.
+* **`paths`**: Add path aliases (e.g., `~/*` or `@/*`) if required by your framework bundler. Write the targets relative to the `tsconfig.json`, for example `"@/*": ["./src/*"]`; TypeScript 6 deprecates `baseUrl`.
 
 ### Never Weaken
 
@@ -19096,7 +19205,7 @@ Presets are designed to be composable. When overriding options in your local `ts
 
 If upgrading an existing codebase with many loose types or legacy CommonJS options:
 
-1. **Update Dependencies**: Install `typescript@^5.9.0` and `@nexload-sdk/typescript-config`.
+1. **Update Dependencies**: Install `typescript@~6.0.3` and `@nexload-sdk/typescript-config`.
 2. **Replace `extends`**: Replace local compiler flags with `"extends": "@nexload-sdk/typescript-config/<target>.json"`.
 3. **Run Typecheck**: Run `pnpm tsc --noEmit` to surface type discrepancies.
 4. **Fix Module Imports**: Ensure all relative imports use modern ESM file extensions (`.js` in import paths when targeting `NodeNext`).
@@ -19119,7 +19228,7 @@ Shared TypeScript configurations for the Nexload SDK monorepo
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/typescript-config) · [Source](https://github.com/gecut/nexload-sdk/tree/main/tools/typescript-config)
 
-`@nexload-sdk/typescript-config` provides battle-tested, strict TypeScript configurations tailored for modern TypeScript 5.9+ runtimes and frameworks. It eliminates boilerplate and enforces strict type boundaries across libraries, microservices, and web applications.
+`@nexload-sdk/typescript-config` provides battle-tested, strict TypeScript configurations for TypeScript 5.5 or later, tested with 5.9.3 and 6.0.3. It eliminates boilerplate and enforces strict type boundaries across libraries, microservices, and web applications.
 
 ***
 
@@ -19129,14 +19238,11 @@ Extend the target preset directly in your project's `tsconfig.json`:
 
 ```json title="tsconfig.json"
 {
-  "extends": "@nexload-sdk/typescript-config/node.json",
-  "compilerOptions": {
-    "outDir": "./dist",
-    "rootDir": "./src"
-  },
-  "include": ["src/**/*"]
+  "extends": "@nexload-sdk/typescript-config/node.json"
 }
 ```
+
+It compiles `src/**/*.ts` of the project to `dist`. [Paths and TypeScript 6](./guides/#paths-and-typescript-6) says how to include files outside `src`.
 
 ***
 
@@ -19146,10 +19252,10 @@ The package ships explicit subpath exports for each runtime archetype:
 
 | Preset Subpath | Target Environment | Key Compiler Options |
 |---|---|---|
-| `@nexload-sdk/typescript-config/base.json` | Universal base for all TypeScript projects | `target: ES2022`, `moduleResolution: NodeNext`, `moduleDetection: force`, `strict: true` |
-| `@nexload-sdk/typescript-config/node.json` | Node.js backend services and CLI tools | Extends base, `lib: ["ES2023"]`, typed Node globals |
-| `@nexload-sdk/typescript-config/react.json` | Client React libraries and single-page apps | `jsx: react-jsx`, `lib: ["DOM", "DOM.Iterable", "ES2023"]` |
-| `@nexload-sdk/typescript-config/next.json` | Next.js App Router applications | `jsx: preserve`, `plugins: [{ name: "next" }]`, isolated module safety |
+| `@nexload-sdk/typescript-config/base.json` | Universal base for all TypeScript projects | `target: ES2022`, `moduleResolution: Bundler`, `moduleDetection: force`, `strict: true` |
+| `@nexload-sdk/typescript-config/node.json` | Node.js backend services and CLI tools | Extends base, `lib: ["ES2022"]`, `types: ["node"]`, `rootDir: src`, `outDir: dist` |
+| `@nexload-sdk/typescript-config/react.json` | Client React libraries and single-page apps | `jsx: react-jsx`, DOM types, declarations only, `rootDir: src`, `outDir: dist` |
+| `@nexload-sdk/typescript-config/next.json` | Next.js App Router applications | `jsx: preserve`, `plugins: [{ name: "next" }]`, `noEmit` |
 | `@nexload-sdk/typescript-config/vite.json` | Vite frontend applications | `moduleResolution: Bundler`, `jsx: react-jsx`, client DOM types |
 
 ***
@@ -19159,21 +19265,21 @@ The package ships explicit subpath exports for each runtime archetype:
 All presets inherit from `base.json` with maximum compiler safety enabled:
 
 * **`moduleDetection: "force"`**: Treats every TypeScript file as a module automatically, preventing ambient global scope pollution without needing empty `export {}` statements.
-* **`forceConsistentCasingInFileNames: true"`**: Prevents subtle filesystem case-sensitivity crashes between macOS/Windows and Linux CI containers.
+* **`forceConsistentCasingInFileNames: true`**: Prevents subtle filesystem case-sensitivity crashes between macOS/Windows and Linux CI containers.
 * **`noImplicitOverride: true`**: Guarantees that subclass method overrides are explicitly marked with the `override` keyword.
 * **`noImplicitReturns: true`**: Ensures all code paths within a function explicitly return a value.
 * **`noFallthroughCasesInSwitch: true`**: Catches accidental switch fallthrough bugs during compilation.
-* **`exactOptionalPropertyTypes: true`**: Distinguishes between omitted properties and properties explicitly assigned `undefined`.
+* **`noUncheckedIndexedAccess: true`**: Adds `undefined` to the type of an element read by index or key.
 
 ***
 
 ## Installation & Requirements
 
 ```bash
-pnpm add -D @nexload-sdk/typescript-config typescript@^5.9.0
+pnpm add -D @nexload-sdk/typescript-config typescript@~6.0.3
 ```
 
-Peer requirement: `typescript >= 5.0.0`.
+Requirements: TypeScript 5.5 or later, Node.js `>=22.12.0`.
 
 ## Next steps
 
@@ -19204,7 +19310,7 @@ The React preset emits declarations only. The Next.js and Vite presets set `noEm
 
 ## Include the intended sources
 
-Set `include` and output paths for the consuming project. The Node preset defaults to `src/**/*.ts` and excludes `dist` and `node_modules`.
+The Node preset compiles `src/**/*.ts` to `dist` and excludes `dist` and `node_modules`. Set `include` and `rootDir` yourself when the project also has files outside `src`.
 
 ## Sources
 
@@ -19214,7 +19320,7 @@ Set `include` and output paths for the consuming project. The Node preset defaul
 
 # Autonomous Agent Config Setup Prompt
 
-A battle-tested copy-pasteable prompt that empowers any AI agent in any repository to configure and enforce strict ESLint 9 Flat Config and TypeScript 5.
+A battle-tested copy-pasteable prompt that empowers any AI agent in any repository to configure and enforce strict ESLint 10 Flat Config and TypeScript 6.
 
 **Topic:** ecosystem
 **Canonical page:** https://gecut.github.io/nexload-sdk/standards/agent-setup-prompt/
@@ -19244,8 +19350,8 @@ Follow this phased protocol systematically:
 Install the required modern configuration packages using the detected package manager:
 - @nexload-sdk/typescript-config
 - @nexload-sdk/eslint-config
-- eslint@^9.0.0
-- typescript@^5.9.0
+- eslint@^10.4.0 (needs Node ^22.13.0 or >=24)
+- typescript@~6.0.3
 - prettier (if not already installed)
 
 ### Phase 3: Modernize tsconfig.json
@@ -19255,23 +19361,20 @@ Update the project's tsconfig.json (or workspace package tsconfigs):
    - For React/Vite: "@nexload-sdk/typescript-config/vite.json" (or "/react.json")
    - For Node.js: "@nexload-sdk/typescript-config/node.json"
    - For core libraries/shared: "@nexload-sdk/typescript-config/base.json"
-2. Keep local paths, outDir, rootDir, and include/exclude definitions intact.
+2. Keep local paths, outDir, rootDir, and include/exclude definitions intact. node.json and react.json set rootDir to src: a project that includes files outside src needs its own "rootDir": ".". Replace baseUrl by paths relative to the tsconfig.json.
+   TypeScript 6 loads no @types package on its own: with base.json, react.json or vite.json set "types" yourself, for example ["node"].
 3. Verify strictness flags are active (moduleDetection: "force", forceConsistentCasingInFileNames: true).
 
-### Phase 4: Configure ESLint 9 Flat Config (eslint.config.mjs)
+### Phase 4: Configure ESLint 10 Flat Config (eslint.config.mjs)
 Create or replace eslint.config.mjs in the project root:
 ```js
 import { nexloadConfig } from "@nexload-sdk/eslint-config";
 
 export default nexloadConfig({
-  framework: "<DETECTED_FRAMEWORK>", // "next" | "react" | "node" | "payload" | "none"
-  typeAware: true,
-  ignores: [
-    "dist/**",
-    ".next/**",
-    "build/**",
-    "node_modules/**",
-  ],
+  // Set what the project uses: next, react, payload, node. Node.js globals combine with the others.
+  node: true,
+  // dist, build, .next, coverage and node_modules are ignored already.
+  ignores: [],
 });
 ```
 
@@ -19306,8 +19409,8 @@ Report a concise summary of changes made and verification results.
 
 When an agent executes this prompt, it will verify and achieve:
 
-* \[x] ESLint 9 Flat Config with native ESM support (`eslint.config.mjs`).
-* \[x] TypeScript 5.9 strict compiler options (`moduleDetection: "force"`).
+* \[x] ESLint 10 Flat Config with native ESM support (`eslint.config.mjs`).
+* \[x] TypeScript 6 strict compiler options (`moduleDetection: "force"`).
 * \[x] Zero-`any` compliance across all public and internal boundaries.
 * \[x] Deterministic import sorting with `@nexload-sdk/*` groupings.
 * \[x] File and folder naming standardized to `kebab-case`.
@@ -19518,7 +19621,7 @@ Shared terms used across Healthcheck and Payload package documentation.
 
 # Installation and compatibility
 
-Package managers, module formats, and peer dependencies.
+Package managers, supported versions, module format, and peer dependencies.
 
 **Topic:** documentation
 **Canonical page:** https://gecut.github.io/nexload-sdk/start/installation/
@@ -19526,34 +19629,56 @@ Package managers, module formats, and peer dependencies.
 
 Install packages with pnpm, npm, yarn, or Bun. Install required peers in your application; optional peers are needed only for the integration that uses them.
 
-## Module formats and peer dependencies
+## Supported versions
 
-This matrix reads package manifests. ESM-only packages require an ESM-compatible project; packages listing both formats expose a CommonJS entry as well. Check individual subpath exports for their runtime constraints.
+| Item | Supported range | Tested with | Why |
+| --- | --- | --- | --- |
+| Payload (`payload`, `@payloadcms/*`) | `>=3.95.0 <4.0.0` | 3.95.0, 3.97.0 | Before 3.95.0 a failed `COMMIT` looks like success |
+| React (`react`, `react-dom`) | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | 19.3.1 | The range that Payload accepts |
+| Next.js (`next`) | `>=16.4.5 <17.0.0` | 16.5.3 | An earlier Next.js 16 is outside the range of Payload itself |
+| Zod (`zod`) | `>=4.6.0 <5.0.0` | 4.6.7 | Zod 4.5 keeps the last parsed value of a recursive schema in memory |
+| Node.js, packages with a Payload peer | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | 22, 24 | The range of Payload |
+| Node.js, all other packages | `>=22.12.0` | 22, 24 | The first Node.js 22 that loads ES modules with `require()` |
+| Node.js, `eslint-config` | `^22.13.0 \|\| >=24` | 22, 24 | The range of ESLint 10 |
+| ESLint, for `eslint-config` | `^10.4.0` | 10.17.0 | The presets use ESLint 10 and plugins made for it |
+| TypeScript, for `typescript-config` | 5.5 or later | 5.9.3, 6.0.3 | The presets use `${configDir}` |
 
-| Package | Module format | Peer dependencies |
+Recommended: Payload 3.97.0 or later, a security release, and Next.js 16.5.2 or later. Keep `payload` and every `@payloadcms/*` package on one exact version. Update the Node.js image first: Payload 3.94.0 and later does not install on an older patch of Node.js 24 when engines are checked.
+
+## Module format
+
+Every package is an ES module. `import` works everywhere. In a CommonJS service, `require("@nexload-sdk/logger")` loads the same module on the supported Node.js versions, so `import` and `require()` share one configuration. Import only the entry points in the `exports` of a package; paths inside `dist` are not public.
+
+TypeScript finds the types under `moduleResolution` `Bundler`, `Node16` and `NodeNext`. The old `node` (`node10`) does not read `exports`.
+
+## Peers and Node.js by package
+
+This table reads the package manifests. Check each entry point for its runtime constraints.
+
+| Package | Node.js | Peer dependencies |
 | --- | --- | --- |
-| @nexload-sdk/logger | ESM only | None |
-| @nexload-sdk/persian | ESM only | `zod >=4.6.0 <5.0.0` (optional) |
-| @nexload-sdk/healthcheck | ESM only | None |
-| @nexload-sdk/healthcheck-node | ESM only | None |
-| @nexload-sdk/healthcheck-bun | ESM only | None |
-| @nexload-sdk/healthcheck-next | ESM only | None |
-| @nexload-sdk/healthcheck-prometheus | ESM only | None |
-| @nexload-sdk/healthcheck-otel | ESM only | None |
-| @nexload-sdk/healthcheck-payload | ESM only | `payload >=3.95.0 <4.0.0` (optional) |
-| @nexload-sdk/payload-fields | ESM only | `@nexload-sdk/payload-schema workspace:^` (optional), `@payloadcms/ui >=3.95.0 <4.0.0`, `payload >=3.95.0 <4.0.0`, `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1`, `react-dom ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1`, `zod >=4.6.0 <5.0.0` (optional) |
-| @nexload-sdk/payload-hooks | ESM only | `payload >=3.95.0 <4.0.0` |
-| @nexload-sdk/payload-preset | ESM only | `payload >=3.95.0 <4.0.0`, `@payloadcms/translations >=3.95.0 <4.0.0`, `@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1`, `react-dom ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` |
-| @nexload-sdk/payload-revalidate | ESM only | `payload >=3.95.0 <4.0.0`, `next >=16.4.5 <17.0.0` (optional) |
-| @nexload-sdk/seo | ESM only | `next >=16.4.5 <17.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `@payloadcms/plugin-seo >=3.95.0 <4.0.0` (optional) |
-| @nexload-sdk/payload-editor | ESM only | `@payloadcms/richtext-lexical >=3.95.0 <4.0.0`, `payload >=3.95.0 <4.0.0` |
-| @nexload-sdk/payload-schema | ESM only | `payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0` |
-| @nexload-sdk/payload-operations | ESM only | `@payloadcms/sdk >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0` |
-| @nexload-sdk/payment | ESM only | `@nexload-sdk/payload-hooks workspace:^` (optional), `@payloadcms/ui >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` (optional), `zod >=4.6.0 <5.0.0` |
-| @nexload-sdk/seal | ESM only | `@payloadcms/ui >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` (optional), `zod >=4.6.0 <5.0.0` (optional) |
-| @nexload-sdk/sms | ESM only | `@payloadcms/ui >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` (optional), `zod >=4.6.0 <5.0.0` |
-| @nexload-sdk/typescript-config | See package exports | None |
-| @nexload-sdk/eslint-config | ESM only | `eslint ^10.4.0` |
+| @nexload-sdk/logger | `>=22.12.0` | None |
+| @nexload-sdk/persian | `>=22.12.0` | `zod >=4.6.0 <5.0.0` (optional) |
+| @nexload-sdk/healthcheck | `>=22.12.0` | None |
+| @nexload-sdk/healthcheck-node | `>=22.12.0` | None |
+| @nexload-sdk/healthcheck-bun | `>=22.12.0` | None |
+| @nexload-sdk/healthcheck-next | `>=22.12.0` | None |
+| @nexload-sdk/healthcheck-prometheus | `>=22.12.0` | None |
+| @nexload-sdk/healthcheck-otel | `>=22.12.0` | None |
+| @nexload-sdk/healthcheck-payload | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `payload >=3.95.0 <4.0.0` (optional) |
+| @nexload-sdk/payload-fields | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `@nexload-sdk/payload-schema of the same release` (optional), `@payloadcms/ui >=3.95.0 <4.0.0`, `payload >=3.95.0 <4.0.0`, `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1`, `react-dom ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1`, `zod >=4.6.0 <5.0.0` (optional) |
+| @nexload-sdk/payload-hooks | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `payload >=3.95.0 <4.0.0` |
+| @nexload-sdk/payload-preset | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `payload >=3.95.0 <4.0.0`, `@payloadcms/translations >=3.95.0 <4.0.0`, `@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1`, `react-dom ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` |
+| @nexload-sdk/payload-revalidate | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `payload >=3.95.0 <4.0.0`, `next >=16.4.5 <17.0.0` (optional) |
+| @nexload-sdk/seo | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `next >=16.4.5 <17.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `@payloadcms/plugin-seo >=3.95.0 <4.0.0` (optional) |
+| @nexload-sdk/payload-editor | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `@payloadcms/richtext-lexical >=3.95.0 <4.0.0`, `payload >=3.95.0 <4.0.0` |
+| @nexload-sdk/payload-schema | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0` |
+| @nexload-sdk/payload-operations | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `@payloadcms/sdk >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0`, `zod >=4.6.0 <5.0.0` |
+| @nexload-sdk/payment | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `@nexload-sdk/payload-hooks of the same release` (optional), `@payloadcms/ui >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` (optional), `zod >=4.6.0 <5.0.0` |
+| @nexload-sdk/seal | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `@payloadcms/ui >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` (optional), `zod >=4.6.0 <5.0.0` (optional) |
+| @nexload-sdk/sms | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `@payloadcms/ui >=3.95.0 <4.0.0` (optional), `payload >=3.95.0 <4.0.0` (optional), `react ~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` (optional), `zod >=4.6.0 <5.0.0` |
+| @nexload-sdk/typescript-config | `>=22.12.0` | None |
+| @nexload-sdk/eslint-config | `^22.13.0 \|\| >=24` | `eslint ^10.4.0` |
 
 ---
 

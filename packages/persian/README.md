@@ -4,11 +4,8 @@
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/persian)](https://www.npmjs.com/package/@nexload-sdk/persian)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Module: ESM + CJS](https://img.shields.io/badge/module-ESM%20%2B%20CJS-green.svg)
+![Module: ESM](https://img.shields.io/badge/module-ESM-green.svg)
 ![Runtime: Node | Bun | Edge | Browser](https://img.shields.io/badge/runtime-Node%20%7C%20Bun%20%7C%20Edge%20%7C%20Browser-lightgrey.svg)
-
-> [!IMPORTANT]
-> Version 1.0.0 is pending initial release in `.changeset/persian-v1.md`. Core utilities have zero runtime dependencies; the optional `./zod` subpath requires Zod `>=4.1.0 <5.0.0`.
 
 ## Table of contents
 
@@ -62,7 +59,7 @@ pnpm add zod
 
 | Package | Range | Required / Optional |
 | --- | --- | --- |
-| `zod` | `>=4.1.0 <5.0.0` | Optional (required only for `@nexload-sdk/persian/zod`) |
+| `zod` | `>=4.6.0 <5.0.0` | Optional (required only for `@nexload-sdk/persian/zod`) |
 
 ## Quick start
 
@@ -254,8 +251,8 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 
 ## Runtime and compatibility
 
-- **Module format:** Dual ESM (`import`) and CJS (`require`) across all 11 entry points.
-- **Node.js:** `>=20` (per `engines.node`).
+- **Module format:** ESM only, for all 11 entry points. `require()` also loads them on the supported Node versions.
+- **Node.js:** `>=22.12.0`.
 - **Bun, Edge, and Browser:** Supported; `sideEffects: false` enables tree-shaking.
 - **Intl dependency:** Timezone conversion in `./date` and `./relative` requires `Intl` timezone data in the host runtime.
 

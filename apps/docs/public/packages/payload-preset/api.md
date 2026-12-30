@@ -104,3 +104,11 @@ Public type exported by @nexload-sdk/payload-preset.
 `nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. Options: `persian`, `logger`, `afterCommit`, `fields`, `audit`; each accepts `false` to leave that plugin out. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
 
 Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields`, and `auditPlugin` and `afterCommitPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
+
+## Compatibility
+
+| Package or runtime | Supported range |
+| --- | --- |
+| Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` |
+| `payload`, `@payloadcms/translations`, `@payloadcms/ui` | `>=3.95.0 <4.0.0` |
+| `react`, `react-dom` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` |
