@@ -52,6 +52,7 @@ import {
   fieldEntries,
   type FieldSeed
 } from "../internal/field-definition.js";
+import { buildTextSchema, minimumTextLength, normalizeSlug } from "../internal/text-schema.js";
 
 type NullableSchema<TValue, TNullable extends boolean> = z.ZodType<MaybeNullable<TValue, TNullable>>;
 type SchemaLessKey<TFields extends EntityFieldMap> = {
@@ -118,6 +119,14 @@ type RelationshipValue<TRelationTo, THasMany extends boolean, TIdSchema extends 
 
 const unboundPath = "<unbound>";
 
+function isBlank (value: string): boolean {
+  return value.trim() === "";
+}
+
+function isBlankSlug (value: string): boolean {
+  return normalizeSlug(value) === "";
+}
+
 function asPayloadExtras (value: object = {}): Record<string, unknown> {
   return value as unknown as Record<string, unknown>;
 }
@@ -165,7 +174,7 @@ function applyNullable<TValue, TNullable extends boolean> (
   return (nullable ? schema.nullable() : schema) as NullableSchema<TValue, TNullable>;
 }
 
-function buildTextSchema<
+function buildTextFieldSchema<
   TNullable extends boolean,
   TRequired extends boolean = boolean
 > (
@@ -182,37 +191,15 @@ function buildTextSchema<
     );
   }
   validateRange(
-    slug ? "slug" : "text", "length", options.minLength, options.maxLength
+    slug ? "slug" : "text", "length", minimumTextLength(
+      options, slug
+    ), options.maxLength
   );
 
-  let schema: z.ZodType<string, string> = z.string();
+  let schema = buildTextSchema(
+    options, slug
+  );
 
-  if (slug) {
-    schema = schema.overwrite((value) => value
-      .normalize("NFKC")
-      .trim()
-      .toLowerCase()
-      .replace(
-        /[\s_]+/gu, "-"
-      )
-      .replace(
-        /-+/gu, "-"
-      )
-      .replace(
-        /^-|-$/gu, ""
-      ));
-  } else {
-    if (options.trim) schema = schema.overwrite((value) => value.trim());
-    if (options.lowercase) schema = schema.overwrite((value) => value.toLowerCase());
-    if (options.uppercase) schema = schema.overwrite((value) => value.toUpperCase());
-  }
-
-  let constraints = z.string();
-
-  if (options.minLength !== undefined) constraints = constraints.min(options.minLength);
-  if (options.maxLength !== undefined) constraints = constraints.max(options.maxLength);
-  if (options.pattern) constraints = constraints.regex(options.pattern);
-  schema = schema.pipe(constraints);
   if (options.schema) schema = options.schema(schema);
 
   return applyNullable(
@@ -225,7 +212,7 @@ function text<
   const TRequired extends boolean = false
 > (options: TextFieldOptions<TNullable, TRequired> = {} as TextFieldOptions<TNullable, TRequired>):
 FieldDefinition<"text", NullableSchema<string, TNullable>, TextField, TRequired> {
-  const schema = buildTextSchema(
+  const schema = buildTextFieldSchema(
     options as unknown as TextFieldOptions<TNullable, TRequired>, false
   );
 
@@ -243,6 +230,7 @@ FieldDefinition<"text", NullableSchema<string, TNullable>, TextField, TRequired>
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlank, }),
     }, options
   ));
 }
@@ -252,7 +240,7 @@ function textarea<
   const TRequired extends boolean = false
 > (options: TextareaFieldOptions<TNullable, TRequired> = {} as TextareaFieldOptions<TNullable, TRequired>):
 FieldDefinition<"textarea", NullableSchema<string, TNullable>, TextareaField, TRequired> {
-  const schema = buildTextSchema(
+  const schema = buildTextFieldSchema(
     options as unknown as TextFieldOptions<TNullable, TRequired>, false
   );
 
@@ -270,6 +258,7 @@ FieldDefinition<"textarea", NullableSchema<string, TNullable>, TextareaField, TR
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlank, }),
     }, options
   ));
 }
@@ -279,7 +268,7 @@ function slug<
   const TRequired extends boolean = false
 > (options: TextFieldOptions<TNullable, TRequired> = {} as TextFieldOptions<TNullable, TRequired>):
 FieldDefinition<"slug", NullableSchema<string, TNullable>, TextField, TRequired> {
-  const schema = buildTextSchema(
+  const schema = buildTextFieldSchema(
     options, true
   );
 
@@ -297,6 +286,7 @@ FieldDefinition<"slug", NullableSchema<string, TNullable>, TextField, TRequired>
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlankSlug, }),
     }, options
   ));
 }
@@ -311,16 +301,14 @@ function buildNumberSchema<
   validateRange(
     forceSafeInteger ? "money" : "number", "value", options.minimum, options.maximum
   );
-  let schema = z.number().refine(
-    Number.isFinite, { error: "Expected a finite number", }
-  );
+  const checks: Array<z.core.$ZodCheck<number>> = [];
 
-  if (forceSafeInteger || options.integer) schema = schema.int();
-  if (forceSafeInteger || options.safe) schema = schema.safe();
-  if (options.minimum !== undefined) schema = schema.min(options.minimum);
-  if (options.maximum !== undefined) schema = schema.max(options.maximum);
-  if (options.multipleOf !== undefined) schema = schema.multipleOf(options.multipleOf);
-  let output: z.ZodType<number, number> = schema;
+  // `z.int()` accepts safe integers only, so it covers `integer`, `safe` and money.
+  if (forceSafeInteger || options.integer || options.safe) checks.push(z.int());
+  if (options.minimum !== undefined) checks.push(z.gte(options.minimum));
+  if (options.maximum !== undefined) checks.push(z.lte(options.maximum));
+  if (options.multipleOf !== undefined) checks.push(z.multipleOf(options.multipleOf));
+  let output: z.ZodType<number, number> = checks.length ? z.number().check(...checks) : z.number();
 
   if (options.schema) output = options.schema(output);
 
@@ -449,13 +437,18 @@ FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired>
   validateRange(
     "date", "instant", minimum, maximum
   );
-  let base: z.ZodType<string, string> = iso.overwrite((value) => new Date(value).toISOString());
+  // Zod runs these steps on a string of the wrong format too: they leave it to the format issue.
+  let base: z.ZodType<string, string> = iso.overwrite((value) => {
+    const instant = Date.parse(value);
+
+    return Number.isNaN(instant) ? value : new Date(instant).toISOString();
+  });
 
   if (minimum !== undefined) base = base.refine(
-    (value) => Date.parse(value) >= minimum, { error: "Date is before minimum", }
+    (value) => !(Date.parse(value) < minimum), { error: "Date is before minimum", }
   );
   if (maximum !== undefined) base = base.refine(
-    (value) => Date.parse(value) <= maximum, { error: "Date is after maximum", }
+    (value) => !(Date.parse(value) > maximum), { error: "Date is after maximum", }
   );
   if (options.schema) base = options.schema(base);
   const schema = applyNullable(
@@ -491,6 +484,7 @@ FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired>
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlank, }),
     }, options
   ));
 }

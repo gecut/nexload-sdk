@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import * as z from "zod";
+
 import { defineEntity, field, isPayloadSchemaError } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
+import { compiled, writeDocument } from "../fixtures/write.mjs";
+
+const draft2020 = "https://json-schema.org/draft/2020-12/schema";
+
+function issuesOf(schema, value) {
+  const result = schema.safeParse(value);
+
+  return result.success ? [] : result.error.issues;
+}
 
 test("scalar factories apply canonical normalization and constraints", () => {
   assert.equal(field.text({ trim: true, lowercase: true, pattern: /^[a-z]+$/u }).schema.parse("  ABC "), "abc");
@@ -217,4 +228,115 @@ test("date field runtime hook accepts Date objects, converts to UTC ISO, and enf
     derived.parse({ publishedAt: "2026-01-01T00:00:00Z" }).publishedAt,
     "2026-01-01T00:00:00.000Z",
   );
+});
+
+test("a string that is not an ISO datetime gives one format issue and never throws", () => {
+  const bounds = { minimum: "2026-01-01T00:00:00Z", maximum: "2026-12-31T23:59:59Z" };
+  const entity = defineEntity({ name: "Dates", fields: { at: field.date(bounds) } });
+  const picked = entity.schema(({ pick }) => pick(["at"]));
+  const schemas = {
+    plain: field.date().schema,
+    nullable: field.date({ nullable: true }).schema,
+    bounded: field.date(bounds).schema,
+  };
+
+  for (const value of ["garbage", "", "2026-01-01"]) {
+    for (const [label, schema] of Object.entries(schemas)) {
+      assert.deepEqual(
+        issuesOf(schema, value).map(({ code, format }) => [code, format]),
+        [["invalid_format", "datetime"]],
+        `${label} ${value}`,
+      );
+    }
+    assert.deepEqual(
+      issuesOf(picked, { at: value }).map(({ code, path }) => [code, path]),
+      [["invalid_format", ["at"]]],
+      `picked ${value}`,
+    );
+  }
+});
+
+test("a write with a string that is not a date answers 400 at the field", async () => {
+  await assert.rejects(
+    writeDocument({ fields: compiled({ at: field.date() }), data: { at: "garbage" } }),
+    (error) => error.name === "ValidationError" && error.status === 400 && error.data.errors[0].path === "at",
+  );
+});
+
+test("text length counts UTF-16 units, as Payload does", async () => {
+  const value = "\u{1F600}\u{1F600}\u{1F600}"; // 6 units, 3 code points
+
+  assert.deepEqual(
+    issuesOf(field.text({ maxLength: 5 }).schema, value).map(({ code, maximum, origin, inclusive }) => [code, maximum, origin, inclusive]),
+    [["too_big", 5, "string", true]],
+  );
+  assert.equal(field.text({ minLength: 5 }).schema.safeParse(value).success, true);
+  assert.equal(field.textarea({ maxLength: 5 }).schema.safeParse(value).success, false);
+  assert.equal(field.text({ maxLength: 6 }).schema.safeParse(value).success, true);
+  assert.equal(
+    (await writeDocument({ fields: compiled({ code: field.text({ minLength: 5 }) }), data: { code: value } })).code,
+    value,
+  );
+});
+
+test("a length issue has the message of Zod and comes together with a pattern issue", () => {
+  assert.deepEqual(
+    issuesOf(field.text({ minLength: 2, pattern: /^\d+$/u }).schema, "x").map(({ code, message }) => [code, message]),
+    [
+      ["too_small", "Too small: expected string to have >=2 characters"],
+      ["invalid_format", "Invalid string: must match pattern /^\\d+$/u"],
+    ],
+  );
+  assert.deepEqual(
+    issuesOf(field.text({ maxLength: 2 }).schema, "xyz").map(({ message }) => message),
+    ["Too big: expected string to have <=2 characters"],
+  );
+  assert.deepEqual(issuesOf(field.text({ minLength: 2 }).schema, []).map(({ code }) => code), ["invalid_type"]);
+});
+
+test("one schema per scalar keeps the constraints in JSON Schema", () => {
+  assert.equal(field.text({ trim: true, minLength: 2 }).schema.type, "string");
+  assert.equal(field.slug().schema.type, "string");
+  assert.deepEqual(
+    z.toJSONSchema(field.text({ trim: true, minLength: 2, maxLength: 5 }).schema),
+    { $schema: draft2020, type: "string", minLength: 2, maxLength: 5 },
+  );
+  assert.deepEqual(z.toJSONSchema(field.slug().schema), { $schema: draft2020, type: "string", minLength: 1 });
+  assert.deepEqual(
+    z.toJSONSchema(field.number({ minimum: 1, maximum: 9, multipleOf: 2 }).schema),
+    { $schema: draft2020, type: "number", minimum: 1, maximum: 9, multipleOf: 2 },
+  );
+});
+
+test("numbers refuse what is not finite and what is not a safe integer", () => {
+  for (const definition of [field.number(), field.number({ safe: true }), field.money({ currency: "IRR" })]) {
+    assert.deepEqual(
+      issuesOf(definition.schema, Infinity).map(({ message }) => message),
+      ["Invalid input: expected number, received Infinity"],
+    );
+    assert.equal(definition.schema.safeParse(Number.NaN).success, false);
+  }
+  assert.equal(field.number().schema.safeParse(2 ** 60).success, true);
+  for (const definition of [field.number({ safe: true }), field.number({ integer: true }), field.money({ currency: "IRR" })]) {
+    assert.deepEqual(issuesOf(definition.schema, 2 ** 60).map(({ code }) => code), ["too_big"]);
+  }
+  assert.deepEqual(
+    issuesOf(field.number({ integer: true, safe: true }).schema, 1.5).map(({ message }) => message),
+    ["Invalid input: expected int, received number"],
+  );
+});
+
+test("a slug without a letter or digit is refused", () => {
+  for (const options of [{}, { required: true }, { nullable: true }, { minLength: 0 }]) {
+    for (const value of ["---", "  ", ""]) {
+      assert.deepEqual(
+        issuesOf(field.slug(options).schema, value).map(({ code, minimum }) => [code, minimum]),
+        [["too_small", 1]],
+        `${JSON.stringify(options)} ${JSON.stringify(value)}`,
+      );
+    }
+  }
+  assert.equal(issuesOf(field.slug({ minLength: 3 }).schema, "ab")[0].minimum, 3);
+  assert.equal("minLength" in compiled({ handle: field.slug() })[0], false);
+  assert.throws(() => field.slug({ maxLength: 0 }), (error) => isPayloadSchemaError(error, "INVALID_CONSTRAINT_RANGE"));
 });

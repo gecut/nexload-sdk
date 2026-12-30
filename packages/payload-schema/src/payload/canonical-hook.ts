@@ -21,6 +21,7 @@ export function canonicalHook (
 ): FieldHook {
   return ({ path, req, value, }) => {
     if (value === undefined || value === null || !seed.runtimeSchema) return value;
+    if (typeof value === "string" && seed.isEmpty?.(value)) return null;
     const result = parseCanonical(
       seed.runtimeSchema, value, { entity, fieldPath, fieldKind: seed.kind, }
     );

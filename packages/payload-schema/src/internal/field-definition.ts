@@ -22,6 +22,8 @@ export type FieldSeed = {
   payloadExtras: Record<string, unknown>
   required: boolean
   nullable: boolean
+  /** Says that a string means "no value". Set only on an optional field; the write stores `null` then. */
+  isEmpty?: (value: string) => boolean
   relationTo?: readonly string[]
   hasMany?: boolean
   currency?: string
