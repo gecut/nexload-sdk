@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import * as z from 'zod';
 import { defineEntity } from '@nexload-sdk/payload-schema';
 import { payloadFields } from '@nexload-sdk/payload-schema/payload';
 import { schemaFields } from '../dist/schema/index.js';
@@ -46,6 +48,52 @@ test('slug schema produces canonical slug and rejects empty output', () => {
   const schema = schemaFields.slug().slug.schema;
   assert.equal(schema.parse('  كِتاب_جدید 😀 ۱۲ '), 'کتاب-جدید-12');
   assert.equal(schema.safeParse(' 😀 ').success, false);
+});
+
+test('ltrText bounds count UTF-16 units, as Payload does', async () => {
+  const definition = schemaFields.ltrText({ minLength: 2, maxLength: 3 });
+  const [field] = payloadFields(defineEntity({ name: 'Code', fields: { code: schemaFields.ltrText({ minLength: 2, maxLength: 3 }) } })).all();
+  const { schema } = definition;
+  const args = { required: true, minLength: 2, maxLength: 3, req: { payload: { config: {} }, t: (key) => key } };
+  for (const [value, valid] of [['a', false], ['ab', true], ['😀', true], ['a😀', true], ['abcd', false], ['😀😀', false]]) {
+    assert.equal(schema.safeParse(value).success, valid, value);
+    assert.equal(await field.validate(value, args) === true, valid, `Payload: ${value}`);
+  }
+  const issueOf = (value) => {
+    const [{ message: _message, ...issue }, ...rest] = schema.safeParse(value).error.issues;
+    assert.deepEqual(rest, []);
+    return issue;
+  };
+  assert.deepEqual(issueOf('a'), { code: 'too_small', origin: 'string', minimum: 2, inclusive: true, path: [] });
+  assert.deepEqual(issueOf('😀😀'), { code: 'too_big', origin: 'string', maximum: 3, inclusive: true, path: [] });
+  assert.equal(issueOf(12).code, 'invalid_type');
+});
+
+test('ltrText shows its bounds in JSON Schema and keeps null for a nullable field', () => {
+  const both = z.toJSONSchema(schemaFields.ltrText({ minLength: 2, maxLength: 3 }).schema);
+  assert.deepEqual([both.minLength, both.maxLength], [2, 3]);
+  const onlyMaximum = z.toJSONSchema(schemaFields.ltrText({ maxLength: 3 }).schema);
+  assert.deepEqual([onlyMaximum.minLength, onlyMaximum.maxLength], [undefined, 3]);
+  const free = z.toJSONSchema(schemaFields.ltrText().schema);
+  assert.deepEqual([free.minLength, free.maxLength], [undefined, undefined]);
+  const nullable = schemaFields.ltrText({ nullable: true, minLength: 2 }).schema;
+  assert.equal(nullable.safeParse(null).success, true);
+  assert.equal(nullable.safeParse('a').success, false);
+});
+
+test('a browser bundle of the schema entry leaves out the parts of Zod that nobody uses', async () => {
+  const require = createRequire(import.meta.url);
+  const esbuild = require(createRequire(require.resolve('@nexload-sdk/bundler')).resolve('esbuild'));
+  const result = await esbuild.build({
+    entryPoints: [fileURLToPath(new URL('../dist/schema/index.js', import.meta.url))],
+    platform: 'browser', format: 'esm', bundle: true, minify: true, metafile: true, write: false, logLevel: 'silent',
+    external: ['payload'],
+  });
+  const [output] = Object.values(result.metafile.outputs);
+  const localeBytes = Object.entries(output.inputs)
+    .filter(([input]) => input.includes('/locales/'))
+    .reduce((total, [, { bytesInOutput }]) => total + bytesInOutput, 0);
+  assert.ok(localeBytes <= 4_096, `${localeBytes} bytes of locales in ${output.bytes} bytes`);
 });
 
 test('required follows nullability even when overrides try to change it', () => {

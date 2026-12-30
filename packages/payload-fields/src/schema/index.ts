@@ -1,6 +1,6 @@
 import type { CheckboxField, DateField, NumberField, TextField } from "payload";
 
-import { z } from "zod";
+import * as z from "zod";
 
 import { field, type FieldDefinition } from "@nexload-sdk/payload-schema";
 import { cardNumberSchema, iranLandlineSchema, iranMobileSchema, legalIdSchema, nationalCodeSchema, postalCodeSchema, shebaSchema } from "@nexload-sdk/persian/zod";
@@ -10,6 +10,7 @@ import { ltrTextField, sortOrderField } from "../common/index.js";
 import { iranLandlineField, iranMobileField } from "../contact/index.js";
 import { jalaliDateField } from "../date/index.js";
 import { legalIdField, nationalCodeField, postalCodeField } from "../identity/index.js";
+import { textLength } from "../internal/text-length.js";
 import { moneyField } from "../money/index.js";
 import { formatSlug } from "../slug/format-slug.js";
 import { slugField } from "../slug/index.js";
@@ -94,10 +95,7 @@ const schemaFieldsImplementation = {
   },
   ltrText: (options: Options<Parameters<typeof ltrTextField>[0]> = {}) => {
     const { nullable = false, ...rest } = options;
-    let schema = z.string();
-
-    if (rest.minLength !== undefined) schema = schema.min(rest.minLength);
-    if (rest.maxLength !== undefined) schema = schema.max(rest.maxLength);
+    const schema = z.string().check(textLength({ minimum: rest.minLength, maximum: rest.maxLength, }));
 
     return textField(ltrTextField({ ...rest, name: "field", required: !nullable, }), schema, nullable);
   },
