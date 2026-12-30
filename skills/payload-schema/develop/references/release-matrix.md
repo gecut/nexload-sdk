@@ -20,7 +20,7 @@ test:types      -> public inference and compile-time failures
 test:sqlite     -> current-version SQLite integration
 test:postgres   -> Postgres fixture when its environment is available
 test:consumer   -> packed external consumer at configured current versions
-test:compat     -> packed consumer smoke; not a complete version matrix
+test:compat     -> the same consumer at the lowest supported peer versions; not a complete version matrix
 ```
 
 Read scripts before relying on these summaries because repository behavior can change.

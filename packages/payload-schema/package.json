@@ -49,7 +49,7 @@
     "test:sqlite": "node --test tests/integration/sqlite.test.mjs",
     "test:postgres": "node --test --test-force-exit tests/integration/postgres.test.mjs",
     "test:consumer": "node tests/consumer-smoke.mjs 3.86.0 4.4.3",
-    "test:compat": "node tests/consumer-smoke.mjs",
+    "test:compat": "node tests/consumer-smoke.mjs 3.85.0 4.1.0",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "peerDependencies": {

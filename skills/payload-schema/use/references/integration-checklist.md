@@ -39,6 +39,6 @@ pnpm -C packages/payload-schema test:consumer
 git diff --check
 ```
 
-Use Postgres only when the behavior touches its fixture or persistence boundary (`pnpm -C packages/payload-schema test:postgres`). `test:consumer` and `test:compat` are current packed-consumer smokes, not proof of the full supported version cross-product.
+Use Postgres only when the behavior touches its fixture or persistence boundary (`pnpm -C packages/payload-schema test:postgres`). `test:consumer` checks the packed package at the current versions and `test:compat` at the lowest supported ones. They are not proof of the full supported version cross-product.
 
 Report unrun database lanes and external-service blockers explicitly. Never claim a compatibility matrix from one current-version smoke.

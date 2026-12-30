@@ -84,7 +84,7 @@
     },
     "test:compat": {
       "cache": false,
-      "dependsOn": ["build", "^build"],
+      "dependsOn": ["build", "^build", "test:consumer"],
       "passThroughEnv": [
         "HTTP_PROXY",
         "HTTPS_PROXY",
@@ -98,7 +98,7 @@
     },
     "test:compat:latest": {
       "cache": false,
-      "dependsOn": ["build", "^build"],
+      "dependsOn": ["build", "^build", "test:consumer", "test:compat"],
       "passThroughEnv": [
         "HTTP_PROXY",
         "HTTPS_PROXY",

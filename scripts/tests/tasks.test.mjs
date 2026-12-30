@@ -32,15 +32,30 @@ const testScripts = manifests.flatMap(({ name, scripts = {} }) => Object.entries
   .filter(([script]) => /^test(?::|$)/u.test(script))
   .map(([script, command]) => ({ command, name, script })));
 
-/** What turbo plans to run, without running it. */
+/** What turbo plans to run for one package, without running it. */
+function planTasks(scripts, name) {
+  const args = ["exec", "turbo", "run", ...scripts, `--filter=${name}`, "--dry=json"];
+
+  return JSON.parse(execFileSync("pnpm", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] })).tasks;
+}
+
 function planTask(task, name) {
-  const args = ["exec", "turbo", "run", task, `--filter=${name}`, "--dry=json"];
-  const plan = JSON.parse(execFileSync("pnpm", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }));
-  const planned = plan.tasks.find(({ taskId }) => taskId === `${name}#${task}`);
+  const planned = planTasks([task], name).find(({ taskId }) => taskId === `${name}#${task}`);
 
   assert.ok(planned, `turbo does not know ${name}#${task}`);
 
   return planned;
+}
+
+/** The scripts of a package whose files run `pnpm pack`. */
+function packingScripts({ file: manifest, scripts = {} }) {
+  const own = files.filter((file) => file.startsWith(`${path.posix.dirname(manifest)}/`));
+  const reads = (word) => own.filter((file) => path.posix.matchesGlob(file, path.posix.join(path.posix.dirname(manifest), word)));
+
+  return Object.entries(scripts)
+    .filter(([, command]) => command.split(" ").filter((word) => /\.[cm]?js$/u.test(word)).flatMap(reads)
+      .some((file) => /"pack"/u.test(readFileSync(path.join(root, file), "utf8"))))
+    .map(([script]) => script);
 }
 
 test("no test script builds", () => {
@@ -84,6 +99,35 @@ test("a suite that installs packages reaches the registry behind a proxy", () =>
   for (const task of ["test:consumer", "test:compat", "test:compat:latest"]) {
     assert.equal(tasks[task].cache, false, task);
   }
+});
+
+test("the tasks of one package that pack it run one after the other", () => {
+  // `pnpm pack` first refills the skills folder of the package, so two at once read each other's half-filled folder.
+  const packages = manifests.map((manifest) => ({ name: manifest.name, scripts: packingScripts(manifest) })).filter(({ scripts }) => scripts.length > 1);
+
+  assert.ok(packages.length > 0);
+
+  const together = packages.flatMap(({ name, scripts }) => {
+    const plan = new Map(planTasks(scripts, name).map(({ dependencies, taskId }) => [taskId, dependencies]));
+    const waitsFor = (from, to) => (plan.get(from) ?? []).some((id) => id === to || waitsFor(id, to));
+
+    return scripts.flatMap((a, index) => scripts.slice(index + 1)
+      .filter((b) => !waitsFor(`${name}#${a}`, `${name}#${b}`) && !waitsFor(`${name}#${b}`, `${name}#${a}`))
+      .map((b) => `${name}: ${a} and ${b}`));
+  });
+
+  assert.deepEqual(together, []);
+});
+
+test("each consumer check names its versions, and no two check the same", () => {
+  const checks = testScripts.filter(({ command }) => command.includes("consumer-smoke"));
+
+  assert.ok(checks.length > 0);
+  assert.deepEqual(checks.filter(({ command }) => !/consumer-smoke\.mjs \S/u.test(command)).map(({ name, script }) => `${name} ${script}`), []);
+
+  const keys = checks.map(({ command, name }) => `${name} ${command}`);
+
+  assert.deepEqual(keys.filter((key, index) => keys.indexOf(key) !== index), []);
 });
 
 test("the docs build reacts to the source of every documented package", () => {
