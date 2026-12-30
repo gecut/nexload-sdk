@@ -76,6 +76,16 @@ for (const [name, log] of [["SDK logger", sdk.logger], ["Payload's pino", payloa
   });
 }
 
+test("an err without a message gives the line no message", () => {
+  for (const err of [{}, { code: "X1Y", status: 500 }, [1, "0912"]]) {
+    assert.equal("msg" in entryOf(() => sdk.logger.error({ err, event: "a.b.c" })), false);
+  }
+  assert.equal(entryOf(() => sdk.logger.error({ err: { message: "m" } })).msg, "m");
+  // Pino would write an object as it is, and would fail on the getter.
+  assert.equal(entryOf(() => sdk.logger.error({ err: { message: { phone: PHONE } } })).msg, "[object Object]");
+  assert.equal(entryOf(() => sdk.logger.error({ err: { get message() { throw new Error("no"); } }, event: "a.b.c" })).event, "a.b.c");
+});
+
 test("getPayloadLoggerConfig returns its hooks as a copy", () => {
   const { hooks } = sdk.getPayloadLoggerConfig().options;
 

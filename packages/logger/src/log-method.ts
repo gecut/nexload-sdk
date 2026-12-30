@@ -62,14 +62,23 @@ function writeBare(logger: object, method: (this: never, ...args: never[]) => vo
   Reflect.apply(method, bare, [fields, isSerialized ? FAILURE_MESSAGE : msg]);
 }
 
-/** Finds the error from which pino would take the message of the line. */
+function hasMessage(error: object): boolean {
+  try {
+    return (error as { message?: unknown }).message !== undefined;
+  } catch {
+    // Pino would fail on it too, so it needs a message.
+    return true;
+  }
+}
+
+/** Finds the error from which pino would take the message of the line. An `err` without a message gives none. */
 function findError(record: unknown): object | undefined {
   if (typeof record !== "object" || record === null) return undefined;
   if (record instanceof Error) return record;
 
   const { err, msg } = record as { err?: unknown; msg?: unknown };
 
-  return msg === undefined && typeof err === "object" && err !== null ? err : undefined;
+  return msg === undefined && typeof err === "object" && err !== null && hasMessage(err) ? err : undefined;
 }
 
 /**

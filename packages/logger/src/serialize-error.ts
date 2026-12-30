@@ -52,7 +52,8 @@ function safeStack(stack: string, rawMessage: unknown, message: string): string 
   let result = "";
   let position = 0;
 
-  // What is left comes from a message that changed later, or from another error in the same stack.
+  // What is left comes from a message that changed later, or from another error in the same stack. The end of the
+  // values is not known here: if one of them holds a line like a frame, the rest of the values stays from there on.
   while (params !== -1) {
     result += text.slice(position, params);
     position = text.indexOf(FRAME_MARK, params);

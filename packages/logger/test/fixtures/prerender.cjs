@@ -40,6 +40,7 @@ function run(name, fn, type = "prerender") {
 
 run("control: Date.now()", () => Date.now());
 run("control: randomUUID()", () => crypto.randomUUID());
+run("control: Date.now(), client component", () => Date.now(), "prerender-client");
 
 // This line goes to stdout, before the result.
 run("warn, not configured", () => sdk.logger.warn({ event: "web.page.degraded" }, "not configured"));
@@ -62,6 +63,16 @@ run("child line with a context", () => {
   sdk.withLogContext({ traceId: "trace-1234" }, () => log.child({ module: "page" }).warn("context"));
 });
 run("a line of Payload's pino", () => payloadLogger.warn("m"));
+
+// Its own paths also run on the base fields when the logger is made.
+const user = { iban: "i", toJSON: () => ({ iban: "i" }) };
+
+sdk.configureLogger({ service: "web", destination, redact: { paths: ["*.iban"] }, base: { user }, force: true });
+run("a logger that Payload builds in the render", () => {
+  payloadPino()(sdk.getPayloadLoggerConfig().options, destination).warn("own paths");
+});
+sdk.configureLogger({ service: "web", destination, force: true });
+
 run("a failed line", () => log.warn(failing, "m"));
 run("resolveTraceId without a header", () => ids.push(sdk.resolveTraceId({})));
 run("resolveTraceId with a bad header", () => ids.push(sdk.resolveTraceId(new Headers({ "x-trace-id": "bad id!" }))));

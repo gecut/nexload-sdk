@@ -185,13 +185,15 @@ test('prints the censor of redacted errors of an AggregateError', () => {
 });
 
 test('a redacted message is not printed from a stack without frames', () => {
-  const output = run(`
-    Error.stackTraceLimit = 0;
-    configureLogger({ service: 'shop', pretty: true, redact: { paths: ['err.message'] } })
-      .error({ err: new Error('hidden reason\\nhidden line') }, 'Failed');
-  `);
+  for (const censor of ['[REDACTED]', '']) {
+    const output = run(`
+      Error.stackTraceLimit = 0;
+      configureLogger({ service: 'shop', pretty: true, redact: { paths: ['err.message'], censor: '${censor}' } })
+        .error({ err: new Error('hidden reason\\nhidden line') }, 'Failed');
+    `);
 
-  assert.match(output, / Error: \[REDACTED\]\n$/);
+    assert.equal(output.endsWith(` Error: ${censor}\n`), true, output);
+  }
 });
 
 test('colours a known level on a TTY only', () => {

@@ -43,7 +43,8 @@ function getState(): LoggerState {
   return (runtime[stateKey] ??= {});
 }
 
-// Taken once when the module loads, never in a log call: that would keep the stores of one request alive.
+// Taken once when the module loads, never in a log call: that would keep the stores of each request alive.
+// Next.js can load a copy inside a render. This keeps the stores of that one render, once per copy.
 const moduleOutside = captureOutside();
 
 /**
@@ -88,6 +89,8 @@ function createPathCensor(redact: { paths: string[]; censor: string }): (record:
     censoring ??= pino({
       redact,
       level: "info",
+      // The clock would end a prerender in Next.js, see `outside`.
+      timestamp: false,
       browser: { asObject: true, write: (censored) => { JSON.stringify(censored); } },
     }, { write() {} });
     censoring.info(record);

@@ -10,7 +10,8 @@ const FRAME_LINE = /^\s+at |:\d+:\d+\)?$/;
 /** What a stack has besides the type and the message, which are printed already. */
 function formatStack(stack: string, message: string): string {
   const firstFrame = stack.indexOf(FRAME_MARK);
-  let start = stack.indexOf(message);
+  // An empty message, or an empty censor in its place, is not found: it would be found everywhere.
+  let start = message ? stack.indexOf(message) : -1;
 
   // The message changed after the stack was made, and a frame happens to hold the new text.
   if (firstFrame !== -1 && start > firstFrame) start = -1;
