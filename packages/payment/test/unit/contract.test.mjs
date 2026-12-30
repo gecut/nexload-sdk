@@ -46,6 +46,26 @@ test("all eleven operations are defined", () => {
   assert.deepEqual(Object.keys(ops).sort(), Object.keys(cases).sort());
 });
 
+test("listMethods output takes a negative adjustment amount, and no other negative amount", () => {
+  const irr = (amount) => ({ amount, unit: "IRR" });
+  const accepts = ({ adjustment = irr(-50_000), payable = irr(950_000), invoice = irr(1_000_000) }) =>
+    ops.listMethods.output.safeParse({
+      invoice: { id: "i", amount: invoice, status: "open", hasItems: false },
+      methods: [
+        {
+          methodId: "m", type: "mock", title: "Mock", adjustment: { percent: -5, amount: adjustment }, payable,
+          requiresItems: false, eligibilityCheck: false, mode: "sandbox", sealedCredentials: null,
+        },
+      ],
+    }).success;
+
+  for (const amount of [-50_000, 0, 50_000]) assert.equal(accepts({ adjustment: irr(amount) }), true, `adjustment ${amount}`);
+  assert.equal(accepts({ adjustment: irr(1.5) }), false);
+  assert.equal(accepts({ adjustment: { amount: -5, unit: "USD" } }), false);
+  assert.equal(accepts({ payable: irr(-1) }), false);
+  assert.equal(accepts({ invoice: irr(-1) }), false);
+});
+
 test("beginVerify output is a discriminated union on state", () => {
   assert.equal(ops.beginVerify.output.safeParse({ state: "final", status: "paid", invoiceId: "i" }).success, true);
   assert.equal(ops.beginVerify.output.safeParse({ state: "final" }).success, false);

@@ -14,6 +14,7 @@ import {
   ProviderRefSchema,
   RedirectSchema,
   SealedCredentialsSchema,
+  SignedMoneySchema,
   TaskKindSchema,
   VerifyReportSchema,
 } from "./schemas.js";
@@ -62,7 +63,7 @@ const methodSchema = z.object({
   type: z.string(),
   title: z.string(),
   logoUrl: z.string().optional(),
-  adjustment: z.object({ percent: z.number(), amount: MoneySchema }),
+  adjustment: z.object({ percent: z.number(), amount: SignedMoneySchema }),
   payable: MoneySchema,
   requiresItems: z.boolean(),
   eligibilityCheck: z.boolean(),
