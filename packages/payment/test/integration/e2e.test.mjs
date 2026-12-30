@@ -14,7 +14,8 @@ import { money, setup } from "./verify-helpers.mjs";
 
 // Kill-point suite (spec 12): one failure per service boundary, then the end state after a worker tick.
 // Own process: a second Payload instance in one process does not get its schema pushed.
-// `transactions: false` lets the parallel-callback test interleave instead of failing SQLITE_BUSY.
+// `transactions: false` lets the parallel-callback test interleave on SQLite instead of failing with SQLITE_BUSY.
+// Postgres ignores it and runs with transactions, as in production.
 const CALLBACK_URL = "https://api.example.test/payment/callback";
 const RESULT_URL = "https://shop.example.test/payment/result";
 const credentialsInput = { merchant: "merchant-secret-9904" };

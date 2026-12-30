@@ -13,11 +13,12 @@ import { createInvoice } from "../../dist/payload/index.js";
 import { createPaymentServer } from "../../dist/server/index.js";
 import { mockAdapter } from "../../dist/server/adapters/index.js";
 
-import { createPaymentTestPayload, createServiceClient } from "./fixture.mjs";
+import { createPaymentTestPayload, createServiceClient, usesTransactions } from "./fixture.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
-// SQLite runs without transactions here (libsql fails concurrent ones with SQLITE_BUSY); the unique
-// `idempotencyScope` index still decides the race.
+// SQLite runs without transactions here (libsql fails concurrent ones with SQLITE_BUSY), and Postgres runs with them,
+// as in production. The unique `idempotencyScope` index decides the race on both. On Postgres the losing insert waits
+// for the winner's commit and then aborts its own transaction, so the winner's attempt is read after the rollback.
 const dir = await mkdtemp(path.join(tmpdir(), "payment-start-race-"));
 const { payload, owner, client, serviceToken, keys, destroy } = await createPaymentTestPayload({ dir, transactions: false });
 
@@ -28,6 +29,10 @@ test.after(async () => {
 
 const money = (amount, unit = "IRR") => ({ amount, unit });
 const auth = { headers: { Authorization: `Bearer ${serviceToken}` } };
+
+test("the races run in transactions on Postgres", async () => {
+  assert.equal(await usesTransactions(payload), process.env.NEXLOAD_TEST_DB === "postgres");
+});
 
 test("concurrent starts with one key create one attempt", async () => {
   const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox" } });

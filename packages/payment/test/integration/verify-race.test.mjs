@@ -1,17 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { usesTransactions } from "./fixture.mjs";
 import { paid, setup } from "./verify-helpers.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
-// libsql fails concurrent transactions with SQLITE_BUSY, so this runs without them: the conditional
-// updates and the unique `successKey` must hold on their own.
+// SQLite runs without transactions here (libsql fails concurrent ones with SQLITE_BUSY): the conditional updates and
+// the unique `successKey` must hold on their own. Postgres runs with them, as in production, so there a losing update
+// also waits for the lock of the winner's transaction.
 const c = await setup({ transactions: false });
 
 test.after(() => c.destroy());
 
 const successRows = (attemptId) => c.count("payment-verifications", { and: [{ attempt: { equals: attemptId } }, { successKey: { exists: true } }] });
 const events = (invoiceId, name) => c.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: name } }] });
+
+test("the races run in transactions on Postgres", async () => {
+  assert.equal(await usesTransactions(c.payload), process.env.NEXLOAD_TEST_DB === "postgres");
+});
 
 test("two concurrent successes → one successKey row, one event", async () => {
   // Callback and reconciler on one attempt, several rounds to vary the interleaving.

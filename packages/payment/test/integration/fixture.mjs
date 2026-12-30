@@ -17,6 +17,7 @@ const OPERATIONS_BASE_PATH = "/api/operations";
 /**
  * The database of one boot: a SQLite file in `dir`, or, when `NEXLOAD_TEST_DB` is `postgres`, a new schema in the
  * database of `PAYMENT_POSTGRES_URL`. There is no fallback, so a run on Postgres never passes on SQLite.
+ * `transactions` counts only for SQLite: Postgres always runs with them, as in production.
  */
 function testDatabase({ dir, transactions }) {
   if (process.env.NEXLOAD_TEST_DB !== "postgres") {
@@ -30,7 +31,6 @@ function testDatabase({ dir, transactions }) {
   return postgresAdapter({
     pool: { connectionString: postgresUrl() },
     schemaName: `payment_${randomBytes(6).toString("hex")}`,
-    ...(transactions ? {} : { transactionOptions: false }),
   });
 }
 
@@ -56,8 +56,8 @@ async function destroyPayload(payload) {
  * Boots Payload on the test database with the payment plugin, an `users` auth collection
  * (admins carry `roles: ["admin"]`), one owner and one admin, and an operations client
  * that calls the plugin's endpoints in process. `collections` adds host collections;
- * `pluginOptions` overrides payment plugin options. `transactions: false` runs without transactions,
- * so concurrent writes interleave; SQLite, on one connection, would fail them as busy.
+ * `pluginOptions` overrides payment plugin options. `transactions: false` runs SQLite without
+ * transactions, so concurrent writes interleave instead of failing as busy; Postgres ignores it.
  * `destroy` ends Payload and removes what the boot made on Postgres; the caller removes `dir`.
  */
 export async function createPaymentTestPayload({
@@ -125,6 +125,15 @@ export async function createPaymentTestPayload({
   });
 
   return { payload, keys, serviceToken, owner, admin, client, logs: log.entries, destroy: () => destroyPayload(payload) };
+}
+
+/** Whether a write on this boot can run in a transaction. */
+export async function usesTransactions(payload) {
+  const id = await payload.db.beginTransaction();
+
+  if (id) await payload.db.rollbackTransaction(id);
+
+  return Boolean(id);
 }
 
 /** An operations client authenticated with the service token on every call, as API holds it. */

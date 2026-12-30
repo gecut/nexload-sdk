@@ -22,9 +22,10 @@ const OPERATIONS_BASE_PATH = "/api/operations";
 /**
  * The database of one boot: a SQLite file in `dir`, or, when `NEXLOAD_TEST_DB` is `postgres`, a new schema in the
  * database of `SMS_POSTGRES_URL`. There is no fallback, so a run on Postgres never passes on SQLite.
+ * `transactions` counts only for SQLite: Postgres always runs with them, as in production.
  */
 function testDatabase({ dir, transactions }) {
-  if (process.env.NEXLOAD_TEST_DB !== "postgres") {
+  if (!onPostgres()) {
     return sqliteAdapter({
       client: { url: `file:${path.join(dir, "db.sqlite")}` },
       // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.
@@ -35,8 +36,11 @@ function testDatabase({ dir, transactions }) {
   return postgresAdapter({
     pool: { connectionString: postgresUrl() },
     schemaName: `sms_${randomBytes(6).toString("hex")}`,
-    ...(transactions ? {} : { transactionOptions: false }),
   });
+}
+
+function onPostgres() {
+  return process.env.NEXLOAD_TEST_DB === "postgres";
 }
 
 function postgresUrl() {
@@ -59,11 +63,12 @@ async function destroyPayload(payload) {
 
 /**
  * Boots Payload on the test database with the sms plugin, a `users` auth collection (admins carry
- * `roles: ["admin"]`), one admin and one customer. `transactions: false` runs without transactions, so concurrent
- * writes interleave; SQLite, on one connection, would fail them as busy.
+ * `roles: ["admin"]`), one admin and one customer. `transactions: false` runs SQLite without
+ * transactions, so concurrent writes interleave instead of failing as busy; Postgres ignores it.
  */
 export async function setup({ transactions = true, pluginOptions = {} } = {}) {
-  const dir = await mkdtemp(path.join(tmpdir(), "sms-"));
+  // Only the SQLite file needs a folder.
+  const dir = onPostgres() ? undefined : await mkdtemp(path.join(tmpdir(), "sms-"));
   const keys = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
   const serviceToken = randomBytes(32).toString("base64url");
   const log = createTestLogger({ level: "debug" });
@@ -145,11 +150,20 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
     },
     async destroy() {
       await destroyPayload(payload);
-      await rm(dir, { recursive: true, force: true });
+      if (dir) await rm(dir, { recursive: true, force: true });
     },
   };
 
   return h;
+}
+
+/** Whether a write on this boot can run in a transaction. */
+export async function usesTransactions(payload) {
+  const id = await payload.db.beginTransaction();
+
+  if (id) await payload.db.rollbackTransaction(id);
+
+  return Boolean(id);
 }
 
 export async function createUser(payload, email, roles) {

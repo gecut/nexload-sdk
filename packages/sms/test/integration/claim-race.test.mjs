@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { setup } from "./fixture.mjs";
+import { setup, usesTransactions } from "./fixture.mjs";
 
-// SQLite without transactions (one connection): concurrent claims interleave instead of failing SQLITE_BUSY.
+// SQLite runs without transactions here (one connection), so concurrent claims interleave instead of failing with
+// SQLITE_BUSY. Postgres runs with them, as in production.
 const h = await setup({ transactions: false });
 
 test.after(() => h.destroy());
+
+test("the claims run in transactions on Postgres", async () => {
+  assert.equal(await usesTransactions(h.payload), process.env.NEXLOAD_TEST_DB === "postgres");
+});
 
 test("two workers claiming at once never get the same message", async () => {
   await h.provider();
