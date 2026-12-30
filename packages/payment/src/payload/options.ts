@@ -14,12 +14,16 @@ import { CARD_TO_CARD_TYPE, type PaymentEventName } from "./collections/shared.j
 export { type PaymentEventName, paymentEventNames } from "./collections/shared.js";
 
 /**
- * An event as a handler gets it. The shape of `payload` depends on the name. Two of them decide about money:
+ * An event as a handler gets it. The shape of `payload` depends on the name. Three of them decide about money:
  * - `onAttemptFailed` has `attemptId` and `failureCode`. With `AMOUNT_MISMATCH` the provider holds an amount that nobody agreed to, and
- *   the payload has `expectedAmount` and `verifiedAmount` (`null` when the provider named none). This event also comes
- *   for an attempt that had already ended, once per attempt.
- * - `onInvoicePaidLate` has `attemptId`, `methodType`, `amount`, `invoiceStatus` and `cancelQueued`. When `cancelQueued`
- *   is true the engine already asks the provider to cancel, so do not give the money back yourself.
+ *   the payload has `expectedAmount`, `verifiedAmount` (`null` when the provider named none) and `cancelQueued`. This
+ *   event also comes for an attempt that had already ended, once per attempt.
+ * - `onInvoicePaidLate` has `attemptId`, `methodType`, `amount`, `invoiceStatus` and `cancelQueued`.
+ * - `onTaskFailed` has `taskId`, `kind`, `attemptId`, `tries` and `error`, and `refundId` for a refund.
+ *
+ * When `cancelQueued` is true the engine already asks the provider to cancel, so do not give the money back yourself.
+ * If that cancel fails for good, `onTaskFailed` comes with the `kind` `cancel` and the same `attemptId`. The provider
+ * then still holds the money, and it is yours to settle. When `cancelQueued` is false the engine does nothing about it.
  */
 export type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };
 

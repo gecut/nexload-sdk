@@ -348,11 +348,12 @@ const endings = {
   expired: (attemptId) => h.payload.update({ collection: "payment-attempts", id: attemptId, data: { status: "expired" } }),
 };
 
-const mismatchPayload = (attemptId, verifiedAmount) => ({
+const mismatchPayload = (attemptId, verifiedAmount, cancelQueued = false) => ({
   attemptId,
   failureCode: "AMOUNT_MISMATCH",
   expectedAmount: money(1_000_000),
   verifiedAmount,
+  cancelQueued,
 });
 
 for (const [status, end] of Object.entries(endings)) {
@@ -415,6 +416,36 @@ test("a late payment tells the host whether its cancel is queued", async () => {
     assert.equal(events.length, 1, type);
     assert.equal(events[0].payload.cancelQueued, cancelQueued, type);
     assert.equal(await h.count("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "cancel" } }] }), cancelQueued ? 1 : 0, type);
+  }
+});
+
+test("a wrong amount of a BNPL type tells the host that its cancel is queued", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
+  const cancels = (attemptId) => h.count("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "cancel" } }] });
+  const cases = [
+    ["open", () => undefined],
+    ["expired", endings.expired],
+    // A cancel that an earlier version queued without telling the host.
+    [
+      "expired with a cancel task",
+      async (attemptId) => {
+        await endings.expired(attemptId);
+        await h.payload.create({ collection: "payment-tasks", data: { kind: "cancel", attempt: Number(attemptId), status: "queued", payload: { reason: "AMOUNT_MISMATCH" } }, depth: 0 });
+      },
+    ],
+  ];
+
+  for (const [label, prepare] of cases) {
+    const { attemptId, invoiceId } = await h.verifying({ type: "mock-bnpl", items });
+
+    await prepare(attemptId);
+    await h.record(attemptId, paid(money(999_000)));
+    await h.record(attemptId, paid(money(999_000)));
+
+    const events = await eventsFor(invoiceId, "onAttemptFailed");
+
+    assert.deepEqual(events.map((event) => event.payload), [mismatchPayload(attemptId, money(999_000), true)], label);
+    assert.equal(await cancels(attemptId), 1, label);
   }
 });
 
