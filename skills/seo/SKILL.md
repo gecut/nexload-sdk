@@ -107,4 +107,4 @@ Content localization (`config.localization`), `experimental.localizeStatus`, aut
 
 ## Verification
 
-After wiring, check the real HTTP output: one `<link rel="canonical">` per page, `jsonLd` absent on noindex pages, `/sitemap.xml` lists only public indexable pages, `/robots.txt` matches the preset and names the site URL of the running server, an old path returns `308` with `Location` and `Cache-Control: no-store`, and an unknown one returns `404`. Run `next build` without `SITE_URL` and `CMS_URL`: it must pass, and list `/sitemap.xml` and `/robots.txt` as `ƒ`.
+After wiring, check the real HTTP output: one `<link rel="canonical">` per page, `jsonLd` absent on noindex pages, `/sitemap.xml` lists only public indexable pages, `/robots.txt` matches the preset and names the site URL of the running server, an old path returns `308` with `Location` and `Cache-Control: no-store`, and an unknown one returns `404`, also with `Cache-Control: no-store`. Run `next build` without `SITE_URL` and `CMS_URL`: it must pass, and list `/sitemap.xml` and `/robots.txt` as `ƒ`.

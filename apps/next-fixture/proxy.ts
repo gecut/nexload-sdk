@@ -34,7 +34,11 @@ export async function proxy(request: NextRequest) {
   if (!route) return NextResponse.next();
 
   if (route.kind === "missing") {
-    return NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
+    // Without `no-store`, Next.js lets a shared cache keep this 404 for a year, also after the page is published.
+    return NextResponse.rewrite(new URL("/_not-found", request.url), {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
   if (route.kind === "redirect") {
     const response = NextResponse.redirect(new URL(route.location, request.url), 308);

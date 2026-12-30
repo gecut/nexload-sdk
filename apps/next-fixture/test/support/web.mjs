@@ -80,9 +80,9 @@ export async function until(read, accept, limitMs = 10_000) {
   }
 }
 
-/** Starts `next start` on a free port of 127.0.0.1. */
+/** Starts `next start` on a free port. Not on 127.0.0.1: Next.js then sends each rewrite of proxy.ts as a request to itself. */
 export async function startWeb(env = {}) {
-  const { child, closed, output } = runNext(["start", "--hostname", "127.0.0.1", "--port", "0"], env);
+  const { child, closed, output } = runNext(["start", "--hostname", "localhost", "--port", "0"], env);
   const isEnded = () => child.exitCode !== null || child.signalCode !== null;
 
   async function stop(signal = "SIGTERM") {
@@ -93,7 +93,7 @@ export async function startWeb(env = {}) {
     return closed.finally(() => clearTimeout(limit));
   }
 
-  const readUrl = () => /http:\/\/127\.0\.0\.1:\d+/u.exec(output())?.[0];
+  const readUrl = () => /http:\/\/localhost:\d+/u.exec(output())?.[0];
 
   try {
     await until(() => readUrl() && /Ready in/u.test(output()), (isReady) => isReady || isEnded(), START_LIMIT_MS);

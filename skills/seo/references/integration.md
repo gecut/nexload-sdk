@@ -422,7 +422,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 
 ### Route lookup, 308 redirects and 404 (`proxy.ts`)
 
-On the CMS side, check live published routes first, then look up `toRedirectKey(path)` in the `redirects` collection. On the Next.js side, `proxy.ts` answers before the page starts to stream. It sends a permanent redirect with `Cache-Control: no-store`, and the not-found page with the status 404 for an unknown address.
+On the CMS side, check live published routes first, then look up `toRedirectKey(path)` in the `redirects` collection. On the Next.js side, `proxy.ts` answers before the page starts to stream. It sends a permanent redirect with `Cache-Control: no-store`, and the not-found page with the status 404 for an unknown address, also with `Cache-Control: no-store`: a CDN would else keep it after the page is published.
 
 ```ts
 import { logger } from "@nexload-sdk/logger";
@@ -461,7 +461,11 @@ export async function proxy(request: NextRequest) {
   if (!route) return NextResponse.next();
 
   if (route.kind === "missing") {
-    return NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
+    // Without `no-store`, Next.js lets a shared cache keep this 404 for a year, also after the page is published.
+    return NextResponse.rewrite(new URL("/_not-found", request.url), {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
   if (route.kind === "redirect") {
     const response = NextResponse.redirect(new URL(route.location, request.url), 308);
@@ -476,6 +480,8 @@ export const config = {
   matcher: ["/blog/:slug"],
 };
 ```
+
+Do not start the app with `next start -H 127.0.0.1`: Next.js then sends this rewrite as a request to itself. The 404 loses its `no-store`, and behind a proxy that sends `X-Forwarded-Proto: https` it becomes a 500. Use `-H localhost`, `-H 0.0.0.0` or no `-H`.
 
 The matcher must hold every address that the CMS answers and no other one. `/blog/:slug` leaves out a list page at `/blog`, which the CMS does not know and `proxy.ts` would answer with 404.
 

@@ -91,7 +91,13 @@ export async function run(t, { buildLog }) {
     assert.equal(old.status, 308);
     assert.equal(new URL(old.headers.get("location"), web.url).pathname, "/blog/a");
     assert.match(old.headers.get("cache-control"), /no-store/u);
-    assert.equal((await web.get("/blog/none")).status, 404);
+
+    // As behind a proxy that ends TLS.
+    const unknown = await web.get("/blog/none", { headers: { "x-forwarded-proto": "https" } });
+
+    assert.equal(unknown.status, 404);
+    // Next.js sends `s-maxage=31536000` here when the proxy sets nothing.
+    assert.equal(unknown.headers.get("cache-control"), "no-store");
     // The matcher leaves out the list page, which the CMS does not know.
     assert.equal((await web.get("/blog")).status, 200);
   });
