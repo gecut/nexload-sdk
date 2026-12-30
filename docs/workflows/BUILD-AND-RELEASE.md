@@ -72,6 +72,9 @@ pnpm changeset
 3. Enter a concise summary of the change.
 4. Commit the generated markdown file in `.changeset/`.
 
+### Release Script
+`pnpm cublish` is for the maintainer. It writes the versions, builds, tests, commits the regenerated files of `apps/docs` (they contain the versions), publishes and pushes. The commit comes before the publish step, so the release tags point at the state that is pushed.
+
 ### Versioning & Publishing Rules
 - Do not manually edit version numbers in `package.json` files unless executing a release.
 - **Autonomous Agent Safety Rule:** An AI agent must **never** execute `pnpm changeset publish` or publish packages to npm without explicit, unambiguous human user instruction.

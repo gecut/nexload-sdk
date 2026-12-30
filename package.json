@@ -9,7 +9,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "test": "turbo run test --concurrency=50%",
     "test:repo": "node --test scripts/tests/*.test.mjs",
-    "cublish": "changeset && git add . && changeset version && pnpm install && pnpm build && pnpm test && changeset publish && git push --follow-tags",
+    "cublish": "changeset && git add . && changeset version && pnpm install && pnpm build && pnpm test && git add apps/docs/public apps/docs/src/generated && (git diff --cached --quiet || git commit -m \"docs: regenerate the docs for the release\") && changeset publish && git push --follow-tags",
     "skills:check": "node scripts/skills/check.mjs",
     "skills:gen": "node scripts/skills/gen-doctrine.mjs",
     "skills:gen:check": "node scripts/skills/gen-doctrine.mjs --check"

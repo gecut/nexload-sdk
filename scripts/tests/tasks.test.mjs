@@ -157,9 +157,11 @@ test("eslint-config lints only after its own build", () => {
   assert.ok(dependencies.includes("@nexload-sdk/eslint-config#build"), dependencies.join(", "));
 });
 
-test("the release script versions, then builds and tests, then publishes", () => {
+test("the release script versions, builds, tests and commits the generated docs, then publishes", () => {
   const { cublish } = readJson("package.json").scripts;
-  const steps = ["changeset version", "pnpm build", "pnpm test", "changeset publish"].map((step) => cublish.indexOf(step));
+  // The docs carry the versions, so their build changes tracked files after `changeset version` has made its commit.
+  // The commit comes before the publish step, which puts the release tags on the last commit.
+  const steps = ["changeset version", "pnpm build", "pnpm test", "git add apps/docs/public apps/docs/src/generated", "git commit", "changeset publish", "git push"].map((step) => cublish.indexOf(step));
 
   assert.ok(steps.every((position) => position >= 0), cublish);
   assert.deepEqual(steps, steps.toSorted((a, b) => a - b), cublish);
