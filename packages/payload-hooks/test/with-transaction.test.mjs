@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { URL } from 'node:url';
 
 import { afterCommitPlugin, runAfterCommit, withTransaction } from '../dist/index.js';
-import { fakePayload } from './fake-payload.mjs';
+import { deferred, fakePayload } from './fake-payload.mjs';
 
 const ROLLED_BACK = '[payload-hooks] withTransaction: the transaction was rolled back before the work finished';
+const ENDED = '[payload-hooks] withTransaction: the transaction ended before the work finished';
 const dist = new URL('../dist/', import.meta.url);
 
 /** The names that a built file imports when it loads, without those of an `import()`. */
@@ -170,10 +172,40 @@ test('a joined call rejects when its transaction was rolled back and leaves the 
 
     await assert.rejects(
       withTransaction(req, () => payload.db.rollbackTransaction(id)),
-      { message: ROLLED_BACK },
+      { message: ENDED },
     );
     assert.equal(req.transactionID, transactionID);
     assert.deepEqual(sent, ['ROLLBACK']);
+  }
+});
+
+test('a joined call does not say that a committed transaction was rolled back', async () => {
+  const { payload, sent } = fakePayload({ sessions: true });
+  const id = await payload.db.beginTransaction();
+
+  await assert.rejects(
+    withTransaction({ payload, transactionID: id }, () => payload.db.commitTransaction(id)),
+    { message: ENDED },
+  );
+  assert.deepEqual(sent, ['COMMIT']);
+});
+
+test('withTransaction rejects when the transaction is rolled back while Postgres is asked', async () => {
+  for (const install of [false, true]) {
+    const probe = deferred();
+    const { payload, sent } = fakePayload({ execute: () => probe.promise, name: 'postgres', sessions: true });
+
+    if (install) await afterCommitPlugin()({}).onInit(payload);
+    const req = { payload };
+    const result = withTransaction(req, async () => 'done');
+    const rejected = assert.rejects(result, { message: ROLLED_BACK });
+    await setImmediate();
+    await payload.db.rollbackTransaction(req.transactionID);
+    probe.resolve();
+
+    await rejected;
+    assert.deepEqual(sent, ['ROLLBACK']);
+    assert.equal(req.transactionID, undefined);
   }
 });
 

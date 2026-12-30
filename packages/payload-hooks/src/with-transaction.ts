@@ -3,13 +3,14 @@ import type { PayloadRequest } from "payload";
 import { assertNotAborted, hasEnded } from "./transactions.js";
 
 const ERROR_PREFIX = "[payload-hooks] withTransaction:";
+const ENDED_EARLY_ERROR = `${ERROR_PREFIX} the transaction ended before the work finished`;
 const ROLLED_BACK_ERROR = `${ERROR_PREFIX} the transaction was rolled back before the work finished`;
 const ENDED_ERROR = `${ERROR_PREFIX} the transaction of the request has already ended, so use a new request`;
 
 /**
  * Runs `work` in the transaction of `req` and opens one when there is none. The call that opened the transaction commits
  * it after `work` and rolls it back when `work` throws. Rejects when the data was not saved, also when `work` caught the
- * error that ended the transaction.
+ * error that ended the transaction. A joined call also rejects when the transaction was committed before `work` finished.
  *
  * Calls that run at the same time each need their own request. Without adapter transactions it only runs `work`.
  */
@@ -37,17 +38,20 @@ export async function withTransaction<T>(
 
     const result = await work();
 
-    // A nested operation that fails rolls the transaction back, also when `work` catches its error.
-    if (hasEnded(db, id)) {
-      throw new Error(ROLLED_BACK_ERROR);
-    }
-
     if (!isJoined) {
       try {
         await assertNotAborted(db, id);
       } catch (cause) {
         throw new Error(ROLLED_BACK_ERROR, { cause });
       }
+    }
+
+    // A nested operation that fails rolls the transaction back, also when `work` catches its error. This check comes
+    // last, because work that nobody waits for can do the same while Postgres is asked.
+    if (hasEnded(db, id)) {
+      // Without `afterCommitPlugin()` nothing tells a joined call whether the one that opened the transaction has
+      // committed it.
+      throw new Error(isJoined ? ENDED_EARLY_ERROR : ROLLED_BACK_ERROR);
     }
 
     return result;

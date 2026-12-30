@@ -147,7 +147,9 @@ export async function runWithTransactionCases({
         { message: ROLLED_BACK },
       );
 
-      assert.deepEqual(nested, [ROLLED_BACK]);
+      assert.deepEqual(nested, [
+        "[payload-hooks] withTransaction: the transaction ended before the work finished",
+      ]);
       assert.deepEqual(
         await storedTitles(payload, "with-swallowed-nested"),
         [],
