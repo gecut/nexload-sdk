@@ -171,7 +171,11 @@ function respondWithError (
   try {
     return { code: error.code, error, response: createErrorResponse(req, error), };
   } catch (serializationError) {
-    return respondWithFailure(entry, req, serializationError);
+    return respondWithFailure(
+      entry, req, new Error(
+        `Error "${error.code}" (status ${error.status}) could not be sent: JSON cannot hold its data`, { cause: serializationError, }
+      )
+    );
   }
 }
 
@@ -182,7 +186,9 @@ function respondWithFailure (
   cause: unknown
 ): OperationOutcome {
   const error = createInternalError(cause);
-  const reported = withoutData(cause ?? error, "was kept from the caller");
+  const reported = withoutData(
+    cause ?? new Error(`The operation threw ${String(cause)}`), "was kept from the caller"
+  );
 
   if (entry.logFailures) {
     reportFailure(req, entry.metadata.name, reported);

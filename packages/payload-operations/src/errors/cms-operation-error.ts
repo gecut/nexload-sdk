@@ -43,6 +43,7 @@ export class CMSOperationError<
   }
 }
 
+/** Never throws, also for a value that throws when it is read. */
 export function isCMSOperationError (error: unknown): error is CMSOperationError {
   if (typeof error !== "object" || error === null) {
     return false;
@@ -50,11 +51,15 @@ export function isCMSOperationError (error: unknown): error is CMSOperationError
 
   const candidate = error as Partial<CMSOperationError>;
 
-  return (
-    candidate[CMS_OPERATION_ERROR_SYMBOL] === true
-    && typeof candidate.code === "string"
-    && typeof candidate.defined === "boolean"
-    && typeof candidate.message === "string"
-    && typeof candidate.status === "number"
-  );
+  try {
+    return (
+      candidate[CMS_OPERATION_ERROR_SYMBOL] === true
+      && typeof candidate.code === "string"
+      && typeof candidate.defined === "boolean"
+      && typeof candidate.message === "string"
+      && typeof candidate.status === "number"
+    );
+  } catch {
+    return false;
+  }
 }

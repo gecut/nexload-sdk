@@ -67,7 +67,7 @@ export type CMSOperationAccessOverrides<
       : never;
 };
 
-/** A tree of numbers in the shape of the operations. Operations may be left out. */
+/** A tree of numbers in the shape of the operations. An operation may be left out, but `undefined` is refused. */
 export type CMSOperationBodyLimitOverrides<
   TOperations extends CMSOperationsTree
 > = {

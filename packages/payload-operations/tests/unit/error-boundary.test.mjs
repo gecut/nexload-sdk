@@ -139,7 +139,38 @@ test("error data that JSON cannot hold answers 500 and is logged once", async ()
   });
 
   assertLoggedFailure(result);
-  assert.match(result.calls[0].fields.err.message, /BigInt/u);
+  assert.equal(result.calls[0].fields.err.message, "Error \"TOO_MANY\" (status 409) could not be sent: JSON cannot hold its data");
+  assert.match(result.calls[0].fields.err.cause.message, /BigInt/u);
+});
+
+for (const value of [undefined, null]) {
+  for (const source of ["handler", "access"]) {
+    test(`the log says that the ${source} threw ${value}`, async () => {
+      const result = await call({ [source]: throwing(value) });
+
+      assertLoggedFailure(result);
+      assert.equal(result.calls[0].fields.err.message, `The operation threw ${value}`);
+    });
+  }
+}
+
+test("a thrown value that cannot be read is a logged 500", async () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+
+  for (const options of [
+    { access: throwing(proxy) },
+    { handler: throwing(proxy) },
+    {
+      definition: { output: z.codec(z.string(), z.string(), { decode: (value) => value, encode: throwing(proxy) }) },
+      handler: () => "a",
+    },
+  ]) {
+    const { response, text } = await call(options);
+
+    assert.equal(response.status, 500);
+    assert.equal(text, internalErrorText);
+  }
 });
 
 for (const [name, expected, options] of [

@@ -58,6 +58,8 @@ function throwing(error) {
 }
 
 const boom = new Error("boom");
+const revoked = Proxy.revocable({}, {});
+revoked.revoke();
 const loggedEvents = ({ calls }) => calls.map(({ fields }) => fields.event);
 
 for (const [name, status, code, options, checkError] of [
@@ -218,6 +220,20 @@ for (const [name, onSettled] of [
     });
   }
 }
+
+test("an observer that throws a value that cannot be read changes nothing", async (t) => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.off("unhandledRejection", onUnhandled));
+
+  const result = await call({ onSettled: throwing(revoked.proxy) });
+
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(loggedEvents(result), ["payload_operations.observer.failed"]);
+  assert.equal(unhandled.length, 0);
+});
 
 test("an operation error that the observer throws is logged without its data", async () => {
   const error = new CMSOperationError({

@@ -191,6 +191,53 @@ test("unknown, missing and wrong leaves are refused", () => {
   refuse(limit({ x: () => 10 }), "Invalid maxBodyBytes override leaf: x");
   refuse(limit({ x: {} }), "Invalid maxBodyBytes override leaf: x");
   refuse(limit(null), "maxBodyBytes override tree must be an object.");
+
+  // The dotted name of an operation is not a key of a tree.
+  refuse({ handlers: { "group.inner": handler, x: handler } }, "Unknown handler leaf: group.inner");
+  refuse(access({ "group.inner": () => false }), "Unknown access override leaf: group.inner");
+  refuse(limit({ "group.inner": 10 }), "Unknown maxBodyBytes override leaf: group.inner");
+});
+
+test("an inherited leaf is refused, because only own keys count", () => {
+  const operations = defineCMSOperations({ group: { inner: define() }, x: define() });
+  const refuse = (options, name) => assert.throws(
+    () => createEndpoints(operations, options),
+    { message: `Inherited leaf: ${name}. Set it on the tree itself.`, name: "TypeError" }
+  );
+  const access = (overrides) => ({ access: { default: () => true, overrides } });
+  const deny = () => false;
+
+  class Rules {
+    x () {
+      return false;
+    }
+  }
+
+  refuse(access(Object.create({ x: deny })), "x");
+  refuse(access(Object.create({ group: { inner: deny } })), "group.inner");
+  refuse(access({ group: Object.create({ inner: deny }) }), "group.inner");
+  refuse(access(new Rules()), "x");
+  refuse({ maxBodyBytes: { overrides: Object.create({ x: 10 }) } }, "x");
+
+  // Own keys on a tree with another prototype are fine.
+  createEndpoints(operations, access(Object.assign(Object.create(null), { x: deny })));
+});
+
+test("the handlers set the CORS headers of Payload's config themselves", async () => {
+  const [preflight] = createEndpoints(defineCMSOperations({ greet: define() }));
+  const origin = "https://app.example.com";
+  const allowedOrigin = async (handler, options) => {
+    const req = createRequest(options);
+    req.headers.set("Origin", origin);
+    req.payload.config.cors = [origin];
+
+    return (await handler(req)).headers.get("access-control-allow-origin");
+  };
+  const { handler } = postEndpoint(createEndpoints(defineCMSOperations({ greet: define() })), "/operations/greet");
+
+  assert.equal(await allowedOrigin(preflight.handler), origin);
+  assert.equal(await allowedOrigin(handler), origin);
+  assert.equal(await allowedOrigin(handler, { body: "{" }), origin);
 });
 
 test("maxBodyBytes takes a default and overrides", async () => {

@@ -1,5 +1,11 @@
 import { isRecord } from "../contract/validation.js";
 
+const OBJECT_MEMBERS = Object.prototype as unknown as Readonly<Record<string, unknown>>;
+
+/**
+ * Only own keys count: an operation may be named like a member of `Object.prototype`. Any other inherited value is
+ * refused, because an access rule that is set in this way must not be lost without a word.
+ */
 export function getTreeValue (
   tree: unknown,
   segments: readonly string[]
@@ -7,12 +13,21 @@ export function getTreeValue (
   let current = tree;
 
   for (const segment of segments) {
-    // Only own keys count: an operation may be named like a member of Object.prototype.
-    if (!isRecord(current) || !Object.hasOwn(current, segment)) {
+    if (!isRecord(current)) {
       return undefined;
     }
 
-    current = current[segment];
+    const value = current[segment];
+
+    if (!Object.hasOwn(current, segment)) {
+      if (value === undefined || value === OBJECT_MEMBERS[segment]) {
+        return undefined;
+      }
+
+      throw new TypeError(`Inherited leaf: ${segments.join(".")}. Set it on the tree itself.`);
+    }
+
+    current = value;
   }
 
   return current;
@@ -70,6 +85,11 @@ function collectLeaves (
       ...parentSegments,
       segment
     ];
+
+    // No operation has a dot in a key. Joined, such a key would pass for the name of a nested operation.
+    if (segment.includes(".")) {
+      throw new TypeError(`Unknown ${label} leaf: ${segments.join(".")}`);
+    }
 
     if (isLeaf(value)) {
       names.add(segments.join("."));
