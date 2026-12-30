@@ -6,8 +6,8 @@ const UNSAFE_SEGMENT_CHARS_RE = /[^A-Za-z0-9\-._~!$&'()*+,;=%]+/g;
 // RFC 3986 allows : @ , ; = + $ & in a path segment, and encodeURIComponent escapes them.
 const ESCAPED_LEGAL_PATH_CHARS_RE = /%(?:3A|40|2C|3B|3D|2B|24|26)/gi;
 
-function escapeLonePercents(segment: string): string {
-  return segment.replace(LONE_PERCENT_RE, "%25");
+function escapeLonePercents(value: string): string {
+  return value.replace(LONE_PERCENT_RE, "%25");
 }
 
 function safeDecode(segment: string): string {
@@ -180,7 +180,10 @@ export function normalizeRedirectFrom(value: string, siteUrl: string): string {
   return key === "/" && /[?#]/.test(trimmed) ? trimmed : key;
 }
 
-/** Encode a path once and put it on the site origin, or return an absolute URL as the URL parser writes it. */
+/**
+ * Encode a path once and put it on the site origin, or return an absolute URL as the URL parser writes it, with each
+ * lone percent sign escaped.
+ */
 export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
   const origin = assertSiteUrl(siteUrl);
 
@@ -194,7 +197,8 @@ export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
       throw new TypeError("Invalid absolute URL");
     }
 
-    return `${parsed.origin}${parsed.pathname}${parsed.search}`;
+    // The parser keeps a lone percent sign, which some servers refuse.
+    return `${parsed.origin}${escapeLonePercents(parsed.pathname + parsed.search)}`;
   }
 
   return `${origin}${encodePath(pathOrUrl)}`;
@@ -277,8 +281,8 @@ export function validateCanonicalInput(
   return true;
 }
 
-// One spelling for each page URL, so that an override and the path of a document compare equal.
-function pageUrlOf(siteUrl: string, pathOrUrl: string): string {
+/** One spelling for each page URL, so that an override and the path of a document compare equal. */
+export function pageUrlOf(siteUrl: string, pathOrUrl: string): string {
   const { origin, pathname, search } = new URL(toAbsoluteUrl(siteUrl, pathOrUrl));
 
   return `${origin}${encodePath(pathname + search)}`;

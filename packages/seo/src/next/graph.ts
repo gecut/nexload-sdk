@@ -10,6 +10,7 @@ import {
   assertSiteUrl,
   canonicalUrlOf,
   isSelfCanonical,
+  pageUrlOf,
   tryAbsoluteUrl,
   tryAssetUrl,
 } from "../url.js";
@@ -135,7 +136,7 @@ function buildProduct(
     "@type": "Product",
     "@id": `${canonical}#product`,
     // The meta title is for search results. The product keeps its own name.
-    name: doc.title || doc.meta.title,
+    name: [doc.title, doc.meta.title].find(isText),
     sku: entity.sku,
     url: canonical,
   };
@@ -245,7 +246,14 @@ export function resolveJsonLd(
   const breadcrumbItems = (doc.breadcrumbs ?? []).flatMap((item) => {
     const url = tryAbsoluteUrl(siteOrigin, item.path);
 
-    return url === undefined ? [] : [{ name: item.name, url }];
+    if (url === undefined) {
+      return [];
+    }
+
+    // A page of this site has the spelling of its canonical. The URL of another site stays as it is.
+    return [
+      { name: item.name, url: new URL(url).origin === siteOrigin ? pageUrlOf(siteOrigin, url) : url },
+    ];
   });
 
   if (breadcrumbItems.length > 0) {

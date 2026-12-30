@@ -291,3 +291,12 @@ test("normalizeRedirectFrom never turns another address into the home page", () 
 
   assert.equal(normalizeRedirectFrom("   ", "https://shop.example"), "");
 });
+
+test("a lone percent sign is escaped in every form of a URL", () => {
+  const site = "https://shop.example";
+
+  assert.equal(toAbsoluteUrl(site, "/100%.jpg?q=5%"), "https://shop.example/100%25.jpg?q=5%25");
+  assert.equal(toAbsoluteUrl(site, "https://cdn.example/100%.jpg?q=5%"), "https://cdn.example/100%25.jpg?q=5%25");
+  assert.equal(tryAssetUrl(site, "//cdn.example/100%.jpg"), "https://cdn.example/100%25.jpg");
+  assert.equal(toAbsoluteUrl(site, "https://cdn.example/a%2Cb%25.jpg"), "https://cdn.example/a%2Cb%25.jpg");
+});

@@ -302,8 +302,6 @@ test("keeps the host of a protocol-relative logo, article image and product imag
   const image = "//cdn.example/a.jpg";
   const expected = "https://cdn.example/a.jpg";
   const cdnSite = { ...site, organization: { ...site.organization, logoUrl: image } };
-  const nodeOf = (doc, type) =>
-    JSON.parse(resolveSeo(doc, cdnSite).jsonLd)["@graph"].find((node) => node["@type"] === type);
   const article = toSeoDocument(
     { id: 7, title: "News", meta: { image: { url: image, alt: "a" } } },
     { path: "/news", entity: { kind: "article", author: { id: "1", name: "Author" } } },
@@ -316,9 +314,36 @@ test("keeps the host of a protocol-relative logo, article image and product imag
     },
   );
 
-  assert.equal(nodeOf(article, "Organization").logo, expected);
-  assert.equal(nodeOf(article, "Article").image, expected);
-  assert.deepEqual(nodeOf(product, "Product").image, [expected]);
+  const articleLd = resolveJsonLd(article, cdnSite);
+
+  assert.equal(nodeOf(articleLd, "Organization").logo, expected);
+  assert.equal(nodeOf(articleLd, "Article").image, expected);
+  assert.deepEqual(nodeOf(resolveJsonLd(product, cdnSite), "Product").image, [expected]);
+});
+
+test("a title of only spaces does not name a product", () => {
+  const doc = productDoc({}, { title: "  ", meta: { title: "Shoe X" } });
+
+  assert.equal(nodeOf(resolveJsonLd(doc, site), "Product").name, "Shoe X");
+});
+
+test("a breadcrumb has the spelling of the canonical of its page", () => {
+  const doc = toSeoDocument(
+    { id: 9, title: "Page" },
+    {
+      path: "/a,b",
+      breadcrumbs: [
+        { name: "Other", path: "https://other.example/x%2Cy" },
+        { name: "Path", path: "/a%2Cb" },
+        { name: "URL", path: "https://shop.example/a%2Cb" },
+      ],
+    },
+  );
+
+  assert.deepEqual(
+    nodeOf(resolveJsonLd(doc, site), "BreadcrumbList").itemListElement.map((entry) => entry.item),
+    ["https://other.example/x%2Cy", "https://shop.example/a,b", "https://shop.example/a,b"],
+  );
 });
 
 test("a product with only the required fields has no other key", () => {
