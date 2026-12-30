@@ -4,6 +4,8 @@ import type { Opener } from "@nexload-sdk/seal/open";
 
 import { isSealError } from "@nexload-sdk/seal/open";
 
+import { assertTimerMs, withDeadline } from "./deadline.js";
+
 export { isAbortLike, withDeadline } from "./deadline.js";
 export { createWorkerLoop } from "./worker-loop.js";
 export type { WorkerLoop, WorkerLoopOptions, WorkerPassRecord, WorkerPassResult, WorkerStatus, WorkerStopOptions } from "./worker-loop.js";
@@ -36,15 +38,39 @@ export function translateDefinedError<C extends string>(error: unknown, known: R
   return error;
 }
 
-/** A function that awaits a CMS operation and rethrows its error through `toError`. */
-export function createCmsCaller(toError: (error: unknown) => unknown): <T>(operation: Promise<T>) => Promise<T> {
-  return async (operation) => {
-    try {
-      return await operation;
-    } catch (error) {
-      // Translate and rethrow; the caller decides whether and how to log.
-      throw toError(error);
-    }
+/**
+ * A function that awaits a CMS operation and rethrows its error through `toError`. The operation is a started
+ * promise, or a function that gets a signal. The signal aborts at the deadline, so the function can end the
+ * request; a started promise is only abandoned.
+ *
+ * With `options`, a call that has not settled after `timeoutMs` rejects with `onTimeout(timeoutMs)`, which does
+ * not go through `toError`. The CMS may still finish the operation: a timeout does not say that it did not happen.
+ * Without `options` a call has no deadline, and the signal of a function never aborts.
+ *
+ * A `timeoutMs` that a timer cannot hold throws a `RangeError` here, not at the first call.
+ *
+ * The return type has no name of its own: a consumer's `.d.ts` would import that name from this private package.
+ */
+export function createCmsCaller(
+  toError: (error: unknown) => unknown,
+  options?: { timeoutMs: number; onTimeout: (ms: number) => Error },
+): <T>(operation: Promise<T> | ((signal: AbortSignal) => Promise<T>)) => Promise<T> {
+  // Copied, so a later change of `options` cannot undo the check.
+  const deadline = options && { ...options };
+
+  if (deadline) assertTimerMs("timeoutMs", deadline.timeoutMs);
+
+  return (operation) => {
+    const run = async (signal: AbortSignal) => {
+      try {
+        return await (typeof operation === "function" ? operation(signal) : operation);
+      } catch (error) {
+        // Translate and rethrow; the caller decides whether and how to log.
+        throw toError(error);
+      }
+    };
+
+    return deadline ? withDeadline(deadline.timeoutMs, run, deadline.onTimeout) : run(new AbortController().signal);
   };
 }
 
