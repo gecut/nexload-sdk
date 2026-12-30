@@ -6,13 +6,13 @@ Give every CMS call a limit, and keep the results that CMS did not take, so that
 
 | Break | Before | After |
 | --- | --- | --- |
-| Report that CMS did not take | the message was sent again after its lease | the worker keeps the result and reports it first; it claims nothing new until CMS takes it, or until it failed 5 times |
+| Report that CMS did not take | the message was sent again after its lease | the worker keeps the result and reports it first; it claims nothing new until CMS takes it, or until it failed 5 times. When CMS has claimed the message again, the result is reported under the new claim |
 | CMS calls | no limit | `cmsTimeoutMs`, 10 s; then a `TimeoutError`, which is not an `SmsError` |
 | `sendNow` with a slow CMS | waited for the write of its log row | waits at most `recordWaitMs`, 1 s; the write goes on in the background. `recordWaitMs: Infinity` for the old way |
 | `adapterTimeoutMs` that a timer cannot hold | failed at each send | `TypeError` when the server is created |
 | `intervalMs`, `leaseMs` above 2147483647 | accepted; such an interval became 1 ms | `RangeError` when the worker is created |
 | Shutdown | `await a.stop(); await b.stop();`, which adds up the waits | one `Promise.all` with a `timeoutMs` for each. At the limit the worker logs `sms.worker.stop_timed_out` |
-| Messages that `stop()` finds claimed but unsent | waited for their lease | go back to the queue at once |
+| Messages that `stop()` finds claimed but unsent | waited for their lease | go back to the queue at once, one after another, until three of these reports failed |
 | Backlog | a full batch waited `intervalMs` | the next pass follows at once while passes make progress |
 | `tick()` during a pass | each call ran one more pass | all calls share one following pass |
 | Trace id of a pass | none, or that of the code that called `start()` | each scheduled pass has its own; a `tick()` inside `withLogContext` keeps the caller's |

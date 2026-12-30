@@ -184,6 +184,8 @@ await enqueueSms(req, message, { idempotencyKey: "order:1042:created" }); // { q
 
 ## API setup
 
+Install `@nexload-sdk/payload-operations` 3 in the API application. Version 2 refuses `smsContract` with `Invalid operation leaf`, and the package manager does not warn about it, so update it together with this package.
+
 ```ts
 import { logger } from "@nexload-sdk/logger";
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
@@ -288,7 +290,7 @@ await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), payment
 await sms.flush(); // records that `sendNow` left behind; at most 5 s with the `timeoutPlugin` above
 ```
 
-`stop()` starts no new provider call. It waits for the send in flight, gives the unsent messages back to the queue and then reports once more the results that CMS did not take, until three of these reports failed. `timeoutMs` covers all of it; without it the wait has no limit. At the limit the worker logs `sms.worker.stop_timed_out`. It logs the message ids of results that are still open as `sms.worker.reports_lost`: those messages may be sent again, unless they are sensitive.
+`stop()` starts no new provider call. It waits for the send in flight, gives the unsent messages back to the queue, one after another, and then reports once more the results that CMS did not take, until three of these reports failed. Giving back ends after three failures too, or after `leaseMs`; the other messages wait for their lease. `timeoutMs` covers all of it; without it the wait has no limit. At the limit the worker logs `sms.worker.stop_timed_out`. It logs the message ids of results that are still open as `sms.worker.reports_lost`: those messages may be sent again, unless they are sensitive.
 
 ## Delivery
 
@@ -306,9 +308,9 @@ A second SMS can still arrive in these cases:
 - A send hits `adapterTimeoutMs`, but the provider accepted it. The message counts as not sent and is tried again, also a sensitive one, and also when the caller of `sendNow` tries again.
 - A worker reports so late that its lease ran out, and a second worker has claimed the message in between.
 
-While CMS is down and the API process with its one worker keeps running, nothing is sent twice: the worker keeps the results and reports them when CMS is back.
+While CMS is down and the API process with its one worker keeps running, nothing is sent twice: the worker keeps the results and reports them when CMS is back. When CMS handed the message out again in the meantime, the worker reports the result under the new claim and does not send it.
 
-`CLAIM_LIMIT` on a sensitive message means "nobody knows": **it may have been delivered.** Do not count it as "not received", and let the user ask for a new code. A graceful `stop()` gives unsent messages back, so such a message is lost only when the process crashes, when the answer of a claim does not arrive, or when the process ends while CMS is down.
+`CLAIM_LIMIT` on a sensitive message means "nobody knows": **it may have been delivered.** Do not count it as "not received", and let the user ask for a new code. A graceful `stop()` gives unsent messages back, so such a message is lost only when the process crashes, when the answer of a claim does not arrive, or when CMS does not take it back before the process ends (`sms.messages.release_failed`).
 
 Only the report of the current lease holder counts. A message that another worker queued again between the read and the claim of a pass can go out one backoff early.
 
@@ -359,7 +361,7 @@ Account problems and transient errors are both retried, so after an admin switch
 
 A template with `sensitive: true` keeps its tokens out of reach:
 
-- the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
+- the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued, whatever `select` asks for. Only a message that says `sensitive: false` shows its tokens, so an answer with `select` also holds `sensitive`, and `select: { sensitive: false }` hides the tokens of every message;
 - tokens are set to `null` once the message is `sent` or `failed`, before anything else of that write can fail;
 - it is not sent again after a lost report, see [Delivery](#delivery);
 - an immediate send stores `"[redacted]"` instead of the values;
@@ -474,7 +476,7 @@ API, child `sms.server`:
 | `sms.report.repeat_failed` | `warn` | Kept results still fail; `pending` says how many. |
 | `sms.report.dropped` | `error` | More than 100 results were kept; the message of the oldest may be sent again. |
 | `sms.worker.reports_lost` | `error` | The worker stopped with results that CMS did not take. `messageIds` may be sent again. |
-| `sms.messages.release_failed` | `warn` | CMS did not take unsent messages back; they wait for their lease. |
+| `sms.messages.release_failed` | `warn` | CMS did not take unsent messages back; `messageIds` names all that wait for their lease. A sensitive one then ends as `CLAIM_LIMIT`. |
 | `sms.message.report_retried` | `warn` | CMS refused the provider data; the result is reported without it. |
 | `sms.message.report_gone` | `debug` | The message was deleted before its report. |
 | `sms.worker.pass_slow` | `warn` | A pass runs longer than `leaseMs`. |

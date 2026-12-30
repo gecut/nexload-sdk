@@ -56,7 +56,7 @@ API, child `sms.server`:
 | `sms.report.repeat_failed` | `warn` | Kept results still fail; `pending` says how many. |
 | `sms.report.dropped` | `error` | More than 100 results were kept; the message of the oldest may be sent again. |
 | `sms.worker.reports_lost` | `error` | The worker stopped with results that CMS did not take. `messageIds` may be sent again. |
-| `sms.messages.release_failed` | `warn` | CMS did not take unsent messages back; they wait for their lease. |
+| `sms.messages.release_failed` | `warn` | CMS did not take unsent messages back; `messageIds` names all that wait for their lease. A sensitive one then ends as `CLAIM_LIMIT`. |
 | `sms.message.report_retried` | `warn` | CMS refused the provider data; the result is reported without it. |
 | `sms.message.report_gone` | `debug` | The message was deleted before its report. |
 | `sms.worker.pass_slow` | `warn` | A pass runs longer than `leaseMs`. |

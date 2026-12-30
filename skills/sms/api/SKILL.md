@@ -39,6 +39,7 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 | Awaiting several `worker.stop()` one after another | The waits add up. Stop them in one `Promise.all` with the same `timeoutMs`. |
 | Reading the `sms-messages` row right after `sendNow` | The record may still be on its way (`recordWaitMs`, 1 s). Call `flush()` first. |
 | Treating a CMS timeout as an `SmsError` | It is not one. Use `isTimeoutError` of `@nexload-sdk/payload-operations/plugins/timeout`. From `sendNow` it means that nothing was sent. |
+| `@nexload-sdk/payload-operations` 2 in the application | `createOperationsClient` throws `Invalid operation leaf`. Update it to 3 together with `@nexload-sdk/sms`. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials. |
 | Logging the code, the full phone number or a provider response | Log the template, provider and masked receptor (`maskReceptor`). Never log tokens or credentials. |
 | `adapterTimeoutMs` larger than the worker lease | `leaseMs` (default 60 s) must exceed `adapterTimeoutMs` (default 5 s); the batch is `floor(lease / (timeout + 1 s)) - 1`. |

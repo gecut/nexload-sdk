@@ -43,6 +43,47 @@ test("a failed report rejects and is kept with its last claim", async () => {
   assert.equal(pending.get("1").claimedAt, "2026-01-01T00:05:00.000Z");
 });
 
+test("a final result stays while CMS says that the message is claimed again", async () => {
+  let answer = { status: "claimed" };
+  const { pending, reported } = setup(() => answer);
+
+  for (const outcome of ["sent", "failed"]) {
+    const report = { ...input(outcome), result: outcome === "sent" ? { outcome } : { outcome, code: "INVALID_RECEPTOR" } };
+
+    answer = { status: "claimed" };
+    assert.deepEqual(await pending.send(report), answer);
+    assert.deepEqual(pending.get(outcome), report);
+    // CMS answered, so it is up: the result holds up no new work, however often it is reported.
+    for (let flush = 1; flush <= 6; flush++) assert.equal(await pending.flush(), true);
+    assert.deepEqual(pending.ids(), [outcome]);
+
+    answer = { status: outcome };
+    assert.equal(await pending.flush(), true);
+    assert.deepEqual(pending.ids(), []);
+  }
+
+  assert.equal(reported.length, 16);
+});
+
+test("a message that was sent stays known when it is queued again", async () => {
+  const { pending } = setup(() => ({ status: "queued" }));
+
+  await pending.send(input("1"));
+  assert.deepEqual(pending.ids(), ["1"]);
+  // An admin can have queued this one again after it failed.
+  await pending.send({ ...input("2"), result: { outcome: "failed", code: "INVALID_RECEPTOR" } });
+  assert.deepEqual(pending.ids(), ["1"]);
+});
+
+test("a retry that CMS answered is not kept", async () => {
+  for (const status of ["queued", "claimed", "failed"]) {
+    const { pending } = setup(() => ({ status }));
+
+    await pending.send({ ...input("1"), result: { outcome: "retry", code: "PROVIDER_ERROR" } });
+    assert.deepEqual(pending.ids(), [], status);
+  }
+});
+
 test("the result of a deleted message is gone, not kept", async () => {
   let deleted = false;
   const { pending, events } = setup(() => { throw deleted ? new SmsError("MESSAGE_NOT_FOUND") : new Error("CMS is down"); });
