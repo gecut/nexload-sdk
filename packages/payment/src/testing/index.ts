@@ -7,7 +7,7 @@ import { withDeadline } from "@nexload-sdk/plugin-kit/api";
 import type { AdapterContext, PaymentAdapter } from "../adapter/types.js";
 
 import { defineAdapterDescriptor } from "../adapter/define.js";
-import { isPaymentError } from "../core/errors.js";
+import { VerifyReportSchema } from "../contract/schemas.js";
 
 export type AdapterFixture = {
   name: string;
@@ -18,7 +18,7 @@ export type AdapterFixture = {
   http?: Array<{ method: string; url: string; response: { status: number; body: unknown } }>;
   /** Mutually exclusive with `expectError`. */
   expect?: Record<string, unknown>;
-  /** Passes only if the call rejects with a `PaymentError` of this code. Mutually exclusive with `expect`. */
+  /** Passes only if the call rejects with an `Error` that has this `code`, a `PaymentError` or any other. Mutually exclusive with `expect`. */
   expectError?: { code: string };
 };
 
@@ -52,11 +52,42 @@ function assertVerifiedAmount(result: unknown): void {
   }
 }
 
+/** CMS stores each field of an answer, so each must have the type that the contract names. The message quotes no value. */
+function assertVerifyReport(result: unknown): void {
+  const parsed = VerifyReportSchema.safeParse(result);
+
+  if (parsed.success) return;
+
+  const fields = parsed.error.issues.map((issue) => `${issue.path.join(".") || "answer"} (${issue.code})`);
+
+  throw new Error(`The answer breaks the contract: ${fields.join(", ")}`);
+}
+
+function assertErrorCode(thrown: unknown, code: string): void {
+  if (!(thrown instanceof Error)) throw new Error(`expectError ${code}: got no Error`);
+
+  const actual = (thrown as { code?: unknown }).code;
+
+  if (actual !== code) throw new Error(`expectError ${code}: got ${typeof actual === "string" ? actual : "an Error without a text code"}`);
+}
+
 function collectStrings(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (value !== null && typeof value === "object") for (const v of Object.values(value)) collectStrings(v, out);
 
   return out;
+}
+
+const inJson = (text: string): string => JSON.stringify(text).slice(1, -1);
+
+/**
+ * Whether `redacted` holds the secret as CMS would store it, in a string or as a key. JSON writes a line break or a
+ * quote as an escape, so the secret is compared in the same form; twice, for a string that is a JSON body itself.
+ */
+function holdsSecret(redacted: unknown, secret: string): boolean {
+  const json = (JSON.stringify(redacted) as string | undefined) ?? "";
+
+  return [secret, inJson(secret), inJson(inJson(secret))].some((form) => json.includes(form));
 }
 
 function createReplayFetch(http: NonNullable<AdapterFixture["http"]>): typeof fetch {
@@ -94,10 +125,10 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
   void t(`${adapter.descriptor.type}: redact leaks no credential value`, () => {
     const parsed = adapter.descriptor.credentials.parse(credentials);
     const secrets = collectStrings(parsed).filter((s) => s.length > 0);
-    const redacted = JSON.stringify(adapter.redact({ credentials: parsed, ...parsed }));
+    const redacted = adapter.redact({ credentials: parsed, ...parsed });
 
     for (const secret of secrets) {
-      if (redacted.includes(secret)) throw new Error("redact output contains a credential value");
+      if (holdsSecret(redacted, secret)) throw new Error("redact output contains a credential value");
     }
   });
 
@@ -137,27 +168,23 @@ export function runAdapterContract(t: typeof nodeTest, options: RunAdapterContra
       const call = () => withDeadline(ADAPTER_DEADLINE_MS, invoke, (ms) => new AdapterDeadlineError(ms));
 
       if (fixture.expectError) {
-        let thrown: unknown;
-
         try {
           await call();
         } catch (error) {
           if (error instanceof AdapterDeadlineError) throw error;
 
-          thrown = error;
+          return assertErrorCode(error, fixture.expectError.code);
         }
 
-        if (thrown === undefined) throw new Error(`expectError ${fixture.expectError.code}: call resolved`);
-        if (!isPaymentError(thrown) || thrown.code !== fixture.expectError.code) {
-          throw new Error(`expectError ${fixture.expectError.code}: got ${isPaymentError(thrown) ? thrown.code : "non-PaymentError"}`);
-        }
-
-        return;
+        throw new Error(`expectError ${fixture.expectError.code}: call resolved`);
       }
 
       const result = await call();
 
-      if (fixture.call === "verify" || fixture.call === "inquiry") assertVerifiedAmount(result);
+      if (fixture.call === "verify" || fixture.call === "inquiry") {
+        assertVerifiedAmount(result);
+        assertVerifyReport(result);
+      }
 
       for (const [path, expected] of Object.entries(fixture.expect ?? {})) {
         const actual = getPath(result, path);
