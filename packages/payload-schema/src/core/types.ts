@@ -291,7 +291,7 @@ export interface BlocksFieldOptions<
   maxRows?: number
   defaultValue?: unknown
   dynamicDefaultValue?: DynamicDefaultValue<unknown>
-  payload?: NativePayloadExtras<BlocksField, "blocks" | "maxRows" | "minRows">
+  payload?: NativePayloadExtras<BlocksField, "blockReferences" | "blocks" | "maxRows" | "minRows">
 }
 
 export interface RichTextFieldOptions<
@@ -351,6 +351,8 @@ export interface EntityInspectionField {
   hasMany?: boolean
   currency?: string
   nested?: EntityInspectionFieldMap
+  /** Fields of each block of a blocks field, by block slug. */
+  blocks?: Record<string, EntityInspectionFieldMap>
   blockingFieldPath?: string
 }
 

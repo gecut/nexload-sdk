@@ -7,6 +7,7 @@ import {
   field,
   type BlockDefinitionOptions,
   type BlocksFieldOptions,
+  type EntityInspection,
   type FieldDefinition,
   type InferEntityFields,
 } from "../../src/index.js";
@@ -233,3 +234,12 @@ const assertCompositeBlockMember: Exact<InferredHeroBlockMember, {
   blockName?: string | null;
 }> = true;
 void assertCompositeBlockMember;
+
+field.blocks({
+  blocks: { hero: { fields: { title: field.text() } } },
+  // @ts-expect-error shared blocks need a native field: the canonical schema needs the fields of each block
+  payload: { blockReferences: ["hero"] },
+});
+const inspectedBlocks: Record<string, EntityInspection["fields"]> | undefined
+  = compositeTypesEntity.inspect().fields.layout?.blocks;
+void inspectedBlocks;

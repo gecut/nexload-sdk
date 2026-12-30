@@ -52,6 +52,7 @@ import {
   fieldEntries,
   type FieldSeed
 } from "../internal/field-definition.js";
+import { buildRowsSchema } from "../internal/rows-schema.js";
 import { buildTextSchema, minimumTextLength, normalizeSlug } from "../internal/text-schema.js";
 
 type NullableSchema<TValue, TNullable extends boolean> = z.ZodType<MaybeNullable<TValue, TNullable>>;
@@ -766,15 +767,15 @@ FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, T
   const composed = composeObject(options.fields);
   const schema = composed.schema
     ? applyNullable(
-      z.array(composed.schema), options.nullable
+      buildRowsSchema(
+        composed.schema, options
+      ), options.nullable
     )
     : undefined;
-  let container = z.array(z.unknown());
-
-  if (options.minRows !== undefined) container = container.min(options.minRows);
-  if (options.maxRows !== undefined) container = container.max(options.maxRows);
   const runtimeSchema = applyNullable(
-    container, options.nullable
+    buildRowsSchema(
+      z.unknown(), options
+    ), options.nullable
   );
 
   return createFieldDefinition(withDefaults(
@@ -794,6 +795,8 @@ FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, T
       children: composed.children,
       blockingFieldPath: composed.blocking,
       composite: "array",
+      minRows: options.minRows,
+      maxRows: options.maxRows,
     }, options
   ));
 }
@@ -893,22 +896,18 @@ FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField
   const schema = firstBlocking
     ? undefined
     : buildBlocksSchema(
-      blockSeeds, {
-        minRows: options.minRows,
-        maxRows: options.maxRows,
-        nullable: options.nullable,
-      }
+      blockSeeds, options
     );
 
   const slugs = blockEntries.map(([slug]) => slug) as [string, ...string[]];
   const rowSchema = z.looseObject({
     blockType: z.enum(slugs),
   });
-  let container = z.array(rowSchema);
-
-  if (options.minRows !== undefined) container = container.min(options.minRows);
-  if (options.maxRows !== undefined) container = container.max(options.maxRows);
-  const runtimeSchema = applyNullable(container, options.nullable);
+  const runtimeSchema = applyNullable(
+    buildRowsSchema(
+      rowSchema, options
+    ), options.nullable
+  );
 
   return createFieldDefinition(withDefaults(
     {

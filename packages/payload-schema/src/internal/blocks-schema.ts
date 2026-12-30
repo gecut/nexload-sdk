@@ -4,12 +4,9 @@ import type { AnyCanonicalSchema } from "../core/types.js";
 import type { BlockSeed } from "./field-definition.js";
 
 import { compositeChildSchema } from "./composite-child.js";
+import { buildRowsSchema, type RowOptions } from "./rows-schema.js";
 
-export type BuildBlocksSchemaOptions = {
-  minRows?: number
-  maxRows?: number
-  nullable?: boolean
-};
+export type BuildBlocksSchemaOptions = RowOptions & { nullable?: boolean };
 
 export function buildBlocksSchema (
   blocks: ReadonlyArray<BlockSeed>,
@@ -41,10 +38,9 @@ export function buildBlocksSchema (
       ...z.ZodObject<Record<string, AnyCanonicalSchema>>[]
     ]
   );
-  let arraySchema = z.array(union);
-
-  if (options.minRows !== undefined) arraySchema = arraySchema.min(options.minRows);
-  if (options.maxRows !== undefined) arraySchema = arraySchema.max(options.maxRows);
+  const arraySchema = buildRowsSchema(
+    union, options
+  );
 
   return options.nullable ? arraySchema.nullable() : arraySchema;
 }

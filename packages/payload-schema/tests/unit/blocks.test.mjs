@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ValidationError } from "payload";
+import { buildConfig, ValidationError } from "payload";
 import { z } from "zod";
 
 import { defineEntity, field, isPayloadSchemaError } from "../../dist/index.js";
@@ -61,6 +61,7 @@ test("canonical blocks schema parses valid rows, preserves id and blockName, rej
     name: "LayoutEntity",
     fields: {
       layout: field.blocks({
+        required: true,
         minRows: 1,
         blocks: {
           hero: {
@@ -178,6 +179,7 @@ test("blocks field runtime container hook validates array and blockType, preserv
     name: "RuntimeContainer",
     fields: {
       layout: field.blocks({
+        required: true,
         minRows: 1,
         maxRows: 2,
         blocks: {
@@ -303,6 +305,19 @@ test("blocks definition-time validation errors", () => {
     (error) => isPayloadSchemaError(error, "RESERVED_PAYLOAD_OPTION") && error.data.option === "blocks",
   );
 
+  assert.throws(
+    () => defineEntity({
+      name: "ReservedBlockReferences",
+      fields: {
+        layout: field.blocks({
+          blocks: { hero: { fields: {} } },
+          payload: { blockReferences: ["hero"] },
+        }),
+      },
+    }),
+    (error) => isPayloadSchemaError(error, "RESERVED_PAYLOAD_OPTION") && error.data.option === "blockReferences",
+  );
+
   for (const reserved of ["id", "blockName", "blockType"]) {
     assert.throws(
       () => field.blocks({
@@ -414,4 +429,25 @@ test("nested group inside block preserves child blockingFieldPath", () => {
     (error) => isPayloadSchemaError(error, "SCHEMA_UNAVAILABLE")
       && error.data.blockingFieldPath === "layout.hero.grp.child",
   );
+});
+
+test("a native blocks field takes shared blocks through blockReferences", async () => {
+  const entity = defineEntity({
+    name: "SharedBlocks",
+    fields: {
+      layout: field.native({ payload: { type: "blocks", blockReferences: ["hero"], blocks: [] } }),
+    },
+  });
+  const config = await buildConfig({
+    secret: "payload-schema-blocks-secret-000000000000000",
+    blocks: [{ slug: "hero", fields: [{ name: "title", type: "text" }] }],
+    collections: [{ slug: "pages", fields: payloadFields(entity).all() }],
+    telemetry: false,
+    typescript: { autoGenerate: false },
+  });
+  const layout = config.collections
+    .find(({ slug }) => slug === "pages").fields
+    .find(({ name }) => name === "layout");
+
+  assert.deepEqual(layout.blockReferences, ["hero"]);
 });

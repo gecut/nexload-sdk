@@ -38,6 +38,46 @@ test("payload facade preserves ordering and returns independent plain containers
   assert.deepEqual(source.admin.custom.nested, [1]);
 });
 
+test("compiled fields of frozen options can be changed and leave the options alone", () => {
+  const payload = Object.freeze({
+    index: true,
+    admin: Object.freeze({ position: "sidebar", custom: Object.freeze({ tags: Object.freeze(["a"]) }) }),
+    hooks: Object.freeze({ afterRead: Object.freeze([]) }),
+  });
+  const blockPayload = Object.freeze({ labels: Object.freeze({ singular: "Hero", plural: "Heroes" }) });
+  const entity = defineEntity({
+    name: "Frozen",
+    fields: {
+      title: field.text({ payload }),
+      layout: field.blocks({ blocks: { hero: { fields: {}, payload: blockPayload } } }),
+      raw: field.native({ payload: Object.freeze({ type: "json", index: true }) }),
+    },
+  });
+  const title = payloadFields(entity).field("title");
+
+  title.index = false;
+  title.admin.position = undefined;
+  title.admin.custom.tags.push("b");
+  title.hooks.afterRead.push(() => undefined);
+  delete title.index;
+  assert.equal(Object.hasOwn(title, "index"), false);
+
+  const [hero] = payloadFields(entity).field("layout").blocks;
+  hero.labels.singular = "Header";
+  hero.labels = undefined;
+
+  const raw = payloadFields(entity).field("raw");
+  raw.index = false;
+  assert.equal(raw.index, false);
+
+  const untouched = payloadFields(entity).field("title");
+  assert.equal(untouched.index, true);
+  assert.equal(untouched.admin.position, "sidebar");
+  assert.deepEqual(untouched.admin.custom.tags, ["a"]);
+  assert.equal(payload.admin.position, "sidebar");
+  assert.equal(blockPayload.labels.singular, "Hero");
+});
+
 test("cloning never invokes getters", () => {
   let reads = 0;
   const admin = {};
@@ -107,6 +147,39 @@ test("inspection is deterministic and contains no raw schema, config, function, 
   assert.equal(json.includes("safeParse"), false);
   assert.equal(json.includes("hooks"), false);
   assert.equal(json.includes("defaultValue"), false);
+});
+
+test("inspection lists the fields of each block", () => {
+  const entity = defineEntity({
+    name: "InspectBlocks",
+    fields: {
+      layout: field.blocks({
+        blocks: {
+          hero: { fields: { title: field.text({ required: true }) } },
+          gallery: {
+            fields: {
+              rows: field.array({ fields: { raw: field.native({ payload: { type: "json" } }) } }),
+            },
+          },
+        },
+      }),
+    },
+  });
+  const inspection = entity.inspect();
+  const { layout } = inspection.fields;
+
+  assert.deepEqual(Object.keys(layout.blocks), ["hero", "gallery"]);
+  assert.deepEqual(layout.blocks.hero.title, {
+    kind: "text",
+    payloadType: "text",
+    requiredInPayload: true,
+    nullableInSchema: false,
+    hasSchema: true,
+  });
+  assert.equal(layout.blockingFieldPath, "layout.gallery.rows.raw");
+  assert.equal(layout.blocks.gallery.rows.blockingFieldPath, "layout.gallery.rows.raw");
+  assert.equal(layout.blocks.gallery.rows.nested.raw.hasSchema, false);
+  assert.deepEqual(inspection, JSON.parse(JSON.stringify(inspection)));
 });
 
 test("reserved and invalid entity field names fail fast", () => {
