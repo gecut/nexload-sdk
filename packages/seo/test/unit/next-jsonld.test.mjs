@@ -495,3 +495,31 @@ test("resolveSeo joins the metadata and the JSON-LD", () => {
     jsonLd: resolveJsonLd(doc, site),
   });
 });
+
+test("a product keeps its own name", () => {
+  const doc = productDoc({}, { meta: { title: "Buy cheap shoes | Free shipping" } });
+  const { metadata, jsonLd } = resolveSeo(doc, site);
+
+  assert.equal(nodeOf(jsonLd, "Product").name, "Shoe X");
+  assert.equal(metadata.title.absolute, "Buy cheap shoes | Free shipping | Shop");
+
+  const untitled = productDoc({}, { title: "", meta: { title: "Meta" } });
+  assert.equal(nodeOf(resolveJsonLd(untitled, site), "Product").name, "Meta");
+});
+
+test("Organization and WebSite always have a name", () => {
+  const doc = toSeoDocument({ id: 11, title: "Page" }, { path: "/page" });
+
+  for (const [settings, organization, website] of [
+    [null, "shop.example", "shop.example"],
+    [{ general: { siteName: " " }, organization: { name: " " } }, "shop.example", "shop.example"],
+    [{ general: { siteName: "Shop" } }, "Shop", "Shop"],
+    [{ organization: { name: "Shop Org" } }, "Shop Org", "Shop Org"],
+    [{ general: { siteName: "Shop" }, organization: { name: "Shop Org" } }, "Shop Org", "Shop"],
+  ]) {
+    const jsonLd = resolveJsonLd(doc, toSeoSite(settings, { url: "https://shop.example" }));
+
+    assert.equal(nodeOf(jsonLd, "Organization").name, organization);
+    assert.equal(nodeOf(jsonLd, "WebSite").name, website);
+  }
+});

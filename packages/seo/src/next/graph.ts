@@ -134,7 +134,8 @@ function buildProduct(
   const product: JsonLdNode = {
     "@type": "Product",
     "@id": `${canonical}#product`,
-    name: doc.meta.title || doc.title,
+    // The meta title is for search results. The product keeps its own name.
+    name: doc.title || doc.meta.title,
     sku: entity.sku,
     url: canonical,
   };
@@ -203,12 +204,13 @@ export function resolveJsonLd(
 
   const siteOrigin = assertSiteUrl(site.url);
   const canonical = canonicalUrlOf(doc, siteOrigin);
+  const hostName = new URL(siteOrigin).hostname;
   const orgId = `${siteOrigin}/#organization`;
 
   const organization: JsonLdNode = {
     "@type": "Organization",
     "@id": orgId,
-    name: site.organization.name || site.name,
+    name: [site.organization.name, site.name].find(isText) ?? hostName,
     url: siteOrigin,
   };
 
@@ -227,7 +229,7 @@ export function resolveJsonLd(
     "@type": "WebSite",
     "@id": `${siteOrigin}/#website`,
     url: siteOrigin,
-    name: site.name,
+    name: [site.name, site.organization.name].find(isText) ?? hostName,
     publisher: { "@id": orgId },
   };
 
