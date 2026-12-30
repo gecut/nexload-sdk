@@ -22,7 +22,27 @@ New on the wire, both additive: a claimed message can carry `expiresInMs`, and `
 | New column `sms_messages.idempotency_key`, text, nullable, with the unique index `sms_messages_idempotency_key_idx` | `null`, no key |
 | `payload_locked_documents_rels.sms_messages_id` goes away, with its index and foreign key | the locks of open messages are lost, which changes nothing |
 
-Hosts with migrations generate one (`payload migrate:create`). Run these once afterwards. Nothing breaks without them:
+**Migration.** `payload migrate:create` writes both changes into one migration. Do not run it as it is while an old CMS process runs: the old code reads the lock column, and without it a save in its panel fails for the documents of every collection. Choose one way:
+
+- **Stop the old CMS**, run the generated migration unchanged, start the new CMS.
+- **Without a stop**, split the migration in two:
+  1. Take the statements for `sms_messages_id`, its index and its foreign key out of `up` and `down` of the generated migration. Run what is left, then deploy the new CMS. The new code works while the old column is still there.
+  2. When no old CMS process runs any more, create an empty migration (`payload migrate:create drop_sms_lock`; confirm the question about a blank file). Put these statements into its `up` and `down` and run it. Do not add this file earlier: `payload migrate` and `prodMigrations` run every migration that is still open.
+
+On Postgres, with the default schema, the two parts of `up` are:
+
+```sql
+-- first migration, before the new CMS code starts
+ALTER TABLE "sms_messages" ADD COLUMN "idempotency_key" varchar;
+CREATE UNIQUE INDEX "sms_messages_idempotency_key_idx" ON "sms_messages" USING btree ("idempotency_key");
+
+-- second migration, when no old CMS process runs any more
+ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_sms_messages_fk";
+DROP INDEX "payload_locked_documents_rels_sms_messages_id_idx";
+ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "sms_messages_id";
+```
+
+After the rollout run these once. Nothing breaks without them:
 
 ```sql
 -- the claim query then leaves out the messages that the old version finished
@@ -33,7 +53,7 @@ UPDATE sms_messages SET tokens = NULL WHERE sensitive = true AND mode = 'queued'
 
 Messages in the queue go on. A sensitive message that is `claimed` during the upgrade and is never reported ends as `CLAIM_LIMIT`.
 
-**Order.** Add the new column before the new CMS code starts. Drop the lock column when no old CMS process runs any more, because the old code reads it. CMS and API work in either order:
+**Order.** The new column comes before the new CMS code, the drop of the lock column after the last old CMS process (see the migration above). CMS and API work in either order:
 
 - New CMS, old API: a sensitive message that the old API claimed and left unsent at its shutdown ends as `CLAIM_LIMIT`. Update the API soon after.
 - New API, old CMS: the old CMS refuses `released`. The worker logs one warning for each such pass, and the messages wait for their lease, as before.

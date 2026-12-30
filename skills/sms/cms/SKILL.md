@@ -24,6 +24,7 @@ Make Payload the single owner of SMS state. CMS stores providers (`sms-providers
 5. Plugin      smsPlugin({ sealPublicKey, serviceToken, isAdmin, providerTypes, templates, retry?, retention? })
                from "@nexload-sdk/sms/payload".
 6. Migration   Hosts with migrations -> generate one on install and after each upgrade; run payload generate:importmap.
+               Upgrade from 0.1.0: stop the old CMS before it runs, or split it (README, Database migrations).
 7. Queue       enqueueSms(req, { template, to, tokens }, { idempotencyKey? }) with the request that holds the transaction.
                A hook or job that can run twice gives a key, for example `order:1042:created`.
 8. Provider    An admin creates a provider in sms-providers with its credentials and activates it.

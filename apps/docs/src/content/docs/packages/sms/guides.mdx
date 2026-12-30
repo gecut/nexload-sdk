@@ -360,24 +360,41 @@ export const purgeSms: TaskConfig = {
 
 Payload generates the statements (`payload migrate:create`); this list says what to expect.
 
-| Step | Change | Existing rows |
+| Migration | Change | Existing rows |
 | --- | --- | --- |
 | Install | The tables of `sms-providers` and `sms-messages`, and `payload_locked_documents_rels.sms_providers_id`. | None. |
-| Message expiry | `sms_messages.expires_at`, nullable, with an index. | `null`: they do not expire. |
-| Idempotency key | `sms_messages.idempotency_key`, nullable, with a unique index. `payload_locked_documents_rels.sms_messages_id`, which older versions have, goes away with its index and foreign key. | `null`: no key. |
+| Upgrade from 0.1.0 | `sms_messages.idempotency_key`, nullable, with a unique index. `payload_locked_documents_rels.sms_messages_id` goes away with its index and foreign key. | `null`: no key. The locks of open messages are lost, which changes nothing. |
 
 `template` is a text column, so a new template needs no migration. A new provider type does: `type` of `sms-providers` is an enum on Postgres.
 
-Run these once after the upgrade to the version with the idempotency key. Nothing breaks without them:
+**Upgrade from 0.1.0.** `payload migrate:create` writes both changes into one migration. Do not run it as it is while an old CMS process runs: the old code reads the lock column, and without it a save in its panel fails for the documents of every collection. Choose one way:
+
+- **Stop the old CMS**, run the generated migration unchanged, start the new CMS.
+- **Without a stop**, split the migration in two:
+  1. Take the statements for `sms_messages_id`, its index and its foreign key out of `up` and `down` of the generated migration. Run what is left, then deploy the new CMS. The new code works while the old column is still there.
+  2. When no old CMS process runs any more, create an empty migration (`payload migrate:create drop_sms_lock`; confirm the question about a blank file). Put these statements into its `up` and `down` and run it. Do not add this file earlier: `payload migrate` and `prodMigrations` run every migration that is still open.
+
+On Postgres, with the default schema, the two parts of `up` are:
 
 ```sql
--- the claim query then leaves out the messages that an older version finished
-UPDATE sms_messages SET next_attempt_at = NULL WHERE status IN ('sent', 'failed');
--- a process that an older version lost between two writes can have left the tokens of a sensitive message
-UPDATE sms_messages SET tokens = NULL WHERE sensitive = true AND mode = 'queued' AND status IN ('sent', 'failed');
+-- first migration, before the new CMS code starts
+ALTER TABLE "sms_messages" ADD COLUMN "idempotency_key" varchar;
+CREATE UNIQUE INDEX "sms_messages_idempotency_key_idx" ON "sms_messages" USING btree ("idempotency_key");
+
+-- second migration, when no old CMS process runs any more
+ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_sms_messages_fk";
+DROP INDEX "payload_locked_documents_rels_sms_messages_id_idx";
+ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "sms_messages_id";
 ```
 
-Order: add the new column before the new CMS code starts. Drop `payload_locked_documents_rels.sms_messages_id` when no old CMS process runs any more, because the old code reads it.
+After the rollout run these once. Nothing breaks without them:
+
+```sql
+-- the claim query then leaves out the messages that 0.1.0 finished
+UPDATE sms_messages SET next_attempt_at = NULL WHERE status IN ('sent', 'failed');
+-- a process that 0.1.0 lost between two writes can have left the tokens of a sensitive message
+UPDATE sms_messages SET tokens = NULL WHERE sensitive = true AND mode = 'queued' AND status IN ('sent', 'failed');
+```
 
 ## Testing adapters
 
