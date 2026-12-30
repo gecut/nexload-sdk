@@ -210,13 +210,14 @@ const order = await withTransaction(req, async () => {
 });
 ```
 
-- **Result:** It resolves to the value of `work` after the `COMMIT` and the after-commit callbacks. It rejects with the error of `work` or of a failed `COMMIT`.
-- **Joined transaction:** When `req` already has a transaction, as in a hook or inside another `withTransaction`, the call joins it. The one that opened it commits or rolls back.
+- **Result:** The call that opened the transaction resolves to the value of `work` after the `COMMIT` and the after-commit callbacks. It rejects with the error of `work` or of a failed `COMMIT`.
+- **Joined transaction:** When `req` already has a transaction, as in a hook or inside another `withTransaction`, the call joins it. The one that opened it commits or rolls back. A joined call does not wait for that, so it can resolve for data that is rolled back later.
 - **Caught errors:** A nested operation with the same `req` that fails rolls the whole transaction back, also when `work` catches its error. The call that opened the transaction and every joined one then reject with `[payload-hooks] withTransaction: the transaction ended before the work finished`. What `work` writes after such a failure runs outside the transaction and stays saved, so let the error through.
 - **Aborted Postgres transaction:** An SQL error that `work` catches also makes Postgres save nothing. The call that opened the transaction sends `select 1` before the `COMMIT` and rejects with `The transaction was rolled back before its commit, because an operation inside it failed.` and the database error as `cause`. A joined call does not check this.
-- **Ended transaction:** When `req` still names a transaction that has ended, as in an after-commit callback, `work` does not run and the call rejects. Use a new request there.
-- **Parallel calls:** Calls with one `req` that run at the same time share one transaction. The call that opened it waits for the others before it commits or rolls back. When one of them fails, the others are saved only if the failure did not end the transaction, so give independent work its own `req`. The hooks of a Payload operation do not get this wait: Payload commits its own transaction when the operation ends.
+- **Ended transaction:** When `req` still names a transaction that has ended, `work` does not run and the call rejects at once with `[payload-hooks] withTransaction: the transaction of the request has already ended, so use a new request`. This is so in every callback that the commit waits for, whether Payload or `withTransaction` opened the transaction. A background callback can go on after the request has given up the ID, and its call then opens a transaction of its own. Use a new request in both cases.
+- **Parallel calls:** Calls with one `req` that run at the same time share one transaction. The call that opened it waits for the others before it commits or rolls back. This also holds for the functions of `payment` and `sms` that take `req`, and for a second copy of this package. When one of them fails, the others are saved only if the failure did not end the transaction. When the call that opened the transaction fails, a joined one that finished before still resolves, although nothing is saved. So give independent work its own `req`, and do not read the results of `Promise.allSettled` as saved or not saved. A call that starts while the transaction is ending waits, also for the callbacks, and then opens its own. The hooks of a Payload operation do not get this wait: Payload commits its own transaction when the operation ends.
 - **No transactions:** When the adapter has them turned off (`transactionOptions: false`, the default on SQLite), it only runs `work`, and each write is saved on its own.
+- **Failed `BEGIN`:** The call rejects with the error of the database, and `work` does not run. A later call with the same `req` asks the database again.
 
 It does not need `afterCommitPlugin()`.
 
@@ -295,7 +296,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 | `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
 | `flushAfterCommit` | `function` | Wait for running callbacks; `false` when some still run at the deadline |
 | `transactionValue` | `function` | One value per key for as long as `req`'s transaction is open |
-| `withTransaction` | `function` | Run work in `req`'s transaction, or in a new one; rejects when the data was not saved |
+| `withTransaction` | `function` | Run work in `req`'s transaction, or in a new one; the call that opened it rejects when the data was not saved |
 | `AfterCommitCallback` | `type` | `() => void \| Promise<void>` |
 | `AfterCommitKey` | `type` | `string \| symbol` |
 | `RunAfterCommitOptions` | `type` | `{ background?: boolean }`, default `false` |

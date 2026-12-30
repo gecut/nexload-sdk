@@ -318,7 +318,7 @@ export async function runCases(
 
     await runWriteCases({ entries, payload, ran, steps, t });
 
-    await runWithTransactionCases({ payload, ran, storedTitles, t });
+    await runWithTransactionCases({ payload, ran, steps, storedTitles, t });
 
     await extraCases?.({ entries, payload, ran, steps, t });
 

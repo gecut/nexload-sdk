@@ -11,6 +11,7 @@ A worker loop that drains a full queue and stops within a time limit, and databa
 | `tick()` during a pass | each call ran one more pass | all calls share one following pass |
 | `holdRow` without an open transaction | returned `true` and held nothing when the transaction had ended or the adapter has none | `TypeError`; turn adapter transactions on, or use `touchRow` to move `updatedAt` only |
 | `withTransaction` after an error that `work` caught | could resolve although the transaction was rolled back | rejects; let the error leave `work`, or make the risky call outside |
+| `withTransaction`, `transition` and `endLease` on a request whose transaction has ended, as in an after-commit callback | stored each write on its own | reject with a `TransactionEndedError`; use a new request |
 | `claimLease` on a row that another Postgres transaction holds | waited for that transaction | returns `false` at once; the next pass finds the row again |
 
 ```ts
@@ -49,5 +50,6 @@ await touchRow(req, "jobs", id, ["queued"]);
 **Fixed**
 
 - A logger that throws no longer ends the schedule of a worker.
-- `withTransaction` waits for the calls that joined its transaction before it commits or rolls back.
+- `withTransaction` waits for the calls that joined its transaction before it commits or rolls back. The packages that bundle it share this state, so a call of `payment` or `sms` beside a `withTransaction` of `payload-hooks` is part of the same transaction to the end.
+- `withTransaction` keeps the transaction ID on the request until the `COMMIT` or `ROLLBACK` has settled, as Payload does. After a `BEGIN` that failed, the next call on the request asks the database again.
 - `refusalStatus` answers 409 for a code that is only an inherited property name.

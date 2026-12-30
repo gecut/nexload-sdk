@@ -4,7 +4,7 @@ import toSnakeCase from "to-snake-case";
 
 import { openSession, withTransaction } from "./transaction.js";
 
-export { withTransaction } from "./transaction.js";
+export { TransactionEndedError, withTransaction } from "./transaction.js";
 
 type Condition = unknown;
 

@@ -8,9 +8,14 @@ const ENDED_ERROR = `${ERROR_PREFIX} the transaction of the request has already 
 
 /**
  * Runs `work` in the transaction of `req` and opens one when there is none. The call that opened the transaction waits
- * for the calls that joined it, then commits, and rolls back when `work` throws. Rejects when the data was not saved,
- * also when `work` caught the error that ended the transaction. A joined call also rejects when something else committed
- * the transaction before `work` finished.
+ * for the calls that joined it, then commits, and rolls back when `work` throws. It rejects when the data was not saved,
+ * also when `work` caught the error that ended the transaction.
+ *
+ * A joined call rejects when the transaction ended before its `work` finished. It does not wait for the one that opened
+ * the transaction, so it can resolve for data that this one rolls back later.
+ *
+ * Rejects at once, without running `work`, when the transaction of `req` has already ended, as in an after-commit
+ * callback that uses the request of the commit.
  *
  * Without adapter transactions it only runs `work`.
  */
@@ -22,26 +27,22 @@ export async function withTransaction<T>(
   const helper = await import("@nexload-sdk/payload-db");
   const { db } = req.payload;
 
-  // The helper opens, checks and commits the transaction. It does not check the transaction of a joined call.
-  return helper.withTransaction(req, async () => {
-    const id = await req.transactionID;
+  try {
+    // The helper opens, checks and commits the transaction. It does not check the transaction of a joined call.
+    return await helper.withTransaction(req, async () => {
+      const id = await req.transactionID;
+      const result = await work();
 
-    if (!id) {
-      return work();
-    }
+      // A nested operation that fails rolls the transaction back, also when `work` catches its error.
+      if (id && hasEnded(db, id)) {
+        throw new Error(ENDED_EARLY_ERROR);
+      }
 
-    if (hasEnded(db, id)) {
-      // The writes of `work` would run outside any transaction.
-      throw new Error(ENDED_ERROR);
-    }
-
-    const result = await work();
-
-    // A nested operation that fails rolls the transaction back, also when `work` catches its error.
-    if (hasEnded(db, id)) {
-      throw new Error(ENDED_EARLY_ERROR);
-    }
-
-    return result;
-  });
+      return result;
+    });
+  } catch (error) {
+    throw error instanceof helper.TransactionEndedError
+      ? new Error(ENDED_ERROR)
+      : error;
+  }
 }

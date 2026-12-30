@@ -23,7 +23,7 @@ The inventory is generated from the package source exports.
 | `transactionValue<T extends object>(req, key: AfterCommitKey, create: () => T): T \| undefined` | One object per key for as long as the transaction is open. |
 | `flushAfterCommit(payload, { timeoutMs }?): Promise<boolean>` | Waits for running callbacks, `10_000` ms by default. `false` when some still run at the deadline. |
 | `isAfterCommitInstalled(payload): boolean` | `true` from the moment that Payload creates its database adapter with the plugin in the config. |
-| `withTransaction<T>(req, work: () => Promise<T>): Promise<T>` | Saves the writes of `work` together, or rejects. |
+| `withTransaction<T>(req, work: () => Promise<T>): Promise<T>` | Saves the writes of `work` together. The call that opened the transaction rejects when they were not saved. |
 | `auditPlugin(options?: AuditPluginOptions): Plugin` | Attaches audit hooks at order `AUDIT_PLUGIN_ORDER`, which is `1000`. |
 | `logOperation(hookType)` | Deprecated; see the [migration guide](../guides/#migrate-from-logoperation). |
 
