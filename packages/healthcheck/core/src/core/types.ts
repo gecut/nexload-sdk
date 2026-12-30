@@ -230,7 +230,13 @@ export interface HealthRunOptions {
   /** @deprecated Select a profile and configure serializer detail options instead. */
   includeDiagnostics?: boolean
   includeStacks?: boolean
+  /** Time limit of each check and collector that has none of its own. */
   timeoutMs?: number
+  /**
+   * The longest time the whole run may take, retries included. Checks that are still pending are
+   * reported as `CHECK_TIMEOUT` and keep running for other callers.
+   */
+  budgetMs?: number
 }
 
 export interface HealthManager {

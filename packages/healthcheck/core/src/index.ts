@@ -7,6 +7,6 @@ export * from "./core/http.js";
 export * from "./core/manager.js";
 export * from "./core/runtime.js";
 export * from "./core/serializers.js";
-export * from "./core/timeout.js";
+export { createAbortSignal, sleep } from "./core/timeout.js";
 export type * from "./core/types.js";
 export * from "./http-check.js";

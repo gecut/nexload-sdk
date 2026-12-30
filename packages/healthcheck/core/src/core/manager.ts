@@ -1,22 +1,29 @@
+import type { FlightOutcome, FlightResult } from "./flight.js";
 import type {
   HealthCheckDefinition,
   HealthCheckResult,
+  HealthCheckRunResult,
   HealthDataProfile,
+  HealthErrorInfo,
   HealthManager,
   HealthManagerOptions,
   HealthMetric,
   HealthRunContext,
   HealthRunScope,
   HealthScope,
+  HealthStatus,
   MetricCollectionResult,
   MetricCollectorDefinition,
+  RetryPolicy,
   RuntimeAdapter
 } from "./types.js";
 
 import { aggregateStatus, summarizeChecks } from "./aggregate.js";
+import { assertDuration, assertRetries, assertRunOptions, MAX_TIMER_MS } from "./config.js";
 import { HEALTH_ERROR_CODES } from "./errors.js";
+import { createFlightPool } from "./flight.js";
 import { autoRuntimeAdapter } from "./runtime.js";
-import { createAbortSignal, sleep } from "./timeout.js";
+import { createTimeoutError, sleep } from "./timeout.js";
 
 const DEFAULT_TIMEOUT_MS = 1_000;
 const DEFAULT_CONCURRENCY = 8;
@@ -46,26 +53,67 @@ function asError (value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
 }
 
+function abortedError (reason: unknown): HealthErrorInfo {
+  const cause = asError(reason);
+
+  return {
+    code: HEALTH_ERROR_CODES.CHECK_ABORTED,
+    message: "Health check was aborted.",
+    causeName: cause.name,
+    causeMessage: cause.message,
+  };
+}
+
+function failure (outcome: Exclude<FlightOutcome<unknown>, { kind: "value" }>): HealthErrorInfo {
+  if (outcome.kind === "aborted") return abortedError(outcome.reason);
+
+  const timedOut = outcome.kind === "timeout";
+  const cause = timedOut ? createTimeoutError() : asError(outcome.error);
+
+  return {
+    code: timedOut ? HEALTH_ERROR_CODES.CHECK_TIMEOUT : HEALTH_ERROR_CODES.CHECK_THROWN,
+    message: timedOut ? "Health check timed out." : "Health check threw an error.",
+    causeName: cause.name,
+    causeMessage: cause.message,
+    stack: timedOut ? undefined : cause.stack,
+  };
+}
+
+/** A returned result is retried when its status is listed. A check that threw or timed out is always retried. */
 function shouldRetry (
-  status: string, retryOn: readonly string[] = ["unhealthy"]
+  outcome: FlightOutcome<HealthCheckRunResult>, retryOn: readonly HealthStatus[] = ["unhealthy"]
 ): boolean {
-  return retryOn.includes(status);
+  return outcome.kind === "value" ? retryOn.includes(outcome.value.status) : outcome.kind !== "aborted";
 }
 
 function retryDelay (
-  baseDelay: number, attempt: number, backoff: "none" | "linear" | "exponential" | undefined
+  { delayMs = 0, backoff, }: RetryPolicy, attempt: number
 ): number {
-  if (backoff === "exponential") {
-    return baseDelay * 2 ** Math.max(
-      0, attempt - 1
+  const factor = backoff === "exponential"
+    ? 2 ** (attempt - 1)
+    : backoff === "linear" ? attempt : 1;
+
+  // 0 times an endless factor is not a number.
+  return delayMs === 0
+    ? 0
+    : Math.min(
+      delayMs * factor, MAX_TIMER_MS
     );
-  }
+}
 
-  if (backoff === "linear") {
-    return baseDelay * attempt;
-  }
+function assertCheck (check: HealthCheckDefinition): void {
+  assertDuration(
+    `Check "${check.name}": timeoutMs`, check.timeoutMs
+  );
+  assertRetries(
+    `Check "${check.name}": retries`, check.retries
+  );
+}
 
-  return baseDelay;
+function assertCollector (collector: MetricCollectorDefinition): void {
+  assertDuration(
+    `Collector "${collector.name}": timeoutMs`, collector.timeoutMs
+  );
 }
 
 async function runLimited<T> (
@@ -101,15 +149,23 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
     : options.runtime;
   const defaults = options.defaults ?? {};
   const concurrency = defaults.concurrency ?? DEFAULT_CONCURRENCY;
+  // One pool per manager: a definition may be shared, but the service and the shutdown state are not.
+  const flights = createFlightPool(() => runtime.now());
   let shutdownState: { shuttingDown: boolean, reason?: string } = { shuttingDown: false, };
 
+  assertDuration(
+    "defaults.timeoutMs", defaults.timeoutMs
+  );
+
   for (const check of options.checks ?? []) {
+    assertCheck(check);
     checks.set(
       check.name, check
     );
   }
 
   for (const collector of options.collectors ?? []) {
+    assertCollector(collector);
     collectors.set(
       collector.name, collector
     );
@@ -117,6 +173,7 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
 
   const manager: HealthManager = {
     register (check) {
+      assertCheck(check);
       checks.set(
         check.name, check
       );
@@ -124,6 +181,7 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
       return manager;
     },
     registerCollector (collector) {
+      assertCollector(collector);
       collectors.set(
         collector.name, collector
       );
@@ -136,6 +194,8 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
     async run (
       scope, runOptions = {}
     ) {
+      assertRunOptions(runOptions);
+
       const observedAt = new Date().toISOString();
       const startedAt = runtime.now();
       const profile = runOptions.profile
@@ -164,117 +224,108 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
         result: (result) => result,
       });
 
-      async function runCheck (check: HealthCheckDefinition): Promise<HealthCheckResult> {
-        const timeoutMs = check.timeoutMs ?? runOptions.timeoutMs ?? defaults.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-        const maxAttempts = Math.max(
-          0, check.retries?.attempts ?? 0
-        ) + 1;
-        let lastResult: HealthCheckResult | undefined;
+      const key = `${scope}:${profile}`;
+      const { budgetMs, } = runOptions;
+      let budgetSpent = false;
 
-        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-          const attemptStartedAt = runtime.now();
-          const attemptObservedAt = new Date().toISOString();
-          const { signal, dispose, } = createAbortSignal(
-            timeoutMs, runOptions.signal
-          );
-          let timedOut = false;
+      const remainingMs = () => budgetSpent
+        ? 0
+        : budgetMs === undefined
+          ? Number.POSITIVE_INFINITY
+          : startedAt + budgetMs - runtime.now();
 
-          try {
-            const timeoutPromise = new Promise<never>((
-              _, reject
-            ) => {
-              signal.addEventListener(
-                "abort", () => {
-                  timedOut = signal.reason instanceof DOMException && signal.reason.name === "TimeoutError";
-                  reject(signal.reason);
-                }, { once: true, }
-              );
-            });
-            const runResult = await Promise.race([
-              Promise.resolve(check.run(makeContext(signal))),
-              timeoutPromise
-            ]);
-            const result: HealthCheckResult = {
-              name: check.name,
-              component: check.component,
-              scope,
-              status: runResult.status,
-              critical: isCritical(
-                check, scope
-              ),
-              observedAt: attemptObservedAt,
-              durationMs: runtime.now() - attemptStartedAt,
-              timedOut: false,
-              attempt,
-              metrics: runResult.metrics ?? {},
-              details: runResult.details,
-              error: runResult.error,
-              tags: check.tags,
-            };
+      async function join<T> (
+        owner: HealthCheckDefinition | MetricCollectorDefinition, start: (signal: AbortSignal) => Promise<T>
+      ): Promise<FlightResult<T>> {
+        const timeoutMs = owner.timeoutMs ?? runOptions.timeoutMs ?? defaults.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+        const waitMs = remainingMs();
+        const flight = await flights.join<T>({
+          owner,
+          key,
+          timeoutMs,
+          waitMs,
+          signal: runOptions.signal,
+          start,
+        });
 
-            lastResult = result;
+        budgetSpent ||= flight.waitOver && waitMs < timeoutMs;
 
-            if (attempt < maxAttempts && shouldRetry(
-              result.status, check.retries?.retryOn
-            )) {
-              await sleep(
-                retryDelay(
-                  check.retries?.delayMs ?? 0, attempt, check.retries?.backoff
-                ), runOptions.signal
-              );
-              continue;
-            }
+        return flight;
+      }
 
-            return result;
-          } catch (errorValue) {
-            const error = asError(errorValue);
-            const aborted = runOptions.signal?.aborted === true && !timedOut;
-            const includeStack = runOptions.includeStacks ?? defaults.includeStack ?? false;
-            lastResult = {
-              name: check.name,
-              component: check.component,
-              scope,
-              status: timedOut && defaults.unhealthyOnTimeout === false ? "degraded" : "unhealthy",
-              critical: isCritical(
-                check, scope
-              ),
-              observedAt: attemptObservedAt,
-              durationMs: runtime.now() - attemptStartedAt,
-              timedOut,
-              attempt,
-              metrics: {},
-              error: {
-                code: timedOut
-                  ? HEALTH_ERROR_CODES.CHECK_TIMEOUT
-                  : aborted
-                    ? HEALTH_ERROR_CODES.CHECK_ABORTED
-                    : HEALTH_ERROR_CODES.CHECK_THROWN,
-                message: timedOut
-                  ? "Health check timed out."
-                  : aborted
-                    ? "Health check was aborted."
-                    : "Health check threw an error.",
-                causeName: error.name,
-                causeMessage: error.message,
-                stack: includeStack ? error.stack : undefined,
-              },
-              tags: check.tags,
-            };
+      async function runAttempt (
+        check: HealthCheckDefinition, attempt: number
+      ): Promise<{ result: HealthCheckResult, retry: boolean }> {
+        const { outcome, ...flight } = await join<Required<Pick<HealthCheckRunResult, "metrics">> & HealthCheckRunResult>(
+          check, async (signal) => {
+            // Read here, so a check that returns nothing counts as a check that threw.
+            const { status, metrics, details, error, } = await check.run(makeContext(signal));
 
-            if (attempt < maxAttempts) {
-              await sleep(
-                retryDelay(
-                  check.retries?.delayMs ?? 0, attempt, check.retries?.backoff
-                ), runOptions.signal
-              );
-              continue;
-            }
-          } finally {
-            dispose();
+            return { status, metrics: metrics ?? {}, details, error, };
           }
+        );
+        const timedOut = outcome.kind === "timeout";
+        const base = {
+          name: check.name,
+          component: check.component,
+          scope,
+          critical: isCritical(
+            check, scope
+          ),
+          observedAt: flight.observedAt,
+          durationMs: runtime.now() - flight.startedAt,
+          timedOut,
+          attempt,
+          tags: check.tags,
+        };
+        const retry = shouldRetry(
+          outcome, check.retries?.retryOn
+        );
+
+        if (outcome.kind === "value") {
+          return { result: { ...base, ...outcome.value, }, retry, };
         }
 
-        return lastResult as HealthCheckResult;
+        const { stack, ...error } = failure(outcome);
+        const includeStack = runOptions.includeStacks ?? defaults.includeStack ?? false;
+
+        return {
+          result: {
+            ...base,
+            status: timedOut && defaults.unhealthyOnTimeout === false ? "degraded" : "unhealthy",
+            metrics: {},
+            error: includeStack ? { ...error, stack, } : error,
+          },
+          retry,
+        };
+      }
+
+      async function runCheck (check: HealthCheckDefinition): Promise<HealthCheckResult> {
+        const retries = check.retries ?? { attempts: 0, };
+
+        for (let attempt = 1; ; attempt += 1) {
+          const { result, retry, } = await runAttempt(
+            check, attempt
+          );
+          const delayMs = retryDelay(
+            retries, attempt
+          );
+
+          // `attempts` counts the attempts after the first one.
+          const again = retry && attempt <= retries.attempts;
+
+          if (!again || remainingMs() <= delayMs) return result;
+
+          try {
+            await sleep(
+              delayMs, runOptions.signal
+            );
+          } catch (reason) {
+            return { ...result, error: abortedError(reason), };
+          }
+
+          if (remainingMs() <= 0) return result;
+        }
       }
 
       await runLimited(
@@ -285,27 +336,30 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
 
       await runLimited(
         selectedCollectors, concurrency, async (collector) => {
-          const { signal, dispose, } = createAbortSignal(
-            collector.timeoutMs ?? defaults.timeoutMs ?? DEFAULT_TIMEOUT_MS, runOptions.signal
+          const { outcome, } = await join<MetricCollectionResult>(
+            collector, async (signal) => {
+              const collection = await collector.collect(makeContext(signal));
+
+              return { metrics: [...collection.metrics], resources: collection.resources, };
+            }
           );
 
-          try {
-            const collection: MetricCollectionResult = await collector.collect(makeContext(signal));
-            metrics.push(...collection.metrics);
+          if (outcome.kind === "value") {
+            metrics.push(...outcome.value.metrics);
             Object.assign(
-              resources, collection.resources ?? {}
+              resources, outcome.value.resources ?? {}
             );
-          } catch {
-            metrics.push({
-              name: `collector.${collector.name}.up`,
-              value: 0,
-              unit: "state",
-              type: "gauge",
-              labels: { collector: collector.name, },
-            });
-          } finally {
-            dispose();
+
+            return;
           }
+
+          metrics.push({
+            name: `collector.${collector.name}.up`,
+            value: 0,
+            unit: "state",
+            type: "gauge",
+            labels: { collector: collector.name, },
+          });
         }
       );
 
