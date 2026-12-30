@@ -168,6 +168,20 @@ test("without a limit in the files the process gives it", async (t) => {
   }
 });
 
+test("on Bun a process limit equal to the memory of the host is no limit", async (t) => {
+  stub(t, process, { memoryUsage: () => usage, constrainedMemory: () => 8 * GiB });
+  stub(t, os, { totalmem: () => 8 * GiB });
+  const root = await fixture(t, { "memory.current": GiB, "memory.max": "max" });
+
+  assert.equal((await read(root, { processLimit: true })).memory.limitBytes, 8 * GiB);
+
+  stub(t, globalThis, { Bun: { version: "1.4.5" } });
+  const { memory, isContainerLikely } = await read(root, { processLimit: true });
+  assert.equal(memory.limitBytes, null);
+  assert.equal(memory.source, "cgroup-v2");
+  assert.equal(isContainerLikely, null);
+});
+
 test("without a root option the process is asked by default", async (t) => {
   // The host is this small so that no limit in the files of this machine can be the lower one.
   stub(t, process, { memoryUsage: () => usage, constrainedMemory: () => 4096 });

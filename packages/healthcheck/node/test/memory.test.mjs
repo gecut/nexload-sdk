@@ -183,6 +183,15 @@ test("process and container collectors", async (t) => {
   assert.equal(report.resources.container.memory.workingSetBytes, 120 * MiB);
 });
 
+test("getCpu gives a difference when the earlier snapshot holds a zero", () => {
+  const adapter = nodeRuntimeAdapter();
+  const { userMicros } = adapter.getCpu();
+  const delta = adapter.getCpu({ userMicros, systemMicros: 0, availableParallelism: 1 });
+
+  assert.ok(userMicros > 0);
+  assert.ok(delta.userMicros < userMicros);
+});
+
 test("getCpu, uptime and runtime info", () => {
   const adapter = nodeRuntimeAdapter();
   const start = adapter.getCpu();

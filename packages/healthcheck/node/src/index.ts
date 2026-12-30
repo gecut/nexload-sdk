@@ -70,9 +70,8 @@ export function nodeRuntimeAdapter (options: ContainerResourceOptions = {}): Run
     }),
     getMemory: () => nodeMemory(options),
     getCpu (previous?: RuntimeCpuSnapshot): RuntimeCpuSnapshot {
-      const usage = process.cpuUsage(previous?.userMicros && previous.systemMicros
-        ? { user: previous.userMicros, system: previous.systemMicros, }
-        : undefined);
+      const { userMicros: user = null, systemMicros: system = null, } = previous ?? {};
+      const usage = process.cpuUsage(user === null || system === null ? undefined : { user, system, });
 
       return {
         userMicros: usage.user,

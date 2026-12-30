@@ -386,12 +386,20 @@ function withoutIdleLimit (memory: ContainerMemorySnapshot): ContainerMemorySnap
     : memory;
 }
 
+/** "No limit" reads as 0 or as a number far above the memory of the host. Bun gives the memory of the host itself. */
+function processLimitBytes (): number | null {
+  const limitBytes = process.constrainedMemory?.() ?? 0;
+  const hostBytes = os.totalmem();
+  const isLimit = limitBytes > 0 && ("Bun" in globalThis ? limitBytes < hostBytes : limitBytes <= hostBytes);
+
+  return isLimit ? limitBytes : null;
+}
+
 /** The files can describe another group than the one of this process, so its limit goes with its own usage. */
 function withProcessLimit (memory: ContainerMemorySnapshot): ContainerMemorySnapshot {
-  const limitBytes = process.constrainedMemory?.() ?? 0;
+  const limitBytes = processLimitBytes();
 
-  // "No limit" reads as 0 or as a number far above the memory of the host.
-  if (memory.limitBytes !== null || limitBytes <= 0 || limitBytes > os.totalmem()) return memory;
+  if (memory.limitBytes !== null || limitBytes === null) return memory;
 
   const workingSetBytes = process.memoryUsage().rss;
 
