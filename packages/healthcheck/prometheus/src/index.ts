@@ -107,27 +107,32 @@ function escapeQuoted (value: string): string {
   );
 }
 
+/** A later label replaces an earlier one. An unset one replaces nothing, and an empty one removes it. */
 function labelText (
-  input: Record<string, string | undefined>, allowed: ReadonlySet<string>
+  { labels: common, allowedLabels, }: Exposition, own: Record<string, string | null | undefined> = {}
 ): string {
   const written = new Map<string, string>();
 
   for (const [
     name,
     value
-  ] of Object.entries(input)) {
-    if (value && allowed.has(name)) {
-      written.set(
-        labelName(name), value
-      );
-    }
+  ] of [
+    ...Object.entries(common),
+    ...Object.entries(own)
+  ]) {
+    if (value === undefined || value === null || !allowedLabels.has(name)) continue;
+
+    // Untyped callers also pass numbers, and one of them must not stop the page.
+    written.set(
+      labelName(name), String(value)
+    );
   }
 
-  if (written.size === 0) return "";
-
-  const sorted = [...written].sort((
+  const sorted = [...written].filter(([, value]) => value !== "").sort((
     [a], [b]
   ) => a.localeCompare(b));
+
+  if (sorted.length === 0) return "";
 
   return `{${sorted.map(([
     name,
@@ -146,7 +151,7 @@ function addMetric (
     metric.name, exposition.prefix
   );
   const labels = labelText(
-    { ...exposition.labels, ...metric.labels, }, exposition.allowedLabels
+    exposition, metric.labels
   );
   let family = exposition.families.get(name);
 
@@ -235,9 +240,15 @@ function collect (
   }
 
   if (exposition.dropped > 0) {
+    const name = "health.export.dropped_samples";
+
+    // A collector metric of this name would hide the count.
+    exposition.families.delete(metricName(
+      name, exposition.prefix
+    ));
     addMetric(
       exposition, {
-        name: "health.export.dropped_samples",
+        name,
         description: "Samples left out because another one has the same name and labels.",
         type: "gauge",
         value: exposition.dropped,

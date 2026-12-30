@@ -166,6 +166,39 @@ test("samples that become equal are written once and counted", () => {
   ]);
 });
 
+test("a collector metric cannot hide the number of dropped samples", () => {
+  const text = toPrometheusText(report({
+    metrics: [
+      { name: "health.export.dropped_samples", value: 0, type: "gauge" },
+      { name: "queue.depth", value: 3, type: "gauge" },
+      { name: "queue.depth", value: 4, type: "gauge" }
+    ]
+  }));
+
+  assert.deepEqual(lines(text).filter((line) => /dropped_samples/.test(line)), [
+    "# TYPE nexload_health_export_dropped_samples gauge",
+    `nexload_health_export_dropped_samples{${BASE}} 1`
+  ]);
+});
+
+test("a default component stays on a check without one", () => {
+  const text = toPrometheusText(report({ checks: [check("db", "ok", 2, "postgres"), check("mail", "ok", 3)] }), {
+    defaultLabels: { component: "api" }
+  });
+
+  assert.ok(lines(text).includes("nexload_health_check_duration_milliseconds{check=\"db\",component=\"postgres\",scope=\"all\",service=\"w\"} 2"), text);
+  assert.ok(lines(text).includes("nexload_health_check_duration_milliseconds{check=\"mail\",component=\"api\",scope=\"all\",service=\"w\"} 3"), text);
+});
+
+test("a label value that is not text does not stop the page", () => {
+  assert.deepEqual(exported([{ name: "queue", value: 1, type: "gauge", labels: { shard: 0, component: null } }], {
+    allowedLabels: ["shard"]
+  }), [
+    "# TYPE nexload_queue gauge",
+    `nexload_queue{${BASE},shard="0"} 1`
+  ]);
+});
+
 test("a prefix is a valid name", () => {
   const first = (prefix, metrics = []) => lines(toPrometheusText(report({ metrics }), { prefix }));
 
