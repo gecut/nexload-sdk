@@ -107,6 +107,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      PAYLOAD_DB_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_FIELDS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_HOOKS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_REVALIDATE_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
@@ -148,8 +149,8 @@ jobs:
           node scripts/ci/set-payload-version.mjs ${{ matrix.payload }}
           pnpm install --no-frozen-lockfile
 
-      # Only payment, sms and payload-revalidate run all their cases on both databases. payload-operations and
-      # payload-preset have no Postgres suite, and the other packages have a smaller one than on SQLite.
+      # Only payload-db, payment, sms and payload-revalidate run all their cases on both databases. payload-operations
+      # and payload-preset have no Postgres suite, and the other packages have a smaller one than on SQLite.
       - name: Test on SQLite and Postgres
         run: pnpm exec turbo run test:sqlite test:integration test:postgres --filter='!./apps/*' --concurrency=1
 
