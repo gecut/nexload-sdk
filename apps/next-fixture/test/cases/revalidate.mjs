@@ -38,6 +38,9 @@ function connect(web) {
   };
 }
 
+/** Asks a server that plays the CMS to send the targets with the sender file of the app. */
+const save = (cmsApp, targets) => cmsApp.get("/api/changed", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(targets) });
+
 export async function run(t) {
   const cms = await startCms();
 
@@ -65,7 +68,7 @@ export async function run(t) {
     assert.equal(await value("/items/a"), "missing");
   });
 
-  await t.test("a plain tag shows the old value once and then the new one", async () => {
+  await t.test("a plain tag shows the old value first, and one read of the CMS brings the new one", async () => {
     cms.state.items.b = 100;
     assert.equal(await value("/items/b"), "price=100");
     assert.equal(await value("/items"), "items=b");
@@ -75,9 +78,15 @@ export async function run(t) {
     await send({ tags: ["items", "item:b"] });
 
     for (const [path, before, after] of [["/items/b", "price=100", "price=200"], ["/items", "items=b", "items=b,late"]]) {
+      const reads = cms.calls.get(path);
+
       assert.equal(await value(path), before);
+
+      // The old value stays until the new one is stored, so a visitor who comes before that sees it too.
+      await until(async () => cms.calls.get(path), (count) => count > reads);
       await until(() => value(path), (text) => text === after);
       assert.equal(await value(path), after);
+      assert.equal(cms.calls.get(path), reads + 1);
     }
   });
 
@@ -145,9 +154,35 @@ export async function run(t) {
     }
   });
 
-  await t.test("the receiver recipe is the file of the app", async () => {
-    const file = "app/api/revalidate/route.ts";
+  await t.test("the sender file, which the build loaded without its values, sends on a server that has them", async () => {
+    const sender = await startWeb({ WEB_REVALIDATION_SECRET: SECRET, WEB_URL: web.url });
 
-    assert.equal(await readFile(new URL(file, app), "utf8"), readRecipe("packages/payload-revalidate/README.md", file));
+    try {
+      cms.state.items.e = 100;
+      assert.equal(await value("/items/e"), "price=100");
+      delete cms.state.items.e;
+
+      assert.equal((await save(sender, { expire: ["item:e"] })).status, 200);
+      assert.equal(await value("/items/e"), "missing");
+    } finally {
+      await sender.stop();
+    }
   });
+
+  await t.test("the sender file throws on a server without the secret", async () => {
+    const sender = await startWeb({ WEB_URL: web.url });
+
+    try {
+      assert.equal((await save(sender, { expire: ["item:e"] })).status, 500);
+      await until(async () => sender.log(), (text) => text.includes("WEB_REVALIDATION_SECRET is required"));
+    } finally {
+      await sender.stop();
+    }
+  });
+
+  for (const file of ["app/api/revalidate/route.ts", "lib/revalidator.ts"]) {
+    await t.test(`${file} is the recipe`, async () => {
+      assert.equal(await readFile(new URL(file, app), "utf8"), readRecipe("packages/payload-revalidate/README.md", file));
+    });
+  }
 }
