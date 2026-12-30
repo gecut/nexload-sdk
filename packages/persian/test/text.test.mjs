@@ -25,7 +25,7 @@ test("normalizePersianText", () => {
   assert.equal(normalizePersianText("12", { digits: "persian" }), "۱۲");
 });
 test("toSearchKey", () =>
-  assert.equal(toSearchKey("  مـی‌روم ABC ۱۲ "), "مـی روم abc 12"));
+  assert.equal(toSearchKey("  مـی‌روم ABC ۱۲ "), "می روم abc 12"));
 test("slugify equals legacy formatSlug", () => {
   assert.equal(slugify("  كِتاب_جدید 😀 ۱۲ "), "کتاب-جدید-12");
   assert.equal(slugify("Hello  World!!"), "Hello-World");

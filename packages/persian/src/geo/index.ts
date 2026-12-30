@@ -57,15 +57,28 @@ export type Province = { code: ProvinceCode; nameFa: string; nameEn: string };
 export const PROVINCE_CODES: readonly ProvinceCode[] = IRAN_PROVINCES.map(
   (p) => p.code,
 );
+let provinceLookup: ReadonlyMap<string, Province> | undefined;
+
+/** Built on the first lookup, not at import. It holds two entries per province. */
+function getProvinceLookup(): ReadonlyMap<string, Province> {
+  provinceLookup ??= new Map<string, Province>(
+    IRAN_PROVINCES.flatMap((p) => [
+      [p.code, p] as const,
+      [toSearchKey(p.nameFa), p] as const,
+    ]),
+  );
+
+  return provinceLookup;
+}
+
+/**
+ * Finds a province by its code or its Persian name. The input is compared as a
+ * search key, so everyday spellings such as `اذربایجان شرقی` match.
+ */
 export function findProvince(
   input: string | number | null | undefined,
 ): Province | null {
   if (typeof input !== "string" || !input) return null;
-  const key = toSearchKey(input);
 
-  return (
-    IRAN_PROVINCES.find(
-      (p) => p.code === key || toSearchKey(p.nameFa) === key,
-    ) ?? null
-  );
+  return getProvinceLookup().get(toSearchKey(input)) ?? null;
 }

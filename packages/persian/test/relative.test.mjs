@@ -40,6 +40,33 @@ test("provinces", () => {
   assert.equal(findProvince("tehran")?.nameFa, "تهران");
   assert.equal(findProvince(" آذربايجان  شرقي ")?.code, "east-azerbaijan");
   assert.equal(findProvince("Atlantis"), null);
+  assert.equal(findProvince("اذربایجان شرقی")?.code, "east-azerbaijan");
+  assert.equal(findProvince("constructor"), null);
+  for (const province of IRAN_PROVINCES) {
+    assert.equal(findProvince(province.nameFa), province);
+    assert.equal(findProvince(province.code), province);
+  }
+});
+test("a lookup normalizes only its input", () => {
+  const original = String.prototype.normalize;
+  const last = IRAN_PROVINCES.at(-1);
+  let calls = 0;
+
+  findProvince("tehran");
+  String.prototype.normalize = function (...args) {
+    calls += 1;
+
+    return original.apply(this, args);
+  };
+  try {
+    assert.equal(findProvince(last.nameFa), last);
+    assert.equal(calls, 1);
+    calls = 0;
+    assert.equal(findProvince("Atlantis"), null);
+    assert.equal(calls, 1);
+  } finally {
+    String.prototype.normalize = original;
+  }
 });
 
 test("relative minute starts at one", () => { for (const seconds of [45, 59]) { assert.equal(formatRelativeTime(new Date(now - seconds * 1000), { now }), "۱ دقیقه پیش"); assert.equal(formatRelativeTime(new Date(+now + seconds * 1000), { now }), "۱ دقیقه دیگر"); } });
