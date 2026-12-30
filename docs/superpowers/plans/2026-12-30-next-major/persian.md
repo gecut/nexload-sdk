@@ -66,7 +66,7 @@ No finding is deferred. Two test gaps that name persian code belong to other uni
 | Export | Change |
 | --- | --- |
 | `./digits` `normalizeNumberText(input: string \| number \| null \| undefined): string \| null` | New. ASCII text `-?\d+(\.\d+)?`, or `null` |
-| `./digits` `parseNumber(input)` | Same signature. Refuses misplaced separators; accepts `،`, `−`, `–` and invisible marks |
+| `./digits` `parseNumber(input)` | Same signature. Refuses misplaced separators, and a tab or a line break between digits; accepts `،`, `−`, `–` and invisible marks |
 | `./digits` `NumberFormatOptions` | New optional `minimumIntegerDigits?: number` (1 to 21) |
 | `./digits` `formatNumber(value, options?)` | Negative Persian output starts with U+200E U+2212; a zero has no sign. A string that `parseNumber` refuses throws `RangeError`, as before |
 | `./money` `parseMoney(input, unit)` | Same signature, rules of `parseNumber` |
@@ -77,6 +77,7 @@ No finding is deferred. Two test gaps that name persian code belong to other uni
 
 What `payload-fields` has to do:
 
+- Refuse money text that `parseNumber` refuses, in `normalizeMoneyValue` of `src/plugin.ts`. Today it hands the original text back, Payload runs `parseFloat` on it before the field hooks, and `parseFloat` stops at the first separator: `"1234,567"` is stored as 1234, `"125,5"` as 125, `"1,2,3"` as 1, without an error. This must land in the same release as Task 1. Return `parseNumber(trimmed) ?? NaN`, never the raw text: the `beforeValidate` hook of the money field refuses `NaN` with its own message, and a fraction such as `"1,234.5"` stays a number that validation refuses (today it becomes 1). Test it through a real Payload `create` and `update` for a collection and a global, not only through the hook.
 - Use `normalizeNumberText` in `parseMoneyToMinorUnits`. Its own normalizer cannot read the sign that `formatNumber` now writes, so an Admin money field with `allowNegative` and without a `locale` refuses its own text on blur.
 - Do not alert on `null` while somebody types: `"125,"` and `"125,0"` are unfinished, not wrong (`correctedFix` of fields-04).
 - `min` and `max` of `jalaliDateField` as Jalali text such as `"1404/01/01"` now throw `Invalid Jalali date bounds.`; before, they were read as the Gregorian year 1404.
@@ -154,7 +155,7 @@ function lengthPenalty(parse, unit) {
 
   - Move `stripInvisible` unchanged to `shared/invisible.ts`; `text/index.ts` keeps `export { stripInvisible } from "../shared/invisible.js"` and imports it for its own use.
   - `normalizeNumberText`: strip invisible marks, convert digits, trim. Read an optional sign (`-`, U+2212, U+2013; written as `-`) and whitespace after it. Then one loop over the characters, without a regular expression over the whole text. State: digits in the current run, whether a separator was seen, whether the point was seen.
-    - A separator is `٬`, `,`, `،` or one whitespace character; different separators may mix. The first group has 1 to 3 digits and does not start with `0`; every later group has exactly 3. No separator after the point.
+    - A separator is `٬`, `,`, `،` or one space character (Unicode `Zs`); a tab or a line break is none, because it separates two numbers. Different separators may mix. The first group has 1 to 3 digits and does not start with `0`; every later group has exactly 3. No separator after the point.
     - The point is `.` or `٫`, at most once, with a digit on both sides; the last group before it is complete.
     - Any other character returns `null` at once.
   - `parseNumber` is `Number(normalizeNumberText(input))` with today's limit of `Number.MAX_SAFE_INTEGER`.
@@ -362,7 +363,7 @@ test("landline accepts the written forms that a mobile accepts", () => {
 - [ ] **Step 1: Add the playground test** in `persian-lab.test.mjs`: `evaluate("۱۲۵،۰۰۰", "IRR")` is `"۱۲۵٬۰۰۰ ریال"`; `evaluate("125,5", "IRR")` is `"Enter a whole number of rials."`; `evaluate("1404/07/02", "jalali")` is the ISO hint. `playgrounds/persian.ts` needs no change.
 - [ ] **Step 2: Write the documents.** README, guides page and skill reference state the same facts:
 
-  - Number text: the accepted separators, signs and marks; groups of three; `"125,5"`, `"0,125"` and an unfinished group are `null`; `"1,250"` is always 1250. An input that parses on each key shows no error for `null` until the field loses focus. `normalizeNumberText` for code that must not go through a float.
+  - Number text: the accepted separators, signs and marks; a tab or a line break between digits gives `null`; groups of three; `"125,5"`, `"0,125"` and an unfinished group are `null`; `"1,250"` is always 1250. An input that parses on each key shows no error for `null` until the field loses focus. `normalizeNumberText` for code that must not go through a float.
   - `formatNumber`: the sign of Persian output, `minimumIntegerDigits`, and `digits: "latin"` for text that a machine reads. `formatMoney` returns `null` on a display overflow.
   - `toValidDate`: ISO text only; for other text the caller parses and passes a `Date`.
   - `formatRelativeTime`: without `now` it reads the clock. A Server Component under Cache Components passes `now` from a cached or request-time value, or renders the label in a Client Component; otherwise `next build` stops with an unstable value error. Put this in the README caveats, the optimization page and the skill. `examples/persian.ts` passes `now`.
@@ -376,7 +377,7 @@ test("landline accepts the written forms that a mobile accepts", () => {
 
 | File | Before | After |
 | --- | --- | --- |
-| number-text | `parseNumber("125,5")` 1255; `"1,2,3"` 123; `"12,34"` 1234; `"0,125"` 125; `"1  234"` 1234; `"1,"` 1; `parseMoney` alike; `formatNumber("125,5")` returns text | `null`; `formatNumber` throws `RangeError` |
+| number-text | `parseNumber("125,5")` 1255; `"1,2,3"` 123; `"12,34"` 1234; `"0,125"` 125; `"1  234"` 1234; `"125\n300"` 125300; `"1,"` 1; `parseMoney` alike; `formatNumber("125,5")` returns text | `null`; `formatNumber` throws `RangeError` |
 | number-text | `parseNumber("۱۲۵،۰۰۰")` and `parseNumber("−5")` `null` | 125000 and -5; time grows linearly with the length |
 | number-output | `formatNumber(-5)` `-۵`; `formatNumber(-0.4, { fractionDigits: 0 })` `-۰` | U+200E U+2212 `۵`; `۰`. Latin output keeps `-` |
 | number-output | `formatMoney` throws on a display overflow or an unknown `displayUnit` | `null` |
