@@ -241,3 +241,88 @@ test("the fetch adapter leaves out a mode that fetch refuses", async () => {
   assert.equal("mode" in sent, false);
   assert.ok(new Request("https://cms.example.com/api/posts", sent));
 });
+
+const clients = {
+  createCMSClient: (url, options) => createCMSClient({ operations, payload: { ...options, baseURL: url } }).operations,
+  createOperationsClient: (url, options) => createOperationsClient({ ...options, baseURL: url, operations }),
+};
+
+for (const [name, create] of Object.entries(clients)) {
+  test(`${name} refuses a base URL that fetch refuses and quotes, without its password`, () => {
+    for (const url of [
+      "https://user:PASSWORD@cms.example.com/api",
+      "https://PASSWORD@cms.example.com/api",
+      "https://:PASSWORD@cms.example.com/api",
+      "//user:PASSWORD@cms.example.com/api",
+      "https://user:PASS/WORD@cms.example.com/api",
+    ]) {
+      assert.throws(
+        () => create(url, { fetch: noContent }),
+        (error) => {
+          assert.ok(error instanceof TypeError);
+          assert.equal(error.message, "Payload baseURL must be a valid URL without a username and password.");
+          assert.equal(error.cause, undefined);
+
+          return true;
+        },
+        url
+      );
+    }
+
+    // A browser resolves a path against its page.
+    for (const url of [baseURL, "http://localhost:3000", "/api", "/api/@tenant", "api"]) {
+      assert.doesNotThrow(() => create(url, { fetch: noContent }), url);
+    }
+  });
+}
+
+const secret = "PASSWORD\nend";
+const invalidHeaders = [
+  ["a plain object", { Accept: "*/*", "X-Token": secret }],
+  ["an entry list", [["Accept", "*/*"], ["X-Token", secret]]],
+];
+
+/** Fails unless `error` names the header, and neither it nor a cause has the value. */
+function namesHeaderOnly(error) {
+  assert.ok(error instanceof TypeError);
+  assert.equal(error.message, "The value of the request header \"X-Token\" is not valid.");
+  assert.equal(error.cause, undefined);
+  assert.doesNotMatch(error.stack, /PASSWORD/);
+
+  return true;
+}
+
+for (const [form, headers] of invalidHeaders) {
+  test(`a header value that is not valid fails the call without the value: ${form}`, async () => {
+    for (const create of Object.values(clients)) {
+      await assert.rejects(create(baseURL, { baseInit: { headers }, fetch: noContent }).ping(), namesHeaderOnly);
+      await assert.rejects(create(baseURL, { fetch: noContent }).ping(undefined, { headers }), namesHeaderOnly);
+    }
+
+    await assert.rejects(async () => findInit({ headers }), namesHeaderOnly);
+    await assert.rejects(async () => findInit({}, { headers }), namesHeaderOnly);
+  });
+}
+
+test("other headers that are not valid fail the call without their text", async () => {
+  const cases = [
+    // The two sides are swapped, so the name has the secret.
+    [[[secret, "X-Token"]], "A request header has a name that is not valid."],
+    // A character that no header can hold.
+    [{ "X-Token": "PASSWORD\u200b" }, "The value of the request header \"X-Token\" is not valid."],
+    [[["X-Token", "PASSWORD", "more"]], "The request headers are not valid."],
+    ["PASSWORD", "The request headers are not valid."],
+  ];
+
+  for (const [headers, message] of cases) {
+    const client = createOperationsClient({ baseInit: { headers }, baseURL, fetch: noContent, operations });
+
+    await assert.rejects(client.ping(), (error) => {
+      assert.equal(error.name, "TypeError");
+      assert.equal(error.message, message);
+      assert.equal(error.cause, undefined);
+
+      return true;
+    });
+  }
+});
