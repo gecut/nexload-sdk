@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 
 import { gregorianToJalali, toJalali } from "@nexload-sdk/persian/date";
-import { DayPicker } from "react-day-picker/persian";
+import { DayPicker } from "@daypicker/persian";
 
 import { messages } from "../dist/i18n/messages.js";
 import { UNREADABLE_ENTRY } from "../dist/index.js";

@@ -74,3 +74,10 @@ test("payload-fields accepts only the payload-schema of its own major", () => {
 
   assert.equal(peerDependencies["@nexload-sdk/payload-schema"], "workspace:^");
 });
+
+test("payload-fields pins both packages of the calendar to one exact version", () => {
+  const { dependencies } = packages.find(({ name }) => name === "@nexload-sdk/payload-fields");
+
+  assert.match(dependencies["react-day-picker"], /^\d+\.\d+\.\d+$/u);
+  assert.equal(dependencies["@daypicker/persian"], dependencies["react-day-picker"]);
+});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { gregorianToJalali } from "@nexload-sdk/persian/date";
-import { getDateLib } from "react-day-picker/persian";
+import { getDateLib } from "@daypicker/persian";
 
 import {
   jalaliDateField,
