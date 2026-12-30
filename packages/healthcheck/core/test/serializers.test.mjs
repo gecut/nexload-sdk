@@ -85,11 +85,48 @@ test("credentials are removed when the end of the password is not clear", () => 
 
 test("the text around a URL stays", () => {
   assert.equal(target("cannot reach postgres://user:pass@db/x now"), "cannot reach postgres://db/x now");
-  assert.equal(target("https://h.test/a?token=1 failed\nhttps://h.test/b"), "https://h.test/a failed\nhttps://h.test/b");
+  assert.equal(target("see https://h.test/a?token=1 failed\nhttps://h.test/b"), "see https://h.test/a failed\nhttps://h.test/b");
   assert.equal(target("(see \"https://h.test/a\")"), "(see \"https://h.test/a\")");
-  assert.equal(target("https://h.test is down, mail ops@h.test"), "https://h.test is down, mail ops@h.test");
+  assert.equal(target("see https://h.test is down, mail ops@h.test"), "see https://h.test is down, mail ops@h.test");
+  assert.equal(target("https://h.test is down"), "https://h.test is down");
   assert.equal(target("cannot reach https://h.test/a now", "full"), "cannot reach [redacted-url] now");
   assert.equal(target("https://h.test/@scope/pkg"), "https://h.test/@scope/pkg");
+});
+
+test("a value that starts with a URL is one URL, also with a space in it", () => {
+  const texts = {
+    "https://h.test/my file?token=abc": ["https://h.test/my file", "https://h.test"],
+    "https://h.test/my file#token=abc": ["https://h.test/my file", "https://h.test"],
+    "https://h.test/cb?password=correct horse": ["https://h.test/cb", "https://h.test"],
+    "https://h.test/cb?next=https://b.test/&password=correct horse": ["https://h.test/cb", "https://h.test"],
+    "https://h.test/cb?password=correct horse\nhttps://b.test/": ["https://h.test/cb", "https://h.test"],
+    "postgres://db/x?password=my pass": ["postgres://db/x", "postgres://db"],
+    "postgres://a:1,b:2/x?password=my pass": ["postgres://a:1,b:2/x", "postgres://a:1,b:2"],
+    "jdbc:postgresql://db/x?password=my pass": ["jdbc:postgresql://db/x", "jdbc:postgresql://db", "jdbc:[redacted-url]"],
+    " https://h.test/my file?token=abc": [" https://h.test/my file", " https://h.test", " [redacted-url]"],
+    "https://my token@h.test/a": ["[redacted-url]", "[redacted-url]"],
+    "https://h.test/my file?mail=a@b.test": ["[redacted-url]", "[redacted-url]"],
+  };
+
+  for (const [text, [query, origin, full = "[redacted-url]"]] of Object.entries(texts)) {
+    assert.deepEqual([target(text), target(text, "origin"), target(text, "full")], [query, origin, full], text);
+  }
+});
+
+test("parameters after a semicolon are removed", () => {
+  const texts = {
+    "jdbc:sqlserver://h:1433;user=sa;password=x": ["jdbc:sqlserver://h:1433", "jdbc:sqlserver://h:1433"],
+    "jdbc:sqlserver://h:1433;encrypt;User Id=sa;password=my pass": ["jdbc:sqlserver://h:1433;encrypt", "jdbc:sqlserver://h:1433"],
+    "jdbc:sqlserver://h;user=sa;password=p@ss": ["jdbc:[redacted-url]", "jdbc:[redacted-url]"],
+    "cannot reach jdbc:sqlserver://h;password=x now": ["cannot reach jdbc:sqlserver://h now", "cannot reach jdbc:sqlserver://h now"],
+    "https://h.test/a;session=abc/b": ["https://h.test/a", "https://h.test"],
+    "https://h.test/a;b/c": ["https://h.test/a;b/c", "https://h.test"],
+    "postgres://us;er@db/x": ["[redacted-url]", "[redacted-url]"],
+  };
+
+  for (const [text, [query, origin]] of Object.entries(texts)) {
+    assert.deepEqual([target(text), target(text, "origin")], [query, origin], text);
+  }
 });
 
 test("origin, full and none", () => {
@@ -109,7 +146,7 @@ test("text that is no URL stays", () => {
 });
 
 test("long text is cleaned in linear time", () => {
-  const texts = ["a".repeat(500_000), `${"a".repeat(500_000)}!://`, `a://${":".repeat(500_000)}`, "a://b ".repeat(80_000)];
+  const texts = ["a".repeat(500_000), `${"a".repeat(500_000)}!://`, `a://${":".repeat(500_000)}`, "a://b ".repeat(80_000), "see a://b ".repeat(50_000), `a://${";b".repeat(200_000)}`];
   const start = performance.now();
 
   for (const text of texts) assert.equal(target(text), text);
@@ -172,6 +209,18 @@ test("ordinary values survive", () => {
 
 test("a URL used as a name loses its credentials", () => {
   assert.deepEqual(details({ "redis://:pass@cache:6379": "up" }), { "redis://cache:6379": "up" });
+});
+
+test("names that become the same keep their entries", () => {
+  assert.deepEqual(
+    details({ "https://a.test/": "up", "https://b.test/": "down" }, { redaction: { redactUrls: "full" } }),
+    { "[redacted-url]": "up", "[redacted-url] (2)": "down" }
+  );
+  assert.deepEqual(
+    details({ "https://a.test/x?id=1": 1, "https://a.test/x (2)": 2, "https://a.test/x?id=2": 3, "https://a.test/x?id=3": 4 }),
+    { "https://a.test/x": 1, "https://a.test/x (2)": 2, "https://a.test/x (3)": 3, "https://a.test/x (4)": 4 }
+  );
+  assert.deepEqual(details({ map: new Map([[1, "a"], ["1", "b"]]) }), { map: { 1: "a", "1 (2)": "b" } });
 });
 
 test("cycles and throwing getters give a report", () => {
@@ -266,6 +315,24 @@ test("errors, stacks and resources", () => {
   });
   assert.deepEqual(read({ redaction, redact: false }).checks[0].error, error);
   assert.equal(read({ redact: false }).checks[0].error.message, "Health check failed.");
+});
+
+test("the frames of a stack keep file and line", () => {
+  const frames = [
+    "Error: no",
+    "    at A (file:///app/node_modules/.pnpm/@nexload-sdk+healthcheck@3.0.0/node_modules/@nexload-sdk/healthcheck/dist/index.js:10:5)",
+    "    at async file:///C:/app/node_modules/@scope/a.js:3:4",
+    "    at B (webpack-internal:///(rsc)/./node_modules/.pnpm/@scope+a@1.0.0/node_modules/@scope/a.js:3:4)",
+    "    at C (/app/node_modules/.pnpm/@scope+a@1.0.0/a.js:3:4)",
+    "    at node:internal/process/task_queues:105:5",
+  ].join("\n");
+  const read = (stack) => toHealthJson(report({ error: { code: "FAILED", message: "no", stack } }), {
+    redaction: { includeStack: true },
+  }).checks[0].error.stack;
+
+  assert.equal(read(frames), frames);
+  assert.equal(read("at file:///app/a.js,redis://:pass@cache"), "at [redacted-url]");
+  assert.equal(read("at file://user:pa/ss@h/a.js"), "at [redacted-url]");
 });
 
 test("metrics that JSON does not know give a report", () => {

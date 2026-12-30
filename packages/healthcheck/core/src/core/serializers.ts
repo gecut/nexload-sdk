@@ -17,6 +17,12 @@ const DEFAULT_REDACTION: RedactionPolicy = {
 const SECRET_KEY_PATTERN = /token|secret|password|authorization|cookie|api[_-]?key|connection[_-]?string|database[_-]?ur[il]/i;
 /** Case matters here: `recordsNumber` is not a DSN. */
 const DSN_KEY_PATTERN = /[Dd]sn|DSN/;
+/** A value that starts with a URL is one URL up to its end, because a path or query can hold an unescaped space. */
+const STARTS_WITH_URL_PATTERN = /^\s*[\w+.:-]*:\/\//;
+/** The path of a stack frame. It has no host, so an "@" in it is a package scope or version, not the end of a password. */
+const FILE_PATH_PATTERN = /^(?:file|webpack-internal):\/\/\/(?!.*:\/\/)/s;
+/** The query, the hash, or parameters as in `jdbc:sqlserver://host;user=name`, with all that follows. */
+const PARAMETERS_PATTERN = /(?:[#?]|;[^;=]*=).*$/s;
 const REDACTED_URL = "[redacted-url]";
 const UNSERIALIZABLE = "[unserializable]";
 const MAX_DEPTH = 64;
@@ -55,21 +61,28 @@ function redactUrl (
     )
   );
 
-  // A password can hold "/", "?", "#" or a space unescaped. Then nobody can tell where the host starts.
-  if (/\s/.test(beforeLastAt) || (tail.includes("@") && /[:@]/.test(beforeLastAt))) {
+  // A password can hold "/", "?", "#", ";" or a space unescaped. Then nobody can tell where the host starts.
+  if (!FILE_PATH_PATTERN.test(url) && (
+    /[\s;]/.test(beforeLastAt) || (tail.includes("@") && /[:@]/.test(beforeLastAt))
+  )) {
     return REDACTED_URL;
   }
 
-  const origin = url.slice(
-    0, schemeEnd
-  ) + authority.slice(authority.lastIndexOf("@") + 1);
+  const host = authority.slice(authority.lastIndexOf("@") + 1);
+  const visible = mode === "origin"
+    ? host.replace(
+      /;.*$/s, ""
+    )
+    : (host + tail).replace(
+      PARAMETERS_PATTERN, ""
+    );
 
-  return mode === "origin" ? origin : origin + tail.replace(
-    /[#?].*$/s, ""
-  );
+  return url.slice(
+    0, schemeEnd
+  ) + visible;
 }
 
-/** The length of the URL whose text after `://` starts here. It ends at a space, but not at one inside a name or password. */
+/** The length of a URL inside a sentence, whose text after `://` starts here. It ends at a space, but not at one inside a name or password. */
 function urlLength (text: string): number {
   const [authority] = splitAuthority(text);
   const space = authority.search(/\s/);
@@ -89,6 +102,7 @@ function redactText (
 ): string {
   if (mode === "none") return text;
 
+  const isOneUrl = STARTS_WITH_URL_PATTERN.test(text);
   let result = "";
   let rest = text;
 
@@ -97,7 +111,7 @@ function redactText (
 
     while (start > 0 && /[\w+.-]/.test(rest.charAt(start - 1))) start -= 1;
 
-    const end = separator + 3 + urlLength(rest.slice(separator + 3));
+    const end = isOneUrl ? rest.length : separator + 3 + urlLength(rest.slice(separator + 3));
 
     result += rest.slice(
       0, start
@@ -116,10 +130,35 @@ function isSecretKey (key: string): boolean {
   return SECRET_KEY_PATTERN.test(key) || DSN_KEY_PATTERN.test(key);
 }
 
+/** Redaction can give two names the same text. The later one gets a number, so no entry is lost. */
+function createNamer (): (name: string) => string {
+  const used = new Map<string, number>();
+
+  return (name) => {
+    let count = (used.get(name) ?? 0) + 1;
+    let unique = count === 1 ? name : `${name} (${count})`;
+
+    while (used.has(unique)) {
+      count += 1;
+      unique = `${name} (${count})`;
+    }
+
+    used.set(
+      unique, 1
+    );
+    used.set(
+      name, count
+    );
+
+    return unique;
+  };
+}
+
 function toPlainObject (
   entries: readonly (readonly [key: string, read: () => unknown])[], policy: RedactionPolicy | undefined, path: Set<object>
 ): Record<string, unknown> {
   const allowed = policy?.allowedDetailKeys;
+  const toUnique = createNamer();
 
   return Object.fromEntries(entries
     .filter(([key]) => !allowed || allowed.includes(key))
@@ -127,9 +166,9 @@ function toPlainObject (
       key,
       read
     ]) => [
-      policy ? redactText(
+      toUnique(policy ? redactText(
         key, policy.redactUrls
-      ) : key,
+      ) : key),
       policy && policy.redactSecrets !== false && isSecretKey(key)
         ? "[redacted]"
         : toPlain(
@@ -239,6 +278,9 @@ export interface HealthJsonOptions {
  *
  * Unless `redact` is false, values with a secret name are hidden in details and resources, and URLs in details,
  * resources and error texts lose their credentials and what `redaction.redactUrls` names. Metrics are not redacted.
+ *
+ * A value that starts with a URL is read as one URL. Inside a sentence a URL ends at the first space, so what follows a
+ * space in its path or query stays. Credentials without `://` are only hidden under a secret name.
  */
 export function toHealthJson (
   report: HealthReport, options: HealthJsonOptions = {}
