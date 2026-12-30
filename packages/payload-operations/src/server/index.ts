@@ -8,6 +8,8 @@ export type {
   CMSOperationAccess,
   CMSOperationAccessContext,
   CMSOperationAccessOverrides,
+  CMSOperationBodyLimitOverrides,
+  CMSOperationBodyLimits,
   CMSOperationHandler,
   CMSOperationHandlerContext,
   CMSOperationHandlers,

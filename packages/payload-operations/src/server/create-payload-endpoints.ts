@@ -10,7 +10,12 @@ import type {
   CreatePayloadEndpointsOptions
 } from "./types.js";
 
-import { flattenCMSOperations, normalizeBasePath } from "../contract/traversal.js";
+import {
+  flattenCMSOperations,
+  type FlattenedCMSOperation,
+  normalizeBasePath
+} from "../contract/traversal.js";
+import { isRecord } from "../contract/validation.js";
 import { createFrameworkError } from "../errors/built-in-errors.js";
 import { createDefinedErrorFactories } from "../errors/defined-error.js";
 import { DEFAULT_MAX_BODY_BYTES } from "./constants.js";
@@ -38,35 +43,25 @@ export function createPayloadEndpoints<
     throw new TypeError("createPayloadEndpoints requires access.default.");
   }
 
-  const rawMaxBodyBytes = accessConfig.maxBodyBytes;
-
-  if (
-    rawMaxBodyBytes !== undefined
-    && (
-      typeof rawMaxBodyBytes !== "number"
-      || !Number.isInteger(rawMaxBodyBytes)
-      || rawMaxBodyBytes <= 0
-    )
-  ) {
-    throw new TypeError("maxBodyBytes must be a positive integer.");
-  }
-
-  const maxBodyBytes = typeof rawMaxBodyBytes === "number"
-    ? rawMaxBodyBytes
-    : DEFAULT_MAX_BODY_BYTES;
-
+  const limits = readBodyLimits(accessConfig.maxBodyBytes);
   const flattened = flattenCMSOperations(
     options.operations, options.basePath
   );
   const operationNames = new Set(flattened.map(({ name, }) => name));
 
   assertTreeLeaves(
-    options.handlers, operationNames, "handler", false
+    options.handlers, operationNames, { allowMissing: false, isLeaf: isFunction, label: "handler", }
   );
 
   if (options.access.overrides !== undefined) {
     assertTreeLeaves(
-      options.access.overrides, operationNames, "access override", true
+      options.access.overrides, operationNames, { allowMissing: true, isLeaf: isFunction, label: "access override", }
+    );
+  }
+
+  if (limits.overrides !== undefined) {
+    assertTreeLeaves(
+      limits.overrides, operationNames, { allowMissing: true, isLeaf: isNumber, label: "maxBodyBytes override", }
     );
   }
 
@@ -97,7 +92,7 @@ export function createPayloadEndpoints<
         definition: item.definition,
         errors: createDefinedErrorFactories(item.definition),
         handler: handler as CMSOperationHandler<CMSOperationContract>,
-        maxBodyBytes,
+        maxBodyBytes: resolveBodyLimit(limits, item),
         metadata: Object.freeze({
           definition: item.definition,
           name: item.name,
@@ -132,6 +127,55 @@ export function createPayloadEndpoints<
       path,
     }
   ];
+}
+
+interface BodyLimits {
+  readonly default: number
+  readonly overrides?: unknown
+}
+
+function readBodyLimits (value: unknown): BodyLimits {
+  const limits = isRecord(value) ? value : { default: value, };
+  const defaultLimit = limits.default === undefined ? DEFAULT_MAX_BODY_BYTES : limits.default;
+
+  if (!isPositiveInteger(defaultLimit)) {
+    throw new TypeError("maxBodyBytes must be a positive integer.");
+  }
+
+  return { default: defaultLimit, overrides: limits.overrides, };
+}
+
+function resolveBodyLimit (
+  limits: BodyLimits,
+  { name, segments, }: FlattenedCMSOperation
+): number {
+  const override = getTreeValue(limits.overrides, segments);
+
+  if (override === undefined) {
+    return limits.default;
+  }
+
+  if (!isNumber(override)) {
+    throw new TypeError(`Invalid maxBodyBytes override leaf: ${name}`);
+  }
+
+  if (!isPositiveInteger(override)) {
+    throw new TypeError(`maxBodyBytes must be a positive integer: ${name}`);
+  }
+
+  return override;
+}
+
+function isFunction (value: unknown): boolean {
+  return typeof value === "function";
+}
+
+function isNumber (value: unknown): value is number {
+  return typeof value === "number";
+}
+
+function isPositiveInteger (value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) > 0;
 }
 
 /** Payload ignores letter case when it matches a path, but passes the path on as the client wrote it. */

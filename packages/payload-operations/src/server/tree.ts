@@ -18,11 +18,18 @@ export function getTreeValue (
   return current;
 }
 
+export interface AssertTreeLeavesOptions {
+  /** Accept a tree that does not name every operation. */
+  allowMissing: boolean
+  isLeaf: (value: unknown) => boolean
+  /** What a leaf is, for the error messages. */
+  label: string
+}
+
 export function assertTreeLeaves (
   tree: unknown,
   expectedNames: ReadonlySet<string>,
-  label: string,
-  allowMissing: boolean
+  { allowMissing, isLeaf, label, }: AssertTreeLeavesOptions
 ): void {
   if (!isRecord(tree)) {
     throw new TypeError(`${label} tree must be an object.`);
@@ -30,7 +37,7 @@ export function assertTreeLeaves (
 
   const actualNames = new Set<string>();
   collectLeaves(
-    tree, [], actualNames, label
+    tree, [], actualNames, isLeaf, label
   );
 
   for (const name of actualNames) {
@@ -52,6 +59,7 @@ function collectLeaves (
   node: Record<PropertyKey, unknown>,
   parentSegments: readonly string[],
   names: Set<string>,
+  isLeaf: AssertTreeLeavesOptions["isLeaf"],
   label: string
 ): void {
   for (const [
@@ -63,7 +71,7 @@ function collectLeaves (
       segment
     ];
 
-    if (typeof value === "function") {
+    if (isLeaf(value)) {
       names.add(segments.join("."));
       continue;
     }
@@ -73,7 +81,7 @@ function collectLeaves (
     }
 
     collectLeaves(
-      value, segments, names, label
+      value, segments, names, isLeaf, label
     );
   }
 }

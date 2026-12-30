@@ -4,7 +4,7 @@ import test from "node:test";
 import { z } from "zod";
 
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
-import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { createPayloadEndpoints, DEFAULT_MAX_BODY_BYTES } from "../../dist/server/index.js";
 import { postEndpoint } from "./helpers.mjs";
 
 const define = () => operation({ input: z.unknown(), output: z.unknown() });
@@ -18,6 +18,9 @@ function createRequest({ body = "{}", routeParams, user = null } = {}) {
     user,
   };
 }
+
+/** A JSON body of exactly `bytes` bytes. */
+const bodyOfSize = (bytes) => "{}".padEnd(bytes);
 
 /** Endpoints for `operations`. Each handler answers with the name of its operation. */
 function createEndpoints(operations, options = {}) {
@@ -155,5 +158,89 @@ test("an operation named like an Object.prototype member uses access.default", a
 
     assert.equal((await call(endpoints, `/operations/${name}`)).status, 401, name);
     assert.equal(called, false, name);
+  }
+});
+
+test("unknown, missing and wrong leaves are refused", () => {
+  const operations = defineCMSOperations({ group: { inner: define() }, x: define() });
+  const handler = async () => undefined;
+  const handlers = { group: { inner: handler }, x: handler };
+  const refuse = (options, message) => assert.throws(
+    () => createPayloadEndpoints({ access: { default: () => true }, handlers, operations, ...options }),
+    { message, name: "TypeError" }
+  );
+  const access = (overrides) => ({ access: { default: () => true, overrides } });
+  const limit = (overrides) => ({ maxBodyBytes: { overrides } });
+
+  refuse({ handlers: { ...handlers, y: handler } }, "Unknown handler leaf: y");
+  refuse({ handlers: { ...handlers, group: { inner: handler, y: handler } } }, "Unknown handler leaf: group.y");
+  refuse({ handlers: { group: handlers.group } }, "Missing handler leaf: x");
+  refuse({ handlers: { ...handlers, group: {} } }, "Missing handler leaf: group.inner");
+  refuse({ handlers: { ...handlers, x: "handler" } }, "Invalid handler leaf: x");
+  refuse({ handlers: undefined }, "handler tree must be an object.");
+
+  refuse(access({ y: () => true }), "Unknown access override leaf: y");
+  refuse(access({ group: () => true }), "Unknown access override leaf: group");
+  refuse(access({ x: true }), "Invalid access override leaf: x");
+  refuse(access({ x: {} }), "Invalid access override leaf: x");
+  refuse(access(null), "access override tree must be an object.");
+
+  refuse(limit({ y: 10 }), "Unknown maxBodyBytes override leaf: y");
+  refuse(limit({ group: 10 }), "Unknown maxBodyBytes override leaf: group");
+  refuse(limit({ x: "10" }), "Invalid maxBodyBytes override leaf: x");
+  refuse(limit({ x: () => 10 }), "Invalid maxBodyBytes override leaf: x");
+  refuse(limit({ x: {} }), "Invalid maxBodyBytes override leaf: x");
+  refuse(limit(null), "maxBodyBytes override tree must be an object.");
+});
+
+test("maxBodyBytes takes a default and overrides", async () => {
+  const operations = defineCMSOperations({ files: { upload: define() }, greet: define() });
+  const status = async (endpoints, path, bytes) => (
+    await call(endpoints, `/operations/${path}`, { body: bodyOfSize(bytes) })
+  ).status;
+
+  const both = createEndpoints(operations, { maxBodyBytes: { default: 10, overrides: { files: { upload: 100 } } } });
+  assert.equal(await status(both, "greet", 10), 200);
+  assert.equal(await status(both, "greet", 50), 413);
+  assert.equal(await status(both, "files/upload", 50), 200);
+  assert.equal(await status(both, "files/upload", 101), 413);
+
+  const onlyDefault = createEndpoints(operations, { maxBodyBytes: { default: 10 } });
+  assert.equal(await status(onlyDefault, "files/upload", 11), 413);
+
+  const onlyOverrides = createEndpoints(operations, { maxBodyBytes: { overrides: { files: { upload: 100 } } } });
+  assert.equal(await status(onlyOverrides, "files/upload", 101), 413);
+  assert.equal(await status(onlyOverrides, "greet", DEFAULT_MAX_BODY_BYTES), 200);
+  assert.equal(await status(onlyOverrides, "greet", DEFAULT_MAX_BODY_BYTES + 1), 413);
+
+  const plain = createEndpoints(operations, { maxBodyBytes: 20 });
+  assert.equal(await status(plain, "files/upload", 20), 200);
+  assert.equal(await status(plain, "files/upload", 21), 413);
+});
+
+test("an operation named like an Object.prototype member uses the default body limit", async () => {
+  const endpoints = createEndpoints(defineCMSOperations({ other: define(), valueOf: define() }), {
+    maxBodyBytes: { default: 10, overrides: { other: 100 } },
+  });
+
+  assert.equal((await call(endpoints, "/operations/valueOf", { body: bodyOfSize(11) })).status, 413);
+});
+
+test("a body limit that is not a positive integer is refused", () => {
+  const operations = defineCMSOperations({ files: { upload: define() }, upload: define() });
+  const refuse = (maxBodyBytes, message) => assert.throws(
+    () => createEndpoints(operations, { maxBodyBytes }),
+    { message, name: "TypeError" }
+  );
+
+  for (const value of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    refuse(value, "maxBodyBytes must be a positive integer.");
+    refuse({ default: value }, "maxBodyBytes must be a positive integer.");
+    refuse({ overrides: { upload: value } }, "maxBodyBytes must be a positive integer: upload");
+    refuse({ overrides: { files: { upload: value } } }, "maxBodyBytes must be a positive integer: files.upload");
+  }
+
+  for (const value of [null, "10", [], () => 10, { default: "10" }]) {
+    refuse(value, "maxBodyBytes must be a positive integer.");
   }
 });

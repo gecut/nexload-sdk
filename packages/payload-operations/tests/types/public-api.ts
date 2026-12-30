@@ -61,6 +61,8 @@ import {
   type CMSOperationAccess,
   type CMSOperationAccessContext,
   type CMSOperationAccessOverrides,
+  type CMSOperationBodyLimitOverrides,
+  type CMSOperationBodyLimits,
   type CMSOperationHandler,
   type CMSOperationHandlerContext,
   type CMSOperationHandlers,
@@ -220,6 +222,29 @@ const endpoints = createPayloadEndpoints({
 });
 void endpoints;
 
+const handlers: CMSOperationHandlers<typeof operations> = {
+  ping: async ({ input }) => ({ reply: input.message }),
+  nested: { run: async () => true },
+};
+const access = { default: () => true };
+
+createPayloadEndpoints({ access, handlers, maxBodyBytes: {}, operations });
+createPayloadEndpoints({
+  access,
+  handlers,
+  maxBodyBytes: { default: 1024, overrides: { nested: { run: 2048 } } },
+  operations,
+});
+
+// @ts-expect-error a limit for an unknown operation
+createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { unknown: 1 } }, operations });
+
+// @ts-expect-error a limit for an unknown operation of a namespace
+createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { nested: { unknown: 1 } } }, operations });
+
+// @ts-expect-error a limit is a number
+createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { ping: "1" } }, operations });
+
 const serverError = new CMSOperationError({
   code: "NOT_FOUND",
   status: 404,
@@ -277,6 +302,8 @@ type _T26 = CMSOperationHandlers<typeof operations>;
 type _T27 = CMSOperationMetadata;
 type _T28 = CreatePayloadEndpointsOptions<typeof operations>;
 type _T29 = PayloadOperationEndpoints;
+type _T30 = CMSOperationBodyLimits<typeof operations>;
+type _T31 = CMSOperationBodyLimitOverrides<typeof operations>;
 
 // @ts-expect-error createPayloadEndpoints without access
 createPayloadEndpoints({ operations, handlers: { ping: async () => ({ reply: "" }), nested: { run: async () => true } } });

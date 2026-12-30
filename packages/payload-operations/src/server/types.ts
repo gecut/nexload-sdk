@@ -67,6 +67,26 @@ export type CMSOperationAccessOverrides<
       : never;
 };
 
+/** A tree of numbers in the shape of the operations. Operations may be left out. */
+export type CMSOperationBodyLimitOverrides<
+  TOperations extends CMSOperationsTree
+> = {
+  readonly [TKey in keyof TOperations]?:
+  TOperations[TKey] extends CMSOperationContract
+    ? number
+    : TOperations[TKey] extends CMSOperationsTree
+      ? CMSOperationBodyLimitOverrides<TOperations[TKey]>
+      : never;
+};
+
+export interface CMSOperationBodyLimits<
+  TOperations extends CMSOperationsTree
+> {
+  /** The limit of every operation without an override. `DEFAULT_MAX_BODY_BYTES` when it is missing. */
+  default?: number
+  overrides?: CMSOperationBodyLimitOverrides<TOperations>
+}
+
 export interface CreatePayloadEndpointsOptions<
   TOperations extends CMSOperationsTree
 > {
@@ -76,7 +96,8 @@ export interface CreatePayloadEndpointsOptions<
   }
   basePath?: string
   handlers: CMSOperationHandlers<TOperations>
-  maxBodyBytes?: number
+  /** The largest request body in bytes: one number for the whole set, or a default with overrides. */
+  maxBodyBytes?: CMSOperationBodyLimits<TOperations> | number
   operations: TOperations
 }
 
