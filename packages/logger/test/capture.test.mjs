@@ -178,6 +178,46 @@ test("configureLogger during a capture is ignored, and with force it ends with t
   assert.equal(getLoggerService(), "first");
 });
 
+test("a forced configuration never comes back after the captures, whichever ends first", () => {
+  for (const order of ["ab", "ba"]) {
+    configureLogger({ service: "app", destination: memory().destination, force: true });
+    const { configured } = globalThis[STATE_KEY];
+    const forced = memory();
+    const a = captureLogs({ service: "a" });
+    configureLogger({ service: "forced", destination: forced.destination, force: true });
+    logger.info("one");
+    const b = captureLogs({ service: "b" });
+
+    if (order === "ab") {
+      a.restore();
+      assert.equal(getLoggerService(), "b", "the second capture stays active");
+      logger.info("two");
+      b.restore();
+    } else {
+      logger.info("two");
+      b.restore();
+      assert.equal(getLoggerService(), "forced");
+      a.restore();
+    }
+
+    assert.equal(globalThis[STATE_KEY].configured, configured);
+    assert.equal(getLoggerService(), "app");
+    assert.deepEqual([a.entries, b.entries, forced.lines].map(messages), [[], ["two"], ["one"]]);
+  }
+});
+
+test("a forced configuration in a nested capture lasts until that capture ends", () => {
+  configureLogger({ service: "app", destination: memory().destination });
+  const outer = captureLogs({ service: "outer" });
+  const inner = captureLogs({ service: "inner" });
+
+  configureLogger({ service: "forced", destination: memory().destination, force: true });
+  outer.restore();
+  assert.equal(getLoggerService(), "forced");
+  inner.restore();
+  assert.equal(getLoggerService(), "app");
+});
+
 test("clear empties the same array", () => {
   const capture = captureLogs();
   const { entries } = capture;

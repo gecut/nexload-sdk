@@ -171,25 +171,23 @@ export function createPinoLogger(
   return logger;
 }
 
-function setConfiguration(options: Partial<LoggerOptions>, before?: LoggerState): Configuration {
-  const state = getState();
+function createConfiguration(options: Partial<LoggerOptions>): Configuration {
   const sharedOptions = buildPinoOptions(options);
 
-  state.configured = {
+  return {
     logger: createPinoLogger(options, sharedOptions),
     config: { options: sharedOptions, destination: options.destination },
     outside: captureOutside(),
-    ...(before && { before }),
   };
-  state.fallbackLogger = undefined;
-
-  return state.configured;
 }
 
 /** Configures the shared logger until the returned function puts back what was there before. */
 export function replaceConfiguration(options: Partial<LoggerOptions>): () => void {
   const state = getState();
-  const own = setConfiguration(options, { ...state });
+  const own: Configuration = { ...createConfiguration(options), before: { ...state } };
+
+  state.configured = own;
+  state.fallbackLogger = undefined;
 
   return () => {
     if (!own.before) return;
@@ -223,7 +221,15 @@ export function configureLogger(options: LoggerOptions): Logger {
     return (configuredProxy ??= createProxy());
   }
 
-  setConfiguration(options);
+  const next = createConfiguration(options);
+
+  if (state.configured?.before) {
+    // Change the active replacement itself. A new entry would hide it from its restore, and could come back later.
+    Object.assign(state.configured, next);
+  } else {
+    state.configured = next;
+    state.fallbackLogger = undefined;
+  }
 
   return (configuredProxy ??= createProxy());
 }
