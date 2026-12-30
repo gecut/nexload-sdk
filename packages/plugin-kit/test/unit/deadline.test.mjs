@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import test from "node:test";
 
 import { SealError } from "@nexload-sdk/seal/open";
@@ -171,6 +172,83 @@ test("a rejection after the deadline is not an unhandled rejection", async (t) =
   );
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(seen, []);
+});
+
+test("withDeadline ends with the reason of the outer signal", async () => {
+  const outer = new AbortController();
+  const reason = new Error("shutting down");
+  let inner;
+  const work = withDeadline(
+    60_000,
+    (signal) => {
+      inner = signal;
+      setTimeout(() => outer.abort(reason), 10);
+
+      return new Promise(() => {});
+    },
+    () => new OwnError("TIMEOUT"),
+    { signal: outer.signal },
+  );
+
+  await assert.rejects(work, (error) => error === reason);
+  assert.equal(inner.aborted, true);
+  assert.equal(inner.reason, reason);
+});
+
+test("withDeadline does not call run when the outer signal is already aborted", async () => {
+  const before = new AbortController();
+  const after = new AbortController();
+  let calls = 0;
+  const start = ({ signal }) =>
+    withDeadline(
+      60_000,
+      async () => {
+        calls += 1;
+      },
+      () => new OwnError("TIMEOUT"),
+      { signal },
+    );
+
+  before.abort();
+  await assert.rejects(start(before), { name: "AbortError" });
+
+  // Aborted after the call, but before `run` had its turn.
+  const work = start(after);
+
+  after.abort();
+  await assert.rejects(work, { name: "AbortError" });
+  assert.equal(calls, 0);
+});
+
+test("withDeadline leaves no listener on the outer signal", async () => {
+  const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+  const before = timers();
+  const outer = new AbortController();
+  const listeners = () => getEventListeners(outer.signal, "abort").length;
+  const start = (ms, run) => withDeadline(ms, run, () => new OwnError("TIMEOUT"), { signal: outer.signal });
+  let during;
+
+  await start(60_000, async () => {
+    during = listeners();
+  });
+  assert.equal(during, 1);
+  assert.equal(listeners(), 0, "success");
+
+  await assert.rejects(start(60_000, () => Promise.reject(new Error("inner"))), /inner/);
+  assert.equal(listeners(), 0, "failure");
+
+  await assert.rejects(start(10, () => new Promise(() => {})), { code: "TIMEOUT" });
+  assert.equal(listeners(), 0, "timeout");
+
+  await Promise.all(Array.from({ length: 1_000 }, () => start(60_000, async () => {})));
+  assert.equal(listeners(), 0, "1000 calls");
+
+  const hung = start(60_000, () => new Promise(() => {}));
+
+  outer.abort();
+  await assert.rejects(hung, { name: "AbortError" });
+  assert.equal(listeners(), 0, "abort");
+  assert.equal(timers(), before);
 });
 
 test("isAbortLike recognises TimeoutError and AbortError names only", () => {

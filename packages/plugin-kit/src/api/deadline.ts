@@ -14,22 +14,45 @@ export function assertTimerMs(name: string, ms: number): void {
  * the deadline passes (the one behind `AbortSignal.timeout` does not), and it is cleared when `run` settles.
  * An `ms` that a timer cannot hold rejects with a `RangeError` before `run` is called, so a wrong option
  * never lets a provider call out that is then reported as timed out.
+ *
+ * When `options.signal` aborts first, the promise rejects with its reason, unchanged, and the signal of `run`
+ * aborts with the same reason. `run` is not called if that happened before its turn. Tell this case from a
+ * timeout with `options.signal.aborted`. The listener is removed when the promise settles.
  */
-export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, onTimeout: (ms: number) => Error): Promise<T> {
+export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, onTimeout: (ms: number) => Error, options?: { signal?: AbortSignal }): Promise<T> {
+  const outer = options?.signal;
+
   return new Promise<T>((resolve, reject) => {
     // A throw in here rejects the promise.
     assertTimerMs("The deadline", ms);
+    outer?.throwIfAborted();
 
     const controller = new AbortController();
+    const release = () => {
+      clearTimeout(timer);
+      outer?.removeEventListener("abort", onOuterAbort);
+    };
+    const onOuterAbort = () => {
+      release();
+      controller.abort(outer?.reason);
+      reject(outer?.reason);
+    };
     const timer = setTimeout(() => {
+      release();
       controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
       // Wins over a rejection that the abort causes in `run`: that one arrives a microtask later.
       reject(onTimeout(ms));
     }, ms);
 
+    outer?.addEventListener("abort", onOuterAbort, { once: true });
+
     void Promise.resolve()
-      .then(() => run(controller.signal))
-      .finally(() => clearTimeout(timer))
+      .then(() => {
+        controller.signal.throwIfAborted();
+
+        return run(controller.signal);
+      })
+      .finally(release)
       .then(resolve, reject);
   });
 }

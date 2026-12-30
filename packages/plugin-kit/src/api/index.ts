@@ -6,7 +6,7 @@ import { isSealError } from "@nexload-sdk/seal/open";
 
 export { isAbortLike, withDeadline } from "./deadline.js";
 export { createWorkerLoop } from "./worker-loop.js";
-export type { WorkerLoop, WorkerLoopOptions, WorkerPassRecord, WorkerPassResult, WorkerStatus } from "./worker-loop.js";
+export type { WorkerLoop, WorkerLoopOptions, WorkerPassRecord, WorkerPassResult, WorkerStatus, WorkerStopOptions } from "./worker-loop.js";
 
 /**
  * The only parts of an adapter error that may be logged: its name and, when it is a short
