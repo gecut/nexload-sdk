@@ -42,7 +42,7 @@ export type Rules<D> = {
 
 export type RevalidatorOptions = {
   url: string | undefined;
-  secret?: string;
+  secret?: string | undefined;
   enabled?: boolean;
   logger?: Logger;
   endpoint?: string;

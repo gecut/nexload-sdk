@@ -83,7 +83,7 @@ export const revalidator = (shared.revalidator ??= createRevalidator({
 
 A Payload CMS is a Next.js app, and `next build` loads its config with this file. Without the `isBuild` check the build stops when its environment has no secret or no `WEB_URL`. During the build the revalidator is off, so a write in the build sends nothing.
 
-Next.js bundles `instrumentation.ts` and the routes apart, so each has a copy of this file. Without `globalThis` a shutdown handler in `instrumentation.ts` would flush a second, empty revalidator: `flush()` gives `true` at once, and the changes of the routes are lost.
+Next.js bundles `instrumentation.ts` and the routes apart, so each has a copy of this file. Without `globalThis` a shutdown handler in `instrumentation.ts` would flush a second, empty revalidator: `flush()` gives `true` at once, and the changes of the routes are lost. With several revalidators, for example one for each web app, give each one a name of its own on `globalThis`. Under one name the second file gets the first revalidator, and its own `url` is ignored. A shutdown flushes all of them at the same time.
 
 If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so in signed mode throw on the server when it is missing, as above. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
 
@@ -585,7 +585,7 @@ await revalidator.flush();
 - **`localizeStatus` collections:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). It is not guaranteed that the hook finds the right snapshots and the last published version there. A tag with the `id` alone does not help, because a write without a public snapshot sends nothing. After you unpublish, or publish a renamed draft, in such a collection, send the old targets yourself: `enqueue(req, { tags, expire })` inside the transaction, or `send()` after its commit.
 - **`timestamps: false`:** The hook compares `updatedAt` to tell a draft save from an unpublish. Without it, a draft save of an unpublished document sends its old targets.
 - **No durable delivery:** What waits lives in memory. See [Delivery](#delivery-and-flush).
-- **One target:** Each `createRevalidator` posts to a single `url`. Create one for each web app.
+- **One target:** Each `createRevalidator` posts to a single `url`. Create one for each web app, each under its own name on `globalThis`.
 - **5 seconds without `afterCommitPlugin()`:** A batch whose transaction stays open for more than 5 seconds after the hook ran is dropped with `revalidate.batch.dropped`. Sending early could fill the cache with data from before the commit. Install [the plugin](#exact-commit-timing-with-aftercommitplugin).
 
 ## Agent skills

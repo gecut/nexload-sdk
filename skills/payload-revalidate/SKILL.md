@@ -120,7 +120,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **Reading side:** 128 tags in one `cacheTag()` call and 256 characters in one tag. Next.js leaves out the others.
 - **No durable delivery or fan-out:** What waits lives in memory, and each `createRevalidator` has one `url`. A script that never calls `flush()` stays alive for about 60 s when the web app is down. After a `flush()` that reached its limit it can end, and what waits is lost.
 - **`flushAfterCommit()`** of `@nexload-sdk/payload-hooks` does not wait for these requests. Call it first and `revalidator.flush()` after it, because a callback can add targets: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md), also for a CMS in `next start`.
-- **`instrumentation.ts` has its own copy of the sender file.** Keep the revalidator on `globalThis`, or a `flush()` there gives `true` at once and loses the changes of the routes.
+- **`instrumentation.ts` has its own copy of the sender file.** Keep the revalidator on `globalThis`, or a `flush()` there gives `true` at once and loses the changes of the routes. Each revalidator needs a name of its own there, or the second one is the first with its `url`.
 
 ## Review checklist for consumer setup
 

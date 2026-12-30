@@ -73,4 +73,4 @@ export const revalidator = (shared.revalidator ??= createRevalidator({
 }));
 ```
 
-A CMS server without the secret still throws. When your CMS build has both values or already skips this check, only the line with `globalThis` is new. It matters when `instrumentation.ts` flushes the revalidator at the shutdown: before, it flushed a copy of its own, got `true` at once, and the changes that still waited were lost.
+A CMS server without the secret still throws. When your CMS build has both values or already skips this check, only the line with `globalThis` is new. It matters when `instrumentation.ts` flushes the revalidator at the shutdown: before, it flushed a copy of its own, got `true` at once, and the changes that still waited were lost. With several revalidators, give each one a name of its own on `globalThis`.
