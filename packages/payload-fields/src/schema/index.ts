@@ -95,9 +95,10 @@ const schemaFieldsImplementation = {
   },
   ltrText: (options: Options<Parameters<typeof ltrTextField>[0]> = {}) => {
     const { nullable = false, ...rest } = options;
-    const schema = z.string().check(textLength({ minimum: rest.minLength, maximum: rest.maxLength, }));
+    const config = ltrTextField({ ...rest, name: "field", required: !nullable, });
 
-    return textField(ltrTextField({ ...rest, name: "field", required: !nullable, }), schema, nullable);
+    // The overrides can hold the bounds as well.
+    return textField(config, z.string().check(textLength({ minimum: config.minLength, maximum: config.maxLength, })), nullable);
   },
   sortOrder: (options: Options<Parameters<typeof sortOrderField>[0]> = {}) => {
     const { nullable = false, ...rest } = options;

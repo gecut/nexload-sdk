@@ -50,6 +50,15 @@ test('slug schema produces canonical slug and rejects empty output', () => {
   assert.equal(schema.safeParse(' 😀 ').success, false);
 });
 
+test('ltrText takes its bounds from the field that it builds', () => {
+  const { schema } = schemaFields.ltrText({ overrides: { minLength: 2, maxLength: 3 } });
+  for (const [value, valid] of [['a', false], ['abc', true], ['abcd', false]]) assert.equal(schema.safeParse(value).success, valid, value);
+  const { minLength, maxLength } = z.toJSONSchema(schema);
+  assert.deepEqual([minLength, maxLength], [2, 3]);
+  // An option wins over an override, as in the field.
+  assert.equal(schemaFields.ltrText({ maxLength: 4, overrides: { maxLength: 3 } }).schema.safeParse('abcd').success, true);
+});
+
 test('ltrText bounds count UTF-16 units, as Payload does', async () => {
   const definition = schemaFields.ltrText({ minLength: 2, maxLength: 3 });
   const [field] = payloadFields(defineEntity({ name: 'Code', fields: { code: schemaFields.ltrText({ minLength: 2, maxLength: 3 }) } })).all();
