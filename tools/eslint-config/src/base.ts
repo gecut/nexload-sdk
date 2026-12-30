@@ -6,10 +6,11 @@ import eslintConfigPrettier from "eslint-config-prettier";
 import perfectionistPlugin from "eslint-plugin-perfectionist";
 import turboPlugin from "eslint-plugin-turbo";
 import unicornPlugin from "eslint-plugin-unicorn";
+import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-export const baseConfig: Linter.Config[] = tseslint.config(
+export const baseConfig: Linter.Config[] = defineConfig(
   // 1. Global Ignores
   {
     name: "nexload/global-ignores",
@@ -84,6 +85,8 @@ export const baseConfig: Linter.Config[] = tseslint.config(
             "^Dockerfile$",
             "^.*\\.d\\.ts$",
           ],
+          // Folder names stay free: frameworks and projects have their own rules for them.
+          checkDirectories: false,
         },
       ],
       "unicorn/prefer-node-protocol": "error",
@@ -98,7 +101,7 @@ export const baseConfig: Linter.Config[] = tseslint.config(
       "unicorn/prefer-array-some": "error",
       "unicorn/prefer-array-find": "error",
       "unicorn/prefer-default-parameters": "error",
-      "unicorn/prevent-abbreviations": "off",
+      "unicorn/name-replacements": "off",
       "unicorn/no-null": "off",
       "unicorn/no-array-reduce": "off",
     },
@@ -217,7 +220,7 @@ export const baseConfig: Linter.Config[] = tseslint.config(
       "@typescript-eslint/no-wrapper-object-types": "error",
 
       // Clean Code & Safety
-      "no-console": ["error", { allow: ["warn", "error"] }],
+      "no-console": "error",
       "no-debugger": "error",
       eqeqeq: ["error", "always", { null: "ignore" }],
       curly: ["error", "all"],
@@ -235,7 +238,19 @@ export const baseConfig: Linter.Config[] = tseslint.config(
         "error",
         { fixMixedExportsWithInlineTypeSpecifier: true },
       ],
-      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        {
+          // node:test waits for these calls itself.
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              name: ["test", "it", "describe", "suite"],
+              package: "node:test",
+            },
+          ],
+        },
+      ],
       "@typescript-eslint/no-misused-promises": [
         "error",
         { checksVoidReturn: { attributes: false } },
@@ -246,6 +261,6 @@ export const baseConfig: Linter.Config[] = tseslint.config(
 
   // 13. Prettier Compatibility (must come last to turn off conflicting formatting rules)
   eslintConfigPrettier,
-) as Linter.Config[];
+);
 
 export default baseConfig;

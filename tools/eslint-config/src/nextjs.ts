@@ -2,11 +2,11 @@ import type { Linter } from "eslint";
 
 import nextPlugin from "@next/eslint-plugin-next";
 import eslintConfigPrettier from "eslint-config-prettier";
-import tseslint from "typescript-eslint";
+import { defineConfig } from "eslint/config";
 
 import { reactConfig } from "./react.js";
 
-export const nextJsConfig: Linter.Config[] = tseslint.config(
+export const nextJsConfig: Linter.Config[] = defineConfig(
   ...reactConfig,
   {
     name: "nexload/nextjs",
@@ -18,6 +18,6 @@ export const nextJsConfig: Linter.Config[] = tseslint.config(
     },
   },
   eslintConfigPrettier,
-) as Linter.Config[];
+);
 
 export default nextJsConfig;

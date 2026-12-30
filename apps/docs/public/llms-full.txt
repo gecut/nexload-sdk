@@ -19553,7 +19553,7 @@ This matrix reads package manifests. ESM-only packages require an ESM-compatible
 | @nexload-sdk/seal | ESM only | `@payloadcms/ui >=3.85.0 <4.0.0` (optional), `payload >=3.85.0 <4.0.0` (optional), `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` (optional), `zod >=4.2.0 <5.0.0` (optional) |
 | @nexload-sdk/sms | ESM only | `@payloadcms/ui >=3.85.0 <4.0.0` (optional), `payload >=3.85.0 <4.0.0` (optional), `react ^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1` (optional), `zod >=4.2.0 <5.0.0` |
 | @nexload-sdk/typescript-config | See package exports | None |
-| @nexload-sdk/eslint-config | ESM only | `eslint ^9.39.2` |
+| @nexload-sdk/eslint-config | ESM only | `eslint ^10.4.0` |
 
 ---
 

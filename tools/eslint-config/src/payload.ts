@@ -1,10 +1,10 @@
 import type { Linter } from "eslint";
 
-import tseslint from "typescript-eslint";
+import { defineConfig } from "eslint/config";
 
 import { baseConfig } from "./base.js";
 
-export const payloadConfig: Linter.Config[] = tseslint.config(
+export const payloadConfig: Linter.Config[] = defineConfig(
   ...baseConfig,
   {
     name: "nexload/payload",
@@ -13,6 +13,6 @@ export const payloadConfig: Linter.Config[] = tseslint.config(
       "@typescript-eslint/no-explicit-any": "warn",
     },
   },
-) as Linter.Config[];
+);
 
 export default payloadConfig;

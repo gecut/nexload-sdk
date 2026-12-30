@@ -1,21 +1,24 @@
-import type { Linter } from "eslint";
+import type { ESLint, Linter } from "eslint";
 
+import eslintReactPlugin from "@eslint-react/eslint-plugin";
 import eslintConfigPrettier from "eslint-config-prettier";
-import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
+import { defineConfig } from "eslint/config";
 import globals from "globals";
-import tseslint from "typescript-eslint";
 
 import { baseConfig } from "./base.js";
+import { jsxPlugin } from "./jsx-rules.js";
 
-export const reactConfig: Linter.Config[] = tseslint.config(
+export const reactConfig: Linter.Config[] = defineConfig(
   ...baseConfig,
   {
     name: "nexload/react",
     files: ["**/*.{ts,tsx,js,jsx}"],
     plugins: {
-      react: reactPlugin,
-      "react-hooks": reactHooksPlugin,
+      "@eslint-react": eslintReactPlugin,
+      "nexload-jsx": jsxPlugin,
+      // The plugin declares its `configs.flat` in a form that the ESLint types do not know.
+      "react-hooks": reactHooksPlugin as unknown as ESLint.Plugin,
     },
     languageOptions: {
       globals: {
@@ -27,34 +30,29 @@ export const reactConfig: Linter.Config[] = tseslint.config(
         },
       },
     },
-    settings: {
-      react: {
-        version: "detect",
-      },
-    },
     rules: {
       ...reactHooksPlugin.configs.recommended.rules,
-      "react/jsx-key": "error",
-      "react/jsx-no-duplicate-props": "error",
-      "react/jsx-no-undef": "error",
-      "react/jsx-uses-vars": "error",
-      "react/no-children-prop": "error",
-      "react/no-danger-with-children": "error",
-      "react/no-deprecated": "error",
-      "react/no-direct-mutation-state": "error",
-      "react/no-find-dom-node": "error",
-      "react/no-is-mounted": "error",
-      "react/no-render-return-value": "error",
-      "react/no-string-refs": "error",
-      "react/no-unescaped-entities": "error",
-      "react/no-unknown-property": "error",
-      "react/no-unstable-nested-components": "error",
-      "react/self-closing-comp": "error",
-      "react/jsx-no-useless-fragment": "error",
-      "react/react-in-jsx-scope": "off",
+      "@eslint-react/no-missing-key": "error",
+      "@eslint-react/no-direct-mutation-state": "error",
+      "@eslint-react/no-nested-component-definitions": "error",
+      "@eslint-react/no-component-will-mount": "error",
+      "@eslint-react/no-component-will-receive-props": "error",
+      "@eslint-react/no-component-will-update": "error",
+      "@eslint-react/jsx-no-children-prop": "error",
+      "@eslint-react/jsx-no-useless-fragment": "error",
+      "@eslint-react/dom-no-dangerously-set-innerhtml-with-children": "error",
+      "@eslint-react/dom-no-find-dom-node": "error",
+      "@eslint-react/dom-no-hydrate": "error",
+      "@eslint-react/dom-no-render": "error",
+      "@eslint-react/dom-no-render-return-value": "error",
+      "@eslint-react/dom-no-unknown-property": "error",
+      "@eslint-react/dom-no-use-form-state": "error",
+      "nexload-jsx/no-duplicate-props": "error",
+      "nexload-jsx/no-string-refs": "error",
+      "@stylistic/jsx-self-closing-comp": "error",
     },
   },
   eslintConfigPrettier,
-) as Linter.Config[];
+);
 
 export default reactConfig;

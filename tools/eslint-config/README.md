@@ -1,10 +1,12 @@
 # @nexload-sdk/eslint-config
 
-Authoritative, modern ESLint 9 Flat Configurations for the Nexload SDK monorepo and ecosystem.
+Authoritative, modern ESLint 10 Flat Configurations for the Nexload SDK monorepo and ecosystem.
+
+Needs `eslint` 10.4 or later, TypeScript 6.0 or earlier, and Node `^22.13.0 || >=24`.
 
 ## Features
 
-- **ESLint 9 Flat Config Native**: Full support for ESLint 9 and modern flat config composition.
+- **ESLint 10 Flat Config Native**: Presets and factory are plain flat configs, composed with `defineConfig`.
 - **`projectService` Integration**: Type-aware linting powered by `typescript-eslint` v8 without fragile manual `tsconfig.json` paths.
 - **Enforced Kebab-Case**: Complete repository file naming enforcement via `eslint-plugin-unicorn`.
 - **Deterministic Imports**: Automated, natural alphabetical import/export grouping with zero resolver lag via `eslint-plugin-perfectionist`.
@@ -82,6 +84,13 @@ export default [
   ...react,
 ];
 ```
+
+## Rules to know
+
+- `no-console` reports every console call, `console.warn` and `console.error` included. Use a logger, or turn the rule off for scripts.
+- `@typescript-eslint/no-floating-promises` accepts `test()`, `it()`, `describe()` and `suite()` of `node:test`.
+- `unicorn/filename-case` checks the name of a file, not the names of its folders.
+- The React presets use [`@eslint-react/eslint-plugin`](https://www.eslint-react.xyz), `eslint-plugin-react-hooks` and two rules of this package: `nexload-jsx/no-duplicate-props` and `nexload-jsx/no-string-refs`. They have no `react/*` rules, so a disable comment for one of those has no effect.
 
 ## Doctrine (opt-in)
 

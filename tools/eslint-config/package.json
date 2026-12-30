@@ -72,6 +72,9 @@
     "README.md",
     "package.json"
   ],
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -82,22 +85,22 @@
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "dependencies": {
-    "@eslint/js": "^9.39.2",
-    "@next/eslint-plugin-next": "^16.0.10",
-    "@stylistic/eslint-plugin": "^5.6.1",
-    "@typescript-eslint/eslint-plugin": "^8.50.0",
-    "@typescript-eslint/parser": "^8.50.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-perfectionist": "^5.12.1",
-    "eslint-plugin-react": "^7.37.5",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-turbo": "^2.6.3",
-    "eslint-plugin-unicorn": "^57.0.0",
-    "globals": "^16.5.0",
-    "typescript-eslint": "^8.50.0"
+    "@eslint-react/eslint-plugin": "^5.30.10",
+    "@eslint/js": "^10.0.1",
+    "@next/eslint-plugin-next": "^16.5.3",
+    "@stylistic/eslint-plugin": "^6.1.2",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-perfectionist": "^5.14.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-turbo": "^2.11.18",
+    "eslint-plugin-unicorn": "^81.0.2",
+    "globals": "^17.15.1",
+    "typescript-eslint": "^8.79.0"
   },
   "peerDependencies": {
-    "eslint": "^9.39.2"
+    "eslint": "^10.4.0"
   },
   "devDependencies": {
     "@nexload-sdk/typescript-config": "workspace:*",
