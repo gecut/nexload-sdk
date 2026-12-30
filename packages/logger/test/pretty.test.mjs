@@ -96,12 +96,47 @@ test('a message that starts with a line break is printed once', () => {
 test('a message that changed after the stack was made does not hide the frames', () => {
   const output = run(`
     const error = new Error('first\\nold line');
+    // Node makes the text of the stack on the first read.
+    if (!error.stack.includes('old line')) throw new Error('The stack has no old message');
     error.message = 'changed';
     configureLogger({ service: 'shop', pretty: true }).error({ err: error }, 'Failed');
   `);
 
   assert.match(output, /Error: changed\n {4}at /);
   assert.equal(output.includes('old line'), false);
+});
+
+test('a changed message that is also the name of a frame does not hide that frame', () => {
+  const output = run(`
+    function load() {
+      const error = new Error('first\\nold line');
+      if (!error.stack.includes('old line')) throw new Error('The stack has no old message');
+      error.message = 'load';
+      return error;
+    }
+    configureLogger({ service: 'shop', pretty: true }).error({ err: load() }, 'Failed');
+  `);
+
+  assert.match(output, / Error: load\n {4}at load /);
+  assert.equal(output.includes('old line'), false);
+});
+
+test('keeps a stack that has no frames in the format of Node', () => {
+  const output = run(`
+    const log = configureLogger({ service: 'shop', pretty: true });
+    const failed = (stack) => log.error({ err: Object.assign(new Error('two\\nlines'), { stack }) }, 'Failed');
+    failed('Error: two\\nlines\\n\\tat tab (a.js:1:2)');
+    failed('Error: two\\nlines\\nstep one\\nstep two');
+    failed('Error: two\\nlines');
+    failed('load@a.js:1:2\\nmain@a.js:3:4');
+  `).replaceAll(/^\S+ ERROR shop Failed pid=\d+ /gm, '');
+
+  assert.equal(output, [
+    'Error: two\nlines\n\tat tab (a.js:1:2)\n',
+    'Error: two\nlines\nstep one\nstep two\n',
+    'Error: two\nlines\n',
+    'Error: two\nlines\nload@a.js:1:2\nmain@a.js:3:4\n',
+  ].join(''));
 });
 
 test('keeps the position that Node writes before the message of a syntax error', () => {
@@ -137,6 +172,26 @@ test('prints the censor of a redacted error or a redacted part of it', () => {
   assert.match(output, /^\S+ ERROR shop Failed pid=\d+ \[REDACTED\]\n/);
   assert.match(output, /Error: \[REDACTED\]\n {4}at [^]*\nCaused by: \[REDACTED\]\n$/);
   assert.equal(output.includes('hidden'), false);
+});
+
+test('prints the censor of redacted errors of an AggregateError', () => {
+  const output = run(`
+    const error = new AggregateError([new Error('hidden reason')], 'All failed');
+    configureLogger({ service: 'shop', pretty: true, redact: { paths: ['err.errors'] } }).error({ err: error }, 'Failed');
+  `);
+
+  assert.match(output, /AggregateError: All failed\n {4}at [^]*\n {2}- \[REDACTED\]\n$/);
+  assert.equal(output.includes('hidden'), false);
+});
+
+test('a redacted message is not printed from a stack without frames', () => {
+  const output = run(`
+    Error.stackTraceLimit = 0;
+    configureLogger({ service: 'shop', pretty: true, redact: { paths: ['err.message'] } })
+      .error({ err: new Error('hidden reason\\nhidden line') }, 'Failed');
+  `);
+
+  assert.match(output, / Error: \[REDACTED\]\n$/);
 });
 
 test('colours a known level on a TTY only', () => {
