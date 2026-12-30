@@ -157,15 +157,20 @@ for (const [name, schema, value] of decodingCases) {
       output: schema,
     };
     const answers = [
-      () => Response.json(value),
-      () => Response.json({ code: "TAKEN", data: value, defined: true, message: "Taken", status: 409 }, { status: 409 }),
+      ["INTERNAL_SERVER_ERROR", 500, () => Response.json(value)],
+      // A failed answer keeps its HTTP status.
+      ["CONFLICT", 409, () => Response.json(
+        { code: "TAKEN", data: value, defined: true, message: "Taken", status: 409 }, { status: 409 }
+      )],
     ];
 
-    for (const answer of answers) {
+    for (const [code, status, answer] of answers) {
       const { client } = createClient(definition, answer);
 
       await assert.rejects(client.users.check("a"), (error) => {
-        assert.equal(error.code, "INTERNAL_SERVER_ERROR");
+        assert.equal(error.code, code);
+        assert.equal(error.status, status);
+        assert.equal(error.defined, false);
         assert.equal(error.cause.message, REFUSED.message);
 
         return true;

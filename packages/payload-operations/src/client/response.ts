@@ -121,10 +121,10 @@ async function createResponseError (
   );
 
   if (!data.success) {
-    // A contract that misses `async: true` is a mistake of this side, not an answer of the server.
-    return isAsyncSchemaError(data.error)
-      ? createInternalError(data.error)
-      : createHTTPStatusError(response.status, value);
+    // A contract that misses `async: true` is a mistake of this side, so the cause names it.
+    return createHTTPStatusError(
+      response.status, isAsyncSchemaError(data.error) ? data.error : value
+    );
   }
 
   return new CMSOperationError({

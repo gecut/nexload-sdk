@@ -114,7 +114,6 @@ function initOfRequest (request: Request): RequestInit {
     credentials: request.credentials,
     headers: request.headers,
     integrity: request.integrity,
-    keepalive: request.keepalive,
     method: request.method,
     redirect: request.redirect,
     referrer: request.referrer,
@@ -122,8 +121,8 @@ function initOfRequest (request: Request): RequestInit {
     signal: request.signal,
     // `fetch` refuses this mode in an init.
     ...request.mode === "navigate" ? {} : { mode: request.mode, },
-    // `fetch` needs it for a body that is a stream.
-    ...request.body === null ? {} : { duplex: "half" as const, },
+    // The body is a stream here: `fetch` needs `duplex` for it, and refuses `keepalive`.
+    ...request.body === null ? { keepalive: request.keepalive, } : { duplex: "half" as const, },
   };
 
   return init;

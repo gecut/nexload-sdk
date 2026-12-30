@@ -58,6 +58,7 @@ export async function requestOperation (options: RequestOperationOptions): Promi
     options.baseInit, options.callOptions, body
   );
   const settlement = createSettlement();
+  let result: unknown;
 
   try {
     const response = await options.transport({
@@ -73,17 +74,32 @@ export async function requestOperation (options: RequestOperationOptions): Promi
       ),
     });
 
-    return await parseOperationResponse(
+    result = await parseOperationResponse(
       response, options.definition, { name: options.name, signal: init.signal, }
     );
-  } finally {
+  } catch (error) {
+    // The failure of the call says more than one of a callback.
     settlement.settle();
+    throw error;
   }
+
+  const [callbackFailure] = settlement.settle();
+
+  if (callbackFailure !== undefined) {
+    throw callbackFailure.error;
+  }
+
+  return result;
+}
+
+interface CallbackFailure {
+  readonly error: unknown
 }
 
 interface Settlement {
   onSettled: (callback: () => void) => void
-  settle: () => void
+  /** Runs the callbacks and returns the failures among them. */
+  settle: () => readonly CallbackFailure[]
 }
 
 function createSettlement (): Settlement {
@@ -100,24 +116,23 @@ function createSettlement (): Settlement {
     },
     settle: () => {
       settled = true;
-      runAll(callbacks);
+
+      return runAll(callbacks);
     },
   };
 }
 
 /** Runs every callback, also after one that throws, so that no plugin keeps a timer of the call. */
-function runAll (callbacks: readonly (() => void)[]): void {
-  const failures: unknown[] = [];
+function runAll (callbacks: readonly (() => void)[]): CallbackFailure[] {
+  const failures: CallbackFailure[] = [];
 
   for (const callback of callbacks) {
     try {
       callback();
     } catch (error) {
-      failures.push(error);
+      failures.push({ error, });
     }
   }
 
-  if (failures.length > 0) {
-    throw failures[0];
-  }
+  return failures;
 }

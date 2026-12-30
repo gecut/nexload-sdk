@@ -184,16 +184,20 @@ test("the fetch adapter sends a Request with a body through real fetch", async (
     server.close();
   });
 
-  const body = "x".repeat(200_000);
   const send = createPayloadFetchAdapter(({ init, url }) => fetch(url, init));
-  const response = await send(new Request(`http://127.0.0.1:${server.address().port}/api/posts`, {
-    body,
-    headers: { "X-Custom": "a" },
-    method: "PUT",
-  }));
 
-  assert.equal(await response.text(), "ok");
-  assert.deepEqual(received, [{ body, header: "a", method: "PUT", url: "/api/posts" }]);
+  // `fetch` refuses `keepalive` for a stream, and the body of a Request is one.
+  for (const [body, keepalive] of [["x".repeat(200_000), false], ["small", true]]) {
+    const response = await send(new Request(`http://127.0.0.1:${server.address().port}/api/posts`, {
+      body,
+      headers: { "X-Custom": "a" },
+      keepalive,
+      method: "PUT",
+    }));
+
+    assert.equal(await response.text(), "ok");
+    assert.deepEqual(received.pop(), { body, header: "a", method: "PUT", url: "/api/posts" });
+  }
 });
 
 test("the fetch adapter keeps the fields of a Request", async () => {

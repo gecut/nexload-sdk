@@ -453,26 +453,36 @@ test("a plugin learns the end of an operation call, its body included", async ()
   assert.deepEqual(events, ["headers", "body", "settled", "late"], "a callback that comes late runs at once");
 });
 
+const brokenPlugin = defineClientPlugin({
+  name: "broken",
+  wrapTransport: (next) => (request) => {
+    request.onSettled(() => {
+      throw new Error("broken callback");
+    });
+
+    return next(request);
+  },
+});
+
 test("a callback that throws does not hold back the others", async (t) => {
   const timers = trackTimers(t, 60_000);
   const client = createClient({
     fetch: async () => answer(),
-    plugins: [
-      defineClientPlugin({
-        name: "broken",
-        wrapTransport: (next) => (request) => {
-          request.onSettled(() => {
-            throw new Error("broken callback");
-          });
-
-          return next(request);
-        },
-      }),
-      timeoutPlugin({ timeout: 60_000 }),
-    ],
+    plugins: [brokenPlugin, timeoutPlugin({ timeout: 60_000 })],
   });
 
   await assert.rejects(client.files.read(), { message: "broken callback" });
+  assert.equal(timers.size, 0);
+});
+
+test("a callback that throws does not hide the error of the call", async (t) => {
+  const timers = trackTimers(t, 60_000);
+  const client = createClient({
+    fetch: async () => new Response("down", { status: 503 }),
+    plugins: [brokenPlugin, timeoutPlugin({ timeout: 60_000 })],
+  });
+
+  await assert.rejects(client.files.read(), { code: "SERVICE_UNAVAILABLE", status: 503 });
   assert.equal(timers.size, 0);
 });
 
