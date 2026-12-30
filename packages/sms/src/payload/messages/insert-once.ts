@@ -50,8 +50,8 @@ async function findByKey(req: PayloadRequest, idempotencyKey: string): Promise<s
 
 /**
  * Inserts a message unless one with its key exists, on the request's transaction when there is one. A conflict is not an
- * error for the database, so the transaction stays usable. Payload's create cannot do that. No hooks run, and columns that
- * `row` leaves out get the default of the table.
+ * error for the database, so the transaction stays usable. Payload's create cannot do that. No hooks run, Payload neither
+ * validates the row nor fills in field defaults, and columns that `row` leaves out get the default of the table.
  */
 export async function insertOnce(req: PayloadRequest, row: Record<string, unknown> & { idempotencyKey: string }): Promise<{ id: string | number; created: boolean }> {
   const adapter = drizzleAdapter(req);
@@ -59,10 +59,13 @@ export async function insertOnce(req: PayloadRequest, row: Record<string, unknow
   // Without adapter transactions, Payload leaves a promise of null here.
   const transactionId = await req.transactionID;
   const db = adapter.sessions?.[transactionId ?? ""]?.db ?? adapter.drizzle;
+  // As Payload's create sets them. The default of a Postgres table is the start of the transaction, which can be long ago.
+  const now = new Date().toISOString();
+  const values = { ...row, createdAt: now, updatedAt: now };
 
   // The row with the key can be deleted between the insert and the read. The second insert then stores this message.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const [inserted] = await db.insert(table).values(row).onConflictDoNothing({ target: table.idempotencyKey }).returning({ id: table.id });
+    const [inserted] = await db.insert(table).values(values).onConflictDoNothing({ target: table.idempotencyKey }).returning({ id: table.id });
 
     // Also after a conflict: a replica may not have the other row yet.
     adapter.lastWriteTimestamp = Date.now();

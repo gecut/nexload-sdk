@@ -173,6 +173,24 @@ test("a keyed row equals one without a key", async () => {
   assert.equal(lifetime((await withKey("equal-2"))[0]), 120_000);
 });
 
+test("a keyed message has the time of the call, not of its transaction", async (t) => {
+  const req = await openRequest(t);
+
+  // On Postgres the clock of a transaction stands still from its first statement.
+  await req.payload.count({ collection: "sms-messages", req });
+  await sleep(50);
+
+  const before = Date.now();
+  const { id } = await enqueueSms(req, notice(), { idempotencyKey: "late" });
+
+  await commitTransaction(req);
+
+  const { createdAt, updatedAt } = await h.message(id);
+
+  assert.ok(Date.parse(createdAt) >= before, createdAt);
+  assert.equal(updatedAt, createdAt);
+});
+
 test("the worker sends a keyed message", async () => {
   await h.provider();
 
