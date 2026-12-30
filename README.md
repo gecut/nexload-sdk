@@ -35,7 +35,7 @@ Payload 3.95.0, Next.js 16.4.5 and Zod 4.6.0; packages with a Payload peer need 
 newer Node.js patch. See
 [supported versions](https://gecut.github.io/nexload-sdk/start/installation/).
 
-This repository currently documents and supports twelve released packages. Install
+This repository documents and supports the packages below. Install
 only the package that owns your task. Package versions, peer dependencies, and
 runtime compatibility are listed in the
 [documentation](https://gecut.github.io/nexload-sdk/).
@@ -79,12 +79,30 @@ These packages solve separate problems and can be used independently.
 | [`@nexload-sdk/payload-operations`](https://gecut.github.io/nexload-sdk/packages/payload-operations/) | Exposing typed custom Payload operations through shared Zod contracts, secure endpoints, and the native SDK.   |
 | [`@nexload-sdk/payload-schema`](https://gecut.github.io/nexload-sdk/packages/payload-schema/)         | Defining canonical field validation and normalization once, then reusing it as Payload fields and Zod schemas. |
 | [`@nexload-sdk/seo`](https://gecut.github.io/nexload-sdk/packages/seo/)                               | Portable SEO contracts, Next.js metadata/JSON-LD/sitemap/robots helpers, and Payload SEO plugin with settings and automatic redirects. |
+| [`@nexload-sdk/payload-hooks`](https://gecut.github.io/nexload-sdk/packages/payload-hooks/) | Audit logs of collections and globals, callbacks after the commit, and several writes in one transaction. |
+| [`@nexload-sdk/payload-preset`](https://gecut.github.io/nexload-sdk/packages/payload-preset/) | A Persian Payload admin with one preset: language, fields, audit logs and after-commit callbacks. |
+| [`@nexload-sdk/payload-revalidate`](https://gecut.github.io/nexload-sdk/packages/payload-revalidate/) | Signed cache revalidation of Next.js apps after a change in Payload, in batches and with retries. |
 
 `payload-fields` owns specific field behavior and Admin UI integrations.
 `payload-editor` owns Lexical configuration. `payload-schema` owns canonical
 data contracts shared by Payload and Zod. `payload-operations` owns custom
 operation transport, endpoint, access, and error boundaries; it does not replace
 Payload CRUD or the other packages.
+
+### Payments, SMS and credentials
+
+| Package | Use it for |
+| --- | --- |
+| [`@nexload-sdk/payment`](https://gecut.github.io/nexload-sdk/packages/payment/) | Invoices, Iranian payment gateways, card-to-card with review, refunds and reconciliation, with Payload as the store and an API server as the worker. |
+| [`@nexload-sdk/sms`](https://gecut.github.io/nexload-sdk/packages/sms/) | Transactional SMS and login codes with typed templates, a queue in Payload, and the providers Kavenegar and Melipayamak. |
+| [`@nexload-sdk/seal`](https://gecut.github.io/nexload-sdk/packages/seal/) | Sealing credentials in the CMS so that only the API can open them. |
+
+### Tooling
+
+| Package | Use it for |
+| --- | --- |
+| [`@nexload-sdk/eslint-config`](https://gecut.github.io/nexload-sdk/packages/eslint-config/) | One ESLint 10 configuration for Node.js, React and Next.js, with an optional doctrine. |
+| [`@nexload-sdk/typescript-config`](https://gecut.github.io/nexload-sdk/packages/typescript-config/) | Shared TypeScript 6 configurations. |
 
 ## Agent Skills (6+1 Cognitive Graph & Engineering Standards)
 
@@ -128,6 +146,8 @@ examples, troubleshooting, migration, and compatibility.
 The site documents the current released version of each package. Historical
 versioned pages are not hosted; use the package changelog and migration guide
 when upgrading.
+[Upgrade to the next major](https://gecut.github.io/nexload-sdk/start/upgrade-next-major/)
+gives the whole order for a project with a CMS, an API and a storefront.
 
 ## Repository development
 

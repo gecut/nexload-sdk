@@ -90,6 +90,8 @@ This repository contains two separate documentation directories that serve disti
 | **Internal & Agent Docs** | `docs/` (here) | Architectural ground truth, domain boundaries, invariants, and guidelines for **LLMs, AI coding agents, and core maintainers**. | High-density, token-optimized Markdown with strict status vocabularies and runtime graphs. |
 | **Public Documentation Site** | `apps/docs/` | Public catalog published to [gecut.github.io/nexload-sdk](https://gecut.github.io/nexload-sdk/) for **external end-users and library consumers**. | Astro Starlight MDX pages with interactive components, search, and user tutorials. |
 
+The order in which a host project moves to this release, with the database steps of all packages, is one public page: [`apps/docs/src/content/docs/start/upgrade-next-major.mdx`](../apps/docs/src/content/docs/start/upgrade-next-major.mdx).
+
 > [!IMPORTANT]
 > When implementing code changes or resolving domain questions as an agent, consult `docs/architecture/PROJECT-KNOWLEDGE-BASE.md` first. Do not treat `apps/docs/` as the primary source of internal engineering truth.
 
