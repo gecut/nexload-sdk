@@ -412,25 +412,34 @@ test("a later max does not bring an expired tag back", async () => {
   assert.deepEqual((await res.json()).revalidated.expire, ["product:a"]);
 });
 
-test("the memory of expired tags ends after 24 hours", async (t) => {
+test("the memory of expired tags has no time limit", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
 
   const { deps, modeCalls } = makeDeps();
   const handler = createHandler({ allowUnsigned: true }, deps);
-  const modeOfMax = async () => {
-    modeCalls.length = 0;
-    await handler(makeUnsignedRequest({ tags: ["product:a"] }));
-
-    return modeCalls[0][1];
-  };
 
   await handler(
     makeUnsignedRequest({ tags: ["product:a"], expire: ["product:a"] }),
   );
-  t.mock.timers.tick(86_400_000 - 1);
-  assert.deepEqual(await modeOfMax(), { expire: 0 });
-  t.mock.timers.tick(1);
-  assert.equal(await modeOfMax(), "max");
+  t.mock.timers.tick(400 * 86_400_000);
+  modeCalls.length = 0;
+  await handler(makeUnsignedRequest({ tags: ["product:a"] }));
+  assert.deepEqual(modeCalls, [["product:a", { expire: 0 }]]);
+});
+
+test("a handler with its own cache functions has its own memory", async () => {
+  const first = makeDeps();
+  const second = makeDeps();
+
+  await createHandler(
+    { allowUnsigned: true },
+    first.deps,
+  )(makeUnsignedRequest({ tags: ["product:a"], expire: ["product:a"] }));
+  await createHandler(
+    { allowUnsigned: true },
+    second.deps,
+  )(makeUnsignedRequest({ tags: ["product:a"] }));
+  assert.deepEqual(second.modeCalls, [["product:a", "max"]]);
 });
 
 test("the memory of expired tags holds the last 1000 tags", async () => {

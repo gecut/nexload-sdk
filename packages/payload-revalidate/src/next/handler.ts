@@ -11,7 +11,7 @@ import {
   TIMESTAMP_HEADER,
   verifyRevalidateRequest,
 } from "../wire.js";
-import { createExpiredTags } from "./expired-tags.js";
+import { createExpiredTags, type ExpiredTags } from "./expired-tags.js";
 
 export type ReceiverOptions = (
   | { secret: string | readonly string[]; allowUnsigned?: never }
@@ -202,16 +202,18 @@ function parseWirePayload(
 
 /**
  * Creates a framework-agnostic revalidation handler with injected cache invalidation functions.
+ *
+ * `expiredTags` belongs to the cache behind `deps`: handlers of one cache must share it.
  */
 export function createHandler(
   options: ReceiverOptions,
   deps: CacheDeps,
+  expiredTags: ExpiredTags = createExpiredTags(),
 ): (request: Request) => Promise<Response> {
   const { secret, allowUnsigned } = validateOptions(options);
   const baseLog = (options.logger ?? logger).child({
     module: "payload-revalidate",
   });
-  const expiredTags = createExpiredTags();
 
   return async (request: Request): Promise<Response> => {
     const reqLog = baseLog.child({
