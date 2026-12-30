@@ -23,6 +23,7 @@ The API of v5 stays. What changes is the platform, the content of some lines, an
 | `err` that is an `AggregateError` | no `errors` | the first three `errors` |
 | `{ error: new Error("m") }` | `{}` or its own properties | serialized like `err` |
 | `{ user: { phone: undefined } }` | `"phone": "[REDACTED]"` | no `phone` |
+| A path such as `users[*].phone` and instances with `toJSON` | the value is written, if `toJSON` takes it from an inner object | `[REDACTED]` |
 | `getPayloadLoggerConfig().options.redact.paths` | defaults and custom paths | custom paths only; `options` also has `hooks`, `onChild` and more `formatters`: pass the object on as a whole |
 
 Update alerts, dashboards and snapshots that read `msg`, `err.message` or `error`. Add an alert on `event: "logger.write.failed"`.
@@ -37,6 +38,7 @@ An error below the top level, such as `{ job: { error } }`, is still written wit
 | Production browser bundle without a `level` | `debug`, with stacks | `info`, without stacks |
 | Browser, frozen fields with an `err` | throws | writes the line, does not change the object |
 | Browser, `err: undefined` | an error record of type `undefined` | no `err` |
+| Browser or Edge, a web `Headers`, `Request`, `FormData` or `Map` as a field | throws, or an empty object | its content, with the sensitive values censored: log chosen fields |
 | Browser or worker, `getPayloadLoggerConfig()` | invalid JSON lines | valid JSON lines |
 
 - Check each page that catches a failed read, logs it and shows a fallback. It can now be stored with the fallback until it is rendered again. If that must not happen, let the read throw, or render the section at request time.

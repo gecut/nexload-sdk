@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 
 import * as browser from "../dist/index.browser.js";
-import { payloadPino } from "./siblings.mjs";
+import { nextRequire, payloadPino } from "./siblings.mjs";
 
 const { build } = createRequire(new URL("../../../tools/bundler/package.json", import.meta.url))("esbuild");
 const entry = fileURLToPath(new URL("../dist/index.browser.js", import.meta.url));
@@ -366,4 +367,225 @@ test("a valid trace id is reused, and a new one is a UUID", () => {
   for (const headers of [{}, new Headers(), { [TRACE_HEADER]: "short" }, { [TRACE_HEADER]: "not valid!" }]) {
     assert.match(resolveTraceId(headers), /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
   }
+});
+
+const fixtureOf = (name) => fileURLToPath(new URL(`fixtures/${name}`, import.meta.url));
+
+/** Runs the fixture in the Edge runtime of Next.js, bundled like a route of it. */
+async function runInEdgeRuntime(file) {
+  const { outputFiles: [bundle] } = await build({
+    entryPoints: [file], bundle: true, write: false, format: "iife", platform: "browser", conditions: ["edge-light"], logLevel: "silent",
+  });
+  const runtime = nextRequire().resolve("next/dist/compiled/edge-runtime");
+  const code = `const { EdgeRuntime } = require(${JSON.stringify(runtime)}); new EdgeRuntime().evaluate(require("fs").readFileSync(0, "utf8"));`;
+
+  return execFileSync(process.execPath, ["--eval", code], { input: bundle.text, encoding: "utf8" });
+}
+
+const linesOf = (output) => output.split(/^(?=\{(?: |$))/m).filter(Boolean);
+
+for (const [runtime, run] of [
+  ["Node", (file) => execFileSync(process.execPath, [file], { encoding: "utf8" })],
+  ["the Edge runtime of Next.js", runInEdgeRuntime],
+]) {
+  test(`the console of ${runtime} prints no sensitive value of a web object`, async () => {
+    const lines = linesOf(await run(fixtureOf("console-values.mjs")));
+
+    assert.equal(lines.length, 24);
+    for (const line of lines) {
+      assert.doesNotMatch(line, /s3cret/);
+      // The other values must not be lost together with the sensitive one.
+      if (!line.includes("record: ")) assert.match(line, /\[REDACTED\]/);
+      if (!line.includes("record: ")) assert.match(line, /kept/);
+    }
+  });
+
+  test(`the console of ${runtime} prints each line of a path that finds nothing in a value`, async () => {
+    const lines = linesOf(await run(fixtureOf("console-paths.mjs")));
+
+    assert.equal(lines.length, 13 * 21);
+    for (const line of lines) {
+      assert.doesNotMatch(line, /logger\.write\.failed/);
+      // The path `*.*` censors all that it finds.
+      if (line.includes("kept: ") && !line.includes("*.*: ")) {
+        // The console of Node, and that of Bun, does not print the headers of a deep response.
+        assert.match(line.replace(/kept: .*/, ""), line.includes(": response") ? /kept|headers: \[Object(?: \.{3})?\]/ : /kept|2020-02-02T/);
+      }
+    }
+  });
+}
+
+test("a web object with a sensitive value is printed as a plain object, without the parts of the runtime", (t) => {
+  const { logger, last } = capture(t, { redact: { paths: ["*.x-key"] } });
+  const headers = () => new Headers({ authorization: "s3cret", host: "h" });
+  const censored = { authorization: "[REDACTED]", host: "h" };
+  const query = new URLSearchParams("token=s3cret&tag=a&tag=b");
+  const req = new Request("http://a.example/x", { headers: headers() });
+  const form = new FormData();
+
+  form.append("password", "s3cret");
+  form.append("name", "n");
+
+  for (const [fields, written] of [
+    [{ headers: headers() }, { headers: censored }],
+    [{ headers: new Headers({ "set-cookie": "s3cret", host: "h" }) }, { headers: { "set-cookie": "[REDACTED]", host: "h" } }],
+    [{ req }, { req: { method: "GET", url: "http://a.example/x", headers: censored } }],
+    [{ incoming: req }, { incoming: { method: "GET", url: "http://a.example/x", headers: censored } }],
+    [{ res: new Response(null, { status: 204, headers: headers() }) }, { res: { status: 204, url: "", headers: censored } }],
+    [{ res: new Response(null, { headers: { "set-cookie": "s3cret" } }) }, { res: { status: 200, url: "", headers: { "set-cookie": "[REDACTED]" } } }],
+    [{ req: { id: 1, headers: headers() } }, { req: { id: 1, headers: censored } }],
+    [{ query }, { query: { token: "[REDACTED]", tag: ["a", "b"] } }],
+    [{ form }, { form: { password: "[REDACTED]", name: "n" } }],
+    [{ user: new Map([["phone", "s3cret"], ["id", 1]]) }, { user: { phone: "[REDACTED]", id: 1 } }],
+    [{ a: new Headers({ "x-key": "s3cret", host: "h" }) }, { a: { "x-key": "[REDACTED]", host: "h" } }],
+  ]) {
+    logger.info(fields, "m");
+    assert.deepEqual(plainFields(last()), written);
+    logger.child(fields).info("m");
+    assert.deepEqual(plainFields(last()), written);
+  }
+  assert.equal(req.headers.get("authorization"), "s3cret");
+  assert.equal(query.get("token"), "s3cret");
+});
+
+test("headers with a toJSON, like all headers on Bun, show no set-cookie in a console", (t) => {
+  class JsonHeaders extends Headers {
+    toJSON() {
+      return { ...Object.fromEntries(this), "set-cookie": this.getSetCookie() };
+    }
+  }
+  const headers = new JsonHeaders([["set-cookie", "s3cret=1"], ["set-cookie", "s3cret=2"], ["host", "h"]]);
+  const censored = { "set-cookie": "[REDACTED]", host: "h" };
+  const req = { id: 1, headers };
+
+  for (const paths of [[], ["*.iban"], ["*.*.iban"]]) {
+    const { logger, last } = capture(t, { redact: { paths } });
+
+    logger.info({ headers, incoming: headers, req }, "m");
+    assert.deepEqual(plainFields(last()), { headers: censored, incoming: censored, req: { id: 1, headers: censored } });
+  }
+  assert.deepEqual(headers.getSetCookie(), ["s3cret=1", "s3cret=2"]);
+
+  const { logger, last } = capture(t, { redact: { paths: ["a.b"], replaceDefaults: true } });
+
+  logger.info({ headers }, "m");
+  assert.deepEqual(last().headers["set-cookie"], ["s3cret=1", "s3cret=2"]);
+});
+
+test("a web object without a sensitive value reaches the console as it is", (t) => {
+  const { logger, last } = capture(t, { redact: { paths: ["other.iban"] } });
+  const fields = {
+    req: new Request("http://a.example/x", { headers: { host: "h" } }), res: new Response("x"), form: new FormData(),
+    map: new Map([[{}, 1]]), set: new Set(["phone"]), headers: new Headers({ host: "h" }), query: new URLSearchParams("a=1"),
+  };
+
+  logger.info(fields, "m");
+  for (const key of ["req", "res", "map", "set"]) assert.equal(last()[key], fields[key], key);
+  // On Bun these have a `toJSON`, and the console gets its result.
+  for (const key of ["form", "headers", "query"]) assert.deepEqual(last()[key], fields[key].toJSON?.() ?? fields[key], key);
+});
+
+test("a web object into which a path goes is always printed as a plain object", (t) => {
+  const headers = () => new Headers({ host: "h" });
+  const form = new FormData();
+
+  form.append("name", "n");
+
+  const values = [
+    [headers(), { host: "h" }],
+    [new Request("http://a.example/x", { headers: headers() }), { method: "GET", url: "http://a.example/x", headers: { host: "h" } }],
+    [new Response(null, { status: 204, headers: headers() }), { status: 204, url: "", headers: { host: "h" } }],
+    [form, { name: "n" }],
+    [new URLSearchParams("a=1"), { a: "1" }],
+    [new Map([["id", 1]]), { id: 1 }],
+    [new Set([1, { id: 2 }]), [1, { id: 2 }]],
+    [new Blob(["x"]), {}],
+    [new AbortController().signal, {}],
+    [new ReadableStream(), {}],
+  ];
+
+  for (const [path, wrap] of [
+    ["value.iban", (value) => ({ value })],
+    ["*.iban", (value) => ({ value })],
+    ["*.headers.iban", (value) => ({ value })],
+    ["ctx.value.iban", (value) => ({ ctx: { id: 1, value } })],
+    ["*.*.iban", (value) => ({ ctx: { id: 1, value } })],
+    ["list[*].iban", (value) => ({ list: [value] })],
+  ]) {
+    const { logger, last } = capture(t, { redact: { paths: [path] } });
+
+    for (const [value, written] of values) {
+      logger.info(wrap(value), "m");
+      assert.equal(last().msg, "m");
+
+      const { value: field, ctx, list } = last();
+      const printed = list ? list[0] : ctx ? ctx.value : field;
+
+      assert.deepEqual(printed, written, `${path} ${Object.prototype.toString.call(value)}`);
+    }
+  }
+});
+
+test("a path that ends at a web object and one that goes into it censor the whole object in a console", (t) => {
+  const form = new FormData();
+
+  form.append("name", "s3cret");
+
+  const paths = [
+    ["order[*][*]", "*.data"], ["order.*.*", "*.data"], ["order[*][*][*]", "*.data"], ["*.*.*", "order.data"],
+    ["order.*.iban", "*.data"], ["*.*.size", "*.data"],
+  ];
+
+  for (const redact of paths.flatMap((pair) => [pair, pair.toReversed()])) {
+    const { logger, last } = capture(t, { redact: { paths: redact } });
+
+    for (const data of [
+      new URLSearchParams("x=s3cret"), new Headers({ "x-key": "s3cret" }), new Map([["id", "s3cret"]]), new Set(["s3cret"]),
+      new Request("http://a.example/s3cret"), new Response("s3cret"), new Blob(["s3cret"]), form,
+    ]) {
+      logger.info({ order: { data } }, "m");
+      assert.deepEqual(
+        [last().msg, last().order], ["m", { data: "[REDACTED]" }], `${redact} ${Object.prototype.toString.call(data)}`,
+      );
+    }
+  }
+});
+
+test("a path censors the items of a Set in a console", (t) => {
+  const { logger, last } = capture(t, { redact: { paths: ["order.items[*].iban"] } });
+  const items = new Set([{ id: 1, iban: "s3cret" }]);
+
+  logger.info({ order: { items } }, "m");
+  assert.deepEqual(last().order, { items: [{ id: 1, iban: "[REDACTED]" }] });
+  assert.deepEqual([...items], [{ id: 1, iban: "s3cret" }]);
+});
+
+test("a large collection costs a line no copy of all its entries", (t) => {
+  let reads = 0;
+
+  class Counted extends Map {
+    *[Symbol.iterator]() {
+      for (const entry of super[Symbol.iterator]()) {
+        reads += 1;
+        yield entry;
+      }
+    }
+  }
+  const map = new Counted(Array.from({ length: 5000 }, (_, id) => [`k${id}`, id]));
+  const { logger, last } = capture(t);
+
+  logger.info({ map }, "m");
+  assert.equal(last().map, map);
+  assert.equal(reads, 0);
+
+  map.set("phone", "s3cret");
+  logger.info({ map }, "m");
+  assert.ok(reads <= 1001, String(reads));
+  assert.deepEqual([last().map.k0, last().map.k999, last().map.k1000, last().map["..."]], [0, 999, undefined, "[Truncated]"]);
+  assert.doesNotMatch(JSON.stringify(last()), /s3cret/);
+
+  browser.configureLogger({ service: "web", level: "info", force: true, redact: { paths: ["*.iban"] } });
+  logger.info({ set: new Set(map.values()) }, "m");
+  assert.equal(last().set.length, 1001);
+  assert.equal(last().set.at(-1), "[Truncated]");
 });

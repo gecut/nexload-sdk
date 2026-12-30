@@ -76,6 +76,13 @@ assert.doesNotMatch(line({
   req: { headers: new Headers({ cookie: SECRET }) },
 }), /s3cret/);
 
+// On Bun a web object has a `toJSON`, and a copy of the object cannot run it.
+for (const path of ["value.*", "value.authorization", "*.authorization"]) {
+  const written = field(new Headers({ authorization: SECRET }), { redact: { paths: [path], replaceDefaults: true } });
+
+  assert.deepEqual(written, typeof new Headers().toJSON === "function" ? { authorization: "[REDACTED]" } : {});
+}
+
 // JSON reads `toJSON` once. A second one on the result must not bring a value back.
 assert.doesNotMatch(line({ value: { toJSON: () => ({ id: 1, toJSON: () => ({ phone: SECRET }) }) } }), /s3cret/);
 

@@ -182,15 +182,23 @@ Set `replaceDefaults: true` to use only your own paths, or `censor` to change th
 The package censors the default keys itself, and Pino censors your own paths. A path that starts with a wildcard, such as `*.iban`, makes Pino copy every value of every line, so prefer a path with a name.
 
 > [!WARNING]
-> Log chosen fields of a request, not the request. A Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text.
+> Log chosen fields of a request, not the request. A Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text. In the browser and Edge build, a console prints more of an object than JSON does, for example a `Request` that is deeper in a field.
 
-Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and to what it returns.
+Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and to what it returns. This holds at each depth, so `users[*].phone` also censors the documents of an ORM in a list. If one of these values cannot be converted, it becomes `"[unable to serialize]"`, and the rest of the field stays.
+
+In the browser and Edge build, the console gets the objects of the call, and it prints the content of a `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` or `Map`. If such an object is a field and holds a default key, or if one of your paths goes into it, the console gets a plain object instead. This is also so if the path finds nothing there, because Pino clones each value into which a path goes, and a console cannot print the clone:
+
+- The entries of a `Headers`, `FormData`, `URLSearchParams` or `Map` count as keys of the field, for the default keys and for your own paths.
+- A `Request` becomes `{ method, url, headers }`, and a `Response` becomes `{ status, url, headers }`. The default redaction censors the `authorization`, `cookie` and `set-cookie` headers of these two and of a `Headers`, under each key of the fields.
+- A `Set` becomes a list, if a path goes into it. Another object of the runtime, such as a `Blob`, a stream or an `AbortSignal`, becomes its own properties, as in JSON. This is mostly `{}`.
+- An instance of a class with its own console output, `Symbol.for("nodejs.util.inspect.custom")` or `Symbol.for("edge-runtime.inspect.custom")`, can lose its line. If it holds a `Map` or a web object in a public property and a path goes into that property, the method of the class gets the plain content there. If it fails on this, the logger writes `logger.write.failed` instead of the line. The `ResponseCookies` of Next.js do this with `*.*.iban`. Log chosen cookies, not the whole object.
+- A collection shows its first 1000 entries, and then `[Truncated]`.
+- In all other cases the console gets the object itself, and the logger does not read its entries.
+
+A path that starts with a wildcard, such as `*.iban`, goes into every object of every line. Prefer a path with a name there too.
 
 > [!NOTE]
-> Pino censors your own paths on a copy of the value, and it does not copy every level. In two cases it can write the censor into your object, or fail on a frozen one:
->
-> - One path names a key that another path matches with a wildcard, such as `customer.address.zip` and `customer.*.geo.lat`, or `*.a` and `*.*.code`. Use only one of the two forms for a value.
-> - A path goes through a getter of an object that is deeper in the field, such as `order.customer.address.zip` with a getter `address` in the class of `customer`.
+> Pino censors your own paths on a copy of the value, but it does not copy what a getter gives. If a path goes through a getter of an object that is deeper in the field, such as `order.customer.address.zip` with a getter `address` in the class of `customer`, Pino can write the censor into your object, or fail on a frozen one.
 
 A getter of the field itself can give an object that the instance keeps in a private field or a closure, such as the headers of a request. The logger censors that object in its place while it writes the line, for the default paths and for your own, and then puts the values back. Your object is the same after the call. If such an object is frozen and only the instance can reach it, the line has `"[unable to serialize]"` for the field. In a browser, the console gets a copy of a field that was censored in this way. The copy shows `[Truncated]` after 1000 properties or 8 levels.
 

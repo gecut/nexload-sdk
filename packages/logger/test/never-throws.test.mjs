@@ -37,6 +37,21 @@ function withThrowingGetter(fields) {
   return Object.defineProperty({ ...fields }, "bad", { enumerable: true, get() { throw new Error("getter"); } });
 }
 
+/** Pino writes the censor into what the getter of a deeper object gives, and here that is frozen. */
+function createUncensorable(zip) {
+  const address = Object.freeze({ zip });
+
+  class Profile {
+    street = "s";
+
+    get address() {
+      return address;
+    }
+  }
+
+  return { profile: new Profile() };
+}
+
 for (const kind of Object.keys(kinds)) {
   test(`${kind}: a throwing getter in the fields still leaves a line`, () => {
     const { logger, entries } = create(kind);
@@ -88,9 +103,8 @@ for (const kind of Object.keys(kinds)) {
   });
 
   test(`${kind}: a binding that pino cannot censor does not hide the others`, () => {
-    // With two paths that meet in a value, pino writes the censor into the frozen object.
-    const { logger, entries } = create(kind, { redact: { paths: ["customer.address.zip", "customer.*.geo.lat"] } });
-    const customer = Object.freeze({ address: Object.freeze({ zip: "1", geo: Object.freeze({ lat: 1 }) }) });
+    const { logger, entries } = create(kind, { redact: { paths: ["customer.profile.address.zip"] } });
+    const customer = createUncensorable("1");
 
     logger.child({});
     const child = logger.child({ module: "m", customer });
@@ -103,8 +117,8 @@ for (const kind of Object.keys(kinds)) {
   });
 
   test(`${kind}: a field that pino cannot censor still leaves a line`, () => {
-    const { logger, entries } = create(kind, { redact: { paths: ["customer.address.zip", "customer.*.geo.lat"] } });
-    const customer = Object.freeze({ address: Object.freeze({ zip: "secret-zip", geo: Object.freeze({ lat: 1 }) }) });
+    const { logger, entries } = create(kind, { redact: { paths: ["customer.profile.address.zip"] } });
+    const customer = createUncensorable("secret-zip");
 
     logger.warn({ customer }, "x");
 
@@ -114,8 +128,8 @@ for (const kind of Object.keys(kinds)) {
   });
 
   test(`${kind}: a request context that pino cannot censor still leaves a line`, () => {
-    const { logger, entries } = create(kind, { redact: { paths: ["customer.address.zip", "customer.*.geo.lat"] } });
-    const customer = Object.freeze({ address: Object.freeze({ zip: "secret-zip", geo: Object.freeze({ lat: 1 }) }) });
+    const { logger, entries } = create(kind, { redact: { paths: ["customer.profile.address.zip"] } });
+    const customer = createUncensorable("secret-zip");
 
     logger.child({});
     withLogContext({ traceId: "trace-1234", customer }, () => {
@@ -449,9 +463,9 @@ test("the browser build does not throw either", async (t) => {
 test("the browser build writes a failed line without the bindings if they are the reason", async (t) => {
   const browser = await import("../dist/index.browser.js");
   const write = t.mock.method(console, "error", () => {});
-  const customer = Object.freeze({ address: Object.freeze({ zip: "secret-zip", geo: Object.freeze({ lat: 1 }) }) });
+  const customer = createUncensorable("secret-zip");
 
-  browser.configureLogger({ service: "s", force: true, redact: { paths: ["customer.address.zip", "customer.*.geo.lat"] } });
+  browser.configureLogger({ service: "s", force: true, redact: { paths: ["customer.profile.address.zip"] } });
   browser.logger.child({ module: "m", customer }).error({ event: "a.b.c" }, "original");
 
   const lines = write.mock.calls.map((call) => call.arguments[0]);
