@@ -35,7 +35,6 @@ export type SuccessfulVerification = {
   refNumber?: string;
   cardMasked?: string;
   providerData?: unknown;
-  providerRef?: Record<string, unknown>;
 };
 
 export type VerificationRow = {
@@ -87,13 +86,11 @@ function deliveryStatus(descriptor: AdapterDescriptor | undefined, providerRef: 
 type Settled = SettleResult & { outcome: "paid" | "late" | "raced"; invoiceId: string };
 
 async function settle(req: PayloadRequest, attempt: StoredAttempt, verification: SuccessfulVerification, options: SettleOptions): Promise<Settled> {
-  const providerRef = { ...attempt.providerRef, ...verification.providerRef };
   const attemptId = String(attempt.id);
   const claim = (from: readonly AttemptStatus[]) =>
     transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, from, {
       status: "paid",
       nextReconcileAt: null,
-      ...(verification.providerRef === undefined ? {} : { providerRef }),
     });
   // Claiming the attempt makes this request the only one that settles it: a concurrent
   // confirmation finds the status moved and writes nothing.
@@ -148,7 +145,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
         paidAttempt: attempt.id,
         paidAt: now.toISOString(),
         paidAmount: payable,
-        delivery: { status: deliveryStatus(descriptor, providerRef) },
+        delivery: { status: deliveryStatus(descriptor, claimed.providerRef ?? {}) },
       });
   const eventPayload = { attemptId: String(attempt.id), methodType: attempt.methodSnapshot.type, amount: payable };
 

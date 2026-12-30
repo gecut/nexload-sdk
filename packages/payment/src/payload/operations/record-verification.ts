@@ -8,7 +8,7 @@ import type { AdapterDescriptor, VerifyStatus } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
-import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { addProviderRef, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { endAbandoned, rescheduleAttempt, unwatchEnded } from "../attempts/clock.js";
 import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
@@ -149,7 +149,7 @@ async function applyToEnded(req: PayloadRequest, attempt: StoredAttempt, input: 
   const isDue = Date.parse(attempt.nextReconcileAt as string) <= Date.now();
 
   if (isUnfinished(input.result) && !(input.abandoned === true && isDue)) {
-    await rescheduleAttempt(req, attempt, timing, input.result.providerRef);
+    await rescheduleAttempt(req, attempt, timing);
   } else {
     await unwatchEnded(req, attempt);
   }
@@ -183,14 +183,20 @@ async function applyToOpen(
     return;
   }
 
-  await rescheduleAttempt(req, attempt, timing, report.providerRef);
+  await rescheduleAttempt(req, attempt, timing);
 }
 
 async function apply(req: PayloadRequest, input: RecordVerificationInput, options: RecordVerificationOptions): Promise<RecordVerificationResult> {
-  const attempt = await loadAttempt(req, input.attemptId);
   const { result: report } = input;
+  let attempt = await loadAttempt(req, input.attemptId);
+  let isSettled = isSettledAlready(attempt, report);
 
-  if (isSettledAlready(attempt, report)) return currentStatuses(req, input.attemptId);
+  // First, and whatever the answer: a cancel, a refund or the next inquiry needs what the provider sent.
+  if (report.providerRef) {
+    attempt = await addProviderRef(req, attempt.id, report.providerRef);
+    isSettled = isSettledAlready(attempt, report);
+  }
+  if (isSettled) return currentStatuses(req, input.attemptId);
 
   const invoiceId = String(attempt.invoice);
   const type = attempt.methodSnapshot.type;
@@ -211,7 +217,6 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
           ...(report.refNumber === undefined ? {} : { refNumber: report.refNumber }),
           ...(report.cardMasked === undefined ? {} : { cardMasked: report.cardMasked }),
           ...(report.providerData === undefined ? {} : { providerData: report.providerData }),
-          ...(report.providerRef === undefined ? {} : { providerRef: report.providerRef }),
         },
         options,
       );
@@ -251,9 +256,9 @@ async function hasSuccess(req: PayloadRequest, successKey: string): Promise<bool
  * and invoice, and writes events. `paid`/`already-verified` with the right amount settle the
  * attempt (`markPaid`); a different or missing amount fails it with `AMOUNT_MISMATCH` (and queues a
  * `cancel` for the verified amount, for BNPL); `failed` and `cancelled` end it; `pending` and
- * `retryable` leave its status, set the time of the next question (`rescheduleAttempt`) and keep a new
- * `providerRef`. With `abandoned`, an attempt that is still `redirected` after its window ends instead:
- * `expired`, or `failed` when the report says so. A success for an attempt that already failed, was
+ * `retryable` leave its status and set the time of the next question (`rescheduleAttempt`). A `providerRef`
+ * is stored whatever the answer (`addProviderRef`). With `abandoned`, an attempt that is still
+ * `redirected` after its window ends instead: `expired`, or `failed` when the report says so. A success for an attempt that already failed, was
  * cancelled or expired still settles it (the provider holds the money); any other report for such an
  * attempt only moves or stops its reconcile clock. A report for a paid attempt returns the current statuses.
  */

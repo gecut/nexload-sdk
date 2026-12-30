@@ -1,9 +1,11 @@
 import type { PayloadRequest } from "payload";
 
+import { touchRow } from "@nexload-sdk/payload-db";
+
 import type { Redirect } from "../../adapter/types.js";
-import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
+import { type AttemptStatus, sourcesOf } from "../../core/status.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { assertPayable, type Invoice, type StoredMoney } from "../invoices/invoice-api.js";
 
@@ -55,6 +57,29 @@ export async function loadAttempt(req: PayloadRequest, attemptId: string): Promi
   if (!attempt) throw new PaymentError("ATTEMPT_NOT_FOUND", { attemptId });
 
   return attempt;
+}
+
+/**
+ * Adds the provider references of a report to the stored ones and returns the attempt as it now stands. A reported
+ * value replaces the stored one, except on a paid attempt: a refund needs the references of the payment that was
+ * recorded. The touch holds the row until the transaction ends, so no other report can add a reference in between.
+ */
+export async function addProviderRef(req: PayloadRequest, attemptId: string | number, providerRef: Record<string, unknown>): Promise<StoredAttempt> {
+  await touchRow(req, ATTEMPTS_SLUG, attemptId, [...sourcesOf("paid"), "paid"]);
+
+  const attempt = await loadAttempt(req, String(attemptId));
+  const merged = attempt.status === "paid" ? { ...providerRef, ...attempt.providerRef } : { ...attempt.providerRef, ...providerRef };
+
+  // One column only: `payload.update` would write the whole row over a change that came meanwhile.
+  await req.payload.db.updateOne({
+    collection: ATTEMPTS_SLUG as never,
+    where: { id: { equals: attempt.id } },
+    data: { providerRef: merged, updatedAt: null },
+    req,
+    options: { atomic: true },
+  });
+
+  return { ...attempt, providerRef: merged };
 }
 
 /** The attempt holding `idempotencyKey` on `invoiceId`, if any (the stored unique `idempotencyScope`). */

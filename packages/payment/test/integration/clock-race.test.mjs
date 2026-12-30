@@ -4,7 +4,7 @@ import test from "node:test";
 import { getPayload } from "payload";
 
 import { usesTransactions } from "./fixture.mjs";
-import { setup } from "./verify-helpers.mjs";
+import { paid, setup } from "./verify-helpers.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
 // SQLite runs without transactions here, so each conditional update must hold on its own. Postgres runs with them.
@@ -17,12 +17,12 @@ const { db } = await getPayload({ config: c.payload.config });
 const MINUTE = 60_000;
 const retryable = { status: "retryable", failureCode: "PENDING" };
 
-/** Runs `run` once, just before the operations end an attempt as `expired`. */
-function beforeExpiry(run) {
+/** Runs `run` once, just before the operations write an attempt with data that `matches`. */
+function beforeUpdate(matches, run) {
   const { updateOne } = db;
 
   db.updateOne = async function (args) {
-    if (args.collection === "payment-attempts" && args.data.status === "expired") {
+    if (args.collection === "payment-attempts" && matches(args.data)) {
       db.updateOne = updateOne;
       await run();
     }
@@ -34,8 +34,22 @@ function beforeExpiry(run) {
     const fired = db.updateOne === updateOne;
 
     db.updateOne = updateOne;
-    assert.ok(fired, "the report tried to end the attempt");
+    assert.ok(fired, "the report tried to write the attempt");
   };
+}
+
+const beforeExpiry = (run) => beforeUpdate((data) => data.status === "expired", run);
+const beforeReschedule = (run) => beforeUpdate((data) => "reconcileTries" in data, run);
+
+/** Gives an attempt the clock of one that was asked about for hours, and makes it due. */
+const growClock = (attemptId) => c.setColumns("payment-attempts", attemptId, { reconcileTries: 9, nextReconcileAt: new Date(Date.now() - 1_000).toISOString() });
+
+/** Asserts that the next question is at most `ms` away and that the delay starts from the beginning. */
+async function assertFreshClock(attemptId, ms) {
+  const attempt = await c.getAttempt(attemptId);
+
+  assert.equal(attempt.reconcileTries, 0);
+  assert.ok(Date.parse(attempt.nextReconcileAt) <= Date.now() + ms, `next question at ${attempt.nextReconcileAt}`);
 }
 
 test("the races run in transactions on Postgres", async () => {
@@ -72,7 +86,8 @@ test("a customer who is sent back to the provider never holds an ended attempt",
 test("a replay between the read and the end of an abandoned attempt keeps it open", async () => {
   const attempt = await c.redirected();
 
-  await c.age(attempt.attemptId, 60 * MINUTE);
+  await c.age(attempt.attemptId, 600 * MINUTE);
+  await growClock(attempt.attemptId);
 
   let replayed;
   const settled = beforeExpiry(async () => {
@@ -83,6 +98,66 @@ test("a replay between the read and the end of an abandoned attempt keeps it ope
   settled();
   assert.equal(replayed.status, "redirected");
   assert.equal((await c.getAttempt(attempt.attemptId)).status, "redirected");
+  await assertFreshClock(attempt.attemptId, 0);
+});
+
+test("a report that read the attempt before a replay does not put off the next question", async () => {
+  const attempt = await c.redirected();
+
+  await c.age(attempt.attemptId, 600 * MINUTE);
+  await growClock(attempt.attemptId);
+
+  const settled = beforeReschedule(() => c.replay(attempt));
+
+  await c.record(attempt.attemptId, retryable);
+  settled();
+  assert.equal((await c.getAttempt(attempt.attemptId)).status, "redirected");
+  await assertFreshClock(attempt.attemptId, 0);
+});
+
+test("a report that read the attempt before a callback does not put off the next question", async () => {
+  const verifying = await c.verifying();
+  const ended = await c.verifying();
+
+  await c.record(ended.attemptId, { status: "cancelled" });
+  for (const { attemptId } of [verifying, ended]) {
+    const { status } = await c.getAttempt(attemptId);
+
+    await c.age(attemptId, 600 * MINUTE);
+    await growClock(attemptId);
+
+    const settled = beforeReschedule(() => c.begin(attemptId));
+
+    await c.record(attemptId, retryable);
+    settled();
+    assert.equal((await c.getAttempt(attemptId)).status, status);
+    await assertFreshClock(attemptId, MINUTE);
+  }
+});
+
+test("a callback that read the attempt before a report still brings the next question forward", async () => {
+  const { attemptId } = await c.verifying();
+
+  await c.age(attemptId, 600 * MINUTE);
+  await growClock(attemptId);
+
+  const settled = beforeUpdate((data) => data.reconcileTries === 0, () => c.record(attemptId, retryable));
+
+  await c.begin(attemptId);
+  settled();
+  await assertFreshClock(attemptId, MINUTE);
+});
+
+test("two reports at the same moment keep the references of both", { skip: process.env.NEXLOAD_TEST_DB !== "postgres" && "needs transactions" }, async () => {
+  for (let round = 0; round < 10; round += 1) {
+    const { attemptId } = await c.verifying({ providerRef: { a: 1 } });
+
+    await Promise.all([
+      c.record(attemptId, { ...retryable, providerRef: { b: 2 } }),
+      c.record(attemptId, round % 2 === 0 ? { status: "failed", providerRef: { c: 3 } } : { ...paid(), providerRef: { c: 3 } }),
+    ]);
+    assert.deepEqual((await c.getAttempt(attemptId)).providerRef, { a: 1, b: 2, c: 3 }, `round ${round}`);
+  }
 });
 
 test("a callback between the read and the end of an abandoned attempt keeps it open", async () => {

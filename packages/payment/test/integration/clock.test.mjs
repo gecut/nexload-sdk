@@ -146,6 +146,56 @@ test("retryable and pending keep provider references", async () => {
   assert.deepEqual((await h.getAttempt(attemptId)).providerRef, { a: 1, b: 2, c: 3 });
 });
 
+test("provider references are kept whatever the answer", async () => {
+  const wrongAmount = paid(money(999_999));
+  /** `prepare` changes the attempt before the report; `extra` goes with the report. */
+  const cases = [
+    { report: { status: "failed" }, status: "failed" },
+    { report: { status: "cancelled" }, status: "cancelled" },
+    { report: wrongAmount, status: "failed" },
+    { report: paid(), status: "paid" },
+    { report: retryable, extra: abandoned, make: h.redirected, prepare: (id) => h.age(id, 26 * MINUTE), status: "expired" },
+    { report: windowMissed, extra: abandoned, make: h.redirected, prepare: (id) => h.age(id, 26 * MINUTE), status: "failed" },
+    ...[wrongAmount, { status: "failed" }, retryable].flatMap((report) => [
+      { report, prepare: (id) => h.record(id, { status: "cancelled" }), status: "cancelled" },
+      { report, prepare: (id) => h.record(id, { status: "cancelled" }).then(() => h.begin(id)), status: "cancelled" },
+    ]),
+  ];
+
+  for (const [i, { report, extra, make = h.verifying, prepare, status }] of cases.entries()) {
+    const { attemptId } = await make({ providerRef: { a: 1, b: 1 } });
+
+    await prepare?.(attemptId);
+    assert.equal((await h.record(attemptId, { ...report, providerRef: { b: 2, c: 3 } }, extra)).attemptStatus, status, `case ${i}`);
+    assert.deepEqual((await h.getAttempt(attemptId)).providerRef, { a: 1, b: 2, c: 3 }, `case ${i}: ${report.status}`);
+  }
+});
+
+test("a second report for a paid attempt adds references and replaces none", async () => {
+  const { attemptId } = await h.verifying({ providerRef: { a: 1 } });
+
+  await h.record(attemptId, { ...paid(), providerRef: { b: 2 } });
+  await h.record(attemptId, { ...paid(), status: "already-verified", providerRef: { b: 9, c: 3 } });
+  assert.deepEqual((await h.getAttempt(attemptId)).providerRef, { a: 1, b: 2, c: 3 });
+});
+
+test("the cancel of a wrong amount gets the reference that came with it", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
+
+  for (const ended of [false, true]) {
+    const { attemptId } = await h.verifying({ type: "mock-bnpl", items, providerRef: { a: 1 } });
+
+    if (ended) await h.record(attemptId, { status: "cancelled" });
+    await h.record(attemptId, { ...paid(money(999_999)), providerRef: { b: 2 } });
+
+    const { tasks } = await h.client.payment.claimTasks({ limit: 50, leaseMs: MINUTE }, auth);
+    const task = tasks.find((entry) => entry.attemptId === attemptId);
+
+    assert.equal(task?.kind, "cancel");
+    assert.deepEqual(task.providerRef, { a: 1, b: 2 });
+  }
+});
+
 test("the delay grows after the window, for retryable and pending", async () => {
   const { attemptId } = await h.verifying();
 
@@ -174,6 +224,44 @@ test("beginVerify restarts the clock", async () => {
   assert.equal(attempt.status, "verifying");
   assert.equal(attempt.reconcileTries, 0);
   assert.equal(attempt.nextReconcileAt ?? null, null);
+});
+
+test("a callback on a verifying attempt brings the next question forward and never puts it off", async () => {
+  const { attemptId } = await h.verifying();
+  const clock = async () => {
+    const { nextReconcileAt, reconcileTries, updatedAt } = await h.getAttempt(attemptId);
+
+    return { nextReconcileAt: nextReconcileAt ?? null, reconcileTries, updatedAt };
+  };
+
+  await h.age(attemptId, 60 * MINUTE);
+
+  const untouched = await clock();
+
+  await h.begin(attemptId);
+  assert.deepEqual(await clock(), untouched, "without a grown delay nothing changes");
+
+  await set(attemptId, { reconcileTries: 9, nextReconcileAt: from(5 * 60 * MINUTE) });
+
+  const grown = await clock();
+
+  await h.client.payment.beginVerify({ attemptId, peek: true }, auth);
+  assert.deepEqual(await clock(), grown, "a peek changes nothing");
+  await h.begin(attemptId);
+
+  const restarted = await clock();
+
+  assert.equal(restarted.reconcileTries, 0);
+  assertFromNow(restarted.nextReconcileAt, RECONCILE_AFTER_MS);
+  await h.begin(attemptId);
+  assert.deepEqual(await clock(), restarted, "a repeated callback does not put it off");
+
+  const soon = from(5_000);
+
+  await set(attemptId, { reconcileTries: 9, nextReconcileAt: soon });
+  await h.begin(attemptId);
+  assert.equal((await clock()).nextReconcileAt, soon);
+  assert.equal((await clock()).reconcileTries, 0);
 });
 
 test("a row from before the upgrade is listed without a data migration", async () => {

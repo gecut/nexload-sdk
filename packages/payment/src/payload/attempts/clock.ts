@@ -69,29 +69,25 @@ async function updateAttempt(req: PayloadRequest, attempt: Pick<StoredAttempt, "
   return doc !== null;
 }
 
+/** The condition that the clock is still the one that was read. A callback or a replayed start that came later has set a fresh one. */
+function sameClock(attempt: AttemptClock & Pick<StoredAttempt, "nextReconcileAt">): Where[] {
+  const { nextReconcileAt, redirectedAt, reconcileTries } = attempt;
+
+  return Object.entries({ nextReconcileAt, redirectedAt, reconcileTries }).map(([field, value]) => ({ [field]: (value ?? null) === null ? { exists: false } : { equals: value } }));
+}
+
 /**
- * Sets the time of the next question for the status just read (`redirected`, `verifying` or ended), and adds
- * `providerRef` to the stored one. Returns false when the attempt moved on. `timing` is undefined for a type that is
- * not registered.
+ * Sets the time of the next question for the status just read (`redirected`, `verifying` or ended). Changes nothing
+ * and returns false when the attempt moved on or its clock was set again meanwhile. `timing` is undefined for a type
+ * that is not registered.
  */
-export async function rescheduleAttempt(
-  req: PayloadRequest,
-  attempt: StoredAttempt,
-  timing: Timing | undefined,
-  providerRef?: Record<string, unknown>,
-): Promise<boolean> {
+export function rescheduleAttempt(req: PayloadRequest, attempt: StoredAttempt, timing: Timing | undefined): Promise<boolean> {
   const now = Date.now();
   const clock = timing
     ? nextReconcile(attempt, timing, now)
     : { nextReconcileAt: toIso(now + MAX_RECONCILE_DELAY_MS), reconcileTries: (attempt.reconcileTries ?? 0) + 1 };
 
-  if (!(await updateAttempt(req, attempt, [], clock))) return false;
-  if (providerRef === undefined) return true;
-
-  // The update above holds the row until the transaction ends, so no other report can add a reference in between.
-  const current = (await req.payload.db.findOne({ collection: ATTEMPTS_SLUG as never, where: { id: { equals: attempt.id } }, req })) as unknown as StoredAttempt | null;
-
-  return updateAttempt(req, attempt, [], { providerRef: { ...current?.providerRef, ...providerRef } });
+  return updateAttempt(req, attempt, sameClock(attempt), clock);
 }
 
 /**
@@ -123,11 +119,28 @@ export function restartWindow(req: PayloadRequest, attempt: StoredAttempt): Prom
   });
 }
 
+const askSoon = (timing: Timing | undefined) => toIso(Date.now() + (timing?.reconcileAfterMs ?? MAX_RECONCILE_DELAY_MS));
+
+/**
+ * Starts the delay of a `verifying` attempt again when its customer comes back. The next question comes forward, never
+ * later, and without a grown delay nothing changes, so a repeated callback does not put it off.
+ */
+export async function hastenVerifying(req: PayloadRequest, attempt: StoredAttempt, timing: Timing | undefined): Promise<void> {
+  if ((attempt.reconcileTries ?? 0) === 0) return;
+
+  const soon = askSoon(timing);
+  const { nextReconcileAt } = attempt;
+
+  await updateAttempt(req, attempt, [], {
+    reconcileTries: 0,
+    updatedAt: null,
+    ...(nextReconcileAt ? { nextReconcileAt: Date.parse(nextReconcileAt) < Date.parse(soon) ? nextReconcileAt : soon } : {}),
+  });
+}
+
 /** Marks an ended attempt for the worker, because a callback asked about it and no final answer is stored yet. */
 export async function watchEnded(req: PayloadRequest, attempt: StoredAttempt, timing: Timing | undefined): Promise<void> {
-  const nextReconcileAt = toIso(Date.now() + (timing?.reconcileAfterMs ?? MAX_RECONCILE_DELAY_MS));
-
-  await updateAttempt(req, attempt, [], { nextReconcileAt, reconcileTries: 0 });
+  await updateAttempt(req, attempt, [], { nextReconcileAt: askSoon(timing), reconcileTries: 0 });
 }
 
 /** Stops asking about an ended attempt, unless a callback or another report set a new time after `attempt` was read. */

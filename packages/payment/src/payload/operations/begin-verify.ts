@@ -9,7 +9,7 @@ import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
-import { watchEnded } from "../attempts/clock.js";
+import { hastenVerifying, watchEnded } from "../attempts/clock.js";
 import { ENDED } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -41,8 +41,8 @@ function isFinal(attempt: StoredAttempt): boolean {
 }
 
 /**
- * Moves `redirected → verifying` and starts the reconcile clock again. An attempt already `verifying` is left as it is, so a repeated
- * callback does not push back the reconciler's clock. Returns the attempt as it now stands.
+ * Moves `redirected → verifying` and starts the reconcile clock again. An attempt already `verifying` is left as it is
+ * (`hastenVerifying` handles its clock). Returns the attempt as it now stands.
  */
 async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Promise<StoredAttempt> {
   if (attempt.status !== "redirected") return attempt;
@@ -68,6 +68,8 @@ async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Prom
  * An ended attempt also gets a time for the worker to ask about it (`watchEnded`): when API cannot
  * record the answer of this verify, the payment is still found later.
  *
+ * An attempt that was already `verifying` and whose delay had grown is asked about soon again (`hastenVerifying`).
+ *
  * With `peek` nothing moves: a `redirected` attempt is reported as it would verify. API peeks first
  * to compare the callback's authority with the stored one, so a forged callback changes no state.
  */
@@ -88,8 +90,10 @@ export async function beginVerify(req: PayloadRequest, input: { attemptId: strin
   // Deleted since the start: there are no credentials to verify with.
   if (!method) throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, reason: "METHOD_UNAVAILABLE" });
 
-  if (input.peek !== true && ENDED.includes(attempt.status)) {
-    await watchEnded(req, attempt, options.methodTypes.find((candidate) => candidate.type === attempt.methodSnapshot.type)?.timing);
+  if (input.peek !== true) {
+    const timing = options.methodTypes.find((candidate) => candidate.type === attempt.methodSnapshot.type)?.timing;
+
+    await (ENDED.includes(attempt.status) ? watchEnded : hastenVerifying)(req, attempt, timing);
   }
 
   return {
