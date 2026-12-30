@@ -10,6 +10,7 @@ import { createOperationsClient } from "../../dist/client/index.js";
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { CMSOperationError, isCMSOperationError, isDefinedError, safe } from "../../dist/errors/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 // A second copy of the package, as a package manager installs it for a dependency with another
 // version range. It lives inside node_modules, so that its peers resolve as they do for the first.
@@ -82,7 +83,7 @@ test("a handler that throws a defined error of a second copy answers with that e
     },
     operations: contractOfCopyB,
   });
-  const post = endpoints.find((endpoint) => endpoint.method === "post");
+  const post = postEndpoint(endpoints, "/operations/greet");
   const response = await post.handler({
     headers: new Headers({ "content-type": "application/json" }),
     payload: { config: {} },

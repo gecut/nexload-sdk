@@ -7,7 +7,8 @@ export function getTreeValue (
   let current = tree;
 
   for (const segment of segments) {
-    if (!isRecord(current)) {
+    // Only own keys count: an operation may be named like a member of Object.prototype.
+    if (!isRecord(current) || !Object.hasOwn(current, segment)) {
       return undefined;
     }
 

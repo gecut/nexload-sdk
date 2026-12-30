@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 function createFakeRequest({ body, logger, user = null } = {}) {
   const payload = { config: {} };
@@ -37,7 +38,7 @@ function setup(handler, access = () => true) {
     handlers: { greet: handler },
     operations,
   });
-  const post = endpoints.find((endpoint) => endpoint.method === "post");
+  const post = postEndpoint(endpoints, "/operations/greet");
 
   return { calls, logger, post };
 }

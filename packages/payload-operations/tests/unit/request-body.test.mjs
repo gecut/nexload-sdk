@@ -8,6 +8,7 @@ import {
   createPayloadEndpoints,
   DEFAULT_MAX_BODY_BYTES,
 } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 function createFakeRequest({
   body,
@@ -77,10 +78,8 @@ test("Content-Length 2000000 returns 413 PAYLOAD_TOO_LARGE and handler is not ca
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     headers: {
@@ -92,7 +91,7 @@ test("Content-Length 2000000 returns 413 PAYLOAD_TOO_LARGE and handler is not ca
     },
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 413);
   const data = await response.json();
@@ -138,16 +137,14 @@ test("streamed ReadableStream body with no Content-Length (2 MiB in 64 KiB chunk
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     bodyStream: stream,
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 413);
   const data = await response.json();
@@ -179,10 +176,8 @@ test("maxBodyBytes: 10 with an 11-byte JSON body returns 413 PAYLOAD_TOO_LARGE",
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   // Exact 11-byte body: '{"a":"123"}' has byte length 11
   const body11 = '{"a":"123"}';
@@ -201,7 +196,7 @@ test("maxBodyBytes: 10 with an 11-byte JSON body returns 413 PAYLOAD_TOO_LARGE",
     bodyStream: stream,
   });
 
-  const streamResponse = await postEndpoint.handler(reqStream);
+  const streamResponse = await post.handler(reqStream);
   assert.equal(streamResponse.status, 413);
   const streamData = await streamResponse.json();
   assert.equal(streamData.code, "PAYLOAD_TOO_LARGE");
@@ -213,7 +208,7 @@ test("maxBodyBytes: 10 with an 11-byte JSON body returns 413 PAYLOAD_TOO_LARGE",
     body: body11,
   });
 
-  const textResponse = await postEndpoint.handler(reqText);
+  const textResponse = await post.handler(reqText);
   assert.equal(textResponse.status, 413);
   const textData = await textResponse.json();
   assert.equal(textData.code, "PAYLOAD_TOO_LARGE");
@@ -300,10 +295,8 @@ test("non-JSON Content-Type returns 415 UNSUPPORTED_MEDIA_TYPE", async () => {
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     body: "hello world",
@@ -312,7 +305,7 @@ test("non-JSON Content-Type returns 415 UNSUPPORTED_MEDIA_TYPE", async () => {
     },
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 415);
   const data = await response.json();
@@ -338,10 +331,8 @@ test("malformed JSON body returns 400 BAD_REQUEST", async () => {
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     body: "{invalid json",
@@ -350,7 +341,7 @@ test("malformed JSON body returns 400 BAD_REQUEST", async () => {
     },
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 400);
   const data = await response.json();
@@ -376,10 +367,8 @@ test("a small valid JSON body reaches the handler", async () => {
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   // 1. With stream
   const chunk = new TextEncoder().encode(JSON.stringify({ name: "Alice" }));
@@ -394,7 +383,7 @@ test("a small valid JSON body reaches the handler", async () => {
     bodyStream: stream,
   });
 
-  const streamResponse = await postEndpoint.handler(reqStream);
+  const streamResponse = await post.handler(reqStream);
   assert.equal(streamResponse.status, 200);
   const streamData = await streamResponse.json();
   assert.deepEqual(streamData, { message: "Hello Alice" });
@@ -406,7 +395,7 @@ test("a small valid JSON body reaches the handler", async () => {
     body: { name: "Bob" },
   });
 
-  const textResponse = await postEndpoint.handler(reqText);
+  const textResponse = await post.handler(reqText);
   assert.equal(textResponse.status, 200);
   const textData = await textResponse.json();
   assert.deepEqual(textData, { message: "Hello Bob" });
@@ -430,16 +419,14 @@ test("empty body produces undefined input", async () => {
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/ping"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/ping");
+  assert.ok(post);
 
   const req = createFakeRequest({
     body: "",
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
   assert.equal(response.status, 200);
   assert.equal(receivedInput, undefined);
 });
@@ -460,10 +447,8 @@ test("unsupported stream chunk type (plain object) returns 400 BAD_REQUEST", asy
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const stream = new ReadableStream({
     start(controller) {
@@ -476,7 +461,7 @@ test("unsupported stream chunk type (plain object) returns 400 BAD_REQUEST", asy
     bodyStream: stream,
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
   assert.equal(response.status, 400);
   const data = await response.json();
   assert.equal(data.code, "BAD_REQUEST");

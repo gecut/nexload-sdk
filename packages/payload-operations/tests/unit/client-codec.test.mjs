@@ -8,6 +8,7 @@ import { createCMSClient } from "../../dist/cms/index.js";
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { CMSOperationError, isCMSOperationError } from "../../dist/errors/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 function createDateCodec () {
   return z.codec(z.iso.datetime(), z.date(), {
@@ -511,9 +512,7 @@ test("end-to-end: server endpoints wired to client fetch (204 undefined & looseO
     baseURL: "https://cms.example.com",
     fetch: async (url, init) => {
       const urlObj = new URL(url);
-      const endpoint = endpoints.find(
-        (ep) => ep.method === init.method.toLowerCase() && ep.path === urlObj.pathname
-      );
+      const endpoint = init.method === "POST" ? postEndpoint(endpoints, urlObj.pathname) : undefined;
 
       if (!endpoint) {
         return new Response("Not Found", { status: 404 });

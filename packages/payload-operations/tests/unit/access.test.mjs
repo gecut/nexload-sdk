@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 function createFakeRequest({
   body = {},
@@ -161,17 +162,15 @@ test("access returning false with no req.user returns HTTP 401 UNAUTHORIZED and 
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     body: { name: "Alice" },
     user: null,
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 401);
   const data = await response.json();
@@ -197,17 +196,15 @@ test("access returning false with req.user returns HTTP 403 FORBIDDEN and does n
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     body: { name: "Alice" },
     user: { id: "user-123" },
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 403);
   const data = await response.json();
@@ -233,17 +230,15 @@ test("access returning true allows operation, calls handler, and returns HTTP 20
     operations,
   });
 
-  const postEndpoint = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  assert.ok(postEndpoint);
+  const post = postEndpoint(endpoints, "/operations/greet");
+  assert.ok(post);
 
   const req = createFakeRequest({
     body: { name: "Alice" },
     user: null,
   });
 
-  const response = await postEndpoint.handler(req);
+  const response = await post.handler(req);
 
   assert.equal(response.status, 200);
   const data = await response.json();
@@ -275,12 +270,8 @@ test("per-operation override wins over default: override allows when default den
     operations,
   });
 
-  const greetPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  const restrictedPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/restricted"
-  );
+  const greetPost = postEndpoint(endpoints, "/operations/greet");
+  const restrictedPost = postEndpoint(endpoints, "/operations/restricted");
   assert.ok(greetPost);
   assert.ok(restrictedPost);
 
@@ -330,12 +321,8 @@ test("per-operation override wins over default: override denies when default all
     operations,
   });
 
-  const greetPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  const restrictedPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/restricted"
-  );
+  const greetPost = postEndpoint(endpoints, "/operations/greet");
+  const restrictedPost = postEndpoint(endpoints, "/operations/restricted");
   assert.ok(greetPost);
   assert.ok(restrictedPost);
 
@@ -400,12 +387,8 @@ test("async access functions returning Promise<boolean> are supported", async ()
     operations,
   });
 
-  const greetPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
-  const restrictedPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/restricted"
-  );
+  const greetPost = postEndpoint(endpoints, "/operations/greet");
+  const restrictedPost = postEndpoint(endpoints, "/operations/restricted");
 
   const greetRes = await greetPost.handler(createFakeRequest({
     body: { name: "Dave" },
@@ -439,9 +422,7 @@ test("access receives context with operation metadata and req", async () => {
     operations,
   });
 
-  const greetPost = endpoints.find(
-    (ep) => ep.method === "post" && ep.path === "/operations/greet"
-  );
+  const greetPost = postEndpoint(endpoints, "/operations/greet");
   const req = createFakeRequest({
     body: { name: "Eve" },
     user: { id: "eve-1" },

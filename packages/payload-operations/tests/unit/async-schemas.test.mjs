@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createOperationsClient } from "../../dist/client/index.js";
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
 import { createPayloadEndpoints } from "../../dist/server/index.js";
+import { postEndpoint } from "./helpers.mjs";
 
 const REFUSED = {
   message: "Operation \"users.check\" has an asynchronous schema. Set async: true in operation().",
@@ -80,11 +81,11 @@ function createRequest({ body, logger } = {}) {
 
 async function callServer(definition, handler, body = "\"a\"") {
   const calls = [];
-  const post = createPayloadEndpoints({
+  const post = postEndpoint(createPayloadEndpoints({
     access: { default: () => true },
     handlers: { users: { check: handler } },
     operations: { users: { check: operation(definition) } },
-  }).find((endpoint) => endpoint.method === "post");
+  }), "/operations/users/check");
   const response = await post.handler(createRequest({
     body,
     logger: { error: (fields) => calls.push(fields) },
@@ -254,7 +255,7 @@ test("async: true runs asynchronous input, output and error-data schemas on both
       }),
     },
   });
-  const post = createPayloadEndpoints({
+  const post = postEndpoint(createPayloadEndpoints({
     access: { default: () => true },
     handlers: {
       users: {
@@ -268,7 +269,7 @@ test("async: true runs asynchronous input, output and error-data schemas on both
       },
     },
     operations,
-  }).find((endpoint) => endpoint.method === "post");
+  }), "/operations/users/check");
   const wire = [];
   const client = createOperationsClient({
     baseURL: "https://cms.example.com/api",
