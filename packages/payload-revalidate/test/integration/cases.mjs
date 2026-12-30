@@ -1,14 +1,93 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import process from "node:process";
+import { setImmediate } from "node:timers/promises";
 
+import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 import {
   commitTransaction,
   createLocalReq,
+  getPayload,
   initTransaction,
   killTransaction,
 } from "payload";
 
-export async function startIntegrationServer(getPayloadInstance) {
+import { createFixtureConfig } from "../fixtures/config.mjs";
+
+// Payload skips the schema push for a second instance with the same tables, although it has another database.
+process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = "true";
+
+/**
+ * Prints a plain line before Payload boots.
+ *
+ * The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one piece
+ * with a test result, it takes them for the next result and fails the file. A plain line between them prevents that.
+ */
+async function announceBoot() {
+  await setImmediate();
+  process.stdout.write("Booting the payload-revalidate fixture\n");
+}
+
+/**
+ * Runs all cases twice, each time on its own database: without a plugin, where the batch waits for the transaction by
+ * polling, and with `afterCommitPlugin()`.
+ *
+ * `createDb(mode)` gives the adapter for `buildConfig`, and `dropDb(payload, mode)` removes the data before the instance
+ * is destroyed.
+ */
+export async function runModes(t, { createDb, dialect, dropDb }) {
+  for (const mode of ["polling", "commit"]) {
+    const commitAware = mode === "commit";
+
+    await t.test(
+      commitAware ? "with afterCommitPlugin" : "without a plugin",
+      async (st) => {
+        let payload = null;
+        const server = await startIntegrationServer(() => payload);
+
+        try {
+          const { logger } = createTestLogger();
+          const { config, revalidator, downRevalidator } =
+            await createFixtureConfig({
+              db: createDb(mode),
+              url: server.url,
+              logger,
+              plugins: commitAware ? [afterCommitPlugin({ logger })] : [],
+            });
+
+          await announceBoot();
+          payload = await getPayload({
+            key: `payload-revalidate-${dialect}-${mode}-${Date.now()}`,
+            config,
+          });
+
+          try {
+            await runCases(st, {
+              commitAware,
+              payload,
+              revalidator,
+              downRevalidator,
+              server,
+            });
+          } finally {
+            await revalidator.flush();
+            await downRevalidator.flush();
+          }
+        } finally {
+          try {
+            await dropDb?.(payload, mode);
+          } finally {
+            await payload?.destroy();
+            await server.close();
+          }
+        }
+      },
+    );
+  }
+}
+
+async function startIntegrationServer(getPayloadInstance) {
   const requests = [];
   const server = createServer(async (req, res) => {
     const chunks = [];
@@ -50,7 +129,10 @@ export async function startIntegrationServer(getPayloadInstance) {
   };
 }
 
-export async function runCases(t, { payload, revalidator, downRevalidator, server }) {
+async function runCases(
+  t,
+  { commitAware, payload, revalidator, downRevalidator, server },
+) {
   await t.test("committed data visible", async () => {
     server.reset();
     const doc = await payload.create({
@@ -90,7 +172,9 @@ export async function runCases(t, { payload, revalidator, downRevalidator, serve
     await killTransaction(req);
     await revalidator.flush();
 
-    if (server.requests.length > 0) {
+    if (commitAware) {
+      assert.equal(server.requests.length, 0);
+    } else if (server.requests.length > 0) {
       const seen = server.requests[0].seenDocs.find((d) => d.id === doc.id);
       assert.equal(seen?.title, "A");
     }

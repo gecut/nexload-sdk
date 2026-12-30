@@ -7,6 +7,7 @@ export async function createFixtureConfig({
   url,
   downUrl = "http://127.0.0.1:1",
   logger,
+  plugins = [],
 }) {
   const revalidator = createRevalidator({
     url,
@@ -75,6 +76,7 @@ export async function createFixtureConfig({
     localization: { locales: ["fa", "en"], defaultLocale: "fa" },
     collections: [products, articles, pages],
     globals: [settings],
+    plugins,
   });
 
   return { config, revalidator, downRevalidator };
