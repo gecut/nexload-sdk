@@ -209,7 +209,7 @@ The Admin sends ISO text with `Z`. A client of the API can also send date text. 
 - A Gregorian date needs dashes. Slashes are Jalali, in the years 1200 to 1599 only.
 - A Jalali date with a time needs slashes. `"1404-07-02 10:00"` has the form of an ISO date-time, so it is a day of the Gregorian year 1404.
 
-`min` and `max` take the same text. Without a time they allow the whole day, and with `monthOnly` the whole month. With `Z` or an offset they are one exact instant. The factory throws `Invalid Jalali date bounds.` for text that is no date, for `"1404-07-02 10:00"`, and when `min` is after `max`.
+`min` and `max` take the same text. Without a time they allow the whole day, also with `dayAndTime`, and with `monthOnly` the whole month. With `dayAndTime` a time makes an exact end; `dayOnly` and `monthOnly` ignore it. With `Z` or an offset a bound is one exact instant. The factory throws `Invalid Jalali date bounds.` for text that is no date, for `"1404-07-02 10:00"`, and when `min` is after `max`.
 
 ```ts
 jalaliDateField({ name: "day", min: "1404/01/01", max: "1404/12/29" }); // both days are allowed
@@ -238,8 +238,9 @@ payloadFieldsPlugin({
 
 ### Jalali list filter
 
-`jalaliDateField` (except `timeOnly`) and the converted dates have a list filter with the same input and calendar. Run `pnpm payload generate:importmap` after the update: until then Payload cannot find the component and shows its own filter.
+`jalaliDateField` (except `timeOnly`) and the converted dates have a list filter with the input and calendar of the field. Run `pnpm payload generate:importmap` after the update: until then Payload cannot find the component and shows its own filter.
 
+- The filter reads the Jalali text that the field reads. It also takes two things that the field refuses: a Gregorian day with dashes, such as `2025-09-24`, and a time after the day for `dayOnly` and `monthOnly`, which it ignores.
 - A day stands for its right edge: "greater than or equal" and "less than" use its first millisecond, "greater than" and "less than or equal" its last one, in the time zone of the field.
 - For `dayAndTime`, "equals" and "in" need a time as well. Use a range for `createdAt` and other timestamps.
 - "Equals" on a `dayOnly` field finds the whole UTC day, so also a date that Payload's own picker stored. "In" takes days with a comma between them. It finds the instants that this package and Payload's picker store, and no other time of that day.
@@ -286,6 +287,7 @@ An `IRR` field with `displayCurrency: "IRT"` shows and reads one decimal in the 
 | Slug | `slug-field-component`, `slug-field-component__control` (text or input with the button), `slug-field-component__text`, `slug-field-component__error` |
 
 - The input of an amount and the currency stay direct children of `.money-field`, and the messages direct children of their field. A message stands between the label and the input.
+- A locked Iranian text field stays an input, which is disabled. A locked amount, date and slug are text. While the form loads or saves, the input of an amount or a date stays and is read-only.
 - The calendar style lies in the cascade layer `payload-default`, next to Payload's own. Any style of yours without a layer, or in a later layer, wins.
 - The calendar floats. Set `--jalali-date-calendar-position: static` where a container cuts it off, and it always stands below the input. `data-side` on the calendar is `below` or `above`:
 
@@ -439,7 +441,7 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 - **Module format:** ESM-only (`type: "module"`).
 - **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **Runtime:** Field factories and `payloadFieldsPlugin` run in Node.js / Payload config. Admin components under `./admin/*` are React 19 `"use client"` components.
-- **Browser bundles:** The factories load `payload` only when they refuse a value. The `browser` entry of `package.json` leaves it out of browser bundles, so shared code may import this package.
+- **Browser bundles:** The factories load `payload` only when they refuse a value. The `browser` entry of `package.json` leaves it out of browser bundles, so shared code may import this package. A server bundle still holds the part of `payload` behind that import, unless `payload` is external there.
 - **Payload version:** `payload` and `@payloadcms/ui` `>=3.95.0 <4.0.0` with React `~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`.
 - **Bilingual validation:** Errors follow `req.i18n.language` / `useTranslation()` (`fa*` receives Persian; all other locales receive English).
 
@@ -482,7 +484,11 @@ The [migration guide](https://gecut.github.io/nexload-sdk/packages/payload-field
 3. **Money in your own code:** `parseMoneyToMinorUnits("125,5", "IRT")` throws. Do not strip separators before the call.
 4. **`digits: "latin"`** in `display` of a money field now has an effect. Remove it where Persian digits must stay.
 5. **Date text:** text without an offset is read in the time zone of the field, `"1404-07-02"` is a Jalali day, and `"2025/09/24"` is refused. See [the table](#text-of-a-date).
-6. **Bounds:** `max: "2025-09-24"` on a `dayOnly` field now allows that day. Remove a day that you added for this. Write Gregorian bounds with dashes: `"2025/09/24"` throws.
+6. **Bounds:** without a time a bound now allows its whole day, or its whole month with `monthOnly`. Look at each `min` and `max`:
+   - `max: "2025-09-24"` refused that day with `dayOnly`, and everything after 00:00 of it with `dayAndTime` and `timeOnly`. Now the whole day is allowed. Remove a day that you added to a `dayOnly` bound. Write the time for an exact end: `max: "2025-09-24T00:00"`.
+   - `min: "2025-09-24"` with `monthOnly` refused Mehr, which began a day before. Now it allows that month.
+   - `dayOnly` and `monthOnly` ignore a time in a bound.
+   - Write Gregorian bounds with dashes: `"2025/09/24"` throws.
 7. **Slug:** look for `null` next to `""`, and accept a random suffix after `-50`.
 8. **Search keys:** [rebuild the stored ones](#rebuild-stored-keys-after-an-update), after every service runs the new version.
 9. **Admin CSS:** a locked amount is text, `money-field__text`, not an input. The unreadable message stands above the input. The date input has the direction of the panel, and the calendar style lies in a layer. You can remove rules that worked around these.

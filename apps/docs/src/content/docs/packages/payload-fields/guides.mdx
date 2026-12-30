@@ -128,7 +128,7 @@ The Admin sends ISO text with `Z`. A client of the API can also send date text. 
 - A Gregorian date needs dashes. Slashes are Jalali, in the years 1200 to 1599 only.
 - A Jalali date with a time needs slashes. `"1404-07-02 10:00"` has the form of an ISO date-time, so it is a day of the Gregorian year 1404.
 
-`min` and `max` take the same text. Without a time they allow the whole day, and with `monthOnly` the whole month. With `Z` or an offset they are one exact instant. The factory throws `Invalid Jalali date bounds.` for text that is no date, for `"1404-07-02 10:00"`, and when `min` is after `max`.
+`min` and `max` take the same text. Without a time they allow the whole day, also with `dayAndTime`, and with `monthOnly` the whole month. With `dayAndTime` a time makes an exact end; `dayOnly` and `monthOnly` ignore it. With `Z` or an offset a bound is one exact instant. The factory throws `Invalid Jalali date bounds.` for text that is no date, for `"1404-07-02 10:00"`, and when `min` is after `max`.
 
 ```ts
 jalaliDateField({ name: "day", min: "1404/01/01", max: "1404/12/29" }); // both days are allowed
@@ -157,8 +157,9 @@ payloadFieldsPlugin({
 
 ### Jalali List Filter
 
-`jalaliDateField` (except `timeOnly`) and the converted dates have a list filter with the same input and calendar. Run `pnpm payload generate:importmap` after the update: until then Payload cannot find the component and shows its own filter.
+`jalaliDateField` (except `timeOnly`) and the converted dates have a list filter with the input and calendar of the field. Run `pnpm payload generate:importmap` after the update: until then Payload cannot find the component and shows its own filter.
 
+- The filter reads the Jalali text that the field reads. It also takes two things that the field refuses: a Gregorian day with dashes, such as `2025-09-24`, and a time after the day for `dayOnly` and `monthOnly`, which it ignores.
 - A day stands for its right edge: "greater than or equal" and "less than" use its first millisecond, "greater than" and "less than or equal" its last one, in the time zone of the field.
 - For `dayAndTime`, "equals" and "in" need a time as well. Use a range for `createdAt` and other timestamps.
 - "Equals" on a `dayOnly` field finds the whole UTC day, so also a date that Payload's own picker stored. "In" takes days with a comma between them. It finds the instants that this package and Payload's picker store, and no other time of that day.
@@ -247,6 +248,7 @@ await payload.update({ collection: "products", id, data: { price: 8 }, locale: "
 | Slug | `slug-field-component`, `slug-field-component__control` (text or input with the button), `slug-field-component__text`, `slug-field-component__error` |
 
 - The input of an amount and the currency stay direct children of `.money-field`, and the messages direct children of their field. A message stands between the label and the input.
+- A locked Iranian text field stays an input, which is disabled. A locked amount, date and slug are text. While the form loads or saves, the input of an amount or a date stays and is read-only.
 - The calendar style lies in the cascade layer `payload-default`, next to Payload's own. Any style of yours without a layer, or in a later layer, wins.
 - The calendar floats. Set `--jalali-date-calendar-position: static` where a container cuts it off, and it always stands below the input. `data-side` on the calendar is `below` or `above`:
 
@@ -468,12 +470,22 @@ Look for wrong amounts that an older version stored: an amount under 1,000 in a 
 | `"2025-09-24"` with `dayOnly` | midnight in UTC | noon in the time zone of the field, on the same day |
 | `"2025-09-24"` with `dayAndTime` | midnight in UTC | midnight in the time zone of the field |
 | `max: "2025-09-24"` with `dayOnly` | refuses that day | allows that day |
+| `max: "2025-09-24"` with `dayAndTime` or `timeOnly` | refuses everything after 00:00 of that day | allows the whole day |
+| `min: "2025-09-24"` with `monthOnly` | refuses Mehr, which began on 23 September | allows Mehr |
+| `max: "2025-09-24T10:00"` with `dayOnly` | refuses that day, which is stored as noon | ignores the time and allows that day |
 | `max: "1404/07/02"` or `"1404-07-02"` | a Gregorian bound that refuses every date of today | a Jalali bound |
 | `max: "2025/09/24"` or `"1404-07-02 10:00"` | a Gregorian bound | throws when the module loads |
 
 ```ts
 jalaliDateField({ name: "day", max: "2025-09-25" }); // before: the last allowed day was 24 September
 jalaliDateField({ name: "day", max: "2025-09-24" }); // after
+```
+
+A `max` without a time that you meant as an exact end needs the time now:
+
+```ts
+jalaliDateField({ name: "deadline", pickerAppearance: "dayAndTime", max: "2025-09-25" }); // before: the end was 00:00 of 25 September
+jalaliDateField({ name: "deadline", pickerAppearance: "dayAndTime", max: "2025-09-25T00:00" }); // after, for the same end
 ```
 
 A client that sends an instant with `Z` or an offset needs no change.
