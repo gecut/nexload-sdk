@@ -78,6 +78,7 @@ test("SQLite integration with payload-fields v4", async () => {
       },
       plugins: [payloadFieldsPlugin()],
       secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
     });
 
     payload = await getPayload({ config });
@@ -272,6 +273,7 @@ test("an unreadable date or amount is refused before it is stored, also where Pa
       globals: [{ slug: "settings", versions, fields: values() }],
       db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
       secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
     }),
   });
 
@@ -398,6 +400,7 @@ test("a save that does not touch an old or a localized value is not refused", as
       db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
       localization: { defaultLocale: "fa", locales: ["fa", "en"] },
       secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
     }),
   });
 
@@ -483,6 +486,7 @@ test("a save without the slug lock uses the stored lock", async (t) => {
       db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
       localization: { defaultLocale: "fa", locales: ["fa", "en"], fallback: true },
       secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
     }),
   });
 

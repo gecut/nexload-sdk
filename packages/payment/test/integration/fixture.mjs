@@ -38,6 +38,7 @@ export async function createPaymentTestPayload({
 
   const config = await buildConfig({
     secret: "x".repeat(32),
+    typescript: { autoGenerate: false },
     db: sqliteAdapter({
       client: { url: `file:${path.join(dir, "db.sqlite")}` },
       // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.

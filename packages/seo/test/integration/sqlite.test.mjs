@@ -763,6 +763,7 @@ test("path callback is not called when redirects are disabled or write is not pu
 
   const config = await buildConfig({
     secret: "nexload-seo-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
     db: sqliteAdapter({
       client: { url: `file:${path.join(directory, "db.sqlite")}` },
       transactionOptions: {},

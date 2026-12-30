@@ -27,6 +27,7 @@ test("Postgres integration for searchKeyField literal LIKE wildcards", { skip: !
       schemaName,
     }),
     secret: "test-secret-must-be-at-least-32-chars-long!",
+    typescript: { autoGenerate: false },
   });
 
   const payload = await getPayload({

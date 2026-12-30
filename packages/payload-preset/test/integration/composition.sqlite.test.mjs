@@ -81,6 +81,7 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
     failAfterAudit.order = 1001;
     const config = await buildConfig({
       secret: 'composition-secret-0000000000000000000000',
+      typescript: { autoGenerate: false },
       db: sqliteAdapter({
         client: { url: `file:${path.join(directory, 'db.sqlite')}` },
         transactionOptions: {},

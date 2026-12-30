@@ -70,6 +70,7 @@ export async function createFixtureConfig({
 
   const config = await buildConfig({
     secret: "payload-revalidate-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
     db,
     localization: { locales: ["fa", "en"], defaultLocale: "fa" },
     collections: [products, articles, pages],

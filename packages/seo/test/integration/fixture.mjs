@@ -108,6 +108,7 @@ export async function createSeoFixtureConfig({
 
   return buildConfig({
     secret: "nexload-seo-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
     db,
     collections: [media, posts, pages, articles, users],
     plugins: [

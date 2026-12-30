@@ -166,3 +166,18 @@ test("the release script versions, builds, tests and commits the generated docs,
   assert.ok(steps.every((position) => position >= 0), cublish);
   assert.deepEqual(steps, steps.toSorted((a, b) => a - b), cublish);
 });
+
+test("a test that boots Payload turns the type generator off", () => {
+  // Without it, Payload starts `generate:types` in a child process on every boot. That process looks for a
+  // payload.config file upwards from the `rootDir` of the package, and it never ends when that path is relative.
+  const configs = files
+    .filter((file) => /\/tests?\/.*\.m?js$/u.test(file))
+    .flatMap((file) => readFileSync(path.join(root, file), "utf8")
+      .split(/\bbuildConfig\(\{/u)
+      .slice(1)
+      .filter((config) => /^\s*db(?::|,)/mu.test(config))
+      .map((config) => ({ config, file })));
+
+  assert.ok(configs.length > 0);
+  assert.deepEqual(configs.filter(({ config }) => !config.includes("autoGenerate: false")).map(({ file }) => file), []);
+});

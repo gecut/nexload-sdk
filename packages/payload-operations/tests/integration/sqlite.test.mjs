@@ -98,6 +98,7 @@ test("Payload with SQLite and typed operations", async () => {
         },
       }),
       secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
     });
 
     payload = await getPayload({ config });

@@ -47,6 +47,7 @@ export async function createAfterCommitConfig({
 
   const config = await buildConfig({
     secret: "x".repeat(32),
+    typescript: { autoGenerate: false },
     db,
     collections: [orders],
     plugins: [afterCommitPlugin({ logger })],

@@ -29,6 +29,7 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
   const log = createTestLogger({ level: "debug" });
   const config = await buildConfig({
     secret: "x".repeat(32),
+    typescript: { autoGenerate: false },
     db: sqliteAdapter({ client: { url: `file:${path.join(dir, "db.sqlite")}` }, ...(transactions ? { transactionOptions: {} } : {}) }),
     collections: [{ slug: "users", auth: true, fields: [{ name: "roles", type: "select", hasMany: true, options: ["admin", "customer"] }] }],
     plugins: [

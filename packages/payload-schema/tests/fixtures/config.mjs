@@ -43,6 +43,6 @@ export async function createFixtureConfig({ databaseAdapter, generatedTypesPath,
       { slug: "products", fields: payloadFields(productEntity).all() },
       createPostCollection(),
     ],
-    typescript: { outputFile: generatedTypesPath },
+    typescript: { autoGenerate: false, outputFile: generatedTypesPath },
   });
 }

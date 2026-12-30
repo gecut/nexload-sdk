@@ -40,6 +40,7 @@ test('SQLite audit and timezone validation', async () => {
           collections: [{ slug: 'users', auth: true, fields: [] }],
           db: sqliteAdapter({ client: { url: `file:${path.join(dir, 'test.db')}` } }),
           secret: 'test-secret-must-be-at-least-32-chars-long!',
+          typescript: { autoGenerate: false },
           plugins: [
             ...nexloadPreset({
               audit: {
