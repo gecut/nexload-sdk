@@ -3,7 +3,14 @@ import test from 'node:test';
 import { moneyField } from '../dist/money/index.js';
 import { messages } from '../dist/i18n/messages.js';
 import { formatMoney, parseMoneyToMinorUnits, UNREADABLE_ENTRY } from '../dist/index.js';
-import { mountAdmin } from './admin-harness.mjs';
+import { mountAdmin, renderAdmin } from './admin-harness.mjs';
+
+const toman = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin', grouping: true } };
+const mountMoney = (props, initial) => mountAdmin('money-field', 'MoneyFieldComponent', { ...toman, ...props }, initial);
+/** Changes the text of the input. `edit` is what the browser says about the change. */
+const type = (view, text, edit) => view.find('input').props.onChange({ target: { value: text }, nativeEvent: edit });
+const shownText = (view) => view.find('input').props.value;
+const alertOf = (view) => view.all().find((element) => element.props.role === 'alert')?.props.children;
 
 test('string input is normalized server-side', async () => {
   const f = moneyField({ name: 'price', currency: 'IRT' });
@@ -139,12 +146,33 @@ test('a wrong amount marks the field, like a wrong date', async () => {
   }
 });
 
-test('a money field that the config makes read-only is locked', async () => {
-  const props = { path: 'price', currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: {} };
-  const locked = async (extra) => (await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, ...extra }, { value: 100 })).find('input').props.readOnly;
-  for (const readOnly of [undefined, false, true]) assert.equal(await locked({ field: { admin: { readOnly: true } }, readOnly }), true);
-  assert.equal(await locked({ field: {}, readOnly: true }), true);
-  assert.ok(!await locked({ field: { admin: {} }, readOnly: false }));
+test('a money field that the config or the permissions make read-only is text', async () => {
+  const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { locale: 'fa-IR' } };
+  const locks = [{ readOnly: true }, ...[undefined, false, true].map((readOnly) => ({ field: { admin: { readOnly: true } }, readOnly }))];
+  for (const lock of locks) {
+    const elements = (await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, ...lock }, { value: 125000 })).all();
+    assert.equal(elements.find((element) => element.type === 'input'), undefined);
+    const text = elements.find((element) => element.props.className === 'money-field__text');
+    assert.equal(text.type, 'span');
+    assert.equal(text.props.id, 'field-price');
+    assert.equal(text.props.children, '۱۲۵٬۰۰۰');
+    assert.equal(elements.find((element) => element.props.className === 'money-field__currency').props.children, 'toman');
+  }
+  for (const [value, expected] of [[null, '—'], [0, '۰'], [UNREADABLE_ENTRY, UNREADABLE_ENTRY], [NaN, UNREADABLE_ENTRY]]) {
+    const view = await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, readOnly: true }, { value });
+    assert.equal(view.all().find((element) => element.props.className === 'money-field__text').props.children, expected);
+  }
+  assert.ok(!(await mountAdmin('money-field', 'MoneyFieldComponent', { ...props, field: { admin: {} }, readOnly: false }, { value: 100 })).find('input').props.readOnly);
+});
+
+test('a form that loads or saves locks the money input and keeps its text', async () => {
+  const props = { path: 'price', field: {}, currency: { code: 'IRT', label: 'toman', fractionDigits: 0 }, display: { digits: 'latin' } };
+  const view = await mountAdmin('money-field', 'MoneyFieldComponent', props, { value: 1000 });
+  type(view, '10005');
+  view.state.field.disabled = true;
+  const input = view.find('input').props;
+  assert.equal(input.readOnly, true);
+  assert.equal(input.value, '10005');
 });
 
 test('a money field in a moved row reads and writes its own row', async () => {
@@ -246,4 +274,159 @@ test('a negative amount in the Admin can be edited', async () => {
   assert.equal(view.state.value, -50001);
   view.find('input').props.onBlur();
   assert.equal(view.find('input').props.value, '\u200e\u2212۵۰٬۰۰۱');
+});
+
+test('the first render of a money field holds the amount, on the server too', async () => {
+  const props = { ...toman, display: { locale: 'fa-IR' } };
+  assert.equal(shownText(await mountAdmin('money-field', 'MoneyFieldComponent', props, { value: 125000 })), '۱۲۵٬۰۰۰');
+  assert.match(await renderAdmin('money-field', 'MoneyFieldComponent', props, { value: 125000 }), /<input[^>]* value="۱۲۵٬۰۰۰"/);
+  assert.match(await renderAdmin('money-field', 'MoneyFieldComponent', { ...props, readOnly: true }, { value: 125000 }), /<span[^>]*>۱۲۵٬۰۰۰<\/span>/);
+});
+
+test('the text of a money input stays while the form hands older amounts back', async () => {
+  const view = await mountMoney({}, { value: 1000, lateValue: true });
+  assert.equal(shownText(view), '1,000');
+  for (const text of ['1,0005', '1,00055', '1,000555']) {
+    type(view, text);
+    for (let render = 0; render < 3; render++) assert.equal(shownText(view), text);
+  }
+  assert.deepEqual(view.state.sent, [10005, 100055, 1000555]);
+  view.find('input').props.onBlur();
+  assert.equal(shownText(view), '1,000,555');
+  // The answer of an autosave with the same amount changes nothing, another amount replaces the text.
+  type(view, '1,000,5556');
+  view.all();
+  view.state.value = 10005556;
+  assert.equal(shownText(view), '1,000,5556');
+  view.state.value = 7;
+  assert.equal(shownText(view), '7');
+});
+
+test('an undone edit gives the stored amount back', async () => {
+  const props = { currency: { code: 'IRR', label: 'rial', fractionDigits: 0 }, displayCurrency: 'IRT' };
+  const view = await mountMoney(props, { value: 12345 });
+  assert.equal(shownText(view), '1,234.5');
+  view.find('input').props.onBlur();
+  assert.equal(shownText(view), '1,234.5');
+  assert.deepEqual(view.state.sent, []);
+  type(view, '1,234.56');
+  type(view, '1,234.5');
+  view.find('input').props.onBlur();
+  assert.equal(shownText(view), '1,234.5');
+  assert.equal(view.state.sent.at(-1), 12345);
+});
+
+test('a digit in a grouped amount counts, a separator that somebody brings must stand in its place', async () => {
+  const cases = [
+    // before, after, what the browser says, sent
+    ['1,000', '1,0005', { inputType: 'insertText', data: '5' }, 10005],
+    ['1,000', '1,5', { inputType: 'insertText', data: '5' }, 15],
+    ['1,000', '1,0005', undefined, 10005],
+    ['1,000', '125,5', undefined, UNREADABLE_ENTRY],
+    ['1,000', '125,5', { inputType: 'insertFromPaste', data: '125,5' }, UNREADABLE_ENTRY],
+    ['1,000', '1,5', undefined, UNREADABLE_ENTRY],
+    ['1,000', '1,5', { inputType: 'insertFromPaste', data: '1,5' }, UNREADABLE_ENTRY],
+    ['1,000', '1,0', { inputType: 'insertFromPaste', data: '1,0' }, UNREADABLE_ENTRY],
+    ['1,000', '125,500', { inputType: 'insertFromPaste', data: '125,500' }, 125500],
+  ];
+  for (const [before, after, edit, sent] of cases) {
+    const view = await mountMoney({}, { value: 1000 });
+    assert.equal(shownText(view), before);
+    type(view, after, edit);
+    assert.equal(view.state.value, sent, `${after} ${edit?.inputType}`);
+    assert.equal(alertOf(view), undefined, 'no message while somebody types');
+    view.find('input').props.onBlur();
+    assert.equal(alertOf(view), sent === UNREADABLE_ENTRY ? messages.fa['money.unreadable'] : undefined);
+    assert.equal(shownText(view), sent === UNREADABLE_ENTRY ? after : formatMoney(sent, 'IRT', { digits: 'latin', showCurrency: false }));
+  }
+});
+
+test('a comma that somebody typed as a decimal mark is never dropped', async () => {
+  const view = await mountMoney({}, { value: null });
+  for (const text of ['1', '12', '125', '125,', '125,5']) type(view, text);
+  assert.equal(view.state.value, UNREADABLE_ENTRY);
+  view.find('input').props.onBlur();
+  assert.equal(alertOf(view), messages.fa['money.unreadable']);
+  // Neither the blur nor another digit makes the comma one of the field.
+  type(view, '125,50');
+  assert.equal(view.state.value, UNREADABLE_ENTRY);
+  assert.equal(alertOf(view), messages.fa['money.unreadable'], 'the message stays until the text can be read');
+  type(view, '125,500');
+  assert.equal(view.state.value, 125500);
+  assert.equal(alertOf(view), undefined);
+  view.find('input').props.onBlur();
+  // Now the separators are the ones of the field.
+  type(view, '125,5007');
+  assert.equal(view.state.value, 1255007);
+  // An empty input starts again.
+  type(view, '1,', undefined);
+  type(view, '');
+  assert.equal(view.state.value, null);
+  type(view, '7');
+  assert.equal(view.state.value, 7);
+});
+
+test('an amount from outside ends the rules of the text before it', async () => {
+  const view = await mountMoney({}, { value: null });
+  type(view, '125,');
+  view.state.value = 1000;
+  assert.equal(shownText(view), '1,000');
+  type(view, '1,0005');
+  assert.equal(view.state.value, 10005);
+});
+
+test('letters are named at once, an unfinished amount only after the blur', async () => {
+  for (const text of ['125هزار', '12x', '$5']) {
+    const view = await mountMoney({}, { value: 1000 });
+    type(view, text);
+    assert.equal(alertOf(view), messages.fa['money.unreadable'], text);
+  }
+  for (const text of ['-', '\u200e\u2212', '125,', '10.', '۱۲۵٬', '۱۲٫۵']) {
+    const view = await mountMoney({ allowNegative: true }, { value: 1000 });
+    type(view, text);
+    assert.equal(view.state.value, UNREADABLE_ENTRY);
+    assert.equal(alertOf(view), undefined, text);
+    assert.equal(view.find('div').props.className, 'field-type money-field');
+    assert.equal(view.find('FieldError').props.path, 'price');
+    view.find('input').props.onBlur();
+    assert.equal(alertOf(view), messages.fa['money.unreadable'], text);
+    assert.equal(view.find('div').props.className, 'field-type money-field error');
+  }
+});
+
+test('a money input that holds only spaces or invisible marks is empty', async () => {
+  for (const text of ['  ', '\u200e', '\u200f ']) {
+    const view = await mountMoney({ allowNegative: true }, { value: -5 });
+    type(view, text);
+    assert.equal(view.state.value, null);
+    view.find('input').props.onBlur();
+    assert.equal(shownText(view), '');
+    assert.equal(alertOf(view), undefined);
+  }
+});
+
+test('the options for the look of a money field reach the page', async () => {
+  const admin = { className: 'own', width: '50%', style: { color: 'red' }, placeholder: { fa: 'مبلغ', en: 'Amount' } };
+  const outer = (view) => view.find('div').props;
+  for (const [language, placeholder] of [['fa', 'مبلغ'], ['fa-IR', 'مبلغ'], ['en', 'Amount']]) {
+    const view = await mountMoney({ field: { admin } }, { value: 1, language });
+    assert.equal(outer(view).className, 'field-type money-field own');
+    assert.deepEqual(outer(view).style, { color: 'red', '--field-width': '50%' });
+    assert.equal(view.find('input').props.placeholder, placeholder);
+    assert.equal(view.find('input').props.dir, undefined);
+  }
+  const text = await mountMoney({ field: { admin: { placeholder: '125,000', style: { flex: '0 0 10rem' } } } }, { value: UNREADABLE_ENTRY });
+  assert.equal(text.find('input').props.placeholder, '125,000');
+  assert.deepEqual(outer(text).style, { flex: '0 0 10rem' });
+  assert.equal(outer(text).className, 'field-type money-field error');
+  const plain = await mountMoney({}, { value: 1 });
+  assert.deepEqual(outer(plain).style, { flex: '1 1 auto' });
+  assert.equal(plain.find('input').props.placeholder, undefined);
+});
+
+test('the message of a money field stands before its input, the currency after it', async () => {
+  const html = await renderAdmin('money-field', 'MoneyFieldComponent', toman, { value: UNREADABLE_ENTRY });
+  assert.match(html, /^<div class="field-type money-field error"[^>]*><p [^>]*>[^<]*<\/p><input [^>]*\/><span class="money-field__currency">toman<\/span><\/div>$/);
+  const [message] = html.match(/<p [^>]*>/);
+  for (const part of ['class="money-field__error"', 'id="field-price-unreadable"', 'role="alert"']) assert.ok(message.includes(part), message);
 });

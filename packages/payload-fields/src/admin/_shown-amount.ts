@@ -2,7 +2,7 @@ import { convertMoney, money } from "@nexload-sdk/persian/money";
 
 import type { MoneyCurrencyDefinition } from "../money/format-money.js";
 
-/** The stored amount in the currency that the Admin shows; null when the number is no amount or gets too large. */
+/** The stored amount in the currency of a list, rounded to it; null when the number is no amount or gets too large. */
 export function toShownAmount (value: number, currency: MoneyCurrencyDefinition, displayCurrency?: "IRR" | "IRT"): number | null {
   if (!Number.isSafeInteger(value)) return null;
   if (!displayCurrency) return value;

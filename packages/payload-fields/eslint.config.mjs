@@ -1,4 +1,4 @@
-import { baseConfig } from "@nexload-sdk/eslint-config/base.js";
+import { reactConfig } from "@nexload-sdk/eslint-config/react.js";
 
-/** @type {import("eslint").Linter.Config} */
-export default baseConfig;
+/** @type {import("eslint").Linter.Config[]} */
+export default reactConfig;

@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { Children, isValidElement } from "react";
+import { createRequire } from "node:module";
+import { Children, createElement, isValidElement } from "react";
+import { renderToString } from "react-dom/server";
 
 // Payload does not export its reducer. The tests need the real one: it decides what an autosave answer may replace.
 export const { fieldReducer } = await import(new URL("../../forms/Form/fieldReducer.js", import.meta.resolve("@payloadcms/ui")));
@@ -11,10 +13,19 @@ const stubModule = (mount, module, names) => `data:text/javascript,${encodeURICo
   `export const { ${names.join(", ")} } = globalThis.payloadFieldsAdminMounts[${mount}][${JSON.stringify(module)}];`,
 )}`;
 
+/** Registers stubs of whole modules and gives the URL that stands in for each of them. */
+function registerStubs(modules) {
+  const mount = mounts.push(modules) - 1;
+
+  return Object.fromEntries(Object.keys(modules).map((specifier) => [specifier, stubModule(mount, specifier, Object.keys(modules[specifier]))]));
+}
+
 function createReact() {
   const slots = [];
   let call = 0;
   let pendingEffects = [];
+  let rendering = false;
+  let changed = false;
   const useEffect = (effect) => {
     const state = slot(() => ({ cleanup: undefined }));
     pendingEffects.push(() => {
@@ -36,15 +47,30 @@ function createReact() {
       useState: (initial) => {
         const state = slot(() => ({ value: typeof initial === "function" ? initial() : initial }));
 
-        return [state.value, (next) => { state.value = typeof next === "function" ? next(state.value) : next; }];
+        return [state.value, (next) => {
+          const value = typeof next === "function" ? next(state.value) : next;
+
+          if (rendering && !Object.is(value, state.value)) changed = true;
+          state.value = value;
+        }];
       },
       useEffect,
       useLayoutEffect: useEffect,
     },
     render: (component, props) => {
-      call = 0;
-      pendingEffects = [];
-      const element = component(props);
+      let element;
+      let renders = 0;
+
+      rendering = true;
+      // Like React: a state that is set during the render starts the render again, before any effect.
+      do {
+        if (++renders > 25) throw new Error("Too many re-renders.");
+        changed = false;
+        call = 0;
+        pendingEffects = [];
+        element = component(props);
+      } while (changed);
+      rendering = false;
       for (const run of pendingEffects) run();
 
       return element;
@@ -78,8 +104,14 @@ function createUI(state) {
         ...state.field,
         value: state.value === undefined ? state.fields[path]?.value : state.value,
         setValue: (next) => {
-          state.value = next;
-          reduce({ type: "UPDATE", path, value: next });
+          const arrive = () => {
+            state.value = next;
+            reduce({ type: "UPDATE", path, value: next });
+          };
+
+          state.sent.push(next);
+          if (state.lateValue) state.arriving.push(arrive);
+          else arrive();
         },
       };
     },
@@ -120,18 +152,50 @@ export function importAdmin(file, stubs) {
   return import(rewrite(new URL(`../dist/admin/${file}.js`, import.meta.url)));
 }
 
+/** Imports a source file that has no build file of its own, with the same `stubs`. */
+export async function importSource(file, stubs = {}) {
+  const { build } = createRequire(import.meta.resolve("@nexload-sdk/bundler"))("esbuild");
+  const { outputFiles: [bundle] } = await build({
+    bundle: true, entryPoints: [new URL(`../src/${file}`, import.meta.url).pathname], format: "esm", jsx: "automatic", logLevel: "silent", packages: "external", write: false,
+  });
+  const source = bundle.text.replace(/\bfrom "([^"]+)"/g, (_, specifier) => `from ${JSON.stringify(stubs[specifier] ?? import.meta.resolve(specifier))}`);
+
+  return import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+}
+
+/** Calls a hook of a source file: `render` gives its result for these arguments, `unmount` ends it. */
+export async function mountHook(file, exportName) {
+  const react = createReact();
+  const { [exportName]: hook } = await importSource(file, registerStubs({ react: react.hooks }));
+
+  return { render: (...args) => react.render(() => hook(...args)), unmount: react.unmount };
+}
+
+const createState = (initial) => ({ value: undefined, field: {}, fields: {}, dispatched: [], sent: [], arriving: [], ...initial });
+
+/** The HTML that the server sends for a built Admin component: real React, one render, no effect. */
+export async function renderAdmin(file, exportName, props, initial = {}) {
+  const { [exportName]: component } = await importAdmin(file, registerStubs({ "@payloadcms/ui": createUI(createState(initial)) }));
+
+  return renderToString(createElement(component, props));
+}
+
 /**
  * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.
  * Every `all()` or `find()` renders the component once; child components are not rendered.
+ * `sent` lists what the component gave to the form. With `lateValue` the form hands each of these values back only after
+ * one more render, as `useField` does.
  */
 export async function mountAdmin(file, exportName, props, initial = {}) {
-  const state = { value: undefined, field: {}, fields: {}, dispatched: [], ...initial };
+  const state = createState(initial);
   const react = createReact();
-  const modules = { "@payloadcms/ui": createUI(state), react: react.hooks };
-  const mount = mounts.push(modules) - 1;
-  const stubs = Object.fromEntries(Object.keys(modules).map((specifier) => [specifier, stubModule(mount, specifier, Object.keys(modules[specifier]))]));
-  const { [exportName]: component } = await importAdmin(file, stubs);
-  const all = () => flatten(react.render(component, props));
+  const { [exportName]: component } = await importAdmin(file, registerStubs({ "@payloadcms/ui": createUI(state), react: react.hooks }));
+  const all = () => {
+    const elements = flatten(react.render(component, props));
+    state.arriving.shift()?.();
+
+    return elements;
+  };
   const find = (type) => all().find((element) =>
     element.type === type || (typeof element.type === "function" && element.type.name === type));
 
