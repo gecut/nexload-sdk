@@ -35,8 +35,8 @@ function escapeXml(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => XML_ESCAPE_MAP[ch] ?? ch);
 }
 
-// Next.js 16.2.12 writes <loc> and <image:loc> without XML escaping
-// (node_modules/next/dist/build/webpack/loaders/metadata/resolve-route-data.js:100).
+// Next.js 16.5.3 writes <loc> and <image:loc> without XML escaping
+// (node_modules/next/dist/build/webpack/loaders/metadata/resolve-route-data.js:112).
 function escapeSitemapEntry(entry: SitemapEntry): SitemapEntry {
   const escaped: SitemapEntry = {
     ...entry,

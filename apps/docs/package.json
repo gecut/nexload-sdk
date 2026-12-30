@@ -35,6 +35,6 @@
     "starlight-theme-flexoki": "^0.3.0",
     "typescript": "catalog:",
     "unified": "^11.0.5",
-    "zod": "4.4.3"
+    "zod": "catalog:"
   }
 }

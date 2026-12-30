@@ -16,7 +16,7 @@
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "node": ">=20.9.0"
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
   },
   "exports": {
     ".": {
@@ -48,30 +48,31 @@
     "test:types": "tsc --project tests/types/tsconfig.json",
     "test:sqlite": "node --test tests/integration/sqlite.test.mjs",
     "test:postgres": "node --test --test-force-exit tests/integration/postgres.test.mjs",
-    "test:consumer": "node tests/consumer-smoke.mjs 3.86.0 4.4.3",
-    "test:compat": "node tests/consumer-smoke.mjs 3.85.0 4.1.0",
+    "test:consumer": "node tests/consumer-smoke.mjs 3.97.0 4.6.7",
+    "test:compat": "node tests/consumer-smoke.mjs 3.95.0 4.6.0",
+    "test:compat:latest": "node tests/consumer-smoke.mjs latest latest",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "peerDependencies": {
-    "payload": ">=3.85.0 <4.0.0",
-    "zod": ">=4.1.0 <5.0.0"
+    "payload": ">=3.95.0 <4.0.0",
+    "zod": ">=4.6.0 <5.0.0"
   },
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
-    "@payloadcms/db-postgres": "3.86.0",
-    "@payloadcms/db-sqlite": "3.86.0",
-    "@payloadcms/next": "3.86.0",
-    "@payloadcms/richtext-lexical": "3.86.0",
+    "@payloadcms/db-postgres": "catalog:",
+    "@payloadcms/db-sqlite": "catalog:",
+    "@payloadcms/next": "catalog:",
+    "@payloadcms/richtext-lexical": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "^19.2.0",
+    "@types/react": "catalog:",
     "eslint": "catalog:",
-    "next": "15.4.11",
-    "payload": "3.86.0",
-    "react": "19.2.1",
-    "react-dom": "19.2.1",
+    "next": "catalog:",
+    "payload": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:",
-    "zod": "4.4.3"
+    "zod": "catalog:"
   }
 }

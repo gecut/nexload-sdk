@@ -42,6 +42,9 @@
     "test:integration": "node --test --test-force-exit test/integration/*.test.mjs",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
+  "engines": {
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
+  },
   "dependencies": {
     "@nexload-sdk/logger": "workspace:^"
   },
@@ -49,14 +52,14 @@
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
-    "@payloadcms/db-postgres": "3.86.0",
-    "@payloadcms/db-sqlite": "3.86.0",
+    "@payloadcms/db-postgres": "catalog:",
+    "@payloadcms/db-sqlite": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "payload": "3.86.0",
+    "payload": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "payload": ">=3.85.0 <4.0.0"
+    "payload": ">=3.95.0 <4.0.0"
   }
 }

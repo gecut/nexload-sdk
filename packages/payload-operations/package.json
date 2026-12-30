@@ -16,7 +16,7 @@
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "node": ">=20.9.0"
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
   },
   "exports": {
     ".": {
@@ -74,9 +74,9 @@
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
   "peerDependencies": {
-    "@payloadcms/sdk": ">=3.85.0 <4.0.0",
-    "payload": ">=3.85.0 <4.0.0",
-    "zod": ">=4.1.0 <5.0.0"
+    "@payloadcms/sdk": ">=3.95.0 <4.0.0",
+    "payload": ">=3.95.0 <4.0.0",
+    "zod": ">=4.6.0 <5.0.0"
   },
   "peerDependenciesMeta": {
     "@payloadcms/sdk": {
@@ -87,12 +87,12 @@
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
-    "@payloadcms/db-sqlite": "3.86.0",
-    "@payloadcms/sdk": "3.86.0",
+    "@payloadcms/db-sqlite": "catalog:",
+    "@payloadcms/sdk": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "payload": "3.86.0",
+    "payload": "catalog:",
     "typescript": "catalog:",
-    "zod": "4.4.3"
+    "zod": "catalog:"
   }
 }

@@ -20,6 +20,9 @@
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",

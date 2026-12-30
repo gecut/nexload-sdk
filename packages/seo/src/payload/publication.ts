@@ -126,7 +126,7 @@ async function readPreviousPublicDoc(args: {
   return (doc as Record<string, unknown> | null | undefined) ?? null;
 }
 
-// Known limitation: Payload 3.86's `restoreVersionLocal` (`payload.restoreVersion`) drops `options.draft`,
+// Known limitation: Payload 3.97's `restoreVersionLocal` (`payload.restoreVersion`) drops `options.draft`,
 // so Local API `restoreVersion({ draft: true })` executes with `draft = false` and publishes the document.
 // `restoreVersionOperation` (used by the REST endpoint `?draft=true`) forwards `args.draft` to `beforeOperation`.
 function createPublicationBeforeOperation(collectionSlug: string): CollectionBeforeOperationHook {

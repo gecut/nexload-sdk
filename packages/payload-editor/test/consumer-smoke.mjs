@@ -21,7 +21,7 @@ function resolveVersion(requested) {
   return Array.isArray(versions) ? versions.at(-1) : versions;
 }
 
-const requestedVersion = process.argv[2] ?? "3.68.5";
+const requestedVersion = process.argv[2] ?? "3.97.0";
 const payloadVersion = resolveVersion(requestedVersion);
 const directory = await mkdtemp(join(tmpdir(), "payload-editor-consumer-"));
 const sourceManifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));

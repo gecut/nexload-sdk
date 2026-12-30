@@ -8,10 +8,33 @@ catalog:
   change-case: ^5.4.4
   colorette: ^2.0.20
   eslint: ^10.17.0
-  payload: ^3.85.0
   prettier: ^3.10.3
   typescript: 6.0.3
+  # The platform that the packages are built and tested with. The peer ranges are held by scripts/tests/platform.test.mjs.
+  payload: 3.97.0
+  '@payloadcms/db-postgres': 3.97.0
+  '@payloadcms/db-sqlite': 3.97.0
+  '@payloadcms/next': 3.97.0
+  '@payloadcms/plugin-redirects': 3.97.0
+  '@payloadcms/plugin-seo': 3.97.0
+  '@payloadcms/richtext-lexical': 3.97.0
+  '@payloadcms/sdk': 3.97.0
+  '@payloadcms/translations': 3.97.0
+  '@payloadcms/ui': 3.97.0
+  next: 16.5.3
+  react: 19.3.1
+  react-dom: 19.3.1
+  '@types/react': ^19.3.4
+  '@types/react-dom': ^19.3.0
+  zod: 4.6.7
 
 overrides:
   # Starlight 0.43 asks for an older minor than Astro 7 and its MDX integration use. Remove this when Starlight moves.
   '@astrojs/starlight>@astrojs/markdown-satteri': ^0.5.1
+
+strictPeerDependencies: true
+
+peerDependencyRules:
+  ignoreMissing:
+    # The editor of the Admin asks for it, but loads it from a network address by default.
+    - monaco-editor

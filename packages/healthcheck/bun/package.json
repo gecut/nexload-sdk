@@ -33,6 +33,9 @@
     "lint": "eslint src",
     "prepack": "node ../../../scripts/skills/pack.mjs"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "dependencies": {
     "@nexload-sdk/healthcheck": "workspace:^"
   },

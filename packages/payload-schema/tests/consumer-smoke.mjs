@@ -6,8 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const payloadVersion = process.argv[2] ?? "3.86.0";
-const zodVersion = process.argv[3] ?? "4.4.3";
+const payloadVersion = process.argv[2] ?? "3.97.0";
+const zodVersion = process.argv[3] ?? "4.6.7";
 const directory = await mkdtemp(path.join(tmpdir(), "payload-schema-consumer-"));
 
 function run(command, args) {
@@ -31,7 +31,7 @@ try {
     dependencies: {
       "@nexload-sdk/payload-schema": `file:./${tarball}`,
       payload: payloadVersion,
-      typescript: "5.9.3",
+      typescript: "6.0.3",
       zod: zodVersion,
     },
   };

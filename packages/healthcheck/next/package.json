@@ -35,6 +35,9 @@
     "test": "node --test test/*.test.mjs",
     "prepack": "node ../../../scripts/skills/pack.mjs"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "dependencies": {
     "@nexload-sdk/healthcheck": "workspace:^",
     "@nexload-sdk/healthcheck-prometheus": "workspace:^"

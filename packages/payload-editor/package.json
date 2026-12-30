@@ -38,22 +38,27 @@
     "lint": "eslint src",
     "test": "PAYLOAD_DISABLE_DEPENDENCY_CHECKER=true node --test test/*.test.mjs && pnpm test:types",
     "test:types": "tsc --project test/types/tsconfig.json",
-    "test:consumer": "node test/consumer-smoke.mjs 3.68.5",
+    "test:consumer": "node test/consumer-smoke.mjs 3.97.0",
+    "test:compat": "node test/consumer-smoke.mjs 3.95.0",
     "test:compat:latest": "node test/consumer-smoke.mjs latest",
     "prepack": "node ../../scripts/skills/pack.mjs"
   },
+  "engines": {
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
+  },
   "peerDependencies": {
-    "@payloadcms/richtext-lexical": ">=3.68.5 <4",
-    "payload": ">=3.68.5 <4"
+    "@payloadcms/richtext-lexical": ">=3.95.0 <4.0.0",
+    "payload": ">=3.95.0 <4.0.0"
   },
   "devDependencies": {
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
-    "@payloadcms/richtext-lexical": "3.68.5",
+    "@payloadcms/richtext-lexical": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "eslint": "catalog:",
-    "payload": "3.68.5",
+    "payload": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -48,7 +48,7 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
   },
   "sideEffects": false,
   "scripts": {
@@ -64,8 +64,8 @@
     "@nexload-sdk/payload-hooks": "workspace:^"
   },
   "peerDependencies": {
-    "payload": ">=3.85.0 <4.0.0",
-    "next": ">=16.0.0 <17"
+    "payload": ">=3.95.0 <4.0.0",
+    "next": ">=16.4.5 <17.0.0"
   },
   "peerDependenciesMeta": {
     "next": {
@@ -76,12 +76,12 @@
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
-    "@payloadcms/db-postgres": "3.86.0",
-    "@payloadcms/db-sqlite": "3.86.0",
+    "@payloadcms/db-postgres": "catalog:",
+    "@payloadcms/db-sqlite": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "next": "16.2.12",
-    "payload": "3.86.0",
+    "next": "catalog:",
+    "payload": "catalog:",
     "typescript": "catalog:"
   }
 }
