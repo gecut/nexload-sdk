@@ -149,6 +149,15 @@ test("a rename expires the old slug only", async () => {
   ]);
 });
 
+test("a result without the slug, as select gives it, expires the slug that was public", async () => {
+  const { calls, change, revalidator } = setup();
+
+  await change({ id: 1, title: "t" }, { id: 1, slug: "a", title: "t" });
+  await revalidator.flush();
+
+  assert.deepEqual(calls[0].expire, ["product:a"]);
+});
+
 test("a create and an ordinary update have no expire key", async () => {
   const { calls, change, revalidator } = setup();
 

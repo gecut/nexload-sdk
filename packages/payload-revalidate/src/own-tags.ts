@@ -8,7 +8,12 @@ function isBoundary(char: string | undefined): boolean {
  * True when the tag holds the value between separators (`: / . _ -`) or at an end of the tag, so
  * `product:12` names `12` and `product:121` does not.
  *
- * A wrong match costs one visitor a wait for the new page, and nothing else.
+ * A shared tag can match by accident: `tenant:1:catalog` names the document `1`, and `shop:products`
+ * the slug `shop`. Such a tag expires with the document, so the next visitor of every page that has
+ * it waits. The receiver also remembers it as expired, so a visitor waits again at each later change
+ * of that tag, until 1,000 newer tags have expired or the process ends. A prebuilt page can even keep
+ * its build content after an expiry, where `"max"` would show it once: see "Prebuilt pages" in the
+ * README.
  */
 export function tagNames(tag: string, value: string | number): boolean {
   const name = String(value);
@@ -37,6 +42,11 @@ function isName(value: unknown): value is string | number {
 /**
  * Gives the names under which a document was public and is not public any more: the `id` and `slug`
  * of a removed document, the slug of a removed global, and the old slug after a rename.
+ *
+ * A `doc` without a slug counts as renamed. When `select` leaves the slug out of the result, it often
+ * leaves out `_status` and `deletedAt` too, so nothing here tells an edit of the title from a rename,
+ * an unpublish or a trash. A tag that expires without need costs a wait; the other mistake keeps a
+ * removed page public.
  */
 export function goneNames(input: {
   snapshots: Record<string, unknown>[];
