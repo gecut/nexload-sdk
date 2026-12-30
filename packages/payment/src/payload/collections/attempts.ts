@@ -15,11 +15,15 @@ function relationId(value: unknown): string | number | undefined {
   return undefined;
 }
 
+/** The value of `authorityKey`: null until an authority is set, so attempts without one never collide. */
+export function authorityKeyOf(type: string | undefined, authority: string | null | undefined): string | null {
+  return typeof authority === "string" && authority.length > 0 && typeof type === "string" ? `${type}:${authority}` : null;
+}
+
 /**
  * Derived unique keys:
  * - `idempotencyScope = "<invoiceId>:<idempotencyKey>"` makes the idempotency key unique per invoice.
- * - `authorityKey = "<methodSnapshot.type>:<authority>"` makes the authority unique per provider; it stays null
- *   until an authority is set, so attempts without one never collide.
+ * - `authorityKey = "<methodSnapshot.type>:<authority>"` makes the authority unique per provider.
  */
 const setDerivedKeys: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
   const invoice = relationId(data.invoice ?? originalDoc?.invoice);
@@ -31,7 +35,7 @@ const setDerivedKeys: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
     (originalDoc?.methodSnapshot as { type?: unknown } | undefined)?.type) as string | undefined;
   const authority = ("authority" in data ? data.authority : originalDoc?.authority) as string | null | undefined;
 
-  data.authorityKey = typeof authority === "string" && authority.length > 0 && typeof type === "string" ? `${type}:${authority}` : null;
+  data.authorityKey = authorityKeyOf(type, authority);
 
   return data;
 };
@@ -69,6 +73,8 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
 
   return {
     slug: ATTEMPTS_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: {
       group: ADMIN_GROUP,
       defaultColumns: ["id", "invoice", "methodSnapshot", "payableAmount", "status", "createdAt"],
@@ -87,6 +93,8 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
           { name: "type", type: "text", required: true },
           { name: "title", type: "text", required: true },
           { name: "adjustmentPercent", type: "number", required: true },
+          // Where the payment was started. Null on rows from before this column: they use the mode of the method.
+          { name: "mode", type: "text", admin: { readOnly: true } },
         ],
       },
       moneyField("baseAmount", { required: true }),
@@ -107,6 +115,11 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
       { name: "status", type: "select", required: true, defaultValue: "created", index: true, options: [...AttemptStatusSchema.options] },
       { name: "failureCode", type: "text" },
       readOnlyDate("expiresAt", { required: true, index: true }),
+      // The reconcile clock (`attempts/clock.ts`): when CMS last gave out the redirect, when the worker may ask the
+      // provider again, and how often it asked after the window. Null on rows from before these columns.
+      readOnlyDate("redirectedAt"),
+      readOnlyDate("nextReconcileAt", { index: true }),
+      { name: "reconcileTries", type: "number", defaultValue: 0, admin: { readOnly: true } },
       ...cardToCardFields,
     ],
   };

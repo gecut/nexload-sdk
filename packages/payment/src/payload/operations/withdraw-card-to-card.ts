@@ -8,6 +8,7 @@ import type { StoredAttempt } from "../attempts/attempt-api.js";
 import { PaymentError } from "../../core/errors.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
+import { moveRow } from "../db/move-row.js";
 import { type CardToCardOptions, loadOwnedCardAttempt } from "./submit-card-to-card.js";
 
 /**
@@ -27,7 +28,7 @@ export async function withdrawCardToCard(
 
     if (!cancelled) throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, status: attempt.status });
 
-    const reopened = await transition<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "awaiting-review", { status: "open" });
+    const reopened = await moveRow<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "awaiting-review", { status: "open" });
 
     if (!reopened) throw new PaymentError("INVALID_TRANSITION", { invoiceId: invoice.id, reason: "invoice-not-awaiting-review" });
 

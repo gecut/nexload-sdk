@@ -9,6 +9,7 @@ import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { markPaid, type SettleOptions, type SettleResult } from "../settle/settle.js";
@@ -61,9 +62,9 @@ export async function approveCardToCard(req: PayloadRequest, attemptId: string, 
       throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: "attempt-not-awaiting-review" });
     }
 
-    const held = await transition<InvoiceStatus>(req, INVOICES_SLUG, attempt.invoice, "awaiting-review", { status: "awaiting-review" });
-
-    if (!held) throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: "invoice-not-awaiting-review" });
+    if (!(await holdRow(req, INVOICES_SLUG, attempt.invoice, ["awaiting-review"]))) {
+      throw new PaymentError("INVALID_TRANSITION", { attemptId, reason: "invoice-not-awaiting-review" });
+    }
 
     const result = await markPaid(
       req,
@@ -111,7 +112,7 @@ export async function rejectCardToCard(
 
     if (!rejected) throw new PaymentError("INVALID_TRANSITION", { attemptId });
 
-    await transition<InvoiceStatus>(req, INVOICES_SLUG, attempt.invoice, "awaiting-review", { status: "open" });
+    await moveRow<InvoiceStatus>(req, INVOICES_SLUG, attempt.invoice, "awaiting-review", { status: "open" });
     await writeEvent(req, "onCardToCardRejected", attempt.invoice, { attemptId: String(attempt.id), reason });
 
     return { status: rejected.status };

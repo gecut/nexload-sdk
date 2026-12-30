@@ -12,6 +12,7 @@ import {
   adminActionUrl,
   adminErrorMessage,
   buildRefundBody,
+  newIdempotencyKey,
   readErrorCode,
   readInvoiceItems,
   savedFilterHref,
@@ -104,7 +105,8 @@ test("credential fields keep their names and order, hide for card-to-card and fo
   assert.equal(field("payment-methods", "hasCredentials").admin.condition({ type: "card-to-card" }), false);
   assert.equal(field("payment-methods", "credentialsInput").hooks.beforeChange.length, 1);
   assert.equal(field("payment-methods", "sealedCredentials").hooks.afterRead.length, 1);
-  assert.equal((collection("payment-methods").hooks?.beforeChange ?? []).length, 0);
+  // The seal hooks sit on the fields. The collection has only the guard that keeps a method without credentials disabled.
+  assert.equal((collection("payment-methods").hooks?.beforeChange ?? []).length, 1);
   assert.equal((collection("payment-methods").hooks?.afterRead ?? []).length, 0);
 });
 
@@ -199,6 +201,9 @@ test("adminErrorMessage maps endpoint codes to readable messages", () => {
   assert.match(adminErrorMessage("SOMETHING_NEW"), /SOMETHING_NEW/);
   assert.match(adminErrorMessage(undefined), /unexpected/i);
   assert.match(adminErrorMessage("SESSION_EXPIRED"), /log in again/i);
+  assert.match(adminErrorMessage("REFUND_IN_PROGRESS"), /another provider refund/i);
+  assert.match(adminErrorMessage("IDEMPOTENCY_CONFLICT"), /already recorded/i);
+  assert.match(adminErrorMessage("RELOAD_FAILED"), /reload/i);
 });
 
 test("readErrorCode: 401 is an expired session, otherwise the body's code", () => {
@@ -223,6 +228,44 @@ test("buildRefundBody validates the admin's refund form", () => {
     body: { baseAmount: { amount: 15_000, unit: "IRT" }, reason: "damaged", mode: "provider", items: [{ id: "a", quantity: 2 }] },
   });
   assert.deepEqual(buildRefundBody({ ...valid, items: { a: "-1" } }), { error: "INVALID_ITEMS" });
+});
+
+test("buildRefundBody carries the key of the form", () => {
+  const form = { amount: "15000", unit: "IRT", reason: "damaged", mode: "manual", items: {} };
+
+  assert.equal(buildRefundBody(form, "key-1").body.idempotencyKey, "key-1");
+  assert.equal("idempotencyKey" in buildRefundBody(form).body, false);
+});
+
+test("newIdempotencyKey is random and needs no secure context", (t) => {
+  // `crypto.randomUUID` is missing on an admin panel that is served over plain HTTP.
+  t.mock.method(globalThis.crypto, "randomUUID", () => {
+    throw new Error("not in a secure context");
+  });
+
+  const keys = Array.from({ length: 20 }, newIdempotencyKey);
+
+  for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);
+  assert.equal(new Set(keys).size, keys.length);
+});
+
+test("the refund key is one hidden unique column", () => {
+  const scope = field("payment-refunds", "idempotencyScope");
+
+  assert.equal(scope.unique, true);
+  assert.notEqual(scope.required, true);
+  assert.equal(scope.admin.hidden, true);
+  assert.equal(scope.admin.readOnly, true);
+});
+
+test("readInvoiceItems names no items when an id repeats, because a refund line names only the id", () => {
+  const fields = { items: { value: 3 } };
+
+  for (const [index, id] of ["a", "b", "a"].entries()) {
+    fields[`items.${index}.itemId`] = { value: id };
+    fields[`items.${index}.quantity`] = { value: 1 };
+  }
+  assert.deepEqual(readInvoiceItems(fields), []);
 });
 
 test("readInvoiceItems reads invoice lines from Payload form state", () => {

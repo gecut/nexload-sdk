@@ -44,6 +44,12 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
   timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
   requiresItems: boolean;
   /**
+   * Whether the provider sends the authority back on the callback. With `required`, the default, a callback without one
+   * changes nothing: the reconciler asks the provider instead. Use `none` only for a provider that never sends it. Then
+   * anyone who knows an attempt id can start a verify of that attempt.
+   */
+  callbackAuthority?: "required" | "none";
+  /**
    * Method syntax on purpose: a descriptor for a specific credentials schema must still be
    * assignable to `AdapterDescriptor` (for example in `paymentPlugin({ methodTypes })`).
    */
@@ -53,7 +59,8 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
 /**
  * Outcome of a worker task (`deliver`, `cancel`, `update`).
  * - `succeeded`: provider completed the operation.
- * - `pending`: provider accepted it but it is not final; poll again later.
+ * - `pending`: provider accepted it but it is not final. The task runs again later, for as long as the provider needs,
+ *   and gets this answer as `ctx.previous`.
  * - `failed`: provider rejected it; do not retry.
  * A thrown error is transient: the worker retries.
  */
@@ -69,6 +76,7 @@ export type InvoiceItem = { id: string; title: string; quantity: number; unitPri
 export type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
 
 export type ParsedCallback = {
+  /** The authority that the callback carries. Leave it out only when the callback has none (see `callbackAuthority`). */
   authority?: string;
   outcomeHint: "success" | "cancelled" | "failed" | "unknown";
   providerRef?: Record<string, unknown>;
@@ -79,6 +87,17 @@ export type AdapterContext<C extends z.ZodObject = z.ZodObject> = {
   mode: "sandbox" | "live";
   attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };
   amount: Money;
+  /**
+   * Only for `deliver`, `cancel` and `update`, and only when the provider has accepted this task before: what the
+   * adapter answered with `pending`, with `providerData` as `redact` left it. Ask about that work then instead of
+   * sending it again. A field that a later `pending` leaves out keeps its value.
+   */
+  previous?: { refNumber?: string; failureCode?: string; providerData?: unknown };
+  /**
+   * The invoice being paid, for the order id that some providers show in their panel. Only `request` gets it. `ref` is
+   * what the host gave `createInvoice`; it is missing when CMS is older than this field.
+   */
+  invoice?: { id: string; ref?: { type: string; id: string } };
   items?: InvoiceItem[];
   customer?: { mobile: string; nationalCode?: string };
   callbackUrl: string;

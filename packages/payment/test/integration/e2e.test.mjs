@@ -219,10 +219,8 @@ test("6. host handler throws: payment stays paid and the redispatch job delivers
   assert.equal(event.dispatchedAt ?? null, null);
   assert.equal(event.lastError, "host handler exploded");
 
-  // Events are redispatched once their last change is over 60 s old.
-  const old = ago(120_000);
-
-  await h.payload.db.updateOne({ collection: "payment-events", id: event.id, data: { createdAt: old, updatedAt: old }, returning: false });
+  // A failed event is redispatched once its next time has come.
+  await h.payload.db.updateOne({ collection: "payment-events", id: event.id, data: { nextDispatchAt: ago(1_000) }, returning: false });
   await h.payload.jobs.queue({ task: "payment-redispatch-events", input: {} });
   await h.payload.jobs.run({ silent: true });
 

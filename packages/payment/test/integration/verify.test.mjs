@@ -36,7 +36,7 @@ test("beginVerify on paid attempt returns final", async () => {
 });
 
 test("beginVerify refuses an attempt with no authority and a missing attempt", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "m", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "m", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-created" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
@@ -68,7 +68,7 @@ test("beginVerify on an ended attempt with an authority returns verify and leave
 });
 
 test("beginVerify on an ended attempt without an authority returns final", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "ended-no-auth", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "ended-no-auth", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-ended-no-auth" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
@@ -193,7 +193,7 @@ test("late success on cancelled invoice → invoice stays cancelled, onInvoicePa
 
   await cancelInvoice(await h.req(), invoiceId);
 
-  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "cancelled", invoiceId });
+  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "cancelled", invoiceId, late: true });
 
   const invoice = await h.getInvoice(invoiceId);
 
@@ -209,7 +209,7 @@ test("late success on cancelled invoice → invoice stays cancelled, onInvoicePa
 test("late success on an invoice another attempt paid → onInvoicePaidLate, paidAttempt unchanged", async () => {
   const first = await h.verifying();
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "second", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "second", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const second = await h.client.payment.startAttempt(
     { ownerId: String(h.owner.id), invoiceId: first.invoiceId, methodId: String(method.id), idempotencyKey: "k-second", expectedPayable: money(1_000_000) },
     auth,
@@ -219,7 +219,7 @@ test("late success on an invoice another attempt paid → onInvoicePaidLate, pai
   await h.begin(second.attemptId);
   await h.record(first.attemptId, paid());
 
-  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId });
+  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId, late: true });
   assert.equal(String((await h.getInvoice(first.invoiceId)).paidAttempt), first.attemptId);
   assert.equal((await eventsFor(first.invoiceId, "onInvoicePaid")).length, 1);
   assert.equal((await eventsFor(first.invoiceId, "onInvoicePaidLate")).length, 1);
@@ -230,7 +230,7 @@ test("late success on an expired open invoice → invoice stays open, onInvoiceP
 
   await h.payload.update({ collection: "payment-invoices", id: invoiceId, data: { expiresAt: new Date(Date.now() - 1_000).toISOString() } });
 
-  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "open", invoiceId });
+  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "open", invoiceId, late: true });
   assert.equal((await eventsFor(invoiceId, "onInvoicePaid")).length, 0);
   assert.equal((await eventsFor(invoiceId, "onInvoicePaidLate")).length, 1);
 });
@@ -308,7 +308,7 @@ test("a success after the attempt ended pays an invoice that is still open", asy
 test("a success after the attempt failed, on an invoice another attempt paid → onInvoicePaidLate", async () => {
   const first = await h.verifying();
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "late-after-fail", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "late-after-fail", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const second = await h.client.payment.startAttempt(
     { ownerId: String(h.owner.id), invoiceId: first.invoiceId, methodId: String(method.id), idempotencyKey: "k-late-after-fail", expectedPayable: money(1_000_000) },
     auth,
@@ -319,7 +319,7 @@ test("a success after the attempt failed, on an invoice another attempt paid →
   await h.record(second.attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" });
   await h.record(first.attemptId, paid());
 
-  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId });
+  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId, late: true });
   assert.equal(await successRows(second.attemptId), 1);
   assert.equal(String((await h.getInvoice(first.invoiceId)).paidAttempt), first.attemptId);
   assert.equal((await eventsFor(first.invoiceId, "onInvoicePaid")).length, 1);
@@ -327,7 +327,7 @@ test("a success after the attempt failed, on an invoice another attempt paid →
 });
 
 test("a success is refused only for an attempt that never reached the provider", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "no-auth", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "no-auth", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-no-auth" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
@@ -339,6 +339,114 @@ test("a success is refused only for an attempt that never reached the provider",
 
   // No authority was ever issued, so no provider can have confirmed this attempt.
   await assert.rejects(h.record(started.attemptId, paid(money(1_000))), operationCode("INVALID_TRANSITION"));
+});
+
+/** Ends a `verifying` attempt with each status that a payment can still come after. */
+const endings = {
+  failed: (attemptId) => h.record(attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" }),
+  cancelled: (attemptId) => h.record(attemptId, { status: "cancelled" }),
+  expired: (attemptId) => h.payload.update({ collection: "payment-attempts", id: attemptId, data: { status: "expired" } }),
+};
+
+const mismatchPayload = (attemptId, verifiedAmount, cancelQueued = false) => ({
+  attemptId,
+  failureCode: "AMOUNT_MISMATCH",
+  expectedAmount: money(1_000_000),
+  verifiedAmount,
+  cancelQueued,
+});
+
+for (const [status, end] of Object.entries(endings)) {
+  test(`a wrong amount on a ${status} attempt reaches the host once`, async () => {
+    const { attemptId, invoiceId } = await h.verifying();
+
+    await end(attemptId);
+
+    const eventsBefore = (await eventsFor(invoiceId, "onAttemptFailed")).length;
+    const rowsBefore = await h.count("payment-verifications", { attempt: { equals: attemptId } });
+
+    for (let report = 0; report < 2; report += 1) {
+      assert.deepEqual(await h.record(attemptId, paid(money(999_999))), { attemptStatus: status, invoiceStatus: "open", invoiceId });
+    }
+
+    const events = await eventsFor(invoiceId, "onAttemptFailed");
+
+    assert.equal(events.length, eventsBefore + 1);
+    assert.deepEqual(
+      events.map((event) => event.payload).find((payload) => payload.failureCode === "AMOUNT_MISMATCH"),
+      mismatchPayload(attemptId, money(999_999)),
+    );
+    assert.equal(await h.count("payment-verifications", { attempt: { equals: attemptId } }), rowsBefore + 1);
+
+    const attempt = await h.getAttempt(attemptId);
+
+    assert.equal(attempt.status, status);
+    assert.equal(attempt.failureCode, "AMOUNT_MISMATCH");
+
+    // The provider can still confirm the agreed amount.
+    assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId });
+  });
+}
+
+test("a wrong or missing amount on an open attempt tells the host both amounts", async () => {
+  for (const [result, verifiedAmount] of [[paid(money(999_999)), money(999_999)], [{ status: "paid" }, null]]) {
+    const { attemptId, invoiceId } = await h.verifying();
+
+    await h.record(attemptId, result);
+    await h.record(attemptId, result);
+
+    const events = await eventsFor(invoiceId, "onAttemptFailed");
+
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0].payload, mismatchPayload(attemptId, verifiedAmount));
+  }
+});
+
+test("a late payment tells the host whether its cancel is queued", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
+
+  for (const [type, cancelQueued] of [["mock-bnpl", true], ["mock", false]]) {
+    const { attemptId, invoiceId } = await h.verifying({ type, ...(cancelQueued ? { items } : {}) });
+
+    await cancelInvoice(await h.req(), invoiceId);
+    await h.record(attemptId, paid());
+
+    const events = await eventsFor(invoiceId, "onInvoicePaidLate");
+
+    assert.equal(events.length, 1, type);
+    assert.equal(events[0].payload.cancelQueued, cancelQueued, type);
+    assert.equal(await h.count("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "cancel" } }] }), cancelQueued ? 1 : 0, type);
+  }
+});
+
+test("a wrong amount of a BNPL type tells the host that its cancel is queued", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
+  const cancels = (attemptId) => h.count("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "cancel" } }] });
+  const cases = [
+    ["open", () => undefined],
+    ["expired", endings.expired],
+    // A cancel that an earlier version queued without telling the host.
+    [
+      "expired with a cancel task",
+      async (attemptId) => {
+        await endings.expired(attemptId);
+        await h.payload.create({ collection: "payment-tasks", data: { kind: "cancel", attempt: Number(attemptId), status: "queued", payload: { reason: "AMOUNT_MISMATCH" } }, depth: 0 });
+      },
+    ],
+  ];
+
+  for (const [label, prepare] of cases) {
+    const { attemptId, invoiceId } = await h.verifying({ type: "mock-bnpl", items });
+
+    await prepare(attemptId);
+    await h.record(attemptId, paid(money(999_000)));
+    await h.record(attemptId, paid(money(999_000)));
+
+    const events = await eventsFor(invoiceId, "onAttemptFailed");
+
+    assert.deepEqual(events.map((event) => event.payload), [mismatchPayload(attemptId, money(999_000), true)], label);
+    assert.equal(await cancels(attemptId), 1, label);
+  }
 });
 
 test("requiresItems mismatch queues cancel task", async () => {
@@ -437,7 +545,7 @@ test("event row rolls back with a failed transaction", async () => {
 });
 
 test("failAttempt writes one onAttemptFailed event", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "f", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "f", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-fail" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(

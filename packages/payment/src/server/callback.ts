@@ -1,13 +1,18 @@
 import { adapterErrorFields } from "@nexload-sdk/plugin-kit/api";
 
-import type { ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/types.js";
+import type { ParsedCallback, PaymentAdapter } from "../adapter/types.js";
 import type { AttemptStatus } from "../core/status.js";
 
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { readCallbackRequest } from "./callback-body.js";
+import { safeCallbackRef, safeReport, UnusableAnswerError, type VerifyReport } from "./report.js";
+import { contextFor, credentialsFor, isTimeout, type ServerRuntime, withDeadline } from "./runtime.js";
 
 /** The `status` query parameter of the result URL. */
 export type CallbackResultStatus = "paid" | "failed" | "cancelled" | "pending" | "error";
+
+/** `late` comes with `paid` when the invoice could not take the payment. An older CMS does not send it. */
+type CallbackResult = { status: CallbackResultStatus; late?: boolean | undefined };
 
 /** CMS refused to verify this attempt (unknown id, wrong state): the callback is answered `error`. */
 class CallbackRefused extends Error {
@@ -41,28 +46,30 @@ export function resultStatus(status: AttemptStatus): CallbackResultStatus {
   }
 }
 
-function resultResponse(runtime: ServerRuntime, attemptId: string, status: CallbackResultStatus): Response {
+function resultResponse(runtime: ServerRuntime, attemptId: string, { status, late }: CallbackResult): Response {
   const location = new URL(runtime.resultUrl);
 
   location.searchParams.set("attemptId", attemptId);
   location.searchParams.set("status", status);
+  if (status === "paid" && late === true) location.searchParams.set("late", "1");
 
   return new Response(null, { status: 303, headers: { Location: location.toString(), "Cache-Control": "no-store" } });
 }
 
 async function beginVerify(runtime: ServerRuntime, attemptId: string, peek: boolean) {
   try {
-    return await callCms(runtime.cms.beginVerify(peek ? { attemptId, peek } : { attemptId }));
+    return await runtime.callCms((signal) => runtime.cms.beginVerify(peek ? { attemptId, peek } : { attemptId }, { signal }));
   } catch (error) {
-    // Translate CMS refusals; the callback boundary logs once.
-    throw isPaymentError(error) ? new CallbackRefused(error) : error;
+    // Translate CMS refusals; the callback boundary logs once. A CMS that did not answer in time refused nothing.
+    throw isPaymentError(error) && error.code !== "CMS_TIMEOUT" ? new CallbackRefused(error) : error;
   }
 }
 
 /**
  * Verifies with the provider synchronously (spec 7.2 step 8) and records the result. A thrown or
  * timed-out verify is an unknown outcome: it is recorded `retryable`, which leaves the attempt
- * `verifying` for the reconciler, never `failed`.
+ * `verifying` for the reconciler, never `failed`. `callbackRef` goes with every report, because a later
+ * inquiry or refund can need a value that only the callback had.
  */
 async function verifyAndRecord(
   runtime: ServerRuntime,
@@ -70,14 +77,17 @@ async function verifyAndRecord(
   adapter: PaymentAdapter,
   state: VerifyState,
   callback: ParsedCallback,
-): Promise<CallbackResultStatus> {
-  const credentials = await credentialsFor(runtime, adapter, state.sealedCredentials);
+  callbackRef: Record<string, unknown> | undefined,
+): Promise<CallbackResult> {
   const provider = adapter.descriptor.type;
   const startedAt = Date.now();
-  let result: VerifyResult;
+  const record = (result: VerifyReport) =>
+    runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId, result, ...(callbackRef ? { callbackRef } : {}) }, { signal }));
+  let report: VerifyReport;
 
   try {
-    result = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
+    const credentials = await credentialsFor(runtime, adapter, state.sealedCredentials);
+    const answer = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
       adapter.verify(
         contextFor(
           runtime,
@@ -93,110 +103,130 @@ async function verifyAndRecord(
         ),
       ),
     );
+    const read = safeReport(adapter, answer, runtime.log, { attemptId, provider });
+
+    if (!read) throw new UnusableAnswerError();
+
+    report = read;
   } catch (error) {
     // Handled: the money may have moved, so the attempt is left for the reconciler's inquiry.
     runtime.log.warn(
       { event: "payment.provider.verify_failed", error: adapterErrorFields(error), attemptId, provider, durationMs: Date.now() - startedAt, outcome: "retry" },
       "Provider verify failed; attempt left verifying for the reconciler",
     );
-    await callCms(
-      runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR" } }),
-    );
+    await record({ status: "retryable", failureCode: isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR" });
 
-    return "pending";
+    return { status: "pending" };
   }
 
-  if (lacksVerifiedAmount(result)) {
-    runtime.log.error(
-      { event: "payment.provider.verified_amount_missing", attemptId, provider, status: result.status, outcome: "retry" },
-      "Provider reported success without the verified amount; attempt left verifying for the reconciler",
-    );
-    await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: "VERIFIED_AMOUNT_MISSING" } }));
-
-    return "pending";
-  }
-
-  const recorded = await callCms(runtime.cms.recordVerification({ attemptId, result: toReport(adapter, result) }));
+  const recorded = await record(report);
 
   // Not final at the provider yet; an ended attempt still reports its old status, which would mislead.
-  if (result.status === "pending" || result.status === "retryable") return "pending";
+  if (report.status === "pending" || report.status === "retryable") return { status: "pending" };
 
-  return resultStatus(recorded.attemptStatus);
+  return { status: resultStatus(recorded.attemptStatus), late: recorded.late };
+}
+
+/** Reads the callback through the adapter. Returns the result for the browser instead when that failed; nothing was changed then. */
+async function parse(runtime: ServerRuntime, attemptId: string, adapter: PaymentAdapter, request: Request): Promise<ParsedCallback | CallbackResultStatus> {
+  try {
+    const callback: unknown = await withDeadline(runtime.adapterTimeoutMs, async (signal) => adapter.parseCallback(await readCallbackRequest(request, signal)));
+
+    if (callback === null || typeof callback !== "object") throw new TypeError("The adapter parsed the callback to no object");
+
+    return callback as ParsedCallback;
+  } catch (error) {
+    // Handled: the browser is answered here. Only name and code leave: the error may quote provider data.
+    runtime.log.warn(
+      { event: "payment.callback.parse_failed", error: adapterErrorFields(error), attemptId, provider: adapter.descriptor.type, outcome: "failure" },
+      "Adapter could not parse the callback; nothing was changed",
+    );
+
+    // A slow sender says nothing about the payment.
+    return isTimeout(error) ? "pending" : "error";
+  }
 }
 
 /**
  * The callback flow (spec 7.2 steps 6 to 9). A peek at the attempt comes first, so the callback's
  * authority is checked against the stored one before any state moves: a forged or replayed
- * callback for another authority changes nothing and answers `error`.
+ * callback for another authority changes nothing and answers `error`. The route is public and attempt
+ * ids can be guessed, so a callback without an authority proves nothing either: it changes nothing and
+ * answers `pending`, and the reconciler finds a payment. A descriptor with `callbackAuthority: "none"` skips that.
  */
-async function resolve(runtime: ServerRuntime, attemptId: string, request: Request): Promise<CallbackResultStatus> {
+async function resolve(runtime: ServerRuntime, attemptId: string, request: Request): Promise<CallbackResult> {
   const peeked = await beginVerify(runtime, attemptId, true);
 
-  if (peeked.state === "final") return resultStatus(peeked.status);
+  if (peeked.state === "final") return { status: resultStatus(peeked.status), late: peeked.late };
 
-  const adapter = runtime.adapters.get(peeked.methodType);
+  const provider = peeked.methodType;
+  const adapter = runtime.adapters.get(provider);
 
-  if (!adapter) throw new Error(`No adapter registered for method type "${peeked.methodType}"`);
+  if (!adapter) throw new Error(`No adapter registered for method type "${provider}"`);
 
-  let callback: ParsedCallback;
+  const callback = await parse(runtime, attemptId, adapter, request);
 
-  try {
-    callback = await adapter.parseCallback(request);
-  } catch (error) {
-    // Handled: nothing was changed and the browser is answered `error`. Only name and code leave: the error may quote provider data.
-    runtime.log.warn(
-      { event: "payment.callback.parse_failed", error: adapterErrorFields(error), attemptId, provider: peeked.methodType, outcome: "failure" },
-      "Adapter could not parse the callback; nothing was changed",
-    );
+  if (typeof callback === "string") return { status: callback };
 
-    return "error";
-  }
+  const hasAuthority = Boolean(callback.authority);
 
-  if (callback.authority !== undefined && callback.authority !== peeked.authority) {
+  if (hasAuthority && callback.authority !== peeked.authority) {
     // Neither authority is logged: both are provider transaction tokens.
     runtime.log.error(
-      { event: "payment.callback.authority_mismatched", attemptId, provider: peeked.methodType },
+      { event: "payment.callback.authority_mismatched", attemptId, provider },
       "Callback authority does not match the stored one; nothing was changed",
     );
 
-    return "error";
+    return { status: "error" };
+  }
+  if (!hasAuthority && adapter.descriptor.callbackAuthority !== "none") {
+    runtime.log.warn({ event: "payment.callback.authority_missing", attemptId, provider }, "Callback carries no authority; nothing was changed");
+
+    return { status: "pending" };
   }
 
   const begun = await beginVerify(runtime, attemptId, false);
 
-  if (begun.state === "final") return resultStatus(begun.status);
+  if (begun.state === "final") return { status: resultStatus(begun.status), late: begun.late };
 
-  return verifyAndRecord(runtime, attemptId, adapter, begun, callback);
+  // Without the authority anyone could have sent these values, so they are not kept.
+  const callbackRef = hasAuthority ? safeCallbackRef(callback.providerRef, runtime.log, { attemptId, provider }) : undefined;
+
+  return verifyAndRecord(runtime, attemptId, adapter, begun, callback, callbackRef);
 }
 
 /**
  * `handleCallback(attemptId, request)`: answers the provider's browser return (GET or POST) with a
- * 303 to `resultUrl?attemptId=<id>&status=<status>` and `Cache-Control: no-store`. A refusal from
+ * 303 to `resultUrl?attemptId=<id>&status=<status>` and `Cache-Control: no-store`. `late=1` is added to a `paid`
+ * attempt whose invoice could not take the payment (cancelled, expired, or paid by another attempt). A refusal from
  * CMS answers `error`; any other failure answers `pending`, because the outcome is unknown and the
  * reconciler closes it.
  */
 export function createCallbackHandler(runtime: ServerRuntime): (attemptId: string, request: Request) => Promise<Response> {
   return async (attemptId, request) => {
     const startedAt = Date.now();
-    let status: CallbackResultStatus;
+    let result: CallbackResult;
 
     try {
-      status = await resolve(runtime, attemptId, request);
+      result = await resolve(runtime, attemptId, request);
+
+      const { status, late } = result;
+
       runtime.log.info(
-        { event: "payment.callback.handled", attemptId, status, durationMs: Date.now() - startedAt, outcome: status === "error" ? "failure" : "success" },
+        { event: "payment.callback.handled", attemptId, status, ...(late ? { late } : {}), durationMs: Date.now() - startedAt, outcome: status === "error" ? "failure" : "success" },
         "Payment callback handled",
       );
     } catch (error) {
       // Outermost boundary: log once and answer the browser instead of throwing.
       const refused = error instanceof CallbackRefused;
 
-      status = refused ? "error" : "pending";
+      result = { status: refused ? "error" : "pending" };
       runtime.log[refused ? "warn" : "error"](
-        { event: "payment.callback.handled", err: refused ? error.cause : error, attemptId, status, durationMs: Date.now() - startedAt, outcome: "failure" },
+        { event: "payment.callback.handled", err: refused ? error.cause : error, attemptId, status: result.status, durationMs: Date.now() - startedAt, outcome: "failure" },
         refused ? "Payment callback refused by CMS" : "Payment callback failed; outcome left to the reconciler",
       );
     }
 
-    return resultResponse(runtime, attemptId, status);
+    return resultResponse(runtime, attemptId, result);
   };
 }

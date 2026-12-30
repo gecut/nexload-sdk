@@ -20,34 +20,75 @@ The inventory is generated from the package source exports across `.`, `./payloa
 - **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
 - **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks ^4.0.0`). Never imports `./server` and never calls `fetch`.
 - **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
-- **Database:** SQL adapters only. MongoDB is not supported.
+- **Database:** SQL adapters only. MongoDB is not supported. Refunds and card-to-card approval need adapter transactions: `transactionOptions: {}` on SQLite, and not `false` on Postgres.
 - **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.
-- **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points.
+- **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points. `details` holds only what the side that throws knows itself: it does not travel from CMS to API.
 
 ## Error Codes Hosts Usually Map
 
 | Code | Where | Meaning |
 | --- | --- | --- |
 | `PRICE_CHANGED` | `start` | Payable changed since `listMethods`; re-list and confirm. |
-| `IDEMPOTENCY_CONFLICT` | `start` | Same `idempotencyKey` reused for another method. |
-| `INVALID_TRANSITION` | `start`, card-to-card | Attempt or invoice is not in a state that allows the call; status in `details`. |
-| `INVOICE_NOT_OPEN` | `start`, `cancelInvoice` | Invoice is paid, cancelled or expired. |
+| `IDEMPOTENCY_CONFLICT` | `start`, refunds (409) | The key was used for another method or amount, or for another refund. |
+| `METHOD_UNAVAILABLE` | `start` | The method or its card was disabled, or API has no adapter for it. List again. |
+| `INVALID_TRANSITION` | `start`, card-to-card | The attempt or invoice is not in a state that allows the call. From `start`, `details.status` says where the attempt is: `failed`, `cancelled`, `expired` and `rejected` need a new key. Without `details.status`, send the same key once more. |
+| `CMS_TIMEOUT` | `listMethods`, `start`, `submitCardToCard`, `withdrawCardToCard` | CMS did not answer within `cmsTimeoutMs`. It may have done the work: repeat a `start` with the same key. A callback answers `pending` instead. |
+| `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` | `start` | The provider gave no redirect. Send the same key once more: `details.status` of that answer says whether the attempt has ended. |
+| `VERIFICATION_IN_PROGRESS` | `start` | Only with `blockWhileVerifying`: another payment of this invoice is being verified. |
+| `REVIEW_PENDING` | `start`, `submitCardToCard` | A card-to-card submission waits for review. |
+| `INVOICE_NOT_OPEN` | `listMethods`, `start`, `cancelInvoice` | Invoice is paid, cancelled or under review. |
+| `INVOICE_EXPIRED` | `listMethods`, `start` | The invoice is past its `expiresAt`. |
 | `ITEMS_SUM_MISMATCH` | `createInvoice`, refunds (400) | Items do not add up to the amount. |
 | `REFUND_EXCEEDS_PAID` | refunds (409) | Refunded total would pass the paid amount. |
-| `REFUND_NOT_SUPPORTED` | refunds (400) | Adapter lacks the `cancel` / `update` capability for a provider refund. |
+| `REFUND_IN_PROGRESS` | provider refunds and their retry (409) | Another provider refund of the invoice has not ended. |
+| `REFUND_NOT_SUPPORTED` | refunds (400) | Adapter lacks the `cancel` / `update` capability, or the refunded lines are not clear. |
+| `INVALID_IDEMPOTENCY_KEY` | refunds (400) | The key is not a text of 1 to 200 characters. Not a `PaymentErrorCode`. |
 | `DELIVERY_NOT_PENDING` | `markDelivered` | Invoice is not waiting for delivery. |
 
 ## Logging Events Worth Alerting On
 
 Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and `payment.server` on API). Adapter errors are logged as `name` and `code` only.
 
+### Money that needs a person
+
 | Event | Level | Meaning |
 | --- | --- | --- |
-| `payment.attempt.unresolved` | `error` | Attempt still unresolved 24 h past its verify deadline. |
-| `payment.attempt.method_missing` | `error` | Stuck attempt whose payment method was deleted. |
-| `payment.attempt.adapter_missing` | `error` | Stuck attempt whose type has no adapter registered on API. |
-| `payment.provider.verified_amount_missing` | `error` | Adapter reported success without `verifiedAmount`; treated as retryable. |
+| `payment.attempt.unresolved` | `error` | One line per pass for all attempts still open 24 h past their verify deadline: `count`, up to 20 `attemptIds`, `providers`, `oldestAgeMs`. |
+| `payment.attempt.verify_window_missed` | `error` | No callback and no verify came within the window; the attempt failed. |
 | `payment.verification.amount_mismatched` | `error` | Provider verified a different amount than payable. |
-| `payment.attempt.paid_after_end` | `warn` | Provider success arrived after the attempt had ended; it was settled. |
-| `payment.callback.authority_mismatched` | `error` | Callback authority did not match the attempt (possible forgery); nothing changed. |
+| `payment.invoice.paid_late` | `warn` | A payment came for an invoice that can no longer take it. |
+| `payment.task.failed` | `warn` | A provider task failed for good; `onTaskFailed` comes with it. |
+| `payment.task.paid_attempt_cancelled` | `error` | The provider cancelled a wrong amount after the right one was paid. Check there whether the paid invoice still has its money. |
+| `payment.task.cancel_unconfirmed` | `error` | The same cancel may have been sent, and its outcome is unknown. Check at the provider. |
+| `payment.task.pending_long` | `error` | The provider accepted a task over 3 days ago and has not finished it. |
+| `payment.task.report_missing` | `error` | The provider accepted a task, but no worker reports about it. It is asked about again in 6 h. |
+
+### Setup and adapters
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `payment.attempt.method_missing` | `error` | Open attempt whose payment method was deleted. |
+| `payment.attempt.adapter_missing` | `error` | Open attempt whose type has no adapter registered on API. |
+| `payment.method.adapter_missing` | `warn` | CMS lists methods whose type has no adapter on API; they are shown as unavailable. |
+| `payment.provider.task_blocked` | `error` | The provider accepted a task, but its adapter or credentials are gone. |
+| `payment.provider.result_invalid` | `error` | The adapter answered with a field of the wrong type; `fields` names it. |
+| `payment.provider.verified_amount_missing` | `error` | Adapter reported success without `verifiedAmount`; treated as retryable. |
+| `payment.callback.authority_mismatched` | `error` | Callback authority did not match the attempt; nothing changed. |
+| `payment.callback.authority_missing` | `warn` | Callback without an authority; nothing changed. |
+| `payment.callback.parse_failed` | `warn` | The adapter could not read the callback, or its body is over 64 KiB. |
 | `payment.service_token.rejected` | `warn` | An operations call arrived with a wrong service token. |
+
+### Worker and events
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `payment.reconcile.failed`, `payment.tasks.failed` | `error` | The pass could not reach CMS. |
+| `payment.worker.slow` | `warn` | A pass runs longer than the lease. |
+| `payment.worker.stop_timed_out` | `warn` | `stop()` gave up waiting for the running pass. |
+| `payment.event.dispatch_failed` | `warn`, `error` at try 10 | A handler of the host failed; the event is tried again. |
+| `payment.event.dispatch_slow` | `warn` | A handler took longer than 3 s; the operation answered without it. |
+| `payment.event.dispatch_errored` | `error` | An event could not be read or updated. |
+| `payment.attempt.paid_after_end` | `warn` | Provider success arrived after the attempt had ended; it was settled. |
+| `payment.verification.record_retried` | `warn` | A confirmed payment could not be recorded at first and is sent to CMS once more. |
+
+`payment.attempt.expired_unpaid` (`info`) tells that an attempt ended because nobody paid it.

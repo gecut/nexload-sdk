@@ -12,9 +12,10 @@ import { claimReceipt } from "../card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
+import { storedIdOf } from "../db/ids.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
-import { storedId } from "./start-attempt.js";
 
 /** What the card-to-card customer operations need from the resolved plugin options. */
 export type CardToCardOptions = {
@@ -67,9 +68,11 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
       throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, reason: "receipts-not-configured" });
     }
 
-    const receiptId = input.receiptId === undefined ? undefined : storedId(req, input.receiptId);
-
-    const held = await transition<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "open", { status: "awaiting-review" });
+    const receiptId =
+      input.receiptId === undefined || options.receiptUploadCollection === undefined
+        ? undefined
+        : storedIdOf(req, options.receiptUploadCollection, input.receiptId);
+    const held = await moveRow<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "open", { status: "awaiting-review" });
 
     if (!held) {
       const current = await loadInvoice(req, invoice.id);

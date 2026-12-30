@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { money } from "@nexload-sdk/persian";
 import { mockAdapter } from "../../dist/server/adapters/index.js";
+import { PaymentError } from "../../dist/index.js";
 import { runAdapterContract } from "../../dist/testing/index.js";
 import { logger } from "@nexload-sdk/logger";
 
@@ -184,4 +185,131 @@ test("runner keeps the signal of the fixture", async () => {
   });
   await results.find((r) => r.name.endsWith(": own signal")).fn();
   assert.equal(seen, signal);
+});
+
+/** Runs the suite and gives each test's error, or null when it passed, by the name after the adapter type. */
+async function outcomes(options) {
+  const runs = [];
+
+  runAdapterContract((name, fn) => runs.push({ name: name.slice(name.indexOf(": ") + 2), fn }), options);
+
+  const settled = await Promise.all(runs.map(async ({ name, fn }) => [name, await Promise.resolve().then(fn).then(() => null, (error) => error)]));
+
+  return Object.fromEntries(settled);
+}
+
+const pem = "-----BEGIN PRIVATE KEY-----\nMIIB\"quoted\"\nQ0FG\n-----END PRIVATE KEY-----\n";
+const redactTest = "redact leaks no credential value";
+
+const redactOutcome = async (redact) => {
+  const result = await outcomes({ adapter: { ...mockAdapter(), redact }, credentials: { merchant: pem }, fixtures: [] });
+
+  assert.ok(redactTest in result);
+
+  return result[redactTest];
+};
+
+test("contract suite finds a secret with line breaks wherever redact leaves it", async () => {
+  const leaks = {
+    unchanged: (raw) => raw,
+    text: () => `the key is ${pem}`,
+    "nested array": () => ({ sent: [[1, null], ["x", { key: pem }]] }),
+    "object key": () => ({ keys: { [pem]: true } }),
+    "raw body": () => ({ body: JSON.stringify({ key: pem }) }),
+    toJSON: () => ({ key: { toJSON: () => pem } }),
+    trimmed: () => ({ key: pem.trim() }),
+  };
+
+  for (const [name, redact] of Object.entries(leaks)) {
+    const error = await redactOutcome(redact);
+
+    assert.match(String(error?.message), /redact output contains a credential value/, name);
+    assert.equal(error.message.includes("MIIB"), false, name);
+  }
+});
+
+test("contract suite passes a redact that masks the secret or drops everything", async () => {
+  assert.equal(await redactOutcome(mockAdapter().redact), null);
+  assert.equal(await redactOutcome(() => "[redacted]"), null);
+  assert.equal(await redactOutcome(() => undefined), null);
+});
+
+const throwing = (error) => ({
+  ...mockAdapter(),
+  request: async () => {
+    throw error;
+  },
+});
+
+const expectErrorOutcome = async (error, code) => {
+  const result = await outcomes({
+    adapter: throwing(error),
+    credentials: { merchant: "m1" },
+    fixtures: [{ name: "refused", call: "request", ctx: {}, expectError: { code } }],
+  });
+
+  assert.ok("refused" in result);
+
+  return result.refused;
+};
+
+test("contract suite matches expectError with the code of any Error", async () => {
+  const code = "INVALID_CREDENTIALS";
+
+  assert.equal(await expectErrorOutcome(new PaymentError(code), code), null);
+  assert.equal(await expectErrorOutcome(Object.assign(new Error("refused"), { code }), code), null);
+  assert.equal(await expectErrorOutcome(Object.assign(new TypeError("refused"), { code: "provider-105" }), "provider-105"), null);
+});
+
+test("contract suite fails expectError when what was thrown has another code or none", async () => {
+  const code = "INVALID_CREDENTIALS";
+  const wrong = [
+    [Object.assign(new Error("m1"), { code: "provider-105" }), /got provider-105$/],
+    [new Error("m1"), /got an Error without a text code$/],
+    [Object.assign(new Error("m1"), { code: 105 }), /got an Error without a text code$/],
+    [{ code }, /got no Error$/],
+    [code, /got no Error$/],
+    [undefined, /got no Error$/],
+  ];
+
+  for (const [error, message] of wrong) assert.match(String((await expectErrorOutcome(error, code))?.message), message);
+});
+
+const answerOutcome = async (call, answer) => {
+  const result = await outcomes({
+    adapter: { ...mockAdapter(), [call]: async () => answer },
+    credentials: { merchant: "m1" },
+    fixtures: [{ name: "answer", call, ctx: { attempt: { id: "a1", authority: "mock-a1" } } }],
+  });
+
+  assert.ok("answer" in result);
+
+  return result.answer;
+};
+
+test("contract suite fails a verify or inquiry answer that breaks the contract and names only the field", async () => {
+  const paid = { status: "paid", verifiedAmount: money(1000, "IRR") };
+  const broken = [
+    [{ ...paid, cardMasked: null }, /cardMasked \(invalid_type\)/],
+    [{ ...paid, refNumber: 987654 }, /refNumber \(invalid_type\)/],
+    [{ status: "failed", failureCode: 987654 }, /failureCode \(invalid_type\)/],
+    [{ ...paid, providerRef: [987654] }, /providerRef \(invalid_type\)/],
+    [{ status: "status-987654" }, /status \(invalid_value\)/],
+    [{ ...paid, verifiedAmount: { amount: -987654, unit: "IRR" } }, /verifiedAmount\.amount \(too_small\)/],
+    [{ status: "pending", verifiedAmount: { amount: 987.654, unit: "IRR" } }, /verifiedAmount\.amount \(invalid_type\)/],
+    [{ ...paid, cardMasked: null, refNumber: 987654 }, /refNumber \(invalid_type\), cardMasked \(invalid_type\)/],
+    [undefined, /answer \(invalid_type\)/],
+  ];
+
+  for (const call of ["verify", "inquiry"]) {
+    for (const [answer, message] of broken) {
+      const error = await answerOutcome(call, answer);
+
+      assert.match(String(error?.message), message, call);
+      assert.doesNotMatch(error.message, /987/, call);
+    }
+    assert.match((await answerOutcome(call, { status: "paid" })).message, /paid result must carry verifiedAmount as Money/);
+    assert.equal(await answerOutcome(call, { ...paid, refNumber: "5", cardMasked: undefined, providerData: null, providerRef: { sale: 1 } }), null);
+    assert.equal(await answerOutcome(call, { status: "pending" }), null);
+  }
 });

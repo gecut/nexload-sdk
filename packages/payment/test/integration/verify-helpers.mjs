@@ -24,37 +24,64 @@ export async function setup(options = {}) {
   const { payload, owner, client, serviceToken } = env;
   const auth = { headers: { Authorization: `Bearer ${serviceToken}` } };
   const ownerId = String(owner.id);
+  const tokens = new Map();
   let seq = 0;
+
+  /** The session token of `user`, from one login. Parallel calls then only read, so they race on what they test. */
+  const login = (user) => {
+    if (!tokens.has(user.email)) {
+      tokens.set(user.email, payload.login({ collection: "users", data: { email: user.email, password: "secret-password-123" } }).then((r) => r.token));
+    }
+
+    return tokens.get(user.email);
+  };
 
   const h = {
     ...env,
+    login,
     req: () => createLocalReq({}, payload),
     begin: (attemptId) => client.payment.beginVerify({ attemptId }, auth),
-    record: (attemptId, result) => client.payment.recordVerification({ attemptId, result }, auth),
+    record: (attemptId, result, extra = {}) => client.payment.recordVerification({ attemptId, result, ...extra }, auth),
     fail: (attemptId, code) => client.payment.failAttempt({ attemptId, code }, auth),
     getAttempt: (id) => payload.findByID({ collection: "payment-attempts", id, depth: 0 }),
     getInvoice: (id) => payload.findByID({ collection: "payment-invoices", id, depth: 0 }),
     find: (collection, where) => payload.find({ collection, where, depth: 0, limit: 0, pagination: false }).then((r) => r.docs),
     count: (collection, where) => payload.count({ collection, where }).then((r) => r.totalDocs),
 
-    /** Creates an invoice and a method, starts an attempt and attaches an authority: the attempt is `redirected`. */
-    async redirected({ type = "mock", amount = money(1_000_000), payable = amount, items, providerRef, methodData = {} } = {}) {
+    /** Creates an invoice and a method and starts an attempt on them: the attempt is `created`. */
+    async created({ type = "mock", amount = money(1_000_000), payable = amount, items, methodData = {} } = {}) {
       seq += 1;
-      const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox", ...methodData } });
+      const idempotencyKey = `k-${seq}`;
+      const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox", ...(type === "card-to-card" ? {} : { credentialsInput: { merchant: "m" } }), ...methodData } });
       const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: `o-${seq}` }, owner: owner.id, amount, ...(items ? { items } : {}) });
       const started = await client.payment.startAttempt(
-        { ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: `k-${seq}`, expectedPayable: payable },
-        auth,
-      );
-      const authority = `AUTH-${seq}`;
-
-      await client.payment.attachAuthority(
-        { attemptId: started.attemptId, authority, redirect: { method: "GET", url: `https://mock.test/pay/${authority}` }, ...(providerRef ? { providerRef } : {}) },
+        { ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey, expectedPayable: payable },
         auth,
       );
 
-      return { attemptId: started.attemptId, invoiceId: invoice.id, methodId: String(method.id), authority, type };
+      return { attemptId: started.attemptId, invoiceId: invoice.id, methodId: String(method.id), type, idempotencyKey, payable };
     },
+
+    /** Gives a `created` attempt an authority and a redirect, as API does once the provider answered. */
+    attach: (attemptId, { authority = `AUTH-${attemptId}`, providerRef } = {}) =>
+      client.payment.attachAuthority(
+        { attemptId, authority, redirect: { method: "GET", url: `https://mock.test/pay/${authority}` }, ...(providerRef ? { providerRef } : {}) },
+        auth,
+      ),
+
+    /** As `created`, then `attach`: the attempt is `redirected`. */
+    async redirected({ providerRef, ...input } = {}) {
+      const attempt = await h.created(input);
+      const authority = `AUTH-${attempt.attemptId}`;
+
+      await h.attach(attempt.attemptId, { authority, providerRef });
+
+      return { ...attempt, authority };
+    },
+
+    /** Starts an attempt again with its key, as a customer does who reloads the payment page. */
+    replay: ({ invoiceId, methodId, idempotencyKey, payable }) =>
+      client.payment.startAttempt({ ownerId, invoiceId, methodId, idempotencyKey, expectedPayable: payable }, auth),
 
     /** As `redirected`, then `beginVerify`: the attempt is `verifying`. */
     async verifying(input) {
@@ -73,11 +100,7 @@ export async function setup(options = {}) {
 
       const headers = { "Content-Type": "application/json" };
 
-      if (user) {
-        const { token } = await payload.login({ collection: "users", data: { email: user.email, password: "secret-password-123" } });
-
-        headers.Authorization = `JWT ${token}`;
-      }
+      if (user) headers.Authorization = `JWT ${await login(user)}`;
 
       const request = new Request(`http://localhost:3000/api/${collection}/${id}/${action}`, { method: "POST", headers, body: JSON.stringify(body) });
       const req = await createPayloadRequest({ config: payload.config, request });
@@ -95,6 +118,20 @@ export async function setup(options = {}) {
       const table = db.tables[db.tableNameMap.get(collection.replaceAll("-", "_"))];
 
       await db.drizzle.update(table).set(values).where(db.operators.equals(table.id, id));
+    },
+
+    /** Makes an attempt older by `ms`: every time of its row moves back and the next reconcile time is not set. */
+    async age(attemptId, ms) {
+      const attempt = await h.getAttempt(attemptId);
+      const back = (value) => (value ? new Date(Date.parse(value) - ms).toISOString() : null);
+
+      await h.setColumns("payment-attempts", attemptId, {
+        createdAt: back(attempt.createdAt),
+        updatedAt: back(attempt.updatedAt),
+        expiresAt: back(attempt.expiresAt),
+        redirectedAt: back(attempt.redirectedAt),
+        nextReconcileAt: null,
+      });
     },
 
     async destroy() {

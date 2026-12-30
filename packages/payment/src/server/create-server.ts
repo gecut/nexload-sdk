@@ -11,7 +11,7 @@ import type { AttemptStatus, InvoiceStatus } from "../core/status.js";
 import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/errors.js";
 import { PAYMENT_SEAL_PURPOSE } from "../core/seal.js";
 import { createCallbackHandler } from "./callback.js";
-import { callCms, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
+import { cmsCaller, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
 import { createWorker, type PaymentWorker, type WorkerOptions } from "./worker.js";
 
 const CARD_TO_CARD_TYPE = "card-to-card";
@@ -24,17 +24,25 @@ export type PaymentServerOptions = {
   sealPrivateKeys: PrivateKeyInput[];
   /** Base of the provider return URL; each attempt returns to `<callbackUrl>/<attemptId>`. */
   callbackUrl: string;
-  /** Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. */
+  /**
+   * Host page the browser lands on after a callback, with `attemptId` and `status` query parameters. `late=1` comes with
+   * `status=paid` when the invoice could not take the payment any more, so the customer is owed a refund.
+   */
   resultUrl: string;
   adapters: PaymentAdapter[];
   logger: Logger;
   fetch?: typeof fetch;
   /** How long opened credentials stay in memory. Default 60 s. */
   credentialsTtlMs?: number;
-  /** Deadline for a provider `request` or `verify`. Default 15 s. */
+  /** Deadline for a provider `request`, `verify`, `inquiry` or task, and for reading and parsing a callback. Default 15 s. */
   adapterTimeoutMs?: number;
   /** Deadline for a provider eligibility check while listing. Default 5 s. */
   eligibilityTimeoutMs?: number;
+  /**
+   * Deadline for each call to CMS. Default 10 s. A call that runs out of time throws `CMS_TIMEOUT`, and CMS may still
+   * have done it: repeat a `start` with the same key. A callback answers `pending`.
+   */
+  cmsTimeoutMs?: number;
 };
 
 export type ListedMethod = {
@@ -47,7 +55,7 @@ export type ListedMethod = {
   requiresItems: boolean;
   eligibilityCheck: boolean;
   mode: "sandbox" | "live";
-  /** False when the provider's eligibility check said no, failed or timed out. */
+  /** False when no adapter is registered here for the type, or when the provider's eligibility check said no, failed or timed out. */
   available: boolean;
 };
 
@@ -105,6 +113,7 @@ type StartedAttempt = {
   mode: "sandbox" | "live";
   sealedCredentials: string | null;
   items?: InvoiceItem[] | undefined;
+  ref?: { type: string; id: string } | undefined;
 };
 
 function adapterRegistry(adapters: readonly PaymentAdapter[]): Map<string, PaymentAdapter> {
@@ -124,6 +133,19 @@ function assertUrl(name: string, value: string): void {
   if (!URL.canParse(value)) throw new TypeError(`createPaymentServer: ${name} must be an absolute URL`);
 }
 
+/** The longest delay that a timer holds; a longer one, NaN and a negative one fire at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+function deadline(name: string, value: number | undefined, fallback: number): number {
+  const ms = value ?? fallback;
+
+  if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TIMER_MS) {
+    throw new RangeError(`createPaymentServer: ${name} must be a number of milliseconds above 0 and at most ${MAX_TIMER_MS}; got ${String(ms)}`);
+  }
+
+  return ms;
+}
+
 /**
  * The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS only through the
  * `paymentContract` operations client, opens sealed credentials in memory and talks to providers
@@ -133,24 +155,37 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
   assertUrl("callbackUrl", options.callbackUrl);
   assertUrl("resultUrl", options.resultUrl);
 
+  const cmsTimeoutMs = deadline("cmsTimeoutMs", options.cmsTimeoutMs, 10_000);
   const runtime: ServerRuntime = {
     cms: options.cms.payment,
+    callCms: cmsCaller(cmsTimeoutMs),
     adapters: adapterRegistry(options.adapters),
     credentials: createOpener({ privateKeys: options.sealPrivateKeys, purpose: PAYMENT_SEAL_PURPOSE, cacheTtlMs: options.credentialsTtlMs ?? 60_000 }),
     callbackUrl: options.callbackUrl,
     resultUrl: options.resultUrl,
     log: options.logger.child({ module: "payment.server" }),
     fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
-    adapterTimeoutMs: options.adapterTimeoutMs ?? 15_000,
-    eligibilityTimeoutMs: options.eligibilityTimeoutMs ?? 5_000,
+    adapterTimeoutMs: deadline("adapterTimeoutMs", options.adapterTimeoutMs, 15_000),
+    eligibilityTimeoutMs: deadline("eligibilityTimeoutMs", options.eligibilityTimeoutMs, 5_000),
+    cmsTimeoutMs,
   };
 
-  /** Fails an attempt API cannot continue. A CMS failure here is logged and swallowed: the reconciler expires a `created` attempt. */
-  async function failAttempt(attemptId: string, code: string): Promise<void> {
+  /**
+   * Fails an attempt API cannot continue. `refused` means that the attempt is no longer `created`: another start with
+   * its key moved it, and the caller decides what to answer. Any other CMS failure is logged and swallowed
+   * (`unrecorded`): the reconciler expires a `created` attempt.
+   */
+  async function failAttempt(attemptId: string, code: string): Promise<"failed" | "refused" | "unrecorded"> {
     try {
-      await runtime.cms.failAttempt({ attemptId, code });
+      await runtime.callCms((signal) => runtime.cms.failAttempt({ attemptId, code }, { signal }));
+
+      return "failed";
     } catch (error) {
+      if (isPaymentError(error) && error.code === "INVALID_TRANSITION") return "refused";
+
       runtime.log.error({ event: "payment.attempt.fail_unrecorded", err: error, attemptId, code }, "Could not record the attempt failure");
+
+      return "unrecorded";
     }
   }
 
@@ -189,30 +224,59 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
   }
 
   async function listMethods(input: ListMethodsInput): Promise<ListMethodsResult> {
-    const listed = await callCms(runtime.cms.listMethods({ invoiceId: input.invoiceId, ownerId: input.ownerId }));
+    const listed = await runtime.callCms((signal) => runtime.cms.listMethods({ invoiceId: input.invoiceId, ownerId: input.ownerId }, { signal }));
+    const hasAdapter = (type: string) => type === CARD_TO_CARD_TYPE || runtime.adapters.has(type);
     const methods = await Promise.all(
       listed.methods.map(async ({ sealedCredentials, ...method }) => ({
         ...method,
-        available: method.eligibilityCheck ? await isEligible(method, sealedCredentials, input) : true,
+        available: hasAdapter(method.type) && (!method.eligibilityCheck || (await isEligible(method, sealedCredentials, input))),
       })),
     );
+    const missing = [...new Set(methods.map((method) => method.type).filter((type) => !hasAdapter(type)))];
+
+    if (missing.length > 0) {
+      runtime.log.warn(
+        { event: "payment.method.adapter_missing", invoiceId: input.invoiceId, providers: missing },
+        "CMS lists methods whose type has no adapter here; shown as unavailable",
+      );
+    }
 
     return { invoice: listed.invoice, methods };
   }
 
-  /** The redirect another start of the same key stored, read through the idempotent `startAttempt`. */
-  async function attachedRedirect(attemptId: string, input: StartInput): Promise<Redirect | undefined> {
-    const current = await callCms(
-      runtime.cms.startAttempt({
-        invoiceId: input.invoiceId,
-        methodId: input.methodId,
-        ownerId: input.ownerId,
-        idempotencyKey: input.idempotencyKey,
-        expectedPayable: input.expectedPayable,
-      }),
+  /** Starts the attempt in CMS, or reads the one that this key started. */
+  function startInCms({ invoiceId, methodId, ownerId, idempotencyKey, expectedPayable }: StartInput) {
+    // `customer` is not sent: only the provider adapter needs it, and CMS ignores it.
+    return runtime.callCms((signal) => runtime.cms.startAttempt({ invoiceId, methodId, ownerId, idempotencyKey, expectedPayable }, { signal }));
+  }
+
+  /**
+   * The answer for a start that lost to another one with its key, read through the idempotent `startAttempt`: the
+   * redirect that one attached, if it is still open. When its customer is back already this throws `INVALID_TRANSITION`
+   * with the status, as a repeated start does, so that the host does not take a new key and start a second payment.
+   */
+  async function racedStart(started: StartedAttempt, input: StartInput): Promise<StartResult | undefined> {
+    const { attemptId, methodType: provider } = started;
+    const { status, redirect } = await startInCms(input);
+
+    if (status === "verifying" || status === "paid") throw new PaymentError("INVALID_TRANSITION", { attemptId, status });
+    if (status !== "redirected" || !redirect) return undefined;
+
+    runtime.log.warn(
+      { event: "payment.attempt.start_raced", attemptId, provider, outcome: "retry" },
+      "Concurrent start attached first; returning its stored redirect (a provider payment requested here is left unused)",
     );
 
-    return current.attemptId === attemptId && current.status === "redirected" ? current.redirect : undefined;
+    return { kind: "redirect", attemptId, redirect };
+  }
+
+  /** Gives up a start with `refusal`: fails the attempt and throws, unless another start with the key attached a redirect first. */
+  async function giveUp(started: StartedAttempt, input: StartInput, refusal: PaymentError): Promise<StartResult> {
+    const raced = (await failAttempt(started.attemptId, refusal.code)) === "refused" ? await racedStart(started, input) : undefined;
+
+    if (!raced) throw refusal;
+
+    return raced;
   }
 
   /** Opens the credentials, asks the provider for a payment and attaches its authority (spec 7.2 steps 3 to 5). */
@@ -221,10 +285,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     const { attemptId, methodType: provider } = started;
     const adapter = runtime.adapters.get(provider);
 
-    if (!adapter) {
-      await failAttempt(attemptId, "METHOD_UNAVAILABLE");
-      throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-adapter" });
-    }
+    if (!adapter) return giveUp(started, input, new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-adapter" }));
 
     let credentials: Record<string, unknown>;
 
@@ -236,10 +297,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     } catch (error) {
       // Handled by failing the attempt; the refusal goes back to the caller.
       // A non-payment error (for example a decrypt failure) may quote secret material: neither its message nor cause leaves.
-      const refusal = isPaymentError(error) ? error : new PaymentError("INVALID_CREDENTIALS", { attemptId });
-
-      await failAttempt(attemptId, refusal.code);
-      throw refusal;
+      return giveUp(started, input, isPaymentError(error) ? error : new PaymentError("INVALID_CREDENTIALS", { attemptId }));
     }
 
     const startedAt = Date.now();
@@ -251,7 +309,15 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
           contextFor(
             runtime,
             adapter,
-            { credentials, mode: started.mode, attempt: { id: attemptId }, amount: started.payable, items: started.items, customer },
+            {
+              credentials,
+              mode: started.mode,
+              attempt: { id: attemptId },
+              amount: started.payable,
+              invoice: { id: input.invoiceId, ...(started.ref ? { ref: started.ref } : {}) },
+              items: started.items,
+              customer,
+            },
             signal,
           ),
         ),
@@ -259,39 +325,38 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     } catch (error) {
       const code: PaymentErrorCode = isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR";
 
-      // Handled: no redirect was issued, so no money moved; the attempt fails and the customer may retry.
+      // Handled: no redirect was issued here, so no money moved; the attempt fails and the customer may start again with a new key.
       runtime.log.warn(
         { event: "payment.provider.request_failed", error: adapterErrorFields(error), attemptId, provider, code, durationMs: Date.now() - startedAt, outcome: "failure" },
         "Provider payment request failed",
       );
-      await failAttempt(attemptId, code);
-      throw new PaymentError(code, { attemptId }, { cause: error });
+
+      return giveUp(started, input, new PaymentError(code, { attemptId }, { cause: error }));
     }
 
-    // If this fails the attempt stays `created`; the customer never gets the redirect and the reconciler expires it.
+    // If this fails, the customer never gets the redirect: a new start with the same key continues, or the reconciler
+    // ends the attempt. After `CMS_TIMEOUT` the redirect may be stored, and the new start then returns it.
     try {
-      await callCms(
-        runtime.cms.attachAuthority({
-          attemptId,
-          authority: requested.authority,
-          redirect: requested.redirect,
-          ...(requested.providerRef === undefined ? {} : { providerRef: requested.providerRef }),
-        }),
+      await runtime.callCms((signal) =>
+        runtime.cms.attachAuthority(
+          {
+            attemptId,
+            authority: requested.authority,
+            redirect: requested.redirect,
+            ...(requested.providerRef === undefined ? {} : { providerRef: requested.providerRef }),
+          },
+          { signal },
+        ),
       );
     } catch (error) {
       if (!isPaymentError(error) || error.code !== "INVALID_TRANSITION") throw error;
 
       // A concurrent start with the same key attached first: answer with the redirect it stored, so both callers get one.
-      const stored = await attachedRedirect(attemptId, input);
+      const raced = await racedStart(started, input);
 
-      if (!stored) throw error;
+      if (!raced) throw error;
 
-      runtime.log.warn(
-        { event: "payment.attempt.start_raced", attemptId, provider, outcome: "retry" },
-        "Concurrent start attached first; returning the stored redirect (the provider payment requested here is left unused)",
-      );
-
-      return { kind: "redirect", attemptId, redirect: stored };
+      return raced;
     }
     runtime.log.info(
       { event: "payment.attempt.redirected", attemptId, provider, durationMs: Date.now() - startedAt, outcome: "success" },
@@ -302,16 +367,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
   }
 
   async function start(input: StartInput): Promise<StartResult> {
-    const started = await callCms(
-      runtime.cms.startAttempt({
-        invoiceId: input.invoiceId,
-        methodId: input.methodId,
-        ownerId: input.ownerId,
-        idempotencyKey: input.idempotencyKey,
-        expectedPayable: input.expectedPayable,
-        // `customer` is not sent: only the provider adapter needs it, and CMS ignores it.
-      }),
-    );
+    const started = await startInCms(input);
     const { attemptId } = started;
 
     if (started.methodType === CARD_TO_CARD_TYPE) {
@@ -338,8 +394,8 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     listMethods,
     start,
     handleCallback: createCallbackHandler(runtime),
-    submitCardToCard: (input) => callCms(runtime.cms.submitCardToCard(input)),
-    withdrawCardToCard: (input) => callCms(runtime.cms.withdrawCardToCard(input)),
+    submitCardToCard: (input) => runtime.callCms((signal) => runtime.cms.submitCardToCard(input, { signal })),
+    withdrawCardToCard: (input) => runtime.callCms((signal) => runtime.cms.withdrawCardToCard(input, { signal })),
     worker: createWorker(runtime),
   };
 }

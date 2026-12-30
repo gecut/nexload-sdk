@@ -1,26 +1,27 @@
 import type { PayloadRequest } from "payload";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { withTransaction } from "@nexload-sdk/payload-db";
 
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { loadAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { FAILABLE } from "../attempts/statuses.js";
-import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { writeEvent } from "../events/events.js";
 
 /**
- * `failAttempt`: `created | redirected → failed` with `failureCode` (for example a provider
- * timeout on `request`). Repeating it with the same code returns `failed`; any other state is
- * `INVALID_TRANSITION`. The first failure writes `onAttemptFailed` in the same transaction.
+ * `failAttempt`: `created → failed` with `failureCode` (for example a provider timeout on `request`).
+ * Repeating it with the same code returns `failed`; any other state is `INVALID_TRANSITION`. That
+ * includes `redirected`: another start with the same key attached its redirect, and its customer may
+ * be paying. The first failure writes `onAttemptFailed` in the same transaction.
  */
 export function failAttempt(req: PayloadRequest, input: { attemptId: string; code: string }): Promise<{ status: AttemptStatus }> {
   return withTransaction(req, async () => {
     const attempt = await loadAttempt(req, input.attemptId);
-    const updated = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, FAILABLE, {
+    const updated = await updateAttempt(req, attempt.id, FAILABLE, {
       status: "failed",
       failureCode: input.code,
+      nextReconcileAt: null,
     });
 
     if (updated) {

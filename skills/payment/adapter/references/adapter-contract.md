@@ -9,9 +9,10 @@ type AdapterDescriptor<C extends z.ZodObject> = {
   type: string;                       // unique; "card-to-card" is reserved
   unit: "IRR" | "IRT";                // provider wire unit
   credentials: C;                     // flat z.object, JSON-Schema representable
-  capabilities: { inquiry?: true; eligibility?: true; deliver?: true; cancel?: true; update?: true; refund?: true };
+  capabilities: { inquiry?: true; eligibility?: true; deliver?: true; cancel?: true; update?: true };
   timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
-  requiresItems: boolean;             // true for BNPL that needs line items
+  requiresItems: boolean;             // true for BNPL that needs line items; the engine then cancels a wrong or late payment itself
+  callbackAuthority?: "required" | "none"; // default "required"; "none" only for a provider that never sends it
   testCredentials?: (c: z.output<C>) => boolean;
 };
 ```
@@ -26,6 +27,8 @@ type AdapterContext<C> = {
   mode: "sandbox" | "live";
   attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };
   amount: Money;                      // payable, in the invoice unit; convert yourself
+  invoice?: { id: string; ref?: { type: string; id: string } }; // only for `request`
+  previous?: { refNumber?: string; failureCode?: string; providerData?: unknown }; // a task that the provider accepted before
   items?: InvoiceItem[];
   customer?: { mobile: string; nationalCode?: string };
   callbackUrl: string;                // <callbackUrl>/<attemptId>
@@ -49,7 +52,6 @@ type AdapterImplementation<C> = {
   deliver?(ctx & { delivery: { deliveredAt: Date; invoiceNumber: string; products: string[] } }): Promise<TaskResult>;
   cancel?(ctx): Promise<TaskResult>;
   update?(ctx): Promise<TaskResult>;
-  refund?(ctx & { refund: { amount: Money } }): Promise<TaskResult>;
   parseCallback(request: Request): Promise<{ authority?: string; outcomeHint: "success" | "cancelled" | "failed" | "unknown"; providerRef?: Record<string, unknown> }>;
   redact(raw: unknown): unknown;
 };
@@ -67,18 +69,20 @@ Status meaning:
 
 | Result | Engine reaction |
 | --- | --- |
-| `paid` / `already-verified` | Recorded once (unique `successKey`). A `verifiedAmount` different from payable → `AMOUNT_MISMATCH`, attempt failed, BNPL cancel queued with the verified amount. |
-| `pending` | Nothing recorded; worker asks again later. |
-| `retryable` or a throw | Nothing recorded; retried. |
+| `paid` / `already-verified` | Recorded once (unique `successKey`). A `verifiedAmount` different from payable → `AMOUNT_MISMATCH`, attempt failed, BNPL cancel queued with the verified amount when `requiresItems` is true. |
+| `pending` from `inquiry` | Nobody has paid. Asked again later; once the window plus 5 minutes is over, an attempt that nobody returned from becomes `expired`. |
+| `pending` from `verify` | Not settled yet; asked again later. |
+| `retryable`, a throw or a timeout | Unknown outcome; asked again, with a growing delay after the window. Never ends an attempt. |
 | `failed` / `cancelled` | Final for this attempt. A later provider success still settles (late path). |
-| Task `pending` or throw | Task retried with backoff, max 5 tries. |
+| Task `pending` | Accepted: polled with `ctx.previous` until the answer is final, at most 6 h apart. No error after it fails the task. |
+| Task throw or timeout | Tried again after `2^tries × 30 s`; fails at the fifth try. |
 | Task `failed` | Final; `onTaskFailed` fires, admin may retry. |
 
 `cardMasked` must be masked by you (never a full card number). `providerData` passes through `redact` before storage.
 
 ## The `mock` adapter
 
-`mockDescriptor` (root entry, for CMS) and `mockAdapter({ scenarios, refundScenarios })` (`./server/adapters`, for API). Deterministic, scenarios keyed by attempt id: `paid` (default), `failed`, `cancelled`, `pending`, `timeout`, `mismatch`. Use it for host integration tests.
+`mockDescriptor` (root entry, for CMS) and `mockAdapter({ scenarios })` (`./server/adapters`, for API). Deterministic, scenarios keyed by attempt id: `paid` (default), `failed`, `cancelled`, `pending`, `timeout`, `mismatch`. Use it for host integration tests.
 
 ## Contract suite
 
@@ -108,4 +112,10 @@ runAdapterContract(test, {
 });
 ```
 
-`expect` and `expectError` are mutually exclusive. `parseCallback` fixtures take `request: { url, method?, headers?, body? }`. Besides the fixtures, the suite checks the descriptor, that the fixture credentials parse, and that `redact` leaks no credential value.
+`expect` and `expectError` are mutually exclusive. `parseCallback` fixtures take `request: { url, method?, headers?, body? }`. `expectError` matches the `code` of any `Error`, so a code of the provider can be asserted.
+
+Besides the fixtures, the suite checks:
+
+- the descriptor, and that the fixture credentials parse;
+- that `redact` leaves no credential value in a string or a key, also not one with line breaks or in a raw JSON body;
+- that each field of a `verify` or `inquiry` answer has the type of `VerifyResult`: a reference number is text, and an absent field is left out, not `null`.

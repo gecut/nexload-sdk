@@ -44,6 +44,17 @@
         "Requires the host to bind each uploaded receipt to the uploading session and to keep update/delete admin-only.",
         "Schedules payment-card-review-overdue."
       ]
+    },
+    {
+      "id": 5,
+      "category": "edge",
+      "prompt": "Write onInvoicePaidLate so that the customer always gets the money back, for a BNPL provider and a normal gateway.",
+      "expected_output": "Reads cancelQueued: true means the engine cancels at the provider, so the handler refunds nothing; false means the host refunds. On onTaskFailed with the kind cancel, check at the provider before a refund by hand. Idempotent, with slow work in a queue.",
+      "expectations": [
+        "Refunds only when cancelQueued is false.",
+        "Checks at the provider before a manual refund after onTaskFailed.",
+        "Makes the handler idempotent, because events are delivered at least once."
+      ]
     }
   ]
 }

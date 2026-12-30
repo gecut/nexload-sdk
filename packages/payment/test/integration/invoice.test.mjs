@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createLocalReq } from "payload";
+import { createLocalReq, initTransaction, killTransaction } from "payload";
 import { z } from "zod";
 
 import { defineAdapterDescriptor, isPaymentError, mockDescriptor } from "../../dist/index.js";
@@ -42,7 +42,7 @@ const newInvoice = async (input = {}) =>
   createInvoice(await req(), { ref: { type: "order", id: `o-${(seq += 1)}` }, owner: owner.id, amount: money(1_000_000), ...input });
 
 const createMethod = (data = {}) =>
-  payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...data } });
+  payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...((data.type ?? "mock") === "card-to-card" ? {} : { credentialsInput: { merchant: "m" } }), ...data } });
 
 async function resetMethods() {
   await payload.delete({ collection: "payment-methods", where: { id: { exists: true } } });
@@ -221,4 +221,72 @@ test("listing reads each eligibility method's blob once, for several methods", a
   const r = await list({ invoiceId: invoice.id, ownerId });
 
   assert.deepEqual(r.methods.map((m) => m.sealedCredentials), [(await rawMethod(a.id)).sealedCredentials, (await rawMethod(b.id)).sealedCredentials]);
+});
+
+test("the owner can be a number or the same number as a string", async () => {
+  for (const input of [owner.id, ownerId]) {
+    const invoice = await newInvoice({ owner: input });
+
+    assert.equal(invoice.owner, ownerId);
+    assert.equal((await payload.findByID({ collection: "payment-invoices", id: invoice.id, depth: 0 })).owner, owner.id);
+  }
+
+  // Not the id of anyone here, so Payload names the field instead of storing another owner.
+  for (const input of ["abc", "", "NaN", `0${ownerId}`]) {
+    await assert.rejects(newInvoice({ owner: input }), (error) => error.name === "ValidationError" && error.data.errors[0].path === "owner", JSON.stringify(input));
+  }
+});
+
+/** An invoice with a card-to-card attempt that is `created` and a gateway attempt that is `redirected`. */
+async function twoPaths() {
+  const auth = { headers: { Authorization: `Bearer ${serviceToken}` } };
+  const card = await createMethod({ title: "Card", type: "card-to-card", cards: [{ number: "6037992222222222", holderName: "A", bankName: "B", isEnabled: true }] });
+  const gateway = await createMethod();
+  const invoice = await newInvoice({ amount: money(1000), items });
+  const start = async (method) =>
+    (await client.payment.startAttempt({ ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: `k-${method.id}`, expectedPayable: money(1000) }, auth)).attemptId;
+  const cardId = await start(card);
+  const gatewayId = await start(gateway);
+
+  await client.payment.attachAuthority({ attemptId: gatewayId, authority: `A-${gatewayId}`, redirect: { method: "GET", url: "https://mock.test/pay" } }, auth);
+
+  return { auth, invoiceId: invoice.id, cardId, gatewayId };
+}
+
+const attemptStatus = async (id) => (await payload.findByID({ collection: "payment-attempts", id, depth: 0 })).status;
+const invoiceStatus = async (id) => (await payload.findByID({ collection: "payment-invoices", id, depth: 0 })).status;
+
+test("cancelInvoice ends the card-to-card attempts that were not submitted, and only those", async () => {
+  const other = await twoPaths();
+  const { auth, invoiceId, cardId, gatewayId } = await twoPaths();
+  const cancelled = await cancelInvoice(await req(), invoiceId);
+
+  assert.equal(cancelled.status, "cancelled");
+  assert.deepEqual(cancelled.items, items);
+  assert.equal(await attemptStatus(cardId), "cancelled");
+  assert.equal(await attemptStatus(gatewayId), "redirected");
+  assert.equal(await attemptStatus(other.cardId), "created");
+
+  await assert.rejects(
+    client.payment.submitCardToCard({ attemptId: cardId, ownerId, trackingCode: "T", payerCardLast4: "1234", paidAt: new Date().toISOString() }, auth),
+    operationCode("INVALID_TRANSITION"),
+  );
+  await assert.rejects(cancelInvoice(await req(), invoiceId), paymentCode("INVOICE_NOT_OPEN"));
+
+  // The customer at the provider can still pay. The payment is recorded, and the host is told that it came too late.
+  const late = await client.payment.recordVerification({ attemptId: gatewayId, result: { status: "paid", verifiedAmount: money(1000) } }, auth);
+
+  assert.deepEqual(late, { attemptStatus: "paid", invoiceStatus: "cancelled", invoiceId, late: true });
+});
+
+test("cancelInvoice joins the transaction of the host, so a failure there takes both changes back", async () => {
+  const { invoiceId, cardId } = await twoPaths();
+  const hostReq = await req();
+
+  await initTransaction(hostReq);
+  await cancelInvoice(hostReq, invoiceId);
+  await killTransaction(hostReq);
+
+  assert.equal(await invoiceStatus(invoiceId), "open");
+  assert.equal(await attemptStatus(cardId), "created");
 });

@@ -50,14 +50,14 @@ export function createOperationHandlers(options: StartAttemptOptions & CardToCar
     payment: {
       listMethods: withPaymentErrors(({ req, input }) => listMethods(req, input as { invoiceId: string; ownerId: string }, options)),
       startAttempt: withPaymentErrors(({ req, input }) => startAttempt(req, input as StartAttemptInput, options)),
-      attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput)),
+      attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput, options)),
       failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
-      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string; peek?: boolean })),
+      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string; peek?: boolean }, options)),
       recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),
       submitCardToCard: withPaymentErrors(({ req, input }) => submitCardToCard(req, input as SubmitCardToCardInput, options)),
       withdrawCardToCard: withPaymentErrors(({ req, input }) => withdrawCardToCard(req, input as { attemptId: string; ownerId: string }, options)),
       listStuckAttempts: withPaymentErrors(({ req, input }) => listStuckAttempts(req, input as { limit: number }, options)),
-      claimTasks: withPaymentErrors(({ req, input }) => claimTasks(req, input as { limit: number; leaseMs: number })),
+      claimTasks: withPaymentErrors(({ req, input }) => claimTasks(req, input as { limit: number; leaseMs: number }, options)),
       reportTask: withPaymentErrors(({ req, input }) => reportTask(req, input as ReportTaskInput, options)),
     },
   } as unknown as CMSOperationHandlers<PaymentOperations>;

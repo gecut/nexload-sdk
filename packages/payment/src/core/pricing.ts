@@ -35,9 +35,11 @@ function toBasisPoints(percent: number): bigint {
 export function computePayable(input: ComputePayableInput): ComputePayableResult {
   const { base, percent, roundingStep } = input;
   const bps = toBasisPoints(percent);
-  const step = BigInt(convertMoney(roundingStep, base.unit, { rounding: "round" }).amount);
 
-  if (step <= 0n) throw new RangeError("roundingStep must be positive");
+  if (!(roundingStep.amount > 0)) throw new RangeError("roundingStep must be positive");
+
+  // A step in IRR can be less than one IRT. The payable is a whole number of units, so one unit is the smallest step.
+  const step = BigInt(Math.max(1, convertMoney(roundingStep, base.unit, { rounding: "round" }).amount));
 
   let adjustment: bigint;
 

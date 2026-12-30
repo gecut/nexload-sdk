@@ -5,7 +5,7 @@ import type { Opener } from "@nexload-sdk/seal/open";
 
 import { createCmsCaller, isAbortLike, openCredentials, translateDefinedError, withDeadline as withKitDeadline } from "@nexload-sdk/plugin-kit/api";
 
-import type { AdapterContext, InvoiceItem, ParsedCallback, PaymentAdapter, VerifyResult } from "../adapter/types.js";
+import type { AdapterContext, InvoiceItem, ParsedCallback, PaymentAdapter } from "../adapter/types.js";
 import type { paymentContract } from "../contract/index.js";
 
 import { isPaymentError, PaymentError, type PaymentErrorCode, paymentErrorMessagesFa } from "../core/errors.js";
@@ -16,6 +16,11 @@ export type PaymentCmsClient = InferOperationsClient<typeof paymentContract>;
 /** What the server's operations share, resolved once by `createPaymentServer`. */
 export type ServerRuntime = {
   cms: PaymentCmsClient["payment"];
+  /**
+   * Awaits a CMS operation, translates its defined errors to `PaymentError`, and gives up with `CMS_TIMEOUT` after
+   * `cmsTimeoutMs`. CMS may still finish the operation then, so the caller treats the outcome as unknown.
+   */
+  callCms: <T>(operation: (signal: AbortSignal) => Promise<T>) => Promise<T>;
   adapters: ReadonlyMap<string, PaymentAdapter>;
   credentials: Pick<Opener, "open">;
   callbackUrl: string;
@@ -24,6 +29,7 @@ export type ServerRuntime = {
   fetch: typeof fetch;
   adapterTimeoutMs: number;
   eligibilityTimeoutMs: number;
+  cmsTimeoutMs: number;
 };
 
 /**
@@ -34,17 +40,21 @@ export function toPaymentError(error: unknown): unknown {
   return translateDefinedError(error, paymentErrorMessagesFa, (code: PaymentErrorCode, cause) => new PaymentError(code, undefined, { cause }), isPaymentError);
 }
 
-/** Awaits a CMS operation, translating its defined errors to `PaymentError`. */
-export const callCms = createCmsCaller(toPaymentError);
+/** Makes `ServerRuntime.callCms`. */
+export function cmsCaller(timeoutMs: number): ServerRuntime["callCms"] {
+  return createCmsCaller(toPaymentError, { timeoutMs, onTimeout: (ms) => new PaymentError("CMS_TIMEOUT", { timeoutMs: ms }) });
+}
 
 /**
  * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `GATEWAY_TIMEOUT` at that
- * moment, even if the adapter ignores the signal.
+ * moment, even if the adapter ignores the signal. When `cutOff` aborts first, it rejects with the reason of `cutOff`;
+ * give it only to a call that is safe to cut off.
  */
-export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  return withKitDeadline(ms, run, (timeoutMs) => new PaymentError("GATEWAY_TIMEOUT", { timeoutMs }));
+export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, cutOff?: AbortSignal): Promise<T> {
+  return withKitDeadline(ms, run, (timeoutMs) => new PaymentError("GATEWAY_TIMEOUT", { timeoutMs }), cutOff ? { signal: cutOff } : {});
 }
 
+/** Whether a provider call ran out of time. A silent CMS (`CMS_TIMEOUT`) is not one. */
 export function isTimeout(error: unknown): boolean {
   if (isPaymentError(error)) return error.code === "GATEWAY_TIMEOUT";
 
@@ -78,9 +88,13 @@ export type ContextInput = {
   mode: "sandbox" | "live";
   attempt: AdapterContext["attempt"];
   amount: Money;
+  /** Set only for `request`. */
+  invoice?: AdapterContext["invoice"];
   items?: InvoiceItem[] | undefined;
   customer?: { mobile: string; nationalCode?: string | undefined } | undefined;
   callback?: ParsedCallback | undefined;
+  /** Set only for a task that the provider has accepted before. */
+  previous?: AdapterContext["previous"];
 };
 
 export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, input: ContextInput, signal: AbortSignal): AdapterContext {
@@ -89,11 +103,13 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
     mode: input.mode,
     attempt: input.attempt,
     amount: input.amount,
+    ...(input.invoice ? { invoice: input.invoice } : {}),
     ...(input.items ? { items: input.items } : {}),
     ...(input.customer
       ? { customer: { mobile: input.customer.mobile, ...(input.customer.nationalCode === undefined ? {} : { nationalCode: input.customer.nationalCode }) } }
       : {}),
     ...(input.callback ? { callback: input.callback } : {}),
+    ...(input.previous ? { previous: input.previous } : {}),
     callbackUrl: callbackUrlFor(runtime, input.attempt.id),
     fetch: runtime.fetch,
     signal,
@@ -101,23 +117,16 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
   };
 }
 
-/**
- * Whether a success answer lacks the verified amount. Such an answer cannot be checked against the
- * attempt, so API records it `retryable` (never as a mismatch) and logs it as an error.
- */
-export function lacksVerifiedAmount(result: VerifyResult): boolean {
-  return (result.status === "paid" || result.status === "already-verified") && (result.verifiedAmount as unknown) === undefined;
-}
+/** What one worker pass over attempts or tasks did. */
+export type PassSummary = {
+  /** For the log line of the pass. */
+  counts: Record<string, number>;
+  /** CMS gave out as many rows as were asked for, so more may be waiting. */
+  full: boolean;
+  /** Rows that reached a stored final result. Without one, a pass that follows at once would only repeat this one. */
+  stored: number;
+};
 
-/** A provider verify or inquiry result as `recordVerification` takes it, with `providerData` redacted by the adapter. */
-export function toReport(adapter: PaymentAdapter, result: VerifyResult) {
-  return {
-    status: result.status,
-    ...(result.verifiedAmount === undefined ? {} : { verifiedAmount: result.verifiedAmount }),
-    ...(result.refNumber === undefined ? {} : { refNumber: result.refNumber }),
-    ...(result.cardMasked === undefined ? {} : { cardMasked: result.cardMasked }),
-    ...(result.failureCode === undefined ? {} : { failureCode: result.failureCode }),
-    ...(result.providerData === undefined ? {} : { providerData: adapter.redact(result.providerData) }),
-    ...(result.providerRef === undefined ? {} : { providerRef: result.providerRef }),
-  };
+export function bump(counts: Record<string, number>, key: string): void {
+  counts[key] = (counts[key] ?? 0) + 1;
 }

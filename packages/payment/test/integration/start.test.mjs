@@ -50,7 +50,7 @@ const newInvoice = async (input = {}) =>
   createInvoice(await req(), { ref: { type: "order", id: `o-${(seq += 1)}` }, owner: owner.id, amount: money(1_000_000), ...input });
 
 const createMethod = (data = {}) =>
-  payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...data } });
+  payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...((data.type ?? "mock") === "card-to-card" ? {} : { credentialsInput: { merchant: "m" } }), ...data } });
 
 const createCardMethod = (data = {}) =>
   createMethod({
@@ -84,7 +84,7 @@ test("gateway start freezes amounts, returns sealed credentials and sets expires
 
   const stored = await getAttempt(r.attemptId);
 
-  assert.deepEqual(stored.methodSnapshot, { type: "mock", title: "Mock +5", adjustmentPercent: 5 });
+  assert.deepEqual(stored.methodSnapshot, { type: "mock", title: "Mock +5", adjustmentPercent: 5, mode: "sandbox" });
   assert.deepEqual(stored.baseAmount, money(1_000_000));
   assert.deepEqual(stored.adjustmentAmount, money(50_000));
   assert.deepEqual(stored.payableAmount, money(1_050_000));
@@ -225,8 +225,17 @@ test("card-to-card start returns the first enabled card and snapshots it", async
 
   assert.deepEqual(stored.destinationCard, { number: "6037992222222222", holderName: "Ali", bankName: "Mellat" });
 
-  // The snapshot survives a later change to the method's cards.
-  await payload.update({ collection: "payment-methods", id: method.id, data: { cards: [{ number: "6037994444444444", holderName: "N", bankName: "N", isEnabled: true }] } });
+  // The snapshot survives a later change to the method's cards, as long as its card is still in use.
+  await payload.update({
+    collection: "payment-methods",
+    id: method.id,
+    data: {
+      cards: [
+        { number: "6037994444444444", holderName: "N", bankName: "N", isEnabled: true },
+        { number: "6037992222222222", holderName: "Renamed", bankName: "Renamed", isEnabled: true },
+      ],
+    },
+  });
 
   const replay = await start({ invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: (await getAttempt(r.attemptId)).idempotencyKey, expectedPayable: money(1_000_000) });
 
@@ -262,6 +271,25 @@ test("REVIEW_PENDING while a card-to-card attempt awaits review", async () => {
 
   assert.equal(replay.attemptId, c2c.attemptId);
   assert.equal(replay.status, "awaiting-review");
+});
+
+test("a second payment may start while the first is verified, unless the plugin blocks it", async () => {
+  const method = await createMethod();
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), expectedPayable: money(1_000_000) };
+  const first = await start({ ...input, idempotencyKey: key() });
+
+  await attach({ attemptId: first.attemptId, authority: `AUTH-${seq}`, redirect });
+  await client.payment.beginVerify({ attemptId: first.attemptId }, auth);
+  assert.equal((await start({ ...input, idempotencyKey: key() })).status, "created");
+});
+
+test("start returns the reference of the invoice, also for a repeated start", async () => {
+  const method = await createMethod();
+  const invoice = await newInvoice({ ref: { type: "order", id: "o-ref" } });
+  const input = { invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) };
+
+  for (const round of ["first", "repeated"]) assert.deepEqual((await start(input)).ref, { type: "order", id: "o-ref" }, round);
 });
 
 test("disabled method → METHOD_UNAVAILABLE", async () => {
@@ -350,7 +378,9 @@ test("failAttempt sets failed with failureCode", async () => {
   const redirected = await start({ invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) });
 
   await attach({ attemptId: redirected.attemptId, authority: `AUTH-${seq}`, redirect });
-  assert.deepEqual(await fail({ attemptId: redirected.attemptId, code: "GATEWAY_ERROR" }), { status: "failed" });
+  // The customer may be paying at the provider now, so another start of this key cannot end the attempt.
+  await assert.rejects(fail({ attemptId: redirected.attemptId, code: "GATEWAY_ERROR" }), operationCode("INVALID_TRANSITION"));
+  assert.equal((await getAttempt(redirected.attemptId)).status, "redirected");
 
   const paid = await start({ invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) });
 

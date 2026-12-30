@@ -5,6 +5,12 @@ export const MoneySchema = z.object({
   unit: z.enum(["IRR", "IRT"]),
 });
 
+/** An amount that can be below zero. Only a method adjustment uses it: a discount is negative. */
+export const SignedMoneySchema = z.object({
+  amount: z.number().int(),
+  unit: z.enum(["IRR", "IRT"]),
+});
+
 export const RedirectSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("GET"), url: z.string() }),
   z.object({ method: z.literal("POST"), url: z.string(), fields: z.record(z.string(), z.string()) }),

@@ -1,13 +1,18 @@
-import type { PayloadRequest } from "payload";
+import type { PayloadRequest, Where } from "payload";
 
-import { claimField, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { claimField, withTransaction } from "@nexload-sdk/payload-db";
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
 import type { InvoiceItem } from "../../adapter/types.js";
 import type { InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
+import { updateAttempt } from "../attempts/attempt-api.js";
+import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
+import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
+import { storedIdOf } from "../db/ids.js";
+import { changeRow, moveRow } from "../db/move-row.js";
 import { queueTask } from "../tasks/queue.js";
 
 export type Invoice = {
@@ -22,7 +27,8 @@ export type Invoice = {
 
 export type CreateInvoiceInput = {
   ref: { type: string; id: string };
-  owner: string;
+  /** Id of the owner, as the collection stores it or as a string. */
+  owner: string | number;
   amount: Money;
   items?: InvoiceItem[];
   expiresAt?: Date;
@@ -119,6 +125,13 @@ export function assertItemsSum(amount: Money, items: readonly InvoiceItem[]): vo
   if (sum !== amount.amount) throw new PaymentError("ITEMS_SUM_MISMATCH", { expected: amount.amount, actual: sum });
 }
 
+/** `owner` as the collection stores it that the `owner` field of an invoice points to. */
+function storedOwner(req: PayloadRequest, owner: string | number): string | number {
+  const field = req.payload.collections[INVOICES_SLUG]?.config.flattenedFields.find(({ name }) => name === "owner");
+
+  return field?.type === "relationship" && typeof field.relationTo === "string" ? storedIdOf(req, field.relationTo, owner) : owner;
+}
+
 export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInput): Promise<Invoice> {
   const items = input.items ?? [];
 
@@ -128,7 +141,7 @@ export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInp
     collection: INVOICES_SLUG as never,
     data: {
       ref: { type: input.ref.type, refId: input.ref.id },
-      owner: input.owner,
+      owner: storedOwner(req, input.owner),
       amount: input.amount,
       items: items.map((item) => ({ itemId: item.id, title: item.title, quantity: item.quantity, unitPrice: item.unitPrice })),
       ...(input.expiresAt ? { expiresAt: input.expiresAt.toISOString() } : {}),
@@ -141,13 +154,37 @@ export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInp
   return toInvoice(doc as unknown as StoredInvoice);
 }
 
-/** Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status. */
+/** Cancels the card-to-card attempts of the invoice that the customer has not submitted. No job ends them. */
+async function cancelCardAttempts(req: PayloadRequest, invoiceId: string | number): Promise<void> {
+  const found = await req.payload.find({
+    collection: ATTEMPTS_SLUG as never,
+    where: { and: [{ invoice: { equals: invoiceId } }, { status: { equals: "created" } }, { "methodSnapshot.type": { equals: CARD_TO_CARD_TYPE } }] },
+    limit: 0,
+    pagination: false,
+    depth: 0,
+    req,
+    overrideAccess: true,
+  });
+
+  for (const { id } of found.docs) await updateAttempt(req, id, ["created"], { status: "cancelled" });
+}
+
+/**
+ * Cancels an open invoice and, in the same transaction, its card-to-card attempts that were not submitted. Attempts at a
+ * provider stay: a customer who is there can still pay, and that payment is recorded as a late one. Throws
+ * `INVOICE_NOT_OPEN` when the invoice is in any other status.
+ */
 export async function cancelInvoice(req: PayloadRequest, id: string): Promise<Invoice> {
-  const doc = await transition<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
+  return withTransaction(req, async () => {
+    // The invoice before its attempts, in the order of `submitCardToCard`, so that the two never wait for each other.
+    const cancelled = await moveRow<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
 
-  if (!doc) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
+    if (!cancelled) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
 
-  return toInvoice(doc);
+    await cancelCardAttempts(req, cancelled.id);
+
+    return loadInvoice(req, String(cancelled.id));
+  });
 }
 
 /** The stored invoice row, or undefined when there is none. */
@@ -183,13 +220,18 @@ export async function loadOwnedInvoice(req: PayloadRequest, invoiceId: string, o
   return invoice;
 }
 
+/** The stored row of an invoice that an attempt refers to, so it must exist. */
+export async function loadReferencedInvoiceRow(req: PayloadRequest, invoiceId: string | number): Promise<StoredInvoice> {
+  const row = await loadInvoiceRow(req, invoiceId);
+
+  if (!row) throw new TypeError(`Invoice ${invoiceId} referenced by an attempt does not exist.`);
+
+  return row;
+}
+
 /** Loads an invoice by id for internal callers that already hold a reference to it (for example an attempt). */
 export async function loadInvoice(req: PayloadRequest, invoiceId: string): Promise<Invoice> {
-  const invoice = await findInvoice(req, invoiceId);
-
-  if (!invoice) throw new TypeError(`Invoice ${invoiceId} referenced by an attempt does not exist.`);
-
-  return invoice;
+  return toInvoice(await loadReferencedInvoiceRow(req, invoiceId));
 }
 
 /** Throws `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED` unless the invoice can take a payment now. */
@@ -224,7 +266,8 @@ function assertDeliveryInput(input: MarkDeliveredInput): void {
  * The host reports fulfilment of a paid invoice whose provider settles only after Delivery (spec
  * 7.8): `delivery.status` moves `pending | failed → queued` as one conditional update, the delivery
  * details are stored, and a `deliver` task is queued for API's worker, in one transaction. Any other
- * delivery status (`not-required`, already `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the
+ * delivery status (`not-required`, which it also is after the provider cancelled the purchase, already
+ * `queued` or `delivered`) is `DELIVERY_NOT_PENDING`: the
  * provider ignores new data on a second Delivery, so it is never sent twice. Malformed input is a
  * `TypeError`.
  */
@@ -236,23 +279,23 @@ export async function markDelivered(req: PayloadRequest, invoiceId: string, inpu
 
     if (!row) throw new TypeError(`markDelivered: invoice ${invoiceId} does not exist.`);
 
-    const claimed = row.paidAttempt !== null && row.paidAttempt !== undefined && (await claimField(req, INVOICES_SLUG, row.id, "delivery_status", DELIVERABLE, "queued"));
-
-    if (!claimed) throw new PaymentError("DELIVERY_NOT_PENDING", { invoiceId, deliveryStatus: row.delivery?.status ?? null });
-
     const deliveredAt = input.deliveredAt.toISOString();
     const invoiceNumber = input.invoiceNumber.trim();
-    const doc = await req.payload.update({
-      collection: INVOICES_SLUG as never,
-      id: row.id,
-      data: { delivery: { status: "queued", deliveredAt, invoiceNumber } } as never,
-      req,
-      overrideAccess: true,
-      depth: 0,
-    });
+    const data = { delivery: { status: "queued", deliveredAt, invoiceNumber } };
+    const deliverable: Where = { "delivery.status": { in: [...DELIVERABLE] } };
+    const queued =
+      row.paidAttempt !== null &&
+      row.paidAttempt !== undefined &&
+      (await changeRow(req, INVOICES_SLUG, row.id, [deliverable], data, async () => {
+        const isClaimed = await claimField(req, INVOICES_SLUG, row.id, "delivery_status", DELIVERABLE, "queued");
+
+        return isClaimed ? req.payload.update({ collection: INVOICES_SLUG as never, id: row.id, data: data as never, req, overrideAccess: true, depth: 0 }) : null;
+      }));
+
+    if (!queued) throw new PaymentError("DELIVERY_NOT_PENDING", { invoiceId, deliveryStatus: row.delivery?.status ?? null });
 
     await queueTask(req, "deliver", row.paidAttempt as string | number, { deliveredAt, invoiceNumber, products: [...input.products] });
 
-    return toInvoice(doc as unknown as StoredInvoice);
+    return loadInvoice(req, invoiceId);
   });
 }

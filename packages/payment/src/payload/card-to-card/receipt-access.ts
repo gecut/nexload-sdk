@@ -4,6 +4,7 @@ import { claimUnset } from "@nexload-sdk/payload-db";
 
 import { PaymentError } from "../../core/errors.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { isStoredId } from "../db/ids.js";
 
 /** Hidden field the plugin adds to the host receipt collection: the invoice owner a receipt was submitted by. */
 export const RECEIPT_OWNER_FIELD = "paymentOwner";
@@ -83,7 +84,7 @@ export async function claimReceipt(
     req.payload.findByID({ collection: collection as never, id: receiptId, depth: 0, overrideAccess: true, disableErrors: true, req }) as Promise<
       Record<string, unknown> | null
     >;
-  const receipt = typeof receiptId === "number" && !Number.isSafeInteger(receiptId) ? null : await read();
+  const receipt = isStoredId(req, collection, receiptId) ? await read() : null;
 
   if (!receipt) refuse("receipt-not-found");
 

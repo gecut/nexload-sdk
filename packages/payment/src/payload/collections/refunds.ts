@@ -9,6 +9,8 @@ export const REFUNDS_SLUG = "payment-refunds";
 export function refundsCollection({ access, reviewerCollection }: CollectionContext): CollectionConfig {
   return {
     slug: REFUNDS_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "invoice", "amount", "kind", "status", "createdAt"] },
     // Refunds are recorded through admin actions, never the collection API.
     access: { read: access.admin, create: access.nobody, update: access.nobody, delete: access.nobody },
@@ -26,6 +28,8 @@ export function refundsCollection({ access, reviewerCollection }: CollectionCont
       // Refunded invoice lines `{ id, quantity }`, when the admin named them.
       jsonField("items"),
       jsonField("providerData"),
+      // `<invoiceId>:<key>` of a refund that was asked for with an idempotency key. Null without one; many rows can be null.
+      { name: "idempotencyScope", type: "text", unique: true, admin: { hidden: true, readOnly: true } },
     ],
   };
 }

@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { holdRow, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { holdRow, withTransaction } from "@nexload-sdk/payload-db";
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
 import type { AdapterDescriptor, InvoiceItem } from "../../adapter/types.js";
@@ -11,6 +11,7 @@ import { type AttemptAmounts, refundBreakdown } from "../../core/refund.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { REFUNDS_SLUG } from "../collections/refunds.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { loadInvoiceRow, readMoney, type StoredInvoice, toInvoice } from "../invoices/invoice-api.js";
 import { queueTask } from "../tasks/queue.js";
@@ -27,6 +28,8 @@ export type RefundInput = {
   mode: "manual" | "provider";
   /** Refunded invoice lines. Required for a partial provider refund, whose update needs the remaining items. */
   items?: RefundLine[];
+  /** Names this request on its invoice, so sending it again never makes a second refund. */
+  idempotencyKey?: string;
 };
 
 export type RefundResult = { refundId: string; status: RefundStatus; amount: Money; invoiceStatus: InvoiceStatus };
@@ -88,6 +91,49 @@ async function holdingRefunds(req: PayloadRequest, invoiceId: string | number): 
   });
 
   return found.docs as unknown as StoredRefund[];
+}
+
+/**
+ * The refund that an earlier call with the same key made, or undefined. Call it while the invoice row is held. Throws
+ * `IDEMPOTENCY_CONFLICT` when that call asked for something else.
+ */
+async function findRepeated(req: PayloadRequest, scope: string, base: Money, input: RefundInput): Promise<StoredRefund | undefined> {
+  const found = await req.payload.find({
+    collection: REFUNDS_SLUG as never,
+    where: { idempotencyScope: { equals: scope } },
+    limit: 1,
+    pagination: false,
+    depth: 0,
+    req,
+    overrideAccess: true,
+  });
+  const refund = found.docs[0] as unknown as StoredRefund | undefined;
+
+  if (!refund) return undefined;
+
+  const isSame =
+    refund.kind === input.mode &&
+    refund.reason === input.reason &&
+    inUnit(readMoney(refund.baseAmount), base.unit).amount === base.amount &&
+    JSON.stringify(plainLines(refund.items ?? [])) === JSON.stringify(plainLines(input.items ?? []));
+
+  if (!isSame) throw new PaymentError("IDEMPOTENCY_CONFLICT", { refundId: String(refund.id) });
+
+  return refund;
+}
+
+/** The fields of refund lines in one order, as they are stored and compared. */
+const plainLines = (lines: readonly RefundLine[]): RefundLine[] => lines.map(({ id, quantity }) => ({ id, quantity }));
+
+/**
+ * Throws `REFUND_IN_PROGRESS` while a provider refund waits for its task. A task carries the new total of the purchase,
+ * and a task that waits for its next try can run after a newer one, so two of them could leave the provider with the
+ * total of the older refund.
+ */
+function assertNoneInProgress(refunds: readonly StoredRefund[]): void {
+  const queued = refunds.find(({ status }) => status === "queued");
+
+  if (queued) throw new PaymentError("REFUND_IN_PROGRESS", { refundId: String(queued.id) });
 }
 
 /** Sum of base and total amounts already refunded or on their way, in `unit`. */
@@ -163,7 +209,8 @@ export type ProviderRefundPlan = { kind: "cancel" | "update"; amount: Money; pay
  *   by the adapter. So an update is refused with `REFUND_NOT_SUPPORTED` when a prior refund on an
  *   itemized invoice named no items: which lines it returned is unknown, and guessing could send
  *   the provider items that do not match the new total. Such an invoice can still be cancelled
- *   (full refund) or refunded manually.
+ *   (full refund) or refunded manually. The same goes for an invoice that repeats an item id,
+ *   because a refund line names only the id.
  *
  * Throws `REFUND_NOT_SUPPORTED` without the `cancel` / `update` capability, `ITEMS_SUM_MISMATCH`
  * for missing or bad lines, `REFUND_EXCEEDS_PAID` when it no longer fits.
@@ -193,6 +240,9 @@ function planProviderRefund(input: {
   const invoiceItems = toInvoice(input.invoice).items;
 
   if (!full) {
+    if (new Set(invoiceItems.map(({ id }) => id)).size < invoiceItems.length) {
+      throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability, reason: "repeated-item-ids" });
+    }
     if (lines === undefined) throw new PaymentError("ITEMS_SUM_MISMATCH", { reason: "items-required" });
     if (invoiceItems.length > 0 && prior.some((refund) => !refund.items || refund.items.length === 0)) {
       throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability, reason: "prior-refund-without-items" });
@@ -228,7 +278,7 @@ export async function applyRefund(
   const refundedAmount = money(before + inUnit(refund.amount, paid.unit).amount, paid.unit);
   const status: InvoiceStatus = refundedAmount.amount >= paid.amount ? "refunded" : "partially-refunded";
 
-  await transition<InvoiceStatus>(req, INVOICES_SLUG, row.id, REFUNDABLE, { status, refundedAmount });
+  await moveRow<InvoiceStatus>(req, INVOICES_SLUG, row.id, REFUNDABLE, { status, refundedAmount });
   await writeEvent(req, status === "refunded" ? "onInvoiceRefunded" : "onInvoicePartiallyRefunded", row.id, {
     refundId: String(refund.id),
     kind: refund.kind,
@@ -250,13 +300,23 @@ export async function applyRefund(
  *   base, otherwise `update` with the remaining items and the new total. The invoice changes only
  *   when the task succeeds. Built by `planProviderRefund`, which refuses with
  *   `REFUND_NOT_SUPPORTED` without the `cancel` (full) or `update` (partial) capability, or for an
- *   update after an earlier refund that named no items.
+ *   update after an earlier refund that named no items. One provider refund at a time: another
+ *   one is `REFUND_IN_PROGRESS` until the task of the first has ended.
+ *
+ * A call with the `idempotencyKey` of an earlier one writes nothing and answers that refund as it
+ * stands now (`isRepeated`), or throws `IDEMPOTENCY_CONFLICT` when it asks for something else. A
+ * refused call stores nothing, so its key stays free.
  *
  * Throws `INVALID_TRANSITION` unless the invoice was paid (`paid`, `partially-refunded`, or
  * `refunded`, which answers `REFUND_EXCEEDS_PAID`), `REFUND_EXCEEDS_PAID`, `ITEMS_SUM_MISMATCH` for bad lines, and `RefundAmountError` for an amount
  * that does not convert to the attempt's unit.
  */
-export function refundInvoice(req: PayloadRequest, invoiceId: string, input: RefundInput, options: RefundOptions): Promise<RefundResult> {
+export function refundInvoice(
+  req: PayloadRequest,
+  invoiceId: string,
+  input: RefundInput,
+  options: RefundOptions,
+): Promise<RefundResult & { isRepeated: boolean }> {
   return withTransaction(req, async () => {
     if (!(await holdRow(req, INVOICES_SLUG, invoiceId, PAID_ONCE))) {
       throw new PaymentError("INVALID_TRANSITION", { invoiceId, reason: "invoice-not-paid" });
@@ -272,11 +332,19 @@ export function refundInvoice(req: PayloadRequest, invoiceId: string, input: Ref
 
     if (!(base.amount > 0)) throw new RefundAmountError();
 
+    const scope = input.idempotencyKey === undefined ? undefined : `${row.id}:${input.idempotencyKey}`;
+    const repeated = scope === undefined ? undefined : await findRepeated(req, scope, base, input);
+
+    if (repeated) {
+      return { refundId: String(repeated.id), status: repeated.status, amount: readMoney(repeated.amount), invoiceStatus: row.status, isRepeated: true };
+    }
+
     const prior = await holdingRefunds(req, row.id);
     let amount: Money;
     let plan: ProviderRefundPlan | undefined;
 
     if (input.mode === "provider") {
+      assertNoneInProgress(prior);
       plan = planProviderRefund({ attempt, invoice: row, prior, base, lines: input.items, reason: input.reason, methodTypes: options.methodTypes });
       amount = plan.amount;
     } else {
@@ -297,7 +365,8 @@ export function refundInvoice(req: PayloadRequest, invoiceId: string, input: Ref
         kind: input.mode,
         status,
         ...recordedBy,
-        ...(input.items === undefined ? {} : { items: input.items.map(({ id, quantity }) => ({ id, quantity })) }),
+        ...(input.items === undefined ? {} : { items: plainLines(input.items) }),
+        ...(scope === undefined ? {} : { idempotencyScope: scope }),
       } as never,
       req,
       overrideAccess: true,
@@ -308,12 +377,12 @@ export function refundInvoice(req: PayloadRequest, invoiceId: string, input: Ref
     if (!plan) {
       const invoiceStatus = await applyRefund(req, { id: created.id, invoice: row.id, amount, kind: "manual" });
 
-      return { refundId, status, amount, invoiceStatus };
+      return { refundId, status, amount, invoiceStatus, isRepeated: false };
     }
 
     await queueTask(req, plan.kind, attempt.id, { refundId, ...plan.payload });
 
-    return { refundId, status, amount, invoiceStatus: row.status };
+    return { refundId, status, amount, invoiceStatus: row.status, isRepeated: false };
   });
 }
 
@@ -333,7 +402,7 @@ async function loadRefund(req: PayloadRequest, refundId: string): Promise<Stored
 
 /** A provider refund's task succeeded: refund `queued → succeeded`, then the invoice refund fields and event. */
 export async function completeProviderRefund(req: PayloadRequest, refundId: string, providerData: unknown): Promise<void> {
-  const moved = await transition<RefundStatus, StoredRefund>(req, REFUNDS_SLUG, refundId, "queued", {
+  const moved = await moveRow<RefundStatus, StoredRefund>(req, REFUNDS_SLUG, refundId, "queued", {
     status: "succeeded",
     ...(providerData === undefined ? {} : { providerData }),
   });
@@ -343,7 +412,7 @@ export async function completeProviderRefund(req: PayloadRequest, refundId: stri
 
 /** A provider refund's task failed for good: refund `queued → failed`. It no longer holds any amount. */
 export async function failProviderRefund(req: PayloadRequest, refundId: string, providerData: unknown): Promise<void> {
-  await transition<RefundStatus>(req, REFUNDS_SLUG, refundId, "queued", { status: "failed", ...(providerData === undefined ? {} : { providerData }) });
+  await moveRow<RefundStatus>(req, REFUNDS_SLUG, refundId, "queued", { status: "failed", ...(providerData === undefined ? {} : { providerData }) });
 }
 
 /**
@@ -351,8 +420,8 @@ export async function failProviderRefund(req: PayloadRequest, refundId: string, 
  * transaction, rebuilds the task from the invoice as it stands now (`planProviderRefund`: refunds
  * recorded since the failure change the new total, the remaining items, and turn an update that
  * now closes the base into `cancel`), moves the refund `failed → queued` with its recomputed total,
- * and returns the task kind and payload to queue. Throws `REFUND_EXCEEDS_PAID` when it no longer
- * fits, and whatever else `planProviderRefund` refuses.
+ * and returns the task kind and payload to queue. Throws `REFUND_IN_PROGRESS` while another provider
+ * refund is queued, `REFUND_EXCEEDS_PAID` when it no longer fits, and whatever else `planProviderRefund` refuses.
  */
 export async function requeueProviderRefund(
   req: PayloadRequest,
@@ -369,6 +438,9 @@ export async function requeueProviderRefund(
   const attempt = await loadAttempt(req, String(refund.attempt));
   const invoice = (await loadInvoiceRow(req, refund.invoice)) as StoredInvoice;
   const prior = (await holdingRefunds(req, refund.invoice)).filter((other) => String(other.id) !== refundId);
+
+  assertNoneInProgress(prior);
+
   const plan = planProviderRefund({
     attempt,
     invoice,
@@ -379,7 +451,7 @@ export async function requeueProviderRefund(
     methodTypes,
   });
 
-  if (!(await transition<RefundStatus>(req, REFUNDS_SLUG, refundId, "failed", { status: "queued", amount: plan.amount }))) {
+  if (!(await moveRow<RefundStatus>(req, REFUNDS_SLUG, refundId, "failed", { status: "queued", amount: plan.amount }))) {
     throw new PaymentError("INVALID_TRANSITION", { refundId, reason: "refund-not-failed" });
   }
 

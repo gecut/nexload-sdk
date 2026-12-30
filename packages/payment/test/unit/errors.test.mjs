@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PaymentError, isPaymentError } from "../../dist/index.js";
+import { PaymentError, isPaymentError, paymentErrorMessagesFa } from "../../dist/index.js";
 
 test("PaymentError carries code and Persian message", () => {
   const e = new PaymentError("PRICE_CHANGED");
@@ -8,6 +8,11 @@ test("PaymentError carries code and Persian message", () => {
   assert.ok(e.messageFa.length > 0);
   assert.equal(isPaymentError(e), true);
   assert.equal(isPaymentError(new Error("x")), false);
+});
+
+test("every payment error code has a Persian message", () => {
+  assert.match(new PaymentError("VERIFICATION_IN_PROGRESS").messageFa ?? "", /\S/);
+  for (const [code, message] of Object.entries(paymentErrorMessagesFa)) assert.match(message, /[\u0600-\u06FF]/, code);
 });
 
 test("a PaymentError thrown by the ./server entry is instanceof the root entry's PaymentError", async () => {
@@ -42,4 +47,14 @@ test("an error named PaymentError with an unknown code is not a PaymentError", (
   assert.equal(fake instanceof PaymentError, false);
   assert.equal({ name: "PaymentError", code: "PRICE_CHANGED" } instanceof PaymentError, false);
   assert.equal(new Error("x") instanceof PaymentError, false);
+});
+
+test("a subclass accepts only its own errors", () => {
+  class OwnError extends PaymentError {}
+  const own = new OwnError("PRICE_CHANGED");
+
+  assert.equal(new PaymentError("PRICE_CHANGED") instanceof OwnError, false);
+  assert.equal(own instanceof OwnError, true);
+  assert.equal(own instanceof PaymentError, true);
+  assert.equal(isPaymentError(own), true);
 });
