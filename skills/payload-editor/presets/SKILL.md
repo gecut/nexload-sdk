@@ -47,7 +47,7 @@ Inspect the consuming authoring task, current editor feature array, preset defin
 - Preset selection is always visible at the call site.
 - Built-in names are `compact`, `standard`, `structured-content`, `article`, and `product-description`.
 - Relational preset defaults use `maxDepth: 1`.
-- Custom presets are validated and snapshotted.
+- Custom presets are validated and snapshotted. A copy such as `{ ...preset }` is refused; a preset of a second installed copy of the same major version is accepted and its features are checked.
 - Object overrides shallow-merge and arrays replace.
 - Existing membership, defaults, order, and heading policy are versioned.
 

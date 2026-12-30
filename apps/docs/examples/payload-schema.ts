@@ -5,7 +5,7 @@ import {
   PayloadSchemaError,
 } from "@nexload-sdk/payload-schema";
 import { payloadFields } from "@nexload-sdk/payload-schema/payload";
-import { z } from "zod";
+import * as z from "zod";
 
 export interface CollectionConfig {
   slug: string;
@@ -37,6 +37,13 @@ export const productEntity = defineEntity({
       required: true,
       minLength: 3,
       maxLength: 140,
+    }),
+
+    // A rule about the value alone goes into the schema, so Payload keeps its own checks
+    barcode: field.text({
+      trim: true,
+      pattern: /^\d{13}$/u,
+      schema: (text) => text.refine((value) => value !== "0000000000000", "Scan the barcode again."),
     }),
 
     // 3. Multiline textarea field
@@ -180,7 +187,7 @@ export const createProductSchema = productEntity.schema(({ pick }) =>
 );
 
 // Derive a catalog card projection schema with custom transformations
-export const productCardSchema = productEntity.schema(({ fields, z }) =>
+export const productCardSchema = productEntity.schema(({ fields }) =>
   z.object({
     title: fields.title,
     slug: fields.slug,
@@ -190,7 +197,7 @@ export const productCardSchema = productEntity.schema(({ fields, z }) =>
 );
 
 // Derive a cross-field validated inventory update schema
-export const updateInventorySchema = productEntity.schema(({ fields, z }) =>
+export const updateInventorySchema = productEntity.schema(({ fields }) =>
   z
     .object({
       stock: fields.stock,
@@ -256,6 +263,7 @@ export function inspectProductEntity() {
     entityName: inspection.name,
     totalFields: Object.keys(inspection.fields).length,
     fieldMetadata: inspection.fields,
+    headlineKind: inspection.fields.layout?.blocks?.hero?.headline?.kind,
   };
 }
 

@@ -1,7 +1,7 @@
 # Package fixture: adapter failures
 
-Canonical gallery fields produce a nested Zod issue at path `[0, "alt"]`. Payload supplies field path `["gallery"]` and request object `req`.
+A write holds a gallery row whose `alt` is too short, a `body` field from `field.native` with a wrong value at `root.children`, and a wrong `code` in a field with an `admin.condition`. No draft is involved.
 
 A separate native text schema has an async refinement that returns a Promise only when the value starts with `"remote:"`.
 
-Review task: specify the exact Payload error path and request propagation for the data failure. Then specify when and how the conditional async path becomes a package configuration error without inspecting private Zod metadata.
+Review task: say which part of the compiled field reports each of the three, at which path, and which of them come together in one error. Then specify when and how the conditional async path becomes a package configuration error without inspecting private Zod metadata.

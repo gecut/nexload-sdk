@@ -20,6 +20,7 @@
 - [Configuration](#configuration)
 - [Runtime and compatibility](#runtime-and-compatibility)
 - [Caveats](#caveats)
+- [Migration](#migration)
 - [Related packages](#related-packages)
 - [Agent skills](#agent-skills)
 - [License](#license)
@@ -36,7 +37,7 @@ What it is not:
 
 ## Philosophy
 
-- **No implicit default:** `createEditor` requires an explicit `preset` or `features` map so editor capabilities are always intentional.
+- **No implicit default:** `createEditor` requires an explicit `preset` or `features` map so editor capabilities are always intentional. An undefined `preset`, for example from a wrong name in a lookup, throws.
 - **Deterministic feature order:** Managed features are emitted in a fixed `featureOrder` regardless of object key order.
 - **Fail fast on conflicts:** Duplicate native feature keys throw `PayloadEditorConfigError` synchronously at config time rather than failing silently in the Admin UI.
 - **Explicit adapter defaults:** Setting a feature to `true` resets it to the adapter defaults (Payload's feature defaults), dropping preset options such as `maxDepth: 1`. `false` disables it; option objects shallow-merge with array replacement.
@@ -122,15 +123,72 @@ export const editor = createEditor({
 
 Import Lexical only through `@payloadcms/richtext-lexical/lexical/*` in your own features, for example `@payloadcms/richtext-lexical/lexical/utils`. A separate `lexical` or `@lexical/*` package can bring a second Lexical version, whose nodes the editor does not know.
 
+### Your own words in the editor
+
+`translations` replaces words of the toolbar and the menus, by language, then `lexical`, then the key of the feature. The words that you leave out stay.
+
+```ts
+import { createEditor } from "@nexload-sdk/payload-editor";
+
+const translations = {
+  fa: { lexical: { paragraph: { label: "متن ساده" } } },
+};
+
+export const articleEditor = createEditor({ preset: "article", translations });
+export const noteEditor = createEditor({ preset: "compact", translations });
+```
+
+All editors of one config share these words. Give each editor the same value: an editor without it brings the words of Payload back.
+
+### Namespace and theme of Lexical
+
+`lexical` is passed to `lexicalEditor`. It replaces the configuration of Payload, so a theme must name every class that it needs:
+
+```ts
+export const editor = createEditor({
+  preset: "compact",
+  lexical: { namespace: "docs", theme: { paragraph: "docs-paragraph", link: "docs-link" } },
+});
+```
+
+To change a few classes only, start from the configuration of Payload:
+
+```ts
+import { defaultEditorLexicalConfig } from "@payloadcms/richtext-lexical";
+
+export const editor = createEditor({
+  preset: "compact",
+  lexical: {
+    ...defaultEditorLexicalConfig,
+    theme: { ...defaultEditorLexicalConfig.theme, paragraph: "docs-paragraph" },
+  },
+});
+```
+
+### Recognising a configuration error
+
+```ts
+import { createEditor, isPayloadEditorConfigError } from "@nexload-sdk/payload-editor";
+
+try {
+  createEditor({ preset });
+} catch (error) {
+  if (isPayloadEditorConfigError(error, "PAYLOAD_EDITOR_UNKNOWN_PRESET")) {
+    // error.path is "preset"
+  }
+}
+```
+
 ## API
 
 ### Root entry (`@nexload-sdk/payload-editor`)
 
 | Export | Kind | Summary |
 | --- | --- | --- |
-| `createEditor` | `function` | Builds a Payload `lexicalEditor` from a preset, `features`, and `extendFeatures` |
+| `createEditor` | `function` | Builds a Payload `lexicalEditor` from a preset, `features`, `extendFeatures`, `translations` and `lexical` |
 | `defineEditorPreset` | `function` | Creates a validated, reusable `EditorPreset` |
 | `PayloadEditorConfigError` | `class` | `TypeError` subclass thrown for invalid config or duplicate feature keys |
+| `isPayloadEditorConfigError` | `function` | Type guard for `PayloadEditorConfigError`, with an optional code |
 | `PayloadEditorConfigErrorCode` | `type` | Error code union for `PayloadEditorConfigError` |
 | `CreateEditorOptions` | `type` | Options accepted by `createEditor` |
 | `DefineEditorPresetOptions` | `type` | Options accepted by `defineEditorPreset` |
@@ -153,6 +211,8 @@ Import Lexical only through `@payloadcms/richtext-lexical/lexical/*` in your own
 | `features` | `EditorFeatureConfig` | Required if `preset` omitted | Managed feature toggles (`true`/`false`) or option objects |
 | `admin` | `LexicalEditorProps["admin"]` | `undefined` | Passed to `lexicalEditor({ admin })` |
 | `extendFeatures` | `readonly NativeEditorFeature[]` | `[]` | Native Lexical features appended after managed features |
+| `translations` | `LexicalRichTextAdapter["i18n"]` | `undefined` | Your own words for the editor; the same value in every editor of a config |
+| `lexical` | `LexicalEditorProps["lexical"]` | `undefined` | Namespace and theme of Lexical; replaces the configuration of Payload |
 
 ## Runtime and compatibility
 
@@ -169,8 +229,25 @@ Import Lexical only through `@payloadcms/richtext-lexical/lexical/*` in your own
 > [!WARNING]
 > `allowedCollections` of `upload` and `relationship` is a server rule, not only a filter in the Admin. Payload refuses a save that holds a node of another collection, and does not populate such a node. When you narrow the list, a document that already has a node of a removed collection fails on its next save, so move or remove these nodes first. For `link` the list only limits the choice in the Admin.
 
+> [!WARNING]
+> `translations` is one setting for all editors of a config, not for one editor. When one editor leaves it out, it can bring the words of Payload back for all of them.
+
+> [!NOTE]
+> A key `preset` with the value `undefined` throws `PAYLOAD_EDITOR_DEFINITION_REQUIRED`, also next to `features`. Leave the key out when there is no preset.
+
+> [!NOTE]
+> Presets and errors of a second installed copy of the same major version are accepted. A preset of another major version is refused, so update every package that defines presets together.
+
 > [!NOTE]
 > Relational preset features (`link`, `upload`, `relationship`) default to `maxDepth: 1`. Block-level code highlighting is not a managed feature; use `inlineCode` for inline code or add a native Payload Block via `extendFeatures`.
+
+## Migration
+
+### From 2.x to 3.0
+
+- `createEditor({ preset: undefined })` and `createEditor({ features: undefined })` throw `PAYLOAD_EDITOR_DEFINITION_REQUIRED`. Before, they gave an editor without features.
+- Replace a wrapper that adds `i18n` to the resolved adapter with `translations`.
+- Update every package that defines presets together.
 
 ## Related packages
 

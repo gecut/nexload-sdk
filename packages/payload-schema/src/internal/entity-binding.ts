@@ -1,8 +1,7 @@
 import type { FieldSeed } from "./field-definition.js";
 
 import { PayloadSchemaError } from "../core/errors.js";
-
-export const entityBindingSymbol: unique symbol = Symbol("payload-schema.entity-binding");
+import { entityBindingSymbol, otherMajorHint } from "./brands.js";
 
 export type EntityBinding = {
   readonly name: string
@@ -48,7 +47,7 @@ export function getEntityBinding (value: unknown): EntityBinding {
     throw new PayloadSchemaError(
       "INVALID_ENTITY", {
         phase: "payload-compilation",
-        message: "Expected an entity created by defineEntity().",
+        message: `Expected an entity created by defineEntity(). ${otherMajorHint}`,
         data: { receivedType: receivedTypeOf(value), },
       }
     );

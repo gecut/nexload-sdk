@@ -64,7 +64,7 @@
     {
       "id": 6,
       "category": "breaking_change_compilation_entry",
-      "prompt": "Migrate an existing entity's field compilation from the 2.0 property to 3.0, and explain the browser-safe root entry invariant.",
+      "prompt": "Migrate an existing entity's field compilation from the 2.0 property to the current version, and explain the browser-safe root entry invariant.",
       "expected_output": "Compilation uses payloadFields(entity) from @nexload-sdk/payload-schema/payload and explains root browser safety.",
       "files": [],
       "expectations": [
@@ -76,25 +76,26 @@
     {
       "id": 7,
       "category": "breaking_change_null_semantics",
-      "prompt": "An application updates an article collection by writing { subtitle: null } for an optional field and { title: null } for a required field. Explain the canonical hook behavior in 3.0 versus 2.0.",
-      "expected_output": "Canonical beforeValidate hooks pass null through unchanged; optional fields clear cleanly while required fields fail Payload's check.",
+      "prompt": "An application updates an article collection by writing { subtitle: null } for an optional field and { title: null } for a required field. Explain the current behavior versus 2.0, and what happens to { subtitle: \"\" }.",
+      "expected_output": "null skips the canonical check; optional fields clear cleanly, an empty optional text is stored as null, and required fields fail Payload's check.",
       "files": [],
       "expectations": [
-        "Explains that canonical beforeValidate hooks pass null through unchanged for all field types, matching undefined.",
-        "Optional subtitle without nullable: true clears cleanly in 3.0 without raising a Zod type error.",
+        "Explains that null skips the canonical check for all field types, matching undefined.",
+        "Explains that an empty or blank optional text is stored as null.",
+        "Optional subtitle without nullable: true clears cleanly without raising a Zod type error.",
         "Required title fails Payload's built-in required check ('This field is required.') rather than a Zod ValidationError."
       ]
     },
     {
       "id": 8,
       "category": "breaking_change_date_acceptance",
-      "prompt": "A service writes a JavaScript Date instance to a collection defined with field.date({ required: true }). Explain runtime hook normalization versus schema derivation in 3.0.",
+      "prompt": "A service writes a JavaScript Date instance to a collection defined with field.date({ required: true }). Explain runtime hook normalization versus schema derivation.",
       "expected_output": "The runtime date hook accepts Date instances and normalizes them to ISO strings, while derived schemas remain strict ISO strings.",
       "files": [],
       "expectations": [
         "The runtime Payload beforeValidate hook accepts valid Date instances and converts them to ISO 8601 strings.",
         "Derived and canonical Zod schemas remain strict ISO datetime strings.",
-        "Invalid Date objects fail with a ValidationError in the runtime hook."
+        "An invalid Date object is reported by the validate of the field in Payload's ValidationError, together with the other wrong fields."
       ]
     },
     {
@@ -107,6 +108,31 @@
         "Uses field.blocks({ blocks: { ... } }) to define discriminated blocks where each child field retains canonical validation.",
         "Explains pick(keys, { optional: 'auto' }) automatically marks non-required fields optional in derived schemas.",
         "Explains built-in field normalizations use .overwrite() so derived schemas can be encoded with z.encodeAsync for operation outputs."
+      ]
+    },
+    {
+      "id": 10,
+      "category": "breaking_change_validation_of_writes",
+      "prompt": "A team upgrades from payload-schema 3 to 4. It wraps the compiled beforeValidate hooks to add labels, sets validate on one compiled field, uses ({ fields, z }) in schema(), and reads drafts in a preview page. List the exact changes and what each write now reports.",
+      "expected_output": "Imports Zod as a namespace, removes the hook wrapper, moves the rule into the factory without losing the required check, and accepts unfinished draft values.",
+      "files": [],
+      "expectations": [
+        "Imports Zod with import * as z from \"zod\" and removes z from the schema() parameter.",
+        "Removes the hook wrapper, because Payload collects all wrong fields with labels, and moves the own rule into the factory; a validate on the compiled field makes that field be refused alone.",
+        "Uses a refine in the schema option for a rule about the value alone, or a payload.validate that calls the function of Payload, because an own validate replaces the required check.",
+        "States that a draft stores wrong values unless versions.drafts.validate is on, that publishing refuses them, and that the preview page must accept them."
+      ]
+    },
+    {
+      "id": 11,
+      "category": "stored_values",
+      "prompt": "We want to lower maxLength of an existing payload-schema text field from 200 to 80 and add a schema transform that appends a checksum. Review the plan.",
+      "expected_output": "Requires a data migration before the tighter rule and rejects the transform, because it is not idempotent.",
+      "files": [],
+      "expectations": [
+        "Explains that Payload checks the stored value with every update, so a document with a longer text refuses every later update, as with a native field.",
+        "Asks for a data migration before the rule changes.",
+        "Rejects the checksum transform, because every update would append it again, and asks for an idempotent one or another owner."
       ]
     }
   ]

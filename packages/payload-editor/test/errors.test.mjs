@@ -42,3 +42,24 @@ test("rejects unknown and malformed semantic values", () => {
     );
   }
 });
+
+test("refuses a definition whose value is undefined", () => {
+  const cases = [
+    [{ preset: undefined }, "preset"],
+    [{ preset: undefined, features: undefined }, "preset"],
+    [{ preset: undefined, features: { bold: true } }, "preset"],
+    [{ features: undefined }, "options"],
+    [{}, "options"],
+  ];
+
+  for (const [options, path] of cases) {
+    assert.throws(
+      () => createEditor(options),
+      (error) => error instanceof PayloadEditorConfigError
+        && error.code === "PAYLOAD_EDITOR_DEFINITION_REQUIRED"
+        && error.path === path,
+    );
+  }
+
+  assert.equal(typeof createEditor({ preset: "compact", features: undefined }), "function");
+});

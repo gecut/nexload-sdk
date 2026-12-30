@@ -1,6 +1,6 @@
 ---
 name: payload-schema-develop
-description: "Use for development or review of @nexload-sdk/payload-schema itself: factories, private field seeds, compilation under /payload, the beforeValidate adapter, null and Date semantics, blocks, cloning, structured errors, type inference, fixtures, packed output, browser-safe root and release impact. Consumers use payload-schema-use."
+description: "Use for development or review of @nexload-sdk/payload-schema itself: factories, private field seeds, compilation under /payload, write validation, null and Date semantics, blocks, cloning, structured errors, type inference, fixtures, packed output, browser-safe root and release impact. Consumers use payload-schema-use."
 metadata:
   package: "@nexload-sdk/payload-schema"
   audience: maintainer
@@ -47,19 +47,21 @@ Inspect only the seams affected by the request, plus package manifest and worktr
 
 - Runtime root exports remain exactly the five documented values: `defineEntity`, `field`, `defaultIdSchema`, `PayloadSchemaError`, `isPayloadSchemaError`. Root has zero runtime dependency on `payload` and bundles cleanly for the browser.
 - `@nexload-sdk/payload-schema/payload` exports `payloadFields(entity)`, which compiles fields for Node/Payload config. Rejects non-entities with `INVALID_ENTITY`.
-- Private state is symbol-backed and closure-owned; there is no WeakMap/global registry or metadata reflection.
+- Private state is symbol-backed; there is no WeakMap/global registry or metadata reflection. The symbols come from `Symbol.for` in `src/internal/brands.ts`, so a second installed copy is recognised. Raise the format version there when an older copy cannot read the object.
+- `src` imports Zod as `import * as z`, never as `{ z }`, and does not pass or export the namespace. A unit test limits the browser bundle.
 - Compilation clones arrays and plain objects by descriptor without executing getters; opaque values remain references.
-- Consumer `beforeValidate` hooks precede one canonical adapter; native `validate` remains unchanged.
-- Canonical beforeValidate adapter passes `null` through unchanged for all fields (matching `undefined`); Payload's required validator handles presence.
+- The canonical `beforeValidate` hook comes after the consumer's hooks and only normalizes. The composed `validate` reports the issues, then asks the consumer's `validate` or Payload's default. The guard, the last `beforeChange` hook, refuses what `validate` may not report.
+- A field without a canonical schema gets no hook and keeps its own `validate`.
+- `null` and `undefined` skip the canonical check; Payload's required validator handles presence. An empty optional text, textarea, slug or date becomes `null`.
 - Runtime date hook accepts valid `Date` instances and normalizes them to ISO strings; canonical and derived schemas remain strict ISO strings.
 - Built-in normalizations use `.overwrite()`, making derived schemas codec-safe for `z.encode`.
-- Group/array/blocks parent adapters validate containers and never recursively parse children; non-required composite children are optional and nullable (`child.schema.nullable().optional()`). Block child names `id`, `blockName`, and `blockType` are reserved and rejected with `INVALID_FIELD_CONFIGURATION`.
+- On a write, group/array/blocks parents check their shape and row bounds and never parse children; non-required composite children are optional and nullable (`child.schema.nullable().optional()`). Block child names `id`, `blockName`, and `blockType` are reserved and rejected with `INVALID_FIELD_CONFIGURATION`.
 - Error data is bounded and deterministic and excludes raw values, schemas, functions, config, secrets, stack, and serialized cause.
 - Payload and Zod are peer dependencies (Payload `>=3.95.0 <4.0.0`, Zod `>=4.6.0 <5.0.0`); core has no Lexical runtime dependency.
 
 ## Security and edge cases
 
-Respect fail-fast option/default/name/constraint checks and convert runtime canonical data failures to Payload `ValidationError` with `req` and dot paths. Async canonical behavior is detected only when sync parsing first encounters a Promise. Treat caller option objects as mutable input references until compilation; do not claim definition-time snapshot immutability.
+Respect fail-fast option/default/name/constraint checks. A canonical data failure is a text from `validate`; only the guard and a wrong group value throw a Payload `ValidationError` of their own, with `req`, label and dot path. The guard must not ask a condition itself: a hook of another field can have changed its input. Async canonical behavior is detected only when sync parsing first encounters a Promise. Treat caller option objects as mutable input references until compilation; do not claim definition-time snapshot immutability.
 
 ## Verification
 

@@ -5,7 +5,9 @@ import { isPayloadSchemaError, PayloadSchemaError } from "../core/errors.js";
 import { errorName } from "../internal/canonical-parse.js";
 import { cloneConfig } from "../internal/clone.js";
 import { dataFieldTypes } from "../internal/data-field-types.js";
+import { canonicalGuard } from "./canonical-guard.js";
 import { appendCanonicalHook, canonicalHook } from "./canonical-hook.js";
+import { canonicalValidate } from "./canonical-validate.js";
 
 export function compileField (
   seed: FieldSeed,
@@ -20,7 +22,9 @@ export function compileField (
     const compiled = Object.create(Object.prototype) as Record<string, unknown>;
     const extraDescriptors = Object.getOwnPropertyDescriptors(extras);
     const hooksDescriptor = extraDescriptors.hooks;
+    const ownValidateDescriptor = extraDescriptors.validate;
     delete extraDescriptors.hooks;
+    if (seed.runtimeSchema) delete extraDescriptors.validate;
     Object.defineProperties(
       compiled, extraDescriptors
     );
@@ -60,23 +64,33 @@ export function compileField (
       });
     }
     if (seed.runtimeSchema) {
-      const hook = canonicalHook(
-        seed, entity, fieldPath
+      const withCanonicalHooks = (hooks: unknown): Record<string, unknown> => appendCanonicalHook(
+        appendCanonicalHook(
+          hooks, "beforeValidate", canonicalHook(
+            seed, entity, fieldPath
+          )
+        ), "beforeChange", canonicalGuard(
+          seed, entity, fieldPath
+        )
       );
 
+      Object.defineProperty(
+        compiled, "validate", {
+          configurable: true,
+          enumerable: true,
+          value: canonicalValidate(
+            seed, entity, fieldPath, ownValidateDescriptor
+          ),
+          writable: true,
+        }
+      );
       if (hooksDescriptor && !("value" in hooksDescriptor)) {
         Object.defineProperty(
           compiled, "hooks", {
             ...hooksDescriptor,
-            get: hooksDescriptor.get
-              ? function (this: unknown) {
-                return appendCanonicalHook(
-                  hooksDescriptor.get?.call(this), hook
-                );
-              }
-              : () => appendCanonicalHook(
-                undefined, hook
-              ),
+            get (this: unknown) {
+              return withCanonicalHooks(hooksDescriptor.get?.call(this));
+            },
           }
         );
       } else {
@@ -84,9 +98,7 @@ export function compileField (
           compiled, "hooks", {
             configurable: true,
             enumerable: true,
-            value: appendCanonicalHook(
-              hooksDescriptor && "value" in hooksDescriptor ? hooksDescriptor.value : undefined, hook
-            ),
+            value: withCanonicalHooks(hooksDescriptor?.value),
             writable: true,
           }
         );

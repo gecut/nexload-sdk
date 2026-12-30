@@ -1,6 +1,6 @@
 ---
 title: "Production Guides & Recipes"
-description: "Exhaustive field modeling catalog, static vs dynamic defaults, polymorphic relationships, advanced schema derivation, collection layout integration, troubleshooting, and 3.0 migration."
+description: "Exhaustive field modeling catalog, static vs dynamic defaults, polymorphic relationships, advanced schema derivation, collection layout integration, write validation, troubleshooting, and the 4.0 and 3.0 migrations."
 sidebar:
   label: "Production Guides & Recipes"
   order: 2
@@ -14,7 +14,7 @@ topic: guides
 
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 export const catalogEntity = defineEntity({
   name: "CatalogItem",
@@ -56,12 +56,12 @@ export const catalogEntity = defineEntity({
       required: true,
     }),
 
-    // 6. Boolean: Checkbox field with boolean casting
+    // 6. Boolean: Checkbox field
     isActive: field.boolean({
       defaultValue: true,
     }),
 
-    // 7. Date: Timezone-aware ISO datetime string with min/max bounds (hook accepts JS Date)
+    // 7. Date: ISO datetime with seconds and timezone, with min/max bounds (hook accepts JS Date)
     publishedAt: field.date({
       minimum: "2024-01-01T00:00:00.000Z",
       nullable: true,
@@ -173,7 +173,7 @@ field.date({
 
 ## Advanced Schema Derivation Patterns
 
-Use `entity.schema()` to generate input schemas for mutations, projections, and forms:
+Use `entity.schema()` to generate input schemas for mutations, projections, and forms. The factory receives `fields` and `pick`; import Zod yourself with `import * as z from "zod"`. In browser code, also in the application, one `import { z } from "zod"` keeps all of Zod in the bundle, with the messages of every language: about 98 KB with gzip in place of 34 KB (esbuild, minified, Zod 4.6.7).
 
 ### 1. Picking Fields with Strictness and `optional: "auto"`
 
@@ -188,11 +188,12 @@ export const createItemSchema = catalogEntity.schema(({ pick }) =>
 
 - With `{ optional: "auto" }`, any field whose definition does not have `required: true` becomes `.optional()`.
 - An explicit `required` array (e.g. `required: ["stock"]`) takes precedence and forces listed keys to be required.
+- `minRows` and `maxRows` are part of the derived schema. A field without `required: true` accepts an empty list whatever `minRows` is, as in Payload. With `required: true` and no `minRows`, Payload asks for one row, but the derived schema accepts `[]`: set `minRows: 1` as well.
 
 ### 2. Custom Field Transformations
 
 ```ts
-export const catalogCardSchema = catalogEntity.schema(({ fields, z }) =>
+export const catalogCardSchema = catalogEntity.schema(({ fields }) =>
   z.object({
     title: fields.title,
     slug: fields.slug,
@@ -205,7 +206,7 @@ export const catalogCardSchema = catalogEntity.schema(({ fields, z }) =>
 ### 3. Cross-Field Refinements
 
 ```ts
-export const inventoryUpdateSchema = catalogEntity.schema(({ fields, z }) =>
+export const inventoryUpdateSchema = catalogEntity.schema(({ fields }) =>
   z
     .object({
       stock: fields.stock,
@@ -288,9 +289,18 @@ await payload.create({
 
 ### Null Semantics
 
-Payload CMS represents empty or cleared fields as `null`. Canonical `beforeValidate` hooks pass `null` through unchanged for all field kinds (including nested children in groups, arrays, and blocks), matching `undefined` semantics:
+Payload CMS represents empty or cleared fields as `null`. `null` and `undefined` skip the canonical check for all field kinds, also in groups, arrays, and blocks:
 - Clearing optional fields with `null` succeeds without raising Zod type errors.
-- Required fields without a value fail Payload's built-in validation ("This field is required."), reporting the exact path and field label.
+- An optional text, textarea, slug or date that arrives empty or blank (`""`, `"  "`, or `"---"` for a slug) is stored as `null`. So an emptied field passes its pattern and its length, and two emptied `unique` fields do not collide.
+- Required fields without a value fail Payload's built-in validation ("This field is required."), reporting the exact path and field label. A `payload.validate` of your own replaces this check: see [Your Own Rule](#your-own-rule).
+
+Rows that hold `""` from version 3 keep it until the next write of the document. The derived schema stays strict: it takes `""` for text only where no rule forbids it.
+
+### Text Length and Dates
+
+`minLength` and `maxLength` count UTF-16 units, as Payload does, so `"👍"` counts 2. `z.toJSONSchema()` keeps the bounds, but JSON Schema counts code points, so a client that checks with it can differ for emoji.
+
+A datetime needs seconds and a timezone: `2026-01-01T10:00:00Z` or `2026-01-01T13:30:00+03:30`. It is stored in UTC. A value without seconds, such as `2026-01-01T10:00Z`, is refused.
 
 ### Date Objects
 
@@ -302,9 +312,118 @@ Built-in field normalizations (`trim`, `lowercase`, `uppercase`, `slug`, `date`)
 
 ---
 
+## Validation of Writes
+
+### Errors Are Reported Together
+
+Each compiled field with a canonical schema has a `validate`, which reports a wrong value as the text of the field. Payload collects all wrong fields, adds their labels, translates its own sentence and answers with one `ValidationError` (400). The Admin shows each text at its field.
+
+```ts
+import { ValidationError } from "payload";
+
+try {
+  await payload.create({ collection: "catalog", data });
+} catch (error) {
+  if (error instanceof ValidationError) {
+    error.data.errors;
+    // [{ path: "title", label: "Title", message: "…" }, { path: "variants.0.sku", label: "Variants 1 > Sku", message: "…" }]
+  }
+}
+```
+
+There is one entry for each field. Its message holds the first three issues, each with its path inside the value, such as `root.children: …` for a rich text.
+
+### Language of the Messages
+
+Zod writes the canonical messages in the language of its global configuration. Set it once, where the Payload config starts:
+
+```ts
+import * as z from "zod";
+import { fa } from "zod/locales";
+
+z.config(fa());
+```
+
+This setting holds for the whole process, not for one request.
+
+It does not change the fixed English messages of `field.date()`: `Date is before minimum`, `Date is after maximum` and, for an invalid `Date` object from server code, `Invalid date`. For a bound in your own words, leave out `minimum` or `maximum` and write the rule in `schema`:
+
+```ts
+const from = "2026-01-01T00:00:00.000Z"; // the value is UTC in this form when the rule runs
+
+const startsAt = field.date({
+  schema: (date) => date.refine((value) => value >= from, "تاریخ باید از ۲۰۲۶ به بعد باشد"),
+});
+```
+
+### Your Own Rule
+
+Give your rule to the factory. Its text is reported with the other fields. There are two places:
+
+**`schema`, for a rule about the value alone.** The rule gets the normalized value, is part of the derived schemas too, and Payload keeps its own checks:
+
+```ts
+const code = field.text({
+  required: true,
+  trim: true,
+  pattern: /^\d{10}$/u,
+  schema: (text) => text.refine((value) => value !== "0000000000", "Choose another code."),
+});
+```
+
+**`payload.validate`, for a rule that needs the request, or for a field without a `schema` option** (`select`, `relationship`, `upload`, `group`, `array`, `blocks`). It gets the normalized value when the canonical check passes, and also `null` or `undefined` when there is no value.
+
+:::caution
+As in Payload, a `validate` of your own replaces the one of Payload. The canonical rule still holds, but Payload no longer asks:
+
+- whether a `required` field has a value: a missing one is stored without an error;
+- whether a value fits the `filterOptions` of a `select`, `relationship`, `upload` or `blocks` field;
+- the check of the editor of a rich text.
+:::
+
+Call the function of Payload for the rest. `payload/shared` exports one for each field type:
+
+```ts
+import type { TextFieldSingleValidation } from "payload";
+import { text } from "payload/shared";
+
+const isFreeCode: TextFieldSingleValidation = (value, options) =>
+  value === "0000000000" ? "Choose another code." : text(value, options);
+
+const code = field.text({ required: true, trim: true, payload: { validate: isFreeCode } });
+```
+
+A `validate` that you set on the compiled field instead does not switch the canonical rule off. The field is then refused alone, with the text of Zod, also when your function calls the compiled one.
+
+### Fields That Are Refused Alone
+
+These errors do not come together with the others, and their label is the one of the field alone (`Sku`, not `Variants 1 > Sku`):
+
+- a field with an `admin.condition` on itself or on a container around it, whether the condition shows the field or hides it;
+- a field in a block of a rich text;
+- a compiled field with a replaced `validate`;
+- a `group` value that is not an object.
+
+### Drafts and the Trash
+
+- A draft is stored with wrong values, as with native fields, and publishing refuses them. With `versions: { drafts: { validate: true } }` a draft is checked too. Code that reads drafts must accept unfinished values.
+- In a draft, a value that the column cannot hold is not refused at its path. A date that is no date fails in the database adapter without a 400, but Postgres stores a word that it knows, such as `tomorrow`, as that date. An unknown `select` value fails the same way on Postgres, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path.
+- A stored wrong value in a field that is refused alone does not block a write that leaves a draft behind, also with `drafts.validate`. Publishing refuses it.
+- A document with a stored value that breaks a rule can go to the trash and back.
+
+### Stored Values and Tighter Rules
+
+Payload sends the stored value of a field through the hooks and through `validate` when an update does not touch the field. Two rules follow:
+
+- **A transform must be idempotent.** `h(h(x))` must equal `h(x)`, and the schema must accept `h(x)`. The same holds for a `beforeChange` hook of your own: `validate` sees its result.
+- **A tighter rule needs a data migration.** A stored value that breaks it refuses every later update of the document, as with a native field. Correct the data first.
+
+---
+
 ## Known Limitations
 
-- **No inline Admin validation:** Validation is enforced via `beforeValidate` hooks. The package does not generate inline Admin `validate` functions.
+- **Hooks can see a wrong value:** `beforeValidate` and `beforeChange` hooks run before Payload reports the errors, as with native fields. Do not rely on a checked value there.
+- **No shared blocks in `field.blocks()`:** `payload.blockReferences` is reserved. Use `field.native({ payload: { type: "blocks", blockReferences: ["hero"], blocks: [] } })`.
 - **Custom `options.schema` transforms are not codec-safe:** Custom transformations passed to `options.schema(...)` cannot be inverted by `z.encode`. Use `.refine()` or `.overwrite()` if schemas are used in operation responses.
 - **Strict pick default:** Calling `pick(keys)` without `{ optional: ... }` makes every key strictly required. Use `{ optional: "auto" }` to inherit field-level optionality.
 
@@ -331,16 +450,19 @@ import { payloadFields } from "@nexload-sdk/payload-schema/payload";
 // @ts-expect-error - intentional misuse with non-entity
 payloadFields({ name: "NotAnEntity" });
 ```
+An entity of another major version of this package gives the same error. An entity, field or error of a second installed copy of the same major version is accepted.
 
 ### 3. `ASYNC_CANONICAL_SCHEMA_UNSUPPORTED`
-Payload's field validation hooks run synchronously. Canonical parsing raises `ASYNC_CANONICAL_SCHEMA_UNSUPPORTED` when a schema is async (e.g., contains `.refine(async ...)` or `.transform(async ...)`): at `defineEntity` time only when validating a static `defaultValue`, otherwise when the Payload hook parses a value during writes. Move async checks into custom Payload collection hooks or derived API schemas.
+Canonical schemas are parsed synchronously. Parsing raises `ASYNC_CANONICAL_SCHEMA_UNSUPPORTED` when a schema is async (e.g., contains `.refine(async ...)` or `.transform(async ...)`): at `defineEntity` time only when validating a static `defaultValue`, otherwise when a write parses a value. Move async checks into custom Payload collection hooks or derived API schemas.
 
 ### 4. Safe Introspection with `inspect()`
 Inspect the runtime structure and field configurations safely without exposing internal state:
 ```ts
 const inspection = catalogEntity.inspect();
 console.log(inspection.name); // "CatalogItem"
-console.log(inspection.fields.price.currency); // "USD"
+console.log(inspection.fields.price?.currency); // "USD"
+console.log(inspection.fields.variants?.nested?.sku?.kind); // "text"
+console.log(inspection.fields.layout?.blocks?.hero?.headline?.kind); // "text"
 ```
 
 ### 5. Error Handling Helper
@@ -356,6 +478,69 @@ try {
   }
 }
 ```
+
+---
+
+## Migrating to 4.0
+
+No column and no index changes, and no deploy order is needed. The [changelog](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/CHANGELOG.md) has every change.
+
+### 1. Import Zod Yourself
+
+`schema()` no longer passes `z`.
+
+**Before (3.x):**
+```ts
+export const cardSchema = productEntity.schema(({ fields, z }) =>
+  z.object({ title: fields.title }),
+);
+```
+
+**After (4.0):**
+```ts
+import * as z from "zod";
+
+export const cardSchema = productEntity.schema(({ fields }) =>
+  z.object({ title: fields.title }),
+);
+```
+
+1. Find the uses: `rg -nU "\.schema\(\s*\(\{[^}]*\bz\b" --type ts`.
+2. Remove `z`, or `z: name`, from the parameter.
+3. Add `import * as z from "zod"` when the file has no value import of Zod. With `z: name`, also rename `name` to `z` in the factory.
+4. Change `import { z } from "zod"` to the namespace form in every file that a browser bundle reaches.
+5. Run the type check. It reports a `z` that is left.
+
+### 2. Errors Come From `validate`
+
+**Before (3.x):** a hook threw at the first wrong field, without a label, so projects wrapped the hooks.
+```ts
+const fields = payloadFields(orderEntity).all().map(addLabelToHookErrors);
+```
+
+**After (4.0):** Payload reports all fields with labels. Remove the wrapper. A translation moves to `z.config()`, except for the [bounds of a date](#language-of-the-messages). Move a `validate` that you set on a compiled field into the factory: into `schema` for a rule about the value alone, else into `payload.validate`, which still [replaces Payload's own checks](#your-own-rule), `required` included.
+```ts
+const fields = payloadFields(orderEntity).all();
+```
+
+### 3. Other Changes
+
+| | Before (3.x) | After (4.0) |
+| --- | --- | --- |
+| Drafts | a wrong value is refused | stored, unless `drafts.validate` is on; publishing refuses it |
+| Trash | a stored wrong value blocks it | allowed |
+| A `beforeChange` hook that gives another shape than the schema accepts | stored | refused |
+| An optional text, textarea, slug or date that somebody empties | `""`, or refused by a rule | `null`; old rows keep `""` until the next write |
+| Slug `"---"` | parses to `""` | refused; a static default of `""` fails in `defineEntity` |
+| `minRows`, `maxRows` | not in a derived schema | in it; a static default outside the bounds fails in `defineEntity` |
+| Optional `array` or `blocks` with `minRows` and no rows | refused | accepted; set `required: true` to refuse it |
+| Text length | code points | UTF-16 units |
+| A datetime without seconds, such as `2026-01-01T10:00Z` | accepted with Zod 4.4 and earlier | refused; send `2026-01-01T10:00:00Z`, also as `minimum`, `maximum` or `defaultValue`. An `<input type="datetime-local">` leaves the seconds out |
+| Class of the schema of a text with a rule | `ZodPipe` | `ZodString` |
+| Fields of an entity with `relationshipIdSchema`, used in an entity without it | its relationships accept every string or number | they keep the ID schema of the first entity |
+| Nested relationship with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
+| `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |
+| Entities of another major version | – | refused; update every package that defines or compiles entities together |
 
 ---
 
@@ -496,7 +681,7 @@ In 2.0, text transformations like `trim: true` and `lowercase: true` used unidir
 **Before (2.0):**
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 const productEntity = defineEntity({
   name: "Product",
@@ -513,7 +698,7 @@ z.encode(productSchema, "  widget  ");
 **After (3.0):**
 ```ts
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
-import { z } from "zod";
+import * as z from "zod";
 
 const productEntity = defineEntity({
   name: "Product",

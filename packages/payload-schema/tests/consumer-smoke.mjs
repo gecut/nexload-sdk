@@ -38,6 +38,7 @@ try {
   await writeFile(path.join(directory, "package.json"), `${JSON.stringify(packageJSON, null, 2)}\n`);
   await writeFile(path.join(directory, "tsconfig.json"), JSON.stringify({
     compilerOptions: {
+      declaration: true,
       module: "NodeNext",
       moduleResolution: "NodeNext",
       noEmit: true,
@@ -45,7 +46,7 @@ try {
       strict: true,
       target: "ES2022",
     },
-    include: ["smoke.ts"],
+    include: ["smoke.ts", "shared.ts"],
   }, null, 2));
   const program = `
 import { defineEntity, field } from "@nexload-sdk/payload-schema";
@@ -66,6 +67,31 @@ if (schema.parse(value).title !== "ready") throw new Error("schema parse failed"
 if (payloadFields(entity).all().length !== 2) throw new Error("Payload compilation failed");
 `;
   await writeFile(path.join(directory, "smoke.ts"), program);
+  // With "declaration", tsc also checks that the type of each export can be written with public names of the package.
+  await writeFile(path.join(directory, "shared.ts"), `
+import { defineEntity, field } from "@nexload-sdk/payload-schema";
+import * as z from "zod";
+
+export const owner = field.relationship({ relationTo: "users", required: true });
+export const photos = field.upload({ relationTo: "media", hasMany: true });
+export const group = field.group({ fields: { owner } });
+export const rows = field.array({ fields: { owner } });
+export const layout = field.blocks({ blocks: { hero: { fields: { owner } } } });
+export const others = {
+  body: field.richText({ schema: z.object({ root: z.unknown() }) }),
+  date: field.date(),
+  flag: field.boolean(),
+  price: field.money({ currency: "EUR" }),
+  raw: field.native({ payload: { type: "json" } }),
+  status: field.select({ values: ["draft", "live"] }),
+  title: field.text(),
+};
+
+const fields = { owner, photos, group, rows, layout, ...others };
+export const entity = defineEntity({ name: "Shared", fields });
+export const uuidEntity = defineEntity({ name: "SharedUuid", relationshipIdSchema: z.uuid(), fields });
+export const picked = uuidEntity.schema(({ pick }) => pick(["owner", "group", "rows", "layout"], { optional: "auto" }));
+`);
   await writeFile(path.join(directory, "smoke.mjs"), `${program
     .replace('import { z } from "zod";\n', "")
     .replace(/ as const/gu, "")

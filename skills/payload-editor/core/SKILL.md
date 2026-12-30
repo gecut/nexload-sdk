@@ -14,7 +14,7 @@ Configure Payload Lexical editors through the package's explicit semantic interf
 
 ## Trigger boundary
 
-- Use for `createEditor`, `defineEditorPreset`, feature states, validation/errors, package compatibility, and release checks.
+- Use for `createEditor`, `defineEditorPreset`, feature states, `translations`, `lexical`, validation/errors, package compatibility, and release checks.
 - Use `payload-editor-presets` for membership/default changes and `payload-editor-extensions` for native providers.
 - Do not use for rich-text fields, frontend serialization, project Blocks schemas, AI, or themes.
 
@@ -44,10 +44,13 @@ Inspect `package.json`, `src/index.ts`, public types/errors, `create-editor.ts`,
 
 ## Invariants
 
-- No implicit default, `defaultFeatures`, or `rootFeatures` inheritance.
+- No implicit default, `defaultFeatures`, or `rootFeatures` inheritance. A `preset` key with the value `undefined` throws.
+- Every editor of one config gets the same `translations`; an editor without them brings the words of Payload back.
+- `lexical` replaces the namespace and theme of Payload as a whole.
+- Presets and errors carry a `Symbol.for` brand, so those of a second installed copy are accepted and those of another major version are not.
 - Feature object merge is shallow; nested arrays replace.
 - `false` disables and `true` resets adapter options.
-- Errors are synchronous, coded, and path-aware.
+- Errors are synchronous, coded, and path-aware; recognise them with `isPayloadEditorConfigError`.
 - Root is ESM-only, server-safe, and has no custom client JavaScript.
 - Registry, adapters, merge helpers, and canonical order remain private.
 

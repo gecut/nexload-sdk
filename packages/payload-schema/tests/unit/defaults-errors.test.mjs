@@ -75,3 +75,20 @@ test("payload.defaultValue is reserved and errors do not serialize causes or sta
   });
   assert.equal(JSON.stringify(error).includes("secret"), false);
 });
+
+test("a wrong definition fails at once with its code", () => {
+  const title = field.text();
+  const entity = defineEntity({ name: "Valid", fields: { title } });
+
+  for (const [code, define] of [
+    ["INVALID_ENTITY_NAME", () => defineEntity({ name: " ", fields: { title } })],
+    ["INVALID_FIELD_CONFIGURATION", () => defineEntity({ name: "Default", fields: { title: field.text({ dynamicDefaultValue: "x" }) } })],
+    ["INVALID_FIELD_CONFIGURATION", () => field.money({ currency: " " })],
+    ["INVALID_FIELD_CONFIGURATION", () => field.date({ minimum: "2026-01-01" })],
+    ["INVALID_FIELD_CONFIGURATION", () => field.date({ maximum: "2026-01-01T10:00Z" })],
+    ["INVALID_SCHEMA_FACTORY_RESULT", () => entity.schema(() => null)],
+    ["INVALID_SCHEMA_FACTORY_RESULT", () => entity.schema(() => ({}))],
+  ]) {
+    assert.throws(define, (error) => isPayloadSchemaError(error, code), code);
+  }
+});

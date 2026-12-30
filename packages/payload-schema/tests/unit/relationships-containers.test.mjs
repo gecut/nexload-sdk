@@ -3,7 +3,10 @@ import test from "node:test";
 
 import { defaultIdSchema, defineEntity, field, isPayloadSchemaError } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
+import { ValidationError } from "payload";
 import { z } from "zod";
+
+import { compiled, writeDocument } from "../fixtures/write.mjs";
 
 test("default IDs and mono/poly relationship and upload shapes are canonical", () => {
   assert.equal(defaultIdSchema.parse("id"), "id");
@@ -121,4 +124,176 @@ test("deep schema blocking paths are absolute and not duplicated", () => {
     (error) => isPayloadSchemaError(error, "SCHEMA_UNAVAILABLE")
       && error.data.blockingFieldPath === "content.section.raw",
   );
+});
+
+const childFields = { title: field.text({ required: true }) };
+const boundedContainers = {
+  array: {
+    create: (options) => field.array({ ...options, fields: childFields }),
+    row: { title: "x" },
+  },
+  blocks: {
+    create: (options) => field.blocks({ ...options, blocks: { hero: { fields: childFields } } }),
+    row: { blockType: "hero", title: "x" },
+  },
+};
+const rowsOf = (row, count) => Array.from({ length: count }, () => ({ ...row }));
+const codesOf = (schema, value) => schema.safeParse(value).error?.issues.map(({ code }) => code) ?? [];
+
+/** The three ways to reach the schema of a field: the definition, the entity and `pick()`. */
+function schemasOf(definition) {
+  const entity = defineEntity({ name: "Bounded", fields: { rows: definition } });
+
+  return [
+    definition.schema,
+    entity.fields.rows.schema,
+    entity.schema(({ pick }) => pick(["rows"])).shape.rows,
+  ];
+}
+
+for (const [kind, { create, row }] of Object.entries(boundedContainers)) {
+  test(`${kind} row bounds hold in every derived schema`, () => {
+    for (const required of [false, true]) {
+      for (const schema of schemasOf(create({ minRows: 2, maxRows: 3, required }))) {
+        assert.deepEqual(codesOf(schema, rowsOf(row, 1)), ["too_small"]);
+        assert.deepEqual(codesOf(schema, rowsOf(row, 2)), []);
+        assert.deepEqual(codesOf(schema, rowsOf(row, 3)), []);
+        assert.deepEqual(codesOf(schema, rowsOf(row, 4)), ["too_big"]);
+        assert.deepEqual(codesOf(schema, []), required ? ["too_small"] : []);
+        assert.ok(schema.element);
+      }
+    }
+  });
+
+  test(`a wrong ${kind} row does not hide a wrong number of rows`, () => {
+    for (const schema of schemasOf(create({ minRows: 2 }))) {
+      const codes = codesOf(schema, [{ ...row, title: 1 }]);
+
+      assert.ok(codes.includes("invalid_type"));
+      assert.ok(codes.includes("too_small"));
+    }
+  });
+
+  test(`nullable ${kind} rows keep the bounds`, () => {
+    for (const schema of schemasOf(create({ minRows: 2, nullable: true, required: true }))) {
+      assert.equal(schema.parse(null), null);
+      assert.deepEqual(codesOf(schema, rowsOf(row, 1)), ["too_small"]);
+    }
+  });
+
+  test(`a write applies the ${kind} row bounds of the derived schema`, async () => {
+    const write = (required, count) => writeDocument({
+      fields: compiled({ rows: create({ minRows: 2, maxRows: 3, required }) }),
+      data: { rows: rowsOf(row, count) },
+    });
+
+    for (const required of [false, true]) {
+      await assert.rejects(write(required, 1), ValidationError);
+      await assert.rejects(write(required, 4), ValidationError);
+      assert.equal((await write(required, 2)).rows.length, 2);
+    }
+    assert.deepEqual((await write(false, 0)).rows, []);
+    await assert.rejects(write(true, 0), ValidationError);
+  });
+
+  test(`a default outside the ${kind} row bounds is refused at definition`, () => {
+    const define = (options) => defineEntity({ name: "Defaults", fields: { rows: create({ minRows: 2, ...options }) } });
+    const isInvalidDefault = (error) => isPayloadSchemaError(error, "INVALID_DEFAULT_VALUE");
+
+    assert.throws(() => define({ required: true, defaultValue: [] }), isInvalidDefault);
+    assert.throws(() => define({ defaultValue: rowsOf(row, 1) }), isInvalidDefault);
+    assert.doesNotThrow(() => define({ defaultValue: [] }));
+  });
+}
+
+const relationshipHolders = {
+  owner: (owner) => owner,
+  group: (owner) => field.group({ fields: { owner } }),
+  array: (owner) => field.array({ fields: { owner } }),
+  layout: (owner) => field.blocks({ blocks: { hero: { fields: { owner } } } }),
+};
+const relationshipValues = {
+  owner: (id) => id,
+  group: (owner) => ({ owner }),
+  array: (owner) => [{ owner }],
+  layout: (owner) => [{ blockType: "hero", owner }],
+};
+const holdersOf = (create) => Object.fromEntries(
+  Object.entries(relationshipHolders).map(([name, hold]) => [name, hold(create())]),
+);
+
+test("an entity without its own relationship ID schema keeps the schemas of its fields", () => {
+  const definitions = holdersOf(() => field.relationship({ relationTo: "users" }));
+  const entity = defineEntity({ name: "Reused", fields: definitions });
+
+  for (const [name, definition] of Object.entries(definitions)) {
+    assert.equal(entity.fields[name].schema, definition.schema, name);
+  }
+});
+
+test("relationshipIdSchema rebuilds only the schemas that hold a relationship it applies to", () => {
+  const definitions = {
+    ...holdersOf(() => field.relationship({ relationTo: "users", idSchema: z.number().int() })),
+    plain: field.array({ minRows: 1, fields: { title: field.text() } }),
+  };
+  const entity = defineEntity({ name: "Rebuilt", relationshipIdSchema: z.uuid(), fields: definitions });
+
+  for (const [name, definition] of Object.entries(definitions)) {
+    assert.equal(entity.fields[name].schema, definition.schema, name);
+  }
+});
+
+test("relationshipIdSchema reaches relationships in groups, arrays and blocks", async () => {
+  const id = "550e8400-e29b-41d4-a716-446655440000";
+  const definitions = holdersOf(() => field.relationship({ relationTo: "users" }));
+  const entity = defineEntity({ name: "Nested", relationshipIdSchema: z.uuid(), fields: definitions });
+
+  for (const [name, valueOf] of Object.entries(relationshipValues)) {
+    assert.equal(entity.fields[name].schema.safeParse(valueOf(1)).success, false, name);
+    assert.equal(entity.fields[name].schema.safeParse(valueOf(id)).success, true, name);
+    assert.equal(definitions[name].schema.safeParse(valueOf(1)).success, true, name);
+  }
+
+  const hookOf = (compiledField) => compiledField.hooks.beforeValidate.at(-1);
+  const payload = payloadFields(entity);
+  const nested = [
+    payload.field("owner"),
+    payload.field("group").fields[0],
+    payload.field("array").fields[0],
+    payload.field("layout").blocks[0].fields[0],
+  ];
+
+  for (const compiledField of nested) {
+    assert.equal(await hookOf(compiledField)({ value: id, path: ["owner"], req: {} }), id);
+  }
+
+  await assert.rejects(
+    writeDocument({
+      fields: payload.all(),
+      data: Object.fromEntries(Object.entries(relationshipValues).map(([name, valueOf]) => [name, valueOf("one")])),
+    }),
+    (error) => {
+      assert.ok(error instanceof ValidationError);
+      assert.deepEqual(
+        error.data.errors.map(({ message, path }) => [path, message]).sort(),
+        ["array.0.owner", "group.owner", "layout.0.owner", "owner"].map((path) => [path, "Invalid UUID"]),
+      );
+      return true;
+    },
+  );
+});
+
+test("the fields of an entity take the ID schema of the next entity that has one", () => {
+  const id = "550e8400-e29b-41d4-a716-446655440000";
+  const definitions = holdersOf(() => field.relationship({ relationTo: "users" }));
+  const { fields } = defineEntity({ name: "First", relationshipIdSchema: z.uuid(), fields: definitions });
+  const inheriting = defineEntity({ name: "Inheriting", fields });
+  const replacing = defineEntity({ name: "Replacing", relationshipIdSchema: z.number(), fields });
+
+  for (const [name, valueOf] of Object.entries(relationshipValues)) {
+    assert.equal(inheriting.fields[name].schema.safeParse(valueOf(id)).success, true, name);
+    assert.equal(inheriting.fields[name].schema.safeParse(valueOf(1)).success, false, name);
+    assert.equal(replacing.fields[name].schema.safeParse(valueOf(id)).success, false, name);
+    assert.equal(replacing.fields[name].schema.safeParse(valueOf(1)).success, true, name);
+  }
 });

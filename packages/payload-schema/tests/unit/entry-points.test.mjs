@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import { defineEntity, field, isPayloadSchemaError } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
@@ -33,6 +34,39 @@ test("root bundles for the browser", async () => {
   assert.deepEqual(result.errors, []);
   const output = result.outputFiles.map(({ text }) => text).join("\n");
   assert.equal(output.includes("ValidationError"), false);
+});
+
+test("the browser bundle leaves out the parts of Zod that nobody uses", async () => {
+  const result = await esbuild.build({
+    entryPoints: [path.join(packageDirectory, "dist/index.js")],
+    platform: "browser",
+    format: "esm",
+    bundle: true,
+    minify: true,
+    metafile: true,
+    write: false,
+    logLevel: "silent",
+  });
+
+  const [bundle] = result.outputFiles;
+  const [output] = Object.values(result.metafile.outputs);
+  const localeBytes = Object.entries(output.inputs)
+    .filter(([input]) => input.includes("/locales/"))
+    .reduce((total, [, { bytesInOutput }]) => total + bytesInOutput, 0);
+  const gzipBytes = gzipSync(bundle.contents, { level: 9 }).length;
+
+  assert.ok(localeBytes <= 4_096, `${localeBytes} bytes of locales`);
+  assert.ok(gzipBytes <= 40_000, `${gzipBytes} bytes gzip`);
+});
+
+test("the schema context holds only fields and pick", () => {
+  let context;
+  createEntity().schema((given) => {
+    context = given;
+    return given.fields.title;
+  });
+
+  assert.deepEqual(Object.keys(context).sort(), ["fields", "pick"]);
 });
 
 test("payloadFields compiles an entity", () => {

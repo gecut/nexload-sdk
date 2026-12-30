@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 import type {
   AnyCanonicalSchema,
@@ -28,6 +28,7 @@ import {
   fieldEntries,
   type FieldSeed
 } from "../internal/field-definition.js";
+import { buildRowsSchema } from "../internal/rows-schema.js";
 
 const reservedFieldNames = new Set([
   "__v",
@@ -54,6 +55,7 @@ function reservedKeys (seed: FieldSeed): readonly string[] {
     ];
     case "blocks": return [
       ...commonReserved,
+      "blockReferences",
       "blocks",
       "maxRows",
       "minRows"
@@ -110,6 +112,24 @@ function validatePayloadExtras (
       );
     }
   }
+}
+
+type SeedEntries = ReadonlyArray<readonly [string, FieldSeed]>;
+
+/** The path of the first field without a schema. A bound container already names its own. */
+function findBlockingPath (
+  children: SeedEntries, parentPath: string
+): string | undefined {
+  const blocking = children.find(([, child]) => !child.schema);
+
+  return blocking && (blocking[1].blockingFieldPath ?? `${parentPath}.${blocking[0]}`);
+}
+
+/** Binding leaves the schema of a child alone unless `relationshipIdSchema` reaches it. */
+function keepsSchemas (
+  source: SeedEntries, bound: SeedEntries
+): boolean {
+  return bound.every(([, child], index) => child.schema === source[index]?.[1].schema);
 }
 
 function bindSeed (
@@ -170,22 +190,21 @@ function bindSeed (
   let runtimeSchema = source.runtimeSchema;
   let blockingFieldPath = source.blockingFieldPath;
 
-  if (source.relation) {
+  if (source.relation && !source.relation.idSchema && relationshipIdSchema !== defaultIdSchema) {
     const base = createRelationshipSchema(
-      source.relation.relationTo, source.relation.hasMany, source.relation.idSchema ?? relationshipIdSchema
+      source.relation.relationTo, source.relation.hasMany, relationshipIdSchema
     );
     schema = source.nullable ? base.nullable() : base;
     runtimeSchema = schema;
   }
 
-  if (source.composite && children) {
-    const blocking = children.find(([, child]) => !child.schema);
-    blockingFieldPath = blocking
-      ? blocking[1].blockingFieldPath ?? `${fieldPath}.${blocking[0]}`
-      : undefined;
-    if (blocking) {
-      schema = undefined;
-    } else {
+  if (source.composite && source.children && children) {
+    blockingFieldPath = findBlockingPath(
+      children, fieldPath
+    );
+    if (!blockingFieldPath && !keepsSchemas(
+      source.children, children
+    )) {
       const shape = Object.fromEntries(children.map(([
         name,
         child
@@ -194,7 +213,11 @@ function bindSeed (
         compositeChildSchema(child)
       ])) as Record<string, AnyCanonicalSchema>;
       const objectSchema = z.strictObject(shape);
-      schema = source.composite === "array" ? z.array(objectSchema) : objectSchema;
+      schema = source.composite === "array"
+        ? buildRowsSchema(
+          objectSchema, source
+        )
+        : objectSchema;
       if (source.nullable) schema = schema.nullable();
     }
   }
@@ -204,6 +227,7 @@ function bindSeed (
   if (source.blocks) {
     boundBlocks = [];
     let firstBlockingChild: string | undefined;
+    let keepsBlocks = true;
 
     for (const block of source.blocks) {
       const boundChildren = block.children.map(([
@@ -216,19 +240,17 @@ function bindSeed (
         )
       ] as const);
 
-      const blocking = boundChildren.find(([, child]) => !child.schema);
-      const blockingPath = blocking
-        ? (blocking[1].blockingFieldPath
-          ? (blocking[1].blockingFieldPath.startsWith(`${fieldPath}.${block.slug}.${blocking[0]}`)
-            ? blocking[1].blockingFieldPath
-            : `${fieldPath}.${block.slug}.${blocking[0]}.${blocking[1].blockingFieldPath}`)
-          : `${fieldPath}.${block.slug}.${blocking[0]}`)
-        : undefined;
+      const blockingPath = findBlockingPath(
+        boundChildren, `${fieldPath}.${block.slug}`
+      );
 
       if (blockingPath && !firstBlockingChild) {
         firstBlockingChild = blockingPath;
       }
 
+      keepsBlocks &&= keepsSchemas(
+        block.children, boundChildren
+      );
       boundBlocks.push({
         slug: block.slug,
         payloadExtras: block.payloadExtras,
@@ -238,15 +260,11 @@ function bindSeed (
     }
 
     blockingFieldPath = firstBlockingChild;
-    schema = firstBlockingChild
-      ? undefined
-      : buildBlocksSchema(
-        boundBlocks, {
-          minRows: source.minRows,
-          maxRows: source.maxRows,
-          nullable: source.nullable,
-        }
+    if (!firstBlockingChild && !keepsBlocks) {
+      schema = buildBlocksSchema(
+        boundBlocks, source
       );
+    }
   }
 
   const payloadCore = { ...source.payloadCore, };
@@ -326,9 +344,9 @@ function schemaCapableFields<TFields extends EntityFieldMap> (fields: TFields): 
 }
 
 function createInspection (
-  name: string, seeds: ReadonlyArray<readonly [string, FieldSeed]>
+  name: string, seeds: SeedEntries
 ): EntityInspection {
-  const inspectFields = (entries: ReadonlyArray<readonly [string, FieldSeed]>): EntityInspectionFieldMap => Object.fromEntries(entries.map(([
+  const inspectFields = (entries: SeedEntries): EntityInspectionFieldMap => Object.fromEntries(entries.map(([
     fieldName,
     seed
   ]) => [
@@ -343,6 +361,14 @@ function createInspection (
       ...(seed.hasMany === undefined ? {} : { hasMany: seed.hasMany, }),
       ...(seed.currency === undefined ? {} : { currency: seed.currency, }),
       ...(seed.children ? { nested: inspectFields(seed.children), } : {}),
+      ...(seed.blocks
+        ? {
+          blocks: Object.fromEntries(seed.blocks.map((block) => [
+            block.slug,
+            inspectFields(block.children)
+          ])),
+        }
+        : {}),
       ...(seed.blockingFieldPath ? { blockingFieldPath: seed.blockingFieldPath, } : {}),
     }
   ]));
@@ -441,7 +467,7 @@ EntityDefinition<TName, BindRelationshipSchemas<TFields, TRelationshipIdSchema>,
     return (pickOptions?.strict === false ? z.object(shape) : z.strictObject(shape)) as ZodObjectForPickedFields<BoundFields, TKeys, TOptional, TRequired>;
   }) as EntitySchemaContext<BoundFields>["pick"];
 
-  const context = Object.freeze({ fields: fieldSchemas, pick, z, }) as EntitySchemaContext<BoundFields>;
+  const context = Object.freeze({ fields: fieldSchemas, pick }) as EntitySchemaContext<BoundFields>;
   const entity: EntityDefinition<TName, BoundFields, TIdSchema> = {
     name: options.name,
     idSchema: (options.idSchema ?? defaultIdSchema) as TIdSchema,

@@ -13,10 +13,11 @@ import { compileField } from "./compile-field.js";
 
 /**
  * Compiles an entity created by `defineEntity()` into Payload field configs.
- * Node / Payload config only: the compiled fields carry hooks that throw Payload's `ValidationError`.
+ * Node / Payload config only: the compiled fields carry a `validate` and hooks that need Payload at run time.
  */
 export function payloadFields<TFields extends EntityFieldMap> (
-  entity: EntityDefinition<string, TFields, AnyCanonicalSchema>
+  // Without `schema`: TypeScript cannot compare its generic types with those of a second installed copy.
+  entity: Omit<EntityDefinition<string, TFields, AnyCanonicalSchema>, "schema">
 ): EntityPayloadFacade<TFields> {
   const { entries, name: entityName, } = getEntityBinding(entity);
   const getEntry = (key: PropertyKey): readonly [string, FieldSeed] => findEntityEntry(

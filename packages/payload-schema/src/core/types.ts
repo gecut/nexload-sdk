@@ -17,7 +17,9 @@ import type {
   TextField,
   UploadField
 } from "payload";
-import type { z } from "zod";
+import type * as z from "zod";
+
+import type { DefaultIdSchema } from "./default-id.js";
 
 export type PayloadDataField = Extract<FieldAffectingData, Field>;
 export type AnyCanonicalSchema = z.ZodType<unknown, unknown>;
@@ -173,8 +175,6 @@ export interface RelationshipFieldOptions<
   payload?: NativePayloadExtras<RelationshipField, "hasMany" | "relationTo">
 }
 
-declare const relationshipDefinitionType: unique symbol;
-
 type RelationshipCanonicalValue<
   TRelationTo,
   THasMany extends boolean,
@@ -187,6 +187,10 @@ type RelationshipCanonicalValue<
     ? Array<z.output<TIdSchema>>
     : z.output<TIdSchema>;
 
+/**
+ * `TIdSchema` is the `idSchema` option of the field, or `undefined`. `TEntityIdSchema` is the ID schema that the
+ * entity gave to a field without its own. They stay apart, because a later entity may replace only the second one.
+ */
 export type RelationshipFieldDefinition<
   TKind extends "relationship" | "upload",
   TRelationTo extends string | readonly string[],
@@ -194,49 +198,164 @@ export type RelationshipFieldDefinition<
   TNullable extends boolean,
   TIdSchema extends AnyCanonicalSchema | undefined,
   TPayloadField extends PayloadDataField,
-  TRequired extends boolean = boolean
+  TRequired extends boolean = boolean,
+  TEntityIdSchema extends AnyCanonicalSchema = DefaultIdSchema
 > = FieldDefinition<
   TKind,
   z.ZodType<MaybeNullable<RelationshipCanonicalValue<
     TRelationTo,
     THasMany,
-    TIdSchema extends AnyCanonicalSchema ? TIdSchema : typeof import("./default-id.js").defaultIdSchema
+    TIdSchema extends AnyCanonicalSchema ? TIdSchema : TEntityIdSchema
   >, TNullable>>,
   TPayloadField,
   TRequired
 > & {
-  readonly [relationshipDefinitionType]?: {
+  /** Exists only in the type, like `~container`. A string key, so that the types of two installed copies fit. */
+  readonly "~relationship"?: {
     relationTo: TRelationTo
     hasMany: THasMany
     nullable: TNullable
     idSchema: TIdSchema
+    entityIdSchema: TEntityIdSchema
   }
 };
 
-export type BindRelationshipSchemas<
+type SchemaLessKey<TFields extends EntityFieldMap> = {
+  [TKey in keyof TFields]: TFields[TKey]["schema"] extends AnyCanonicalSchema ? never : TKey
+}[keyof TFields];
+type CompositeChildZodSchema<TField extends AnyFieldDefinition> =
+  TField["schema"] extends AnyCanonicalSchema
+    ? IsFieldRequired<TField> extends true
+      ? TField["schema"]
+      : null extends z.infer<TField["schema"]>
+        ? z.ZodOptional<TField["schema"]>
+        : z.ZodOptional<z.ZodNullable<TField["schema"]>>
+    : never;
+type ObjectSchemaForFields<TFields extends EntityFieldMap> = z.ZodObject<{
+  [TKey in keyof TFields]: CompositeChildZodSchema<TFields[TKey]>
+}>;
+type GroupCanonicalSchema<TFields extends EntityFieldMap, TNullable extends boolean>
+  = SchemaLessKey<TFields> extends never
+    ? TNullable extends true
+      ? z.ZodNullable<ObjectSchemaForFields<TFields>>
+      : ObjectSchemaForFields<TFields>
+    : undefined;
+type ArrayCanonicalSchema<TFields extends EntityFieldMap, TNullable extends boolean>
+  = SchemaLessKey<TFields> extends never
+    ? TNullable extends true
+      ? z.ZodNullable<z.ZodArray<ObjectSchemaForFields<TFields>>>
+      : z.ZodArray<ObjectSchemaForFields<TFields>>
+    : undefined;
+type BlocksHaveSchemaLessChild<TBlocks extends Record<string, BlockDefinitionOptions>> = {
+  [TSlug in keyof TBlocks]: SchemaLessKey<TBlocks[TSlug]["fields"]> extends never ? never : TSlug
+}[keyof TBlocks];
+type BlockMemberShape<TSlug extends string, TFields extends EntityFieldMap> = {
+  blockType: z.ZodLiteral<TSlug>
+  id: z.ZodOptional<z.ZodString>
+  blockName: z.ZodOptional<z.ZodNullable<z.ZodString>>
+} & {
+  [TKey in keyof TFields]: CompositeChildZodSchema<TFields[TKey]>
+};
+type BlockMemberSchema<TSlug extends string, TFields extends EntityFieldMap> = z.ZodObject<
+  BlockMemberShape<TSlug, TFields>
+>;
+type BlockUnionOutput<TBlocks extends Record<string, BlockDefinitionOptions>> = {
+  [TSlug in keyof TBlocks & string]: z.infer<BlockMemberSchema<TSlug, TBlocks[TSlug]["fields"]>>
+}[keyof TBlocks & string];
+type BlockUnionInput<TBlocks extends Record<string, BlockDefinitionOptions>> = {
+  [TSlug in keyof TBlocks & string]: z.input<BlockMemberSchema<TSlug, TBlocks[TSlug]["fields"]>>
+}[keyof TBlocks & string];
+type BlocksCanonicalSchema<
+  TBlocks extends Record<string, BlockDefinitionOptions>,
+  TNullable extends boolean
+> = BlocksHaveSchemaLessChild<TBlocks> extends never
+  ? TNullable extends true
+    ? z.ZodNullable<z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>>
+    : z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>
+  : undefined;
+
+export interface GroupFieldDefinition<
   TFields extends EntityFieldMap,
+  TNullable extends boolean,
+  TRequired extends boolean = boolean
+> extends FieldDefinition<"group", GroupCanonicalSchema<TFields, TNullable>, NamedGroupField, TRequired> {
+  readonly "~container"?: { fields: TFields, nullable: TNullable }
+}
+
+export interface ArrayFieldDefinition<
+  TFields extends EntityFieldMap,
+  TNullable extends boolean,
+  TRequired extends boolean = boolean
+> extends FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, TRequired> {
+  readonly "~container"?: { fields: TFields, nullable: TNullable }
+}
+
+export interface BlocksFieldDefinition<
+  TBlocks extends Record<string, BlockDefinitionOptions>,
+  TNullable extends boolean,
+  TRequired extends boolean = boolean
+> extends FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired> {
+  readonly "~container"?: { blocks: TBlocks, nullable: TNullable }
+}
+
+type BindFields<TFields extends EntityFieldMap, TRelationshipIdSchema extends AnyCanonicalSchema> = {
+  readonly [TKey in keyof TFields]: BindField<TFields[TKey], TRelationshipIdSchema>
+};
+type BindBlocks<
+  TBlocks extends Record<string, BlockDefinitionOptions>,
   TRelationshipIdSchema extends AnyCanonicalSchema
 > = {
-  readonly [TKey in keyof TFields]: TFields[TKey] extends RelationshipFieldDefinition<
+  [TSlug in keyof TBlocks]: { fields: BindFields<TBlocks[TSlug]["fields"], TRelationshipIdSchema> }
+};
+type BindField<TField extends AnyFieldDefinition, TRelationshipIdSchema extends AnyCanonicalSchema>
+  = TField extends RelationshipFieldDefinition<
     infer TKind,
     infer TRelationTo,
     infer THasMany,
     infer TNullable,
     infer TIdSchema,
     infer TPayloadField,
-    infer TRequired
+    infer TRequired,
+    infer _TEntityIdSchema
   >
     ? RelationshipFieldDefinition<
       TKind,
       TRelationTo,
       THasMany,
       TNullable,
-      TIdSchema extends AnyCanonicalSchema ? TIdSchema : TRelationshipIdSchema,
+      TIdSchema,
       TPayloadField,
-      TRequired
+      TRequired,
+      TRelationshipIdSchema
     >
-    : TFields[TKey]
-};
+    // A definition typed as a plain `FieldDefinition` does not name its fields, so its type stays as it is.
+    : "~container" extends keyof TField
+      ? BindContainer<TField, TRelationshipIdSchema>
+      : TField;
+type BindContainer<TField extends AnyFieldDefinition, TRelationshipIdSchema extends AnyCanonicalSchema>
+  = TField extends GroupFieldDefinition<infer TFields, infer TNullable, infer TRequired>
+    ? GroupFieldDefinition<BindFields<TFields, TRelationshipIdSchema>, TNullable, TRequired>
+    : TField extends ArrayFieldDefinition<infer TFields, infer TNullable, infer TRequired>
+      ? ArrayFieldDefinition<BindFields<TFields, TRelationshipIdSchema>, TNullable, TRequired>
+      : TField extends BlocksFieldDefinition<infer TBlocks, infer TNullable, infer TRequired>
+        ? BlocksFieldDefinition<BindBlocks<TBlocks, TRelationshipIdSchema>, TNullable, TRequired>
+        : TField;
+
+/**
+ * Identity, not assignability: a branded ID schema is assignable to the default one and must still be bound.
+ * Known limit: a schema of your own with the exact type of the default one counts as the default here, but not at run time.
+ * That shows only when the fields come from an entity that already bound another ID schema.
+ */
+type IsDefaultIdSchema<TIdSchema>
+  = (<T>() => T extends TIdSchema ? 1 : 2) extends (<T>() => T extends DefaultIdSchema ? 1 : 2) ? true : false;
+
+/** The fields of an entity after `relationshipIdSchema` reached each relationship, nested ones included. */
+export type BindRelationshipSchemas<
+  TFields extends EntityFieldMap,
+  TRelationshipIdSchema extends AnyCanonicalSchema
+> = IsDefaultIdSchema<TRelationshipIdSchema> extends true
+  ? Readonly<TFields>
+  : BindFields<TFields, TRelationshipIdSchema>;
 
 export type UploadFieldOptions<
   TRelationTo extends string | readonly string[],
@@ -291,7 +410,7 @@ export interface BlocksFieldOptions<
   maxRows?: number
   defaultValue?: unknown
   dynamicDefaultValue?: DynamicDefaultValue<unknown>
-  payload?: NativePayloadExtras<BlocksField, "blocks" | "maxRows" | "minRows">
+  payload?: NativePayloadExtras<BlocksField, "blockReferences" | "blocks" | "maxRows" | "minRows">
 }
 
 export interface RichTextFieldOptions<
@@ -351,6 +470,8 @@ export interface EntityInspectionField {
   hasMany?: boolean
   currency?: string
   nested?: EntityInspectionFieldMap
+  /** Fields of each block of a blocks field, by block slug. */
+  blocks?: Record<string, EntityInspectionFieldMap>
   blockingFieldPath?: string
 }
 
@@ -434,7 +555,6 @@ export interface EntitySchemaPicker<TFields extends EntityFieldMap> {
 export interface EntitySchemaContext<TFields extends EntityFieldMap> {
   readonly fields: CanonicalSchemaMap<TFields>
   readonly pick: EntitySchemaPicker<TFields>
-  readonly z: typeof import("zod").z
 }
 
 export interface EntityPayloadFacade<TFields extends EntityFieldMap> {
@@ -470,7 +590,10 @@ export interface DefineEntityOptions<
 export type InferEntityField<TField extends FieldDefinition<string, AnyCanonicalSchema, PayloadDataField>>
   = z.infer<TField["schema"]>;
 
-export type InferEntityFields<TEntity extends EntityDefinition<string, EntityFieldMap, AnyCanonicalSchema>> = {
+// Without `schema`: TypeScript cannot compare its generic types with those of a second installed copy.
+export type InferEntityFields<
+  TEntity extends Omit<EntityDefinition<string, EntityFieldMap, AnyCanonicalSchema>, "schema">
+> = {
   [TKey in keyof TEntity["fields"]]: TEntity["fields"][TKey]["schema"] extends AnyCanonicalSchema
     ? z.infer<TEntity["fields"][TKey]["schema"]>
     : never

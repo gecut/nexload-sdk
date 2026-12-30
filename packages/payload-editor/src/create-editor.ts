@@ -55,7 +55,13 @@ function appendExtensions (
 }
 
 export function createEditor (options: CreateEditorOptions): ReturnType<typeof lexicalEditor> {
-  if (typeof options !== "object" || options === null || (!("preset" in options) && !("features" in options))) {
+  // A preset key without a value is a failed lookup. The features alone would hide it.
+  if (typeof options === "object" && options !== null && "preset" in options && options.preset === undefined) {
+    throw new PayloadEditorConfigError(
+      "PAYLOAD_EDITOR_DEFINITION_REQUIRED", "preset", "The preset is undefined.", "Check the name in the lookup of the preset, or leave the key out to use only features."
+    );
+  }
+  if (typeof options !== "object" || options === null || (options.preset === undefined && options.features === undefined)) {
     throw new PayloadEditorConfigError(
       "PAYLOAD_EDITOR_DEFINITION_REQUIRED", "options", "An explicit preset or features definition is required."
     );
@@ -72,9 +78,13 @@ export function createEditor (options: CreateEditorOptions): ReturnType<typeof l
   } else if (options.preset !== undefined) {
     if (!isEditorPreset(options.preset)) {
       throw new PayloadEditorConfigError(
-        "PAYLOAD_EDITOR_UNKNOWN_PRESET", "preset", "Expected a built-in preset name or a preset created by defineEditorPreset."
+        "PAYLOAD_EDITOR_UNKNOWN_PRESET", "preset", "Expected a built-in preset name or a preset created by defineEditorPreset. An object of another major version of this package is not accepted."
       );
     }
+    // Another copy of the package may know features that this one does not.
+    validateDefinition(
+      options.preset.features, "preset.features"
+    );
     preset = options.preset;
   }
 
@@ -86,5 +96,11 @@ export function createEditor (options: CreateEditorOptions): ReturnType<typeof l
     createManagedFeatures(features), options.extendFeatures
   );
 
-  return lexicalEditor({ admin: options.admin, features: providers, });
+  const provider = lexicalEditor({ admin: options.admin, features: providers, lexical: options.lexical, });
+  const { translations } = options;
+
+  if (translations === undefined) return provider;
+
+  // The editor writes its own words into the config while it resolves. Payload merges `i18n` of the adapter after that.
+  return async (args) => ({ ...await provider(args), i18n: translations, });
 }

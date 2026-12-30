@@ -1,9 +1,6 @@
 import type {
-  ArrayField,
-  BlocksField,
   CheckboxField,
   DateField,
-  NamedGroupField,
   NumberField,
   RelationshipField,
   RichTextField,
@@ -13,20 +10,21 @@ import type {
   UploadField
 } from "payload";
 
-import { z } from "zod";
+import * as z from "zod";
 
 import type {
   AnyCanonicalSchema,
-  AnyFieldDefinition,
+  ArrayFieldDefinition,
   ArrayFieldOptions,
   BlockDefinitionOptions,
+  BlocksFieldDefinition,
   BlocksFieldOptions,
   BooleanFieldOptions,
   DateFieldOptions,
   EntityFieldMap,
   FieldDefinition,
+  GroupFieldDefinition,
   GroupFieldOptions,
-  IsFieldRequired,
   MaybeNullable,
   MoneyFieldOptions,
   NativeFieldOptions,
@@ -52,61 +50,10 @@ import {
   fieldEntries,
   type FieldSeed
 } from "../internal/field-definition.js";
+import { buildRowsSchema } from "../internal/rows-schema.js";
+import { buildTextSchema, minimumTextLength, normalizeSlug } from "../internal/text-schema.js";
 
 type NullableSchema<TValue, TNullable extends boolean> = z.ZodType<MaybeNullable<TValue, TNullable>>;
-type SchemaLessKey<TFields extends EntityFieldMap> = {
-  [TKey in keyof TFields]: TFields[TKey]["schema"] extends AnyCanonicalSchema ? never : TKey
-}[keyof TFields];
-type CompositeChildZodSchema<TField extends AnyFieldDefinition> =
-  TField["schema"] extends AnyCanonicalSchema
-    ? IsFieldRequired<TField> extends true
-      ? TField["schema"]
-      : null extends z.infer<TField["schema"]>
-        ? z.ZodOptional<TField["schema"]>
-        : z.ZodOptional<z.ZodNullable<TField["schema"]>>
-    : never;
-type ObjectSchemaForFields<TFields extends EntityFieldMap> = z.ZodObject<{
-  [TKey in keyof TFields]: CompositeChildZodSchema<TFields[TKey]>
-}>;
-type GroupCanonicalSchema<TFields extends EntityFieldMap, TNullable extends boolean>
-  = SchemaLessKey<TFields> extends never
-    ? TNullable extends true
-      ? z.ZodNullable<ObjectSchemaForFields<TFields>>
-      : ObjectSchemaForFields<TFields>
-    : undefined;
-type ArrayCanonicalSchema<TFields extends EntityFieldMap, TNullable extends boolean>
-  = SchemaLessKey<TFields> extends never
-    ? TNullable extends true
-      ? z.ZodNullable<z.ZodArray<ObjectSchemaForFields<TFields>>>
-      : z.ZodArray<ObjectSchemaForFields<TFields>>
-    : undefined;
-type BlocksHaveSchemaLessChild<TBlocks extends Record<string, BlockDefinitionOptions>> = {
-  [TSlug in keyof TBlocks]: SchemaLessKey<TBlocks[TSlug]["fields"]> extends never ? never : TSlug
-}[keyof TBlocks];
-type BlockMemberShape<TSlug extends string, TFields extends EntityFieldMap> = {
-  blockType: z.ZodLiteral<TSlug>
-  id: z.ZodOptional<z.ZodString>
-  blockName: z.ZodOptional<z.ZodNullable<z.ZodString>>
-} & {
-  [TKey in keyof TFields]: CompositeChildZodSchema<TFields[TKey]>
-};
-type BlockMemberSchema<TSlug extends string, TFields extends EntityFieldMap> = z.ZodObject<
-  BlockMemberShape<TSlug, TFields>
->;
-type BlockUnionOutput<TBlocks extends Record<string, BlockDefinitionOptions>> = {
-  [TSlug in keyof TBlocks & string]: z.infer<BlockMemberSchema<TSlug, TBlocks[TSlug]["fields"]>>
-}[keyof TBlocks & string];
-type BlockUnionInput<TBlocks extends Record<string, BlockDefinitionOptions>> = {
-  [TSlug in keyof TBlocks & string]: z.input<BlockMemberSchema<TSlug, TBlocks[TSlug]["fields"]>>
-}[keyof TBlocks & string];
-type BlocksCanonicalSchema<
-  TBlocks extends Record<string, BlockDefinitionOptions>,
-  TNullable extends boolean
-> = BlocksHaveSchemaLessChild<TBlocks> extends never
-  ? TNullable extends true
-    ? z.ZodNullable<z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>>
-    : z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>
-  : undefined;
 type RelationshipValue<TRelationTo, THasMany extends boolean, TIdSchema extends AnyCanonicalSchema>
   = TRelationTo extends readonly string[]
     ? THasMany extends true
@@ -117,6 +64,14 @@ type RelationshipValue<TRelationTo, THasMany extends boolean, TIdSchema extends 
       : z.output<TIdSchema>;
 
 const unboundPath = "<unbound>";
+
+function isBlank (value: string): boolean {
+  return value.trim() === "";
+}
+
+function isBlankSlug (value: string): boolean {
+  return normalizeSlug(value) === "";
+}
 
 function asPayloadExtras (value: object = {}): Record<string, unknown> {
   return value as unknown as Record<string, unknown>;
@@ -165,7 +120,7 @@ function applyNullable<TValue, TNullable extends boolean> (
   return (nullable ? schema.nullable() : schema) as NullableSchema<TValue, TNullable>;
 }
 
-function buildTextSchema<
+function buildTextFieldSchema<
   TNullable extends boolean,
   TRequired extends boolean = boolean
 > (
@@ -182,37 +137,15 @@ function buildTextSchema<
     );
   }
   validateRange(
-    slug ? "slug" : "text", "length", options.minLength, options.maxLength
+    slug ? "slug" : "text", "length", minimumTextLength(
+      options, slug
+    ), options.maxLength
   );
 
-  let schema: z.ZodType<string, string> = z.string();
+  let schema = buildTextSchema(
+    options, slug
+  );
 
-  if (slug) {
-    schema = schema.overwrite((value) => value
-      .normalize("NFKC")
-      .trim()
-      .toLowerCase()
-      .replace(
-        /[\s_]+/gu, "-"
-      )
-      .replace(
-        /-+/gu, "-"
-      )
-      .replace(
-        /^-|-$/gu, ""
-      ));
-  } else {
-    if (options.trim) schema = schema.overwrite((value) => value.trim());
-    if (options.lowercase) schema = schema.overwrite((value) => value.toLowerCase());
-    if (options.uppercase) schema = schema.overwrite((value) => value.toUpperCase());
-  }
-
-  let constraints = z.string();
-
-  if (options.minLength !== undefined) constraints = constraints.min(options.minLength);
-  if (options.maxLength !== undefined) constraints = constraints.max(options.maxLength);
-  if (options.pattern) constraints = constraints.regex(options.pattern);
-  schema = schema.pipe(constraints);
   if (options.schema) schema = options.schema(schema);
 
   return applyNullable(
@@ -225,7 +158,7 @@ function text<
   const TRequired extends boolean = false
 > (options: TextFieldOptions<TNullable, TRequired> = {} as TextFieldOptions<TNullable, TRequired>):
 FieldDefinition<"text", NullableSchema<string, TNullable>, TextField, TRequired> {
-  const schema = buildTextSchema(
+  const schema = buildTextFieldSchema(
     options as unknown as TextFieldOptions<TNullable, TRequired>, false
   );
 
@@ -243,6 +176,7 @@ FieldDefinition<"text", NullableSchema<string, TNullable>, TextField, TRequired>
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlank, }),
     }, options
   ));
 }
@@ -252,7 +186,7 @@ function textarea<
   const TRequired extends boolean = false
 > (options: TextareaFieldOptions<TNullable, TRequired> = {} as TextareaFieldOptions<TNullable, TRequired>):
 FieldDefinition<"textarea", NullableSchema<string, TNullable>, TextareaField, TRequired> {
-  const schema = buildTextSchema(
+  const schema = buildTextFieldSchema(
     options as unknown as TextFieldOptions<TNullable, TRequired>, false
   );
 
@@ -270,6 +204,7 @@ FieldDefinition<"textarea", NullableSchema<string, TNullable>, TextareaField, TR
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlank, }),
     }, options
   ));
 }
@@ -279,7 +214,7 @@ function slug<
   const TRequired extends boolean = false
 > (options: TextFieldOptions<TNullable, TRequired> = {} as TextFieldOptions<TNullable, TRequired>):
 FieldDefinition<"slug", NullableSchema<string, TNullable>, TextField, TRequired> {
-  const schema = buildTextSchema(
+  const schema = buildTextFieldSchema(
     options, true
   );
 
@@ -297,6 +232,7 @@ FieldDefinition<"slug", NullableSchema<string, TNullable>, TextField, TRequired>
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlankSlug, }),
     }, options
   ));
 }
@@ -311,16 +247,14 @@ function buildNumberSchema<
   validateRange(
     forceSafeInteger ? "money" : "number", "value", options.minimum, options.maximum
   );
-  let schema = z.number().refine(
-    Number.isFinite, { error: "Expected a finite number", }
-  );
+  const checks: Array<z.core.$ZodCheck<number>> = [];
 
-  if (forceSafeInteger || options.integer) schema = schema.int();
-  if (forceSafeInteger || options.safe) schema = schema.safe();
-  if (options.minimum !== undefined) schema = schema.min(options.minimum);
-  if (options.maximum !== undefined) schema = schema.max(options.maximum);
-  if (options.multipleOf !== undefined) schema = schema.multipleOf(options.multipleOf);
-  let output: z.ZodType<number, number> = schema;
+  // `z.int()` accepts safe integers only, so it covers `integer`, `safe` and money.
+  if (forceSafeInteger || options.integer || options.safe) checks.push(z.int());
+  if (options.minimum !== undefined) checks.push(z.gte(options.minimum));
+  if (options.maximum !== undefined) checks.push(z.lte(options.maximum));
+  if (options.multipleOf !== undefined) checks.push(z.multipleOf(options.multipleOf));
+  let output: z.ZodType<number, number> = checks.length ? z.number().check(...checks) : z.number();
 
   if (options.schema) output = options.schema(output);
 
@@ -421,7 +355,8 @@ function date<
   const TRequired extends boolean = false
 > (options: DateFieldOptions<TNullable, TRequired> = {} as DateFieldOptions<TNullable, TRequired>):
 FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired> {
-  const iso = z.iso.datetime({ offset: true, });
+  // `abort`: a string of the wrong format gives the format issue only, and no later step reads it as a date.
+  const iso = z.iso.datetime({ offset: true, abort: true, });
   const parseBound = (
     value: string | undefined, name: string
   ): number | undefined => {
@@ -491,6 +426,7 @@ FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired>
       payloadExtras: asPayloadExtras(options.payload),
       required: options.required ?? false,
       nullable: options.nullable ?? false,
+      ...(options.required ? {} : { isEmpty: isBlank, }),
     }, options
   ));
 }
@@ -730,7 +666,7 @@ function group<
   TNullable extends boolean = false,
   const TRequired extends boolean = false
 > (options: GroupFieldOptions<TFields, TNullable, TRequired>):
-FieldDefinition<"group", GroupCanonicalSchema<TFields, TNullable>, NamedGroupField, TRequired> {
+GroupFieldDefinition<TFields, TNullable, TRequired> {
   const composed = composeObject(options.fields);
   const schema = composed.schema
     ? applyNullable(
@@ -765,22 +701,22 @@ function array<
   TNullable extends boolean = false,
   const TRequired extends boolean = false
 > (options: ArrayFieldOptions<TFields, TNullable, TRequired>):
-FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, TRequired> {
+ArrayFieldDefinition<TFields, TNullable, TRequired> {
   validateRange(
     "array", "rows", options.minRows, options.maxRows
   );
   const composed = composeObject(options.fields);
   const schema = composed.schema
     ? applyNullable(
-      z.array(composed.schema), options.nullable
+      buildRowsSchema(
+        composed.schema, options
+      ), options.nullable
     )
     : undefined;
-  let container = z.array(z.unknown());
-
-  if (options.minRows !== undefined) container = container.min(options.minRows);
-  if (options.maxRows !== undefined) container = container.max(options.maxRows);
   const runtimeSchema = applyNullable(
-    container, options.nullable
+    buildRowsSchema(
+      z.unknown(), options
+    ), options.nullable
   );
 
   return createFieldDefinition(withDefaults(
@@ -800,6 +736,8 @@ FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, T
       children: composed.children,
       blockingFieldPath: composed.blocking,
       composite: "array",
+      minRows: options.minRows,
+      maxRows: options.maxRows,
     }, options
   ));
 }
@@ -809,7 +747,7 @@ function blocks<
   TNullable extends boolean = false,
   const TRequired extends boolean = false
 > (options: BlocksFieldOptions<TBlocks, TNullable, TRequired>):
-FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired> {
+BlocksFieldDefinition<TBlocks, TNullable, TRequired> {
   validateRange(
     "blocks", "rows", options.minRows, options.maxRows
   );
@@ -899,22 +837,18 @@ FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField
   const schema = firstBlocking
     ? undefined
     : buildBlocksSchema(
-      blockSeeds, {
-        minRows: options.minRows,
-        maxRows: options.maxRows,
-        nullable: options.nullable,
-      }
+      blockSeeds, options
     );
 
   const slugs = blockEntries.map(([slug]) => slug) as [string, ...string[]];
   const rowSchema = z.looseObject({
     blockType: z.enum(slugs),
   });
-  let container = z.array(rowSchema);
-
-  if (options.minRows !== undefined) container = container.min(options.minRows);
-  if (options.maxRows !== undefined) container = container.max(options.maxRows);
-  const runtimeSchema = applyNullable(container, options.nullable);
+  const runtimeSchema = applyNullable(
+    buildRowsSchema(
+      rowSchema, options
+    ), options.nullable
+  );
 
   return createFieldDefinition(withDefaults(
     {
@@ -935,7 +869,7 @@ FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField
       minRows: options.minRows,
       maxRows: options.maxRows,
     }, options
-  )) as FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired>;
+  )) as BlocksFieldDefinition<TBlocks, TNullable, TRequired>;
 }
 
 function richText<

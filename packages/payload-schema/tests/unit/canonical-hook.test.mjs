@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { defineEntity, field } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
+import { writeDocument } from "../fixtures/write.mjs";
 
 test("canonical hook of text(), text({ required: true }), a group child, and an array child handle null and parse values", async () => {
   const entity = defineEntity({
@@ -48,12 +49,19 @@ test("canonical hook of text(), text({ required: true }), a group child, and an 
 
   assert.equal(await optionalHook({ value: undefined, path: ["optional"], req: {} }), undefined);
   assert.equal(await optionalHook({ value: "abc", path: ["optional"], req: {} }), "abc");
+  assert.equal(await optionalHook({ value: 123, path: ["optional"], req: {} }), 123);
   await assert.rejects(
-    async () => {
-      await optionalHook({ value: 123, path: ["optional"], req: {} });
-    },
+    writeDocument({
+      fields: fields.all(),
+      data: { optional: 123, required: 123, meta: { note: 123 }, rows: [{ hint: 123 }] },
+    }),
     (error) => {
       assert.equal(error?.name, "ValidationError");
+      assert.deepEqual(
+        error.data.errors.map(({ message, path }) => [path, message]).sort(),
+        ["meta.note", "optional", "required", "rows.0.hint"]
+          .map((path) => [path, "Invalid input: expected string, received number"]),
+      );
       return true;
     },
   );

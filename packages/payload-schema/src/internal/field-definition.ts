@@ -1,10 +1,10 @@
-import type { z } from "zod";
+import type * as z from "zod";
 
 import type {
   AnyCanonicalSchema, AnyFieldDefinition, EntityFieldMap, FieldDefinition, PayloadDataField
 } from "../core/types.js";
 
-export const fieldSeedSymbol: unique symbol = Symbol("payload-schema.field-seed");
+import { fieldSeedSymbol, otherMajorHint } from "./brands.js";
 
 export type BlockSeed = {
   slug: string
@@ -22,6 +22,8 @@ export type FieldSeed = {
   payloadExtras: Record<string, unknown>
   required: boolean
   nullable: boolean
+  /** Says that a string means "no value". Set only on an optional field; the write stores `null` then. */
+  isEmpty?: (value: string) => boolean
   relationTo?: readonly string[]
   hasMany?: boolean
   currency?: string
@@ -61,7 +63,7 @@ export function createFieldDefinition<
 export function getFieldSeed (field: AnyFieldDefinition): FieldSeed {
   const seed = (field as InternalFieldDefinition)[fieldSeedSymbol];
 
-  if (!seed) throw new TypeError("Value is not a payload-schema field definition.");
+  if (!seed) throw new TypeError(`Value is not a payload-schema field definition. ${otherMajorHint}`);
 
   return seed;
 }

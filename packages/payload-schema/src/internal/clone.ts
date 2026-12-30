@@ -16,7 +16,12 @@ export function cloneConfig<TValue> (value: TValue): TValue {
     );
 
     if (!descriptor) continue;
-    if ("value" in descriptor) descriptor.value = cloneConfig(descriptor.value);
+    // The host may change its compiled field, also when the caller froze the options.
+    if ("value" in descriptor) {
+      descriptor.value = cloneConfig(descriptor.value);
+      descriptor.writable = true;
+      descriptor.configurable = true;
+    }
     Object.defineProperty(
       clone, key, descriptor
     );

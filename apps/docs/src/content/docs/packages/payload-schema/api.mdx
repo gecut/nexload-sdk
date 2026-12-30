@@ -41,12 +41,12 @@ An entity created by `defineEntity()` has:
 - `name: string`: The entity name.
 - `idSchema: AnyCanonicalSchema`: Canonical ID schema (defaults to `defaultIdSchema`).
 - `fields: BoundFields`: Frozen map of defined field definitions.
-- `schema(factory)`: Derives custom Zod schemas with access to `{ fields, pick, z }`.
-- `inspect()`: Returns structured entity and field inspection metadata.
+- `schema(factory)`: Derives custom Zod schemas with access to `{ fields, pick }`. Import Zod yourself with `import * as z from "zod"`.
+- `inspect()`: Returns structured entity and field inspection metadata. A container has its fields in `nested`, and a blocks field has them in `blocks`, by block slug.
 
 ### Payload Compilation Entry: `@nexload-sdk/payload-schema/payload`
 
-This entry is Node/Payload configuration only. It imports Payload's `ValidationError` to construct canonical validation hooks.
+This entry is Node/Payload configuration only. It imports `ValidationError` and the default validations of Payload.
 
 ```ts
 import { payloadFields } from "@nexload-sdk/payload-schema/payload";
@@ -57,7 +57,8 @@ facade.field("title"); // Returns a single compiled Payload Field config
 facade.pick(["title"]); // Returns picked Payload Field[] configs
 ```
 
-- **Safety Check:** Calling `payloadFields()` with anything other than an entity instance produced by `defineEntity()` throws a `PayloadSchemaError` with code `INVALID_ENTITY` (phase: `"payload-compilation"`).
+- **Safety Check:** Calling `payloadFields()` with anything other than an entity instance produced by `defineEntity()` throws a `PayloadSchemaError` with code `INVALID_ENTITY` (phase: `"payload-compilation"`). An entity of a second installed copy of the same major version is accepted.
+- **Compiled field:** Besides the Payload options, a field with a canonical schema has a `validate`, a last `beforeValidate` hook that normalizes, and a last `beforeChange` hook. A `validate` in the `payload` option of the factory runs inside the compiled one, in place of the one of Payload, `required` included.
 - **Fresh Containers:** Each compilation call produces fresh field configuration objects so mutations in Payload config do not pollute entity seeds.
 
 ---
@@ -72,13 +73,13 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 | `field.number()` | `required`, `integer`, `safe`, `minimum`, `maximum`, `multipleOf` | Static & Dynamic | `NumberField` |
 | `field.money()` | `currency`, `minimum`, `maximum` (Always safe integer minor units) | Static & Dynamic | `NumberField` |
 | `field.boolean()` | `required` (Payload checkbox) | Static & Dynamic | `CheckboxField` |
-| `field.date()` | `required`, `minimum`, `maximum` (ISO string with timezone offset; hook accepts JS `Date`) | Static & Dynamic | `DateField` |
+| `field.date()` | `required`, `minimum`, `maximum` (ISO string with seconds and timezone offset; hook accepts JS `Date`) | Static & Dynamic | `DateField` |
 | `field.select()` | `values`, `labels`, `hasMany` (Validated unique non-empty enums) | Static & Dynamic | `SelectField` |
 | `field.relationship()` | `relationTo`, `hasMany`, `idSchema` (Single or polymorphic) | Static & Dynamic | `RelationshipField` |
 | `field.upload()` | `relationTo`, `hasMany`, `idSchema` | Static & Dynamic | `UploadField` |
 | `field.group()` | `fields` (Nested `EntityFieldMap`), `required`, `nullable` (Non-required children are optional and nullable) | Static & Dynamic | `NamedGroupField` |
-| `field.array()` | `fields`, `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable) | Static & Dynamic | `ArrayField` |
-| `field.blocks()` | `blocks` (Map of block definitions), `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable; child names `id`, `blockName`, `blockType` are reserved) | Static & Dynamic | `BlocksField` |
+| `field.array()` | `fields`, `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable; `[]` passes `minRows` without `required: true`) | Static & Dynamic | `ArrayField` |
+| `field.blocks()` | `blocks` (Map of block definitions), `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable; child names `id`, `blockName`, `blockType` are reserved; `[]` passes `minRows` without `required: true`; no `blockReferences`) | Static & Dynamic | `BlocksField` |
 | `field.richText()` | `schema` (Explicit AST Zod schema validator required) | Static & Dynamic | `RichTextField` |
 | `field.native()` | `payload`, `schema` (Escape hatch for custom/unsupported types) | Dynamic (Static requires schema) | Any Payload data field |
 
@@ -90,6 +91,6 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 |---|---|---|
 | **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
 | **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
-| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.7 (requires codecs support) |
+| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.0 and 4.6.7 |
 | **Module Format** | ESM only | Root entry is browser-safe; `/payload` is Node/Payload-config only |
 | **Side Effects** | `false` | Fully tree-shakeable |
