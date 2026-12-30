@@ -12,14 +12,18 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/payload/
 | `isAdmin` | yes | none | `(req) => boolean`. Payment admin check. |
 | `methodTypes` | yes | none | Adapter descriptors (`mockDescriptor`, your own). `card-to-card` is reserved; duplicates throw. |
 | `cardToCard` | no | `{ enabled: false }` | Enables the `card-to-card` method type. |
-| `receiptUploadCollection` | no | none | Upload collection for receipts. Adds hidden `paymentOwner` to it. |
+| `receiptUploadCollection` | no | none | Upload collection for receipts. Adds hidden `paymentOwner` to it. Must be in the config before the plugin, else `TypeError`. |
 | `roundingStep` | no | `money(1, "IRT")` | Payable rounding step. |
 | `attemptTtlMs` | no | 30 min | Gateway `created` attempts older than this expire. Not card-to-card. |
 | `overdueDeliveryMs` | no | 7 days | Age for the "Delivery overdue" admin filter. |
+| `blockWhileVerifying` | no | `false` | A new payment is `VERIFICATION_IN_PROGRESS` while another one of the invoice is being verified. |
 | `events` | no | none | Host event handlers. |
+| `schedules` | no | none | `{ redispatchEvents?, reviewOverdue? }`, each a Payload `schedule` list. Adds the global `payload-jobs-stats` and `payload_jobs.meta`: needs a migration. |
+| `onSettled` | no | none | Called after each payment operation, refused ones included. |
+| `logFailures` | no | `true` | `false` needs `onSettled`. |
 | `logger` | no | root `@nexload-sdk/logger` | Child `payment.payload`. |
 
-Adds collections `payment-methods`, `payment-invoices`, `payment-attempts`, `payment-verifications`, `payment-refunds`, `payment-tasks`, `payment-events`; mounts `paymentContract` under `/api/operations`; installs `afterCommitPlugin` (harmless if already installed).
+Adds collections `payment-methods`, `payment-invoices`, `payment-attempts`, `payment-verifications`, `payment-refunds`, `payment-tasks`, `payment-events`; mounts `paymentContract` under `/operations` of Payload's API route; installs `afterCommitPlugin` (harmless if already installed).
 
 ## Invoice functions
 
@@ -27,7 +31,7 @@ Adds collections `payment-methods`, `payment-invoices`, `payment-attempts`, `pay
 | --- | --- |
 | `createInvoice(req, { ref, owner, amount, items?, expiresAt? })` | `ITEMS_SUM_MISMATCH` |
 | `cancelInvoice(req, id)` | `INVOICE_NOT_OPEN` |
-| `markDelivered(req, invoiceId, { deliveredAt, invoiceNumber, products })` | `DELIVERY_NOT_PENDING`, `TypeError` on bad input |
+| `markDelivered(req, invoiceId, { deliveredAt, invoiceNumber, products })` | `DELIVERY_NOT_PENDING` (also after the provider cancelled the purchase), `TypeError` on bad input |
 
 ## Events
 
@@ -35,32 +39,54 @@ Handler signature: `({ name, invoiceId, payload }, req)`.
 
 `onInvoicePaid`, `onInvoicePaidLate`, `onInvoiceRefunded`, `onInvoicePartiallyRefunded`, `onInvoiceDelivered`, `onAttemptFailed`, `onCardToCardSubmitted`, `onCardToCardRejected`, `onCardToCardReviewOverdue` (once per attempt), `onTaskFailed` (any task kind; payload carries `kind`).
 
-`onInvoicePaidLate` means a provider-verified payment arrived after the invoice closed (paid another way, cancelled or expired). The money is real: refund it or honour it.
+Payloads that decide about money:
 
-## Jobs (host schedules)
+| Event | `payload` |
+| --- | --- |
+| `onInvoicePaidLate` | `attemptId`, `methodType`, `amount`, `invoiceStatus`, `cancelQueued`. The invoice was closed (paid another way, cancelled or expired). |
+| `onAttemptFailed` | `attemptId`, `failureCode`; with `AMOUNT_MISMATCH` also `expectedAmount`, `verifiedAmount`, `cancelQueued`. Comes once for an attempt that had already ended, too. |
+| `onTaskFailed` | `taskId`, `kind`, `attemptId`, `tries`, `error`, `refundId?` |
+
+- `cancelQueued: true`: the engine asks the provider to cancel. Give nothing back, unless `onTaskFailed` with the kind `cancel` comes for that attempt and the provider confirms that the cancel did not take effect.
+- `cancelQueued: false`: the engine does nothing. Refund it yourself.
+- After `onTaskFailed` always check at the provider first. `REPORT_MISSING`, `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` and `PENDING` do not say whether the work was done, and `error` names only the last try.
+- No `onTaskFailed`: `PURCHASE_CANCELLED` (delivery of a cancelled purchase) and `PAYMENT_CONFIRMED` (cancel of a wrong amount after the right one was paid). An abandoned attempt that expires writes no event.
+
+Waits: 3 s per handler inside the operation, 30 s in the job. A longer handler goes on; in the job it counts as a failed try.
+
+## Jobs
 
 | Task slug | Behaviour |
 | --- | --- |
-| `payment-redispatch-events` | Events undispatched > 60 s, 50 per run, fewest tries first; a failing event waits 60 s before the next try. |
-| `payment-card-review-overdue` | Writes `onCardToCardReviewOverdue` once per attempt past `reviewDeadlineHours`. |
+| `payment-redispatch-events` (`REDISPATCH_TASK_SLUG`) | Events that are due, 50 per run, fewest tries first. A failing event waits 1 minute, then twice as long each time, up to an hour; it is never given up. |
+| `payment-card-review-overdue` (`REVIEW_OVERDUE_TASK_SLUG`) | Writes `onCardToCardReviewOverdue` once per attempt past `reviewDeadlineHours`. |
 
 ```ts
-await payload.jobs.queue({ task: "payment-redispatch-events", input: {} });
-await payload.jobs.queue({ task: "payment-card-review-overdue", input: {} });
-await payload.jobs.run();
+jobs: { autoRun: [{ cron: "* * * * *", queue: "payments" }] },
+// in paymentPlugin({ ... })
+schedules: {
+  redispatchEvents: [{ cron: "* * * * *", queue: "payments" }],
+  reviewOverdue: [{ cron: "*/10 * * * *", queue: "payments" }],
+},
 ```
+
+Without `schedules`: `payload.jobs.queue({ task: REDISPATCH_TASK_SLUG, input: {} })`, then `payload.jobs.run()`. An external cron that calls `/api/payload-jobs/run` needs `jobs.access.run` with a secret; by default only users of the admin panel may call it.
 
 ## Refunds (admin panel)
 
 - Manual refunds: any method type.
 - Provider refunds: descriptor capability `cancel` (full) or `update` (partial), else `REFUND_NOT_SUPPORTED` (400).
+- One provider refund of an invoice at a time: `REFUND_IN_PROGRESS` (409) for a second one and for the retry of a failed one. Manual refunds are still accepted.
+- `POST /api/payment-invoices/:id/refund` takes an optional `idempotencyKey` (1 to 200 characters, else `INVALID_IDEMPOTENCY_KEY`). The same request answers the first refund as it stands now, also when it failed; another one is `IDEMPOTENCY_CONFLICT`.
+- Refunds need adapter transactions, else a `TypeError`.
 - `REFUND_EXCEEDS_PAID` (409) when the refunded total would pass the paid amount. Close the remainder with one closing refund.
 - `ITEMS_SUM_MISMATCH` (400) when refund items do not add up.
-- A partial provider update on an invoice with items is refused (`prior-refund-without-items`) if an earlier refund named no items.
+- A partial provider update on an invoice with items is refused (`REFUND_NOT_SUPPORTED`) if an earlier refund named no items (`prior-refund-without-items`) or the invoice repeats an item id (`repeated-item-ids`).
 
 ## Storage notes
 
 - SQL adapters only; conditional updates go through Payload's Drizzle instance.
 - Generate a Postgres migration on first install and after each upgrade.
+- Payload accepts up to 20 MiB per upload. Set a smaller `upload.limits.fileSize` for receipts.
 - Invoice `ref.id` → `ref.refId`, item `id` → `itemId`, method `logo` is a URL text field.
 - Operation datetimes are UTC `Z` strings.

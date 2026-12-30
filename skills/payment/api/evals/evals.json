@@ -44,6 +44,17 @@
         "Gives CMS only the new public key.",
         "Says admins must re-enter credentials so they are sealed with the new key."
       ]
+    },
+    {
+      "id": 5,
+      "category": "edge",
+      "prompt": "start() threw GATEWAY_TIMEOUT. The customer clicks pay again and now always gets INVALID_TRANSITION. What is wrong?",
+      "expected_output": "The attempt of that idempotencyKey has ended. Take a new key after GATEWAY_TIMEOUT, GATEWAY_ERROR or an ended attempt; keep the key after a network error or CMS_TIMEOUT; show the payment when the status is verifying or paid.",
+      "expectations": [
+        "Uses a new idempotencyKey for the next try, because the attempt has ended.",
+        "Keeps the same key after a network error or CMS_TIMEOUT.",
+        "Does not start a new payment while the attempt is verifying or paid."
+      ]
     }
   ]
 }

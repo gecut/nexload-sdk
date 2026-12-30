@@ -17,10 +17,10 @@
       "id": 2,
       "category": "trap",
       "prompt": "The provider returns code 101 'already verified' with no amount. Map it to { status: 'already-verified' }.",
-      "expected_output": "already-verified must carry verifiedAmount; fetch the amount (inquiry) or return retryable/pending — never a bare success.",
+      "expected_output": "already-verified must carry verifiedAmount; fetch the amount (inquiry) or return retryable — never a bare success, and not pending, because the provider holds money.",
       "expectations": [
         "States verifiedAmount is required on already-verified.",
-        "Proposes getting the amount from the provider or returning a non-success status.",
+        "Proposes getting the amount from the provider or returning retryable.",
         "Explains a bare success is treated as retryable."
       ]
     },
@@ -43,6 +43,17 @@
         "Sets capabilities.cancel and capabilities.update and implements both methods.",
         "Makes the calls idempotent because tasks may run twice.",
         "Returns TaskResult failed for a provider rejection and throws only for transient errors."
+      ]
+    },
+    {
+      "id": 5,
+      "category": "edge",
+      "prompt": "Our provider's status endpoint can answer RESERVED: the customer has paid, but the money is not settled yet. Which status should inquiry return?",
+      "expected_output": "retryable. pending from inquiry means that nobody has paid, and after the verify window it ends an attempt that nobody returned from.",
+      "expectations": [
+        "Returns retryable for held or unsettled money, not pending.",
+        "Explains that pending from inquiry can expire an abandoned attempt after its window.",
+        "Keeps failed for a final refusal only."
       ]
     }
   ]

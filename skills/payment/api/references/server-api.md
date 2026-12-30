@@ -14,19 +14,22 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/server/`
 | `logger` | required | `@nexload-sdk/logger` logger. |
 | `fetch` | global | Fetch handed to adapters. |
 | `credentialsTtlMs` | 60 s | In-memory credentials cache. |
-| `adapterTimeoutMs` | 15 s | Deadline for provider `request` and `verify`. |
+| `adapterTimeoutMs` | 15 s | Deadline for a provider `request`, `verify`, `inquiry` or task, and for reading a callback. |
 | `eligibilityTimeoutMs` | 5 s | Deadline for eligibility while listing. |
+| `cmsTimeoutMs` | 10 s | Deadline for each call to CMS, else `CMS_TIMEOUT`. CMS may still have done it. |
+
+A timeout that a timer cannot hold throws a `RangeError` at creation.
 
 ## `PaymentServer` methods
 
 | Method | Returns |
 | --- | --- |
-| `listMethods({ invoiceId, ownerId, customer? })` | `{ invoice, methods }`; each method has `methodId`, `type`, `title`, `payable`, `adjustment`, `mode` and `available` (false when the provider's eligibility check said no, failed or timed out). |
+| `listMethods({ invoiceId, ownerId, customer? })` | `{ invoice, methods }`; each method has `methodId`, `type`, `title`, `payable`, `adjustment`, `mode` and `available` (false when no adapter is registered for the type, or the provider's eligibility check said no, failed or timed out). `adjustment.amount` is negative for a discount. |
 | `start({ invoiceId, methodId, ownerId, idempotencyKey, expectedPayable, customer? })` | `{ kind: "redirect", attemptId, redirect }` / `{ kind: "card-to-card", attemptId, card: { number, holderName, bankName }, payable }` / `{ kind: "awaiting-review", attemptId, payable }` |
-| `handleCallback(attemptId, request)` | `Response`, `303` to `resultUrl` |
+| `handleCallback(attemptId, request)` | `Response`, `303` to `resultUrl` with `attemptId`, `status` and, for a payment that the invoice did not take, `late=1`. The body may have at most 64 KiB. |
 | `submitCardToCard({ attemptId, ownerId, trackingCode, payerCardLast4, paidAt, receiptId? })` | `{ status }` |
 | `withdrawCardToCard({ attemptId, ownerId })` | `{ status }` |
-| `worker({ intervalMs?, leaseMs? })` | `{ start(), tick(), stop() }`; nothing runs before `start()` |
+| `worker({ intervalMs?, leaseMs?, runPass? })` | `{ start(), tick(), stop({ timeoutMs?, signal? }), status() }`; nothing runs before `start()` |
 
 `redirect` is `{ method: "GET", url }` or `{ method: "POST", url, fields }`. `customer` is `{ mobile, nationalCode? }`, used by adapters with an eligibility check (BNPL); it is never sent to CMS. Hide or disable methods with `available: false`.
 
@@ -49,19 +52,31 @@ return payment.handleCallback(attemptId, request);
 
 ## Worker
 
-- Reconciles attempts stuck in `redirected` or `verifying`: `inquiry` when the adapter has it, else `verify`.
-- A `redirected` attempt with no `inquiry` past its verify window is marked `failed` (`VERIFY_WINDOW_MISSED`) without a provider call. A `verifying` attempt always gets one more verify.
-- Runs provider tasks `deliver`, `cancel`, `update`, `refund`. Reports are checked against the claim time, so an overlapping worker cannot report twice.
-- Task retry: backoff `2^tries × 30 s` from last update, at most 5 tries. A backed-off task keeps its claim until the lease (`leaseMs`, 120 s) ends.
-- `intervalMs` defaults to the smallest adapter `reconcileAfterMs`, floored at 30 s.
+- Asks the provider about open attempts: `inquiry` when the adapter has it, else `verify`. An inquiry does not move the attempt.
+- Window: `verifyDeadlineMs` from the last redirect, plus 5 minutes. After it, an attempt that nobody returned from ends: `expired` when `inquiry` says `pending`, `failed` with `VERIFY_WINDOW_MISSED` when the adapter has no `inquiry`. A `verifying` attempt is asked again with a delay that doubles up to 6 h, until the answer is final.
+- An ended attempt that a callback asked about later is asked too, so a late payment is found.
+- Providers run side by side, 5 attempts each at a time. After 3 timeouts in a row the rest of that provider waits for a later pass.
+- Runs provider tasks `deliver`, `cancel`, `update`. A claim takes `leaseMs / (adapterTimeoutMs + cmsTimeoutMs) - 1` tasks (3 with the defaults, at most 20). Reports are checked against the claim time, so an overlapping worker cannot report twice.
+- Task retry: `2^tries × 30 s`, fails at the fifth try. A task that the provider accepted (`pending`) is polled until its answer is final, at most 6 h apart. 20 claims without a report: `REPORT_MISSING`.
+- `intervalMs` defaults to the smallest adapter `reconcileAfterMs`, at least 30 s. A full pass that made progress is followed at once. `leaseMs` defaults to twice the sum of the two timeouts, at least 120 s, and must be longer than the sum.
+- `status()` → `{ state, runningSince, lastPass: { startedAt, durationMs, outcome, more } | null }`.
+- `stop({ timeoutMs })` starts no new provider call. At the limit it cuts off inquiries only; claimed tasks run again after their lease.
 - Expires gateway attempts left `created` past `attemptTtlMs`. Card-to-card attempts never expire this way.
 
 ## Log events worth alerting on
 
 | Event | Level | Meaning |
 | --- | --- | --- |
-| `payment.attempt.unresolved` | error | Attempt still unresolved 24 h past its verify deadline. |
-| `payment.attempt.method_missing` | error | Stuck attempt whose method was deleted (CMS). Needs an admin. |
-| `payment.attempt.adapter_missing` | error | Stuck attempt whose type has no adapter on this API. Register it. |
+| `payment.attempt.unresolved` | error | One line per pass with `count`, `attemptIds`, `providers` and `oldestAgeMs` of the attempts still open 24 h past their verify deadline. |
+| `payment.attempt.verify_window_missed` | error | No callback and no verify came within the window. |
+| `payment.attempt.adapter_missing` | error | Open attempt whose type has no adapter on this API. Register it. |
+| `payment.method.adapter_missing` | warn | CMS lists methods whose type has no adapter here. |
 | `payment.provider.verified_amount_missing` | error | Adapter returned success without `verifiedAmount`; treated as retryable. |
-| `payment.attempt.paid_after_end` | warn | Provider success arrived for an attempt that had already ended; it was settled. |
+| `payment.provider.result_invalid` | error | Adapter returned a field of the wrong type; `fields` names it. |
+| `payment.provider.task_blocked` | error | The provider accepted a task, but its adapter or credentials are gone. |
+| `payment.callback.authority_missing` | warn | Callback without an authority; nothing changed. |
+| `payment.callback.authority_mismatched` | error | Callback for another authority; nothing changed. |
+| `payment.reconcile.failed`, `payment.tasks.failed` | error | The pass could not reach CMS. |
+| `payment.worker.slow`, `payment.worker.stop_timed_out` | warn | A pass runs longer than the lease; `stop()` gave up waiting. |
+
+CMS logs its own events, such as `payment.task.paid_attempt_cancelled`: see the package README.

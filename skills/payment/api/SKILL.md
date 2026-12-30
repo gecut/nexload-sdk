@@ -15,13 +15,16 @@ Run the only service that talks to payment providers. It opens sealed credential
 ## Decision flow
 
 ```
-1. Client      createOperationsClient({ baseURL: CMS_URL, basePath: "/api/operations",
+1. Client      createOperationsClient({ baseURL: "https://cms.example/api", basePath: "/operations",
                operations: paymentContract, baseInit: { headers: { Authorization: `Bearer ${token}` } } })
 2. Server      createPaymentServer({ cms, sealPrivateKeys, callbackUrl, resultUrl, adapters, logger })
+               at startup, not inside a request
 3. Routes      authenticate → ownerId from session → listMethods / start / handleCallback /
                submitCardToCard / withdrawCardToCard
 4. Checkout    result.kind "redirect": GET → 303 Location; POST → buildRedirectForm(result.redirect)
-5. Worker      payment.worker().start() once per deployment
+5. Worker      payment.worker().start() once per deployment; status() in the health check;
+               stop({ timeoutMs }) together with the HTTP server and the other workers
+6. Host        idle timeout of the start and callback routes above 60 s
 ```
 
 ## Rules that fix the usual mistakes
@@ -30,19 +33,26 @@ Run the only service that talks to payment providers. It opens sealed credential
 |---|---|
 | Reading `ownerId` from the body or query | Take it from the authenticated session. The server trusts what you pass. |
 | `start` without `expectedPayable` | Pass the `payable` the customer saw in `listMethods`. A changed price refuses with `PRICE_CHANGED`. |
-| A new `idempotencyKey` on every click | One key per checkout attempt, reused on retry. The same key with another method is `IDEMPOTENCY_CONFLICT`. |
+| A new `idempotencyKey` on every click | One key per checkout attempt. The same key with another method or amount is `IDEMPOTENCY_CONFLICT`. |
+| Sending the same key after a provider refused | After `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` or `INVALID_TRANSITION` with `details.status` `failed`, `cancelled` or `expired`, that attempt has ended: take a new key. After a network error or `CMS_TIMEOUT` keep the key. |
+| Starting again while the status is `verifying` or `paid` | Show the payment. A new key there makes a second payment. |
 | Callback route that accepts only GET | Providers return with GET or POST. Mount both under `callbackUrl`, attempt id as the last segment. |
-| Rendering the callback result yourself | `handleCallback` returns a `303` to `resultUrl` with `attemptId` and `status` (`paid`, `failed`, `cancelled`, `pending`, `error`). Show that page. |
+| Rendering the callback result yourself | `handleCallback` returns a `303` to `resultUrl` with `attemptId` and `status` (`paid`, `failed`, `cancelled`, `pending`, `error`). Show that page. `late=1` with `paid` means that the invoice did not take the money and a refund follows. |
+| Fulfilling an order from the query of the result page | Anyone can change the query. Read the invoice, or use `onInvoicePaid` on CMS. |
+| Default idle timeout on Bun (10 s) or a proxy (60 s) | A callback can take `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, 60 s by default. Call `server.timeout(request, 65)` on the start and callback routes. |
 | Treating `pending` as failed | `pending` means the outcome is unknown. The worker reconciles it; poll or show "checking". |
+| Hiding a negative `adjustment.amount`, or taking it for an error | It is a discount. Show it. |
 | Hand-built auto-submit form | `buildRedirectForm(redirect)`; it escapes every field. Add a CSP nonce or hash for its inline script. |
 | No worker, or one per instance | Exactly one `worker()` per deployment, and call `start()`. Without it stuck payments and refunds never finish. |
+| `await a.stop(); await b.stop();` on SIGTERM | The waits add up. `await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })])`. |
+| Failing readiness when `worker.status()` shows a failure | Report it as degraded. A restart of API does not bring CMS back. |
 | Switching on `result.kind` with two cases | Three kinds: `redirect`, `card-to-card`, `awaiting-review`. |
 | Logging a provider error or credentials | The engine logs adapter errors as `name` and `code` only. Do not log `start`/callback inputs that hold `nationalCode` or card data. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials under the new key. |
 
 ## Errors
 
-Calls throw `PaymentError` with `code` and a Persian `messageFa`. Narrow with `isPaymentError(error)` or `error instanceof PaymentError`; both work across entry points. Map codes to HTTP in your routes: `PRICE_CHANGED`, `IDEMPOTENCY_CONFLICT`, `INVALID_TRANSITION` → 409; `INVOICE_NOT_OPEN` → 409 or 410; `METHOD_UNAVAILABLE` → 400.
+Calls throw `PaymentError` with `code` and a Persian `messageFa`. Narrow with `isPaymentError(error)` or `error instanceof PaymentError`; both work across entry points. Map codes to HTTP in your routes: `PRICE_CHANGED`, `IDEMPOTENCY_CONFLICT`, `INVALID_TRANSITION`, `METHOD_UNAVAILABLE`, `VERIFICATION_IN_PROGRESS` → 409; `INVOICE_NOT_OPEN` → 409 or 410; `CMS_TIMEOUT`, `GATEWAY_TIMEOUT` → 504. `details` is there only for what API found itself.
 
 ## Card-to-card
 
@@ -50,7 +60,7 @@ Calls throw `PaymentError` with `code` and a Persian `messageFa`. Narrow with `i
 
 ## Never lose a confirmed payment
 
-Verify runs synchronously in the callback. If verify throws, times out, or recording fails after a provider success, the attempt stays `verifying` and the worker asks the provider again. Nothing is recorded `failed` on an unknown outcome. Do not add your own retry or "mark failed" logic around `handleCallback`.
+Verify runs synchronously in the callback. If verify throws, times out, or CMS does not answer after a provider success, the browser gets `pending` and the worker asks the provider again, also for an attempt that had already ended. Nothing is recorded `failed` on an unknown outcome. A payment that nobody made ends as `expired` 5 minutes after the provider's verify window. Do not add your own retry or "mark failed" logic around `handleCallback`.
 
 ## Reference routing
 
