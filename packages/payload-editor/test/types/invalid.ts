@@ -3,6 +3,15 @@ import { createEditor, isPayloadEditorConfigError } from "@nexload-sdk/payload-e
 // @ts-expect-error An explicit definition is required.
 createEditor();
 
+// @ts-expect-error An undefined preset is not a definition.
+createEditor({ preset: undefined });
+
+// @ts-expect-error The first key of the translations is a language of Payload.
+createEditor({ preset: "compact", translations: { lexical: { paragraph: { label: "Body" } } } });
+
+// @ts-expect-error The Lexical configuration needs a namespace.
+createEditor({ preset: "compact", lexical: { theme: {} } });
+
 // @ts-expect-error Unknown semantic features are rejected.
 createEditor({ features: { code: true } });
 

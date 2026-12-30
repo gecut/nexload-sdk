@@ -16,6 +16,12 @@ const preset = defineEditorPreset({
 createEditor({ preset, features: { heading: true } });
 createEditor({ features: { paragraph: true, inlineToolbar: true } });
 
+createEditor({
+  preset: "compact",
+  translations: { en: { lexical: { paragraph: { label: "Body" } } } },
+  lexical: { namespace: "docs", theme: { paragraph: "wide" } },
+});
+
 // The preset type of a second installed copy fits.
 interface OtherCopyPreset {
   readonly "~payloadEditorPreset": true

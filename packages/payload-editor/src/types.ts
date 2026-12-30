@@ -1,6 +1,7 @@
 import type {
   FeatureProviderServer,
-  LexicalEditorProps
+  LexicalEditorProps,
+  LexicalRichTextAdapter
 } from "@payloadcms/richtext-lexical";
 import type { CollectionSlug, UploadCollectionSlug } from "payload";
 
@@ -63,6 +64,14 @@ export interface DefineEditorPresetOptions { readonly features: Readonly<EditorF
 interface CommonEditorOptions {
   readonly admin?: LexicalEditorProps["admin"]
   readonly extendFeatures?: readonly NativeEditorFeature[]
+  /** Namespace and theme of Lexical. It replaces the default of Payload, so a theme must name every class that it needs. */
+  readonly lexical?: LexicalEditorProps["lexical"]
+  /**
+   * Words for the editor, by language, then `lexical`, then the key of the feature. Words that are not given stay.
+   * All editors of one config share these words, so give each editor the same value: an editor without it brings the
+   * words of Payload back.
+   */
+  readonly translations?: LexicalRichTextAdapter["i18n"]
 }
 
 export type CreateEditorOptions = CommonEditorOptions & (

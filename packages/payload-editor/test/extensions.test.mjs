@@ -23,6 +23,19 @@ test("appends native extensions and passes admin configuration", async () => {
   assert.deepEqual(adapter.FieldComponent.serverProps.admin, admin);
 });
 
+test("passes the Lexical configuration and keeps the features of the definition", async () => {
+  const lexical = { namespace: "docs", theme: { paragraph: "wide" } };
+  const plain = await resolveEditor(createEditor({ preset: "compact" }));
+  const adapter = await resolveEditor(createEditor({ preset: "compact", lexical }));
+
+  assert.deepEqual(adapter.editorConfig.lexical, lexical);
+  assert.deepEqual(
+    adapter.features.map((feature) => feature.key),
+    plain.features.map((feature) => feature.key),
+  );
+  assert.equal(plain.editorConfig.lexical, undefined);
+});
+
 test("rejects managed and native duplicate feature keys before Payload", () => {
   assert.throws(
     () => createEditor({
