@@ -6,6 +6,7 @@ import type { Outside } from "./context.node.js";
 import type { Logger, LoggerOptions, LogLevel } from "./types.js";
 
 import { captureOutside, getLogContext, isBrowser } from "./context.node.js";
+import { isProduction } from "./environment.js";
 import { LEVELS } from "./levels.js";
 import { createLogMethod } from "./log-method.js";
 import { createPrettyStream } from "./pretty.js";
@@ -59,8 +60,13 @@ function resolveLevel(): LogLevel {
     return level;
   }
 
-  return process.env.NODE_ENV === "production" ? "info" : "debug";
+  return isProduction() ? "info" : "debug";
 }
+
+/** The time as a part of the JSON line. The browser build of pino gives only the text, and Payload writes JSON. */
+const jsonTime = isBrowser
+  ? () => `,"time":"${pino.stdTimeFunctions.isoTime()}"`
+  : pino.stdTimeFunctions.isoTime;
 
 /** Runs only the redaction of pino on a record, for values that need it before pino gets the line. */
 function createPathCensor(redact: { paths: string[]; censor: string }): (record: Record<string, unknown>) => void {
@@ -101,7 +107,7 @@ function buildPinoOptions(options: Partial<LoggerOptions>) {
       environment: options.environment,
       pid: process.pid,
     },
-    timestamp: () => outside(pino.stdTimeFunctions.isoTime),
+    timestamp: () => outside(jsonTime),
     formatters: { level: (label) => ({ level: label }), bindings: redactor.fields, log: redactor.fields },
   } satisfies pino.LoggerOptions;
 }
@@ -122,19 +128,26 @@ export function createPinoLogger(
     return pino({
       ...browserOptions,
       ...(redact.paths.length > 0 ? { redact } : {}),
+      timestamp: pino.stdTimeFunctions.isoTime,
       browser: {
         asObject: true,
-        serialize: ["err", "!stdSerializers.err"],
         formatters: {
           level: pinoOptions.formatters.level,
-          log: (record) => pinoOptions.formatters.log({ ...pinoOptions.base, ...record }),
+          log(record) {
+            const fields: Record<string, unknown> = { ...pinoOptions.base, ...record };
+
+            // The `serialize` option of pino would write into the object of the caller.
+            if (fields.err !== undefined) fields.err = serializeError(fields.err);
+
+            return pinoOptions.formatters.log(fields);
+          },
         },
       },
     });
   }
 
   const destination = options.destination ??
-    ((options.pretty ?? process.env.NODE_ENV !== "production")
+    ((options.pretty ?? !isProduction())
       ? createPrettyStream((line) => { process.stdout.write(line); })
       : undefined);
 

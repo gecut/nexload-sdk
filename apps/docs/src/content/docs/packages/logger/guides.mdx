@@ -60,7 +60,7 @@ export async function GET(request: Request) {
 
 ### Edge and Browser
 
-`withLogContext` calls the callback directly, and `getLogContext()` returns an empty object. Browser output uses pino browser records; server `pretty` and `destination` settings do not apply. Bind IDs with `logger.child({ requestId, traceId })` and forward the trace explicitly with `{ [TRACE_HEADER]: traceId }`.
+`withLogContext` calls the callback directly, and `getLogContext()` returns an empty object. Browser output uses pino browser records; server `pretty` and `destination` settings do not apply. Your bundler sets `process.env.NODE_ENV` in this build, as Next.js and Vite do for a production build; without it the default level is `debug` and errors have a `stack`. Bind IDs with `logger.child({ requestId, traceId })` and forward the trace explicitly with `{ [TRACE_HEADER]: traceId }`.
 
 ---
 

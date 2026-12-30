@@ -1,4 +1,5 @@
-/* eslint-disable turbo/no-undeclared-env-vars -- Runtime controls stack visibility. */
+import { isProduction } from "./environment.js";
+
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_TYPE_LENGTH = 100;
 const MAX_DEPTH = 2;
@@ -93,7 +94,7 @@ function serialize(error: unknown, depth: number): Record<string, unknown> {
 
   if (typeof code === "string" && SAFE_CODE.test(code)) result.code = code;
 
-  if (isError && process.env.NODE_ENV !== "production") {
+  if (isError && !isProduction()) {
     const stack = read(error, "stack");
 
     if (typeof stack === "string" && stack) result.stack = safeStack(stack, read(error, "message"), message);

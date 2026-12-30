@@ -268,7 +268,7 @@ clear();
 - **Module format:** ESM only. `require()` also loads it on the supported Node versions.
 - **Node.js:** `>=22.12.0`.
 - **Node.js and Bun:** Full support, including `AsyncLocalStorage` request context, pretty stream, and `destination`.
-- **Edge and Browser:** Selected automatically via `browser`, `edge-light`, and `worker` export conditions. Uses Pino browser object output; `pretty` and `destination` do not configure a server stream, `withLogContext` is pass-through, and `getLogContext()` returns `{}`.
+- **Edge and Browser:** Selected automatically via `browser`, `edge-light`, and `worker` export conditions. Uses Pino browser object output; `pretty` and `destination` do not configure a server stream, `withLogContext` is pass-through, and `getLogContext()` returns `{}`. The bundler of your application replaces `process.env.NODE_ENV` in this build. If nothing replaces it and there is no `process` global, the logger works as in development: the default level is `debug`, and errors have a `stack`.
 - **Testing subpath (`./testing`):** Node.js only.
 - **Environment fallbacks:** Reads `SERVICE_NAME`, `LOG_LEVEL` (case-insensitive), `RELEASE`, and `NODE_ENV`.
 
