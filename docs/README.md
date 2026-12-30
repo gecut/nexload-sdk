@@ -59,7 +59,8 @@ docs/
 ├── architecture/                          # Architectural blueprint and system boundaries
 │   ├── PROJECT-KNOWLEDGE-BASE.md          # Primary compact LLM cross-domain knowledge base
 │   ├── NEXLOAD-MODULAR-MONOLITH.md        # The Nexload architectural pattern and SDK extraction
-│   └── SERVICE-BOUNDARIES.md              # Runtime boundaries, data flows, and contract segregation
+│   ├── SERVICE-BOUNDARIES.md              # Runtime boundaries, data flows, and contract segregation
+│   └── SHUTDOWN.md                        # How an API and a CMS process stop: order, limits, next start
 ├── packages/                              # Deep inventory and technical breakdown of packages
 │   ├── OVERVIEW.md                        # Complete package matrix, dependency graphs, and statuses
 │   ├── HEALTHCHECK-SUITE.md               # 7 Healthcheck packages (core, node, bun, next, prometheus, otel, payload)
@@ -68,7 +69,7 @@ docs/
 │   ├── seal.md                            # Sealed credentials (@nexload-sdk/seal): JWE, purpose, rotation, Payload field
 │   ├── sms.md                             # Transactional SMS (@nexload-sdk/sms): templates, queue, worker, adapters
 │   ├── CORE-PRIMITIVES.md                 # Foundational primitives (env, logger)
-│   └── SHARED-TOOLS.md                    # Internal build and quality tools (bundler, eslint, tsconfig)
+│   └── SHARED-TOOLS.md                    # Internal build and quality tools (bundler, eslint, tsconfig, lifecycle tests)
 ├── skills/                                # Cognitive agent skills and engineering standards
 │   ├── REASONING-ECOSYSTEM.md             # The 6+1 Cognitive Graph & Divergence Firewall
 │   ├── ENGINEERING-STANDARDS.md           # Engineering rules (nexload-way, package, design, cto-review)

@@ -79,6 +79,7 @@ Outside the nexload-sdk repository the `packages/` paths in this skill do not ex
 5. Does the process end after the work (script, migration, shutdown)?
    └── let requests finish ──► await flushAfterCommit(payload, { timeoutMs }) ──► await payload.destroy()
        false means that callbacks still ran at the deadline. Never call it inside a callback.
+       Server, revalidator and next start: https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md
 ```
 
 ```ts

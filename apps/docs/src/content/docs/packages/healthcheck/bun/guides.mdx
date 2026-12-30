@@ -39,14 +39,14 @@ An unset token throws when the route is created. Pass `routes` to `Bun.serve({ r
 The Bun adapter tracks no signals, and `shutdownSignals` throws with it. Mark the manager in your own listener, and stop the server later:
 
 ```ts
-process.once("SIGTERM", () => {
+process.on("SIGTERM", () => {
   health.setShutdownState(true, "SIGTERM");
   // Longer than the interval of the readiness probe times its failure threshold.
   setTimeout(() => void server.stop(), 10_000);
 });
 ```
 
-With `shutdownCheck()` registered, readiness answers `503` while the server still serves the open requests.
+With `shutdownCheck()` registered, readiness answers `503` while the server still serves the open requests. A process with workers stops them together with the server: see [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
 
 ---
 

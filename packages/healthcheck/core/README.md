@@ -404,7 +404,7 @@ export const health = createHealthManager({
 
 - By default the manager listens to no signal. `shutdownSignals` marks it as shutting down when one arrives. Without the option, call `health.setShutdownState(true, "deploy")` yourself; otherwise readiness stays `ok` during a shutdown.
 - `shutdownCheck()` runs in readiness only: a process that finishes its work is alive and must not be restarted.
-- The option never ends or delays the process on its own. Without another listener the signal ends the process as usual, so there is no time to drain. An app or library with its own listener owns the exit: keep the process up until the load balancer has seen a failed readiness probe, then close the server.
+- The option never ends or delays the process on its own. Without another listener the signal ends the process as usual, so there is no time to drain. An app or library with its own listener owns the exit: keep the process up until the load balancer has seen a failed readiness probe, then close the server. What comes after that, with workers, callbacks and a database, is in [Shutdown order](../../../docs/architecture/SHUTDOWN.md).
 - The first arrival of a signal ends its tracking. `setShutdownState(false)` does not start it again.
 - The option needs an adapter with `onShutdown`, such as `nodeRuntimeAdapter()`. With `"auto"` or `bunRuntimeAdapter()` it throws `HEALTHCHECK_INVALID_CONFIG`.
 

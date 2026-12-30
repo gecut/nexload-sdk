@@ -117,7 +117,7 @@ const settled = await flushAfterCommit(payload, { timeoutMs: 5000 }); // false w
 await payload.destroy();
 ```
 
-It does not wait for a transaction that has not committed, so let open requests finish before you call it. Never call it inside a callback: it would wait for that callback until the deadline, which is 10 seconds by default.
+It does not wait for a transaction that has not committed, so let open requests finish before you call it. Never call it inside a callback: it would wait for that callback until the deadline, which is 10 seconds by default. A revalidator is flushed between the two calls: see [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md), also for a CMS in `next start`.
 
 ### Limits
 

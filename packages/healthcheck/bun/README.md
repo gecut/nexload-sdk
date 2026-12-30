@@ -117,14 +117,14 @@ import { health } from "@/lib/health";
 
 const server = Bun.serve({ fetch: () => new Response("ok") });
 
-process.once("SIGTERM", () => {
+process.on("SIGTERM", () => {
   health.setShutdownState(true, "SIGTERM");
   // Longer than the interval of the readiness probe times its failure threshold.
   setTimeout(() => void server.stop(), 10_000);
 });
 ```
 
-`shutdownSignals` throws with `bunRuntimeAdapter()`, because the adapter has no `onShutdown`.
+`shutdownSignals` throws with `bunRuntimeAdapter()`, because the adapter has no `onShutdown`. A process with workers stops them together with the server: see [Shutdown order](../../../docs/architecture/SHUTDOWN.md).
 
 ### Checking Bun runtime info
 
