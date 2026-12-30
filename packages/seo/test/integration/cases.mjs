@@ -8,6 +8,36 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** The entries that the publication hooks keep on a request. */
+function handoffsOf(req) {
+  return Object.keys(req.context).filter((key) => key.startsWith("nexload-seo:"));
+}
+
+/** Runs `write` and returns the arguments of each call of these methods of the database adapter for posts. */
+async function recordCalls(payload, methods, write) {
+  const calls = Object.fromEntries(methods.map((method) => [method, []]));
+  const originals = methods.map((method) => [method, payload.db[method]]);
+
+  for (const [method, original] of originals) {
+    payload.db[method] = function record(args) {
+      if (args.collection === "posts") {
+        calls[method].push(args);
+      }
+      return original.call(this, args);
+    };
+  }
+
+  try {
+    await write();
+  } finally {
+    for (const [method, original] of originals) {
+      payload.db[method] = original;
+    }
+  }
+
+  return calls;
+}
+
 /**
  * Clears both dates in the row and in all its versions, without a hook. That is the state of a document that is older
  * than the plugin.
@@ -1171,6 +1201,145 @@ export async function runSeoCases(t, open) {
         assert.equal(redirects.totalDocs, 0);
       },
     );
+
+    await t.test("refused public updates on one request keep no field value", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Large", slug: "large", content: "public-text ".repeat(17_000), _status: "published" },
+      });
+      const req = await createLocalReq({}, payload);
+
+      for (let i = 0; i < 30; i += 1) {
+        await assert.rejects(
+          payload.update({
+            collection: "posts",
+            id: post.id,
+            data: { content: "refused-text ".repeat(16_000), code: "bad", _status: "published" },
+            req,
+          }),
+          { name: "ValidationError" },
+        );
+      }
+
+      const kept = JSON.stringify(req.context);
+
+      assert.ok(kept.length < 30_000, `${kept.length} characters are left`);
+      assert.doesNotMatch(kept, /public-text|refused-text/);
+
+      // The entries that are left do not reach a later write of the same request.
+      await sleep(10);
+      const saved = await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: { code: "good", _status: "published" },
+        req,
+      });
+      assert.equal(saved.contentUpdatedAt, post.contentUpdatedAt);
+
+      const changed = await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: { content: "Short", _status: "published" },
+        req,
+      });
+      assert.ok(changed.contentUpdatedAt > post.contentUpdatedAt);
+    });
+
+    await t.test("refused draft saves on one request leave no entry", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Refused draft", slug: "refused-draft", _status: "published" },
+      });
+      const req = await createLocalReq({}, payload);
+
+      for (let i = 0; i < 30; i += 1) {
+        await assert.rejects(
+          payload.update({ collection: "posts", id: post.id, data: { code: "refused" }, draft: true, req }),
+          /Simulated field hook failure/,
+        );
+      }
+
+      assert.deepEqual(handoffsOf(req), []);
+    });
+
+    await t.test("a bulk update moves the date of each post and leaves no entry", async () => {
+      const posts = [];
+
+      for (const slug of ["bulk-1", "bulk-2", "bulk-3"]) {
+        posts.push(
+          await payload.create({ collection: "posts", data: { title: slug, slug, _status: "published" } }),
+        );
+      }
+
+      const req = await createLocalReq({}, payload);
+      await sleep(10);
+      const { docs, errors } = await payload.update({
+        collection: "posts",
+        where: { id: { in: posts.map(({ id }) => id) } },
+        data: { content: "Changed together", _status: "published" },
+        req,
+      });
+
+      assert.deepEqual(errors, []);
+      assert.equal(docs.length, 3);
+
+      for (const post of posts) {
+        const row = await payload.findByID({ collection: "posts", id: post.id, depth: 0 });
+
+        assert.equal(row.publishedAt, post.publishedAt);
+        assert.ok(row.contentUpdatedAt > post.contentUpdatedAt);
+      }
+
+      assert.deepEqual(handoffsOf(req), []);
+    });
+
+    await t.test("an autosave reads five columns of the public row, and a public write reads all of it", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Counted", slug: "counted", content: "Old", _status: "published" },
+      });
+      const methods = ["findOne", "updateOne", "updateVersion"];
+
+      const autosave = await recordCalls(payload, methods, () =>
+        payload.update({
+          collection: "posts",
+          id: post.id,
+          data: { content: "Draft" },
+          draft: true,
+          autosave: true,
+        }),
+      );
+
+      assert.deepEqual(
+        autosave.findOne.map(({ select }) => select),
+        [{ _status: true, contentUpdatedAt: true, createdAt: true, deletedAt: true, publishedAt: true }],
+      );
+      assert.equal(autosave.updateOne.length, 0);
+
+      const publish = await recordCalls(payload, methods, () =>
+        payload.update({
+          collection: "posts",
+          id: post.id,
+          data: { content: "New", _status: "published" },
+        }),
+      );
+
+      assert.deepEqual(
+        publish.findOne.map(({ select }) => select),
+        [undefined, undefined],
+      );
+
+      // Payload writes the document first. The second update and the version are of the plugin.
+      assert.deepEqual(
+        publish.updateOne.map(({ returning }) => returning),
+        [undefined, false],
+      );
+      assert.deepEqual(Object.keys(publish.updateOne[1].data), ["contentUpdatedAt"]);
+      assert.deepEqual(
+        publish.updateVersion.map(({ returning }) => returning),
+        [false],
+      );
+    });
   } finally {
     await close();
   }

@@ -30,8 +30,18 @@ export type PublicationHandoff = {
   mayLoseLastPublicDate?: boolean;
   previousPublicPath?: string;
   previousContentUpdatedAt?: string | null;
-  previousFreshnessValues?: Record<string, unknown>;
+  /** A digest of each freshness field. A refused write leaves its entry behind, so an entry holds no field value. */
+  previousFreshness?: Record<string, string>;
 };
+
+/** What a write that cannot change the public page needs of the public row. */
+const PUBLICATION_COLUMNS = {
+  _status: true,
+  contentUpdatedAt: true,
+  createdAt: true,
+  deletedAt: true,
+  publishedAt: true,
+} as const;
 
 function handoffKey(collectionSlug: string, id: unknown): string {
   return `nexload-seo:${collectionSlug}:${String(id)}`;
@@ -67,6 +77,29 @@ function popStack<T>(context: Record<string, unknown>, key: string): T | undefin
   return value;
 }
 
+function hasEntry(context: Record<string, unknown>, key: string): boolean {
+  return Array.isArray(context[key]);
+}
+
+async function digestOf(value: unknown): Promise<string> {
+  // `JSON.stringify` has no text for a field without a value.
+  const text = (JSON.stringify(value) as string | undefined) ?? "";
+  // The package is built for no platform, so this is the global Web Crypto and not `node:crypto`.
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The digest of each freshness field of a stored row. */
+async function digestFreshness(
+  row: Record<string, unknown> | null,
+  freshness: string[],
+): Promise<Record<string, string>> {
+  return Object.fromEntries(
+    await Promise.all(freshness.map(async (field) => [field, await digestOf(row?.[field])] as const)),
+  );
+}
+
 function hasDraftsEnabled(collection: CollectionConfig): boolean {
   return typeof collection.versions === "object" && Boolean(collection.versions.drafts);
 }
@@ -74,24 +107,17 @@ function hasDraftsEnabled(collection: CollectionConfig): boolean {
 function classifyWrite(params: {
   hasDrafts: boolean;
   operation: "create" | "update";
-  incomingStatus: unknown;
-  isTrashing: boolean;
-  isRestoringAsDraft: boolean;
+  isDraftOnly: boolean;
   previousPublic: Record<string, unknown> | null;
 }): PublicationWriteKind {
-  const { hasDrafts, operation, incomingStatus, isTrashing, isRestoringAsDraft, previousPublic } =
-    params;
+  const { hasDrafts, operation, isDraftOnly, previousPublic } = params;
 
-  if (isTrashing || isRestoringAsDraft) {
+  if (isDraftOnly) {
     return "draft-only";
   }
 
   if (!hasDrafts) {
     return operation === "create" ? "publish" : "public-update";
-  }
-
-  if (incomingStatus !== "published") {
-    return "draft-only";
   }
 
   if (!previousPublic || previousPublic._status !== "published") {
@@ -101,13 +127,15 @@ function classifyWrite(params: {
   return "public-update";
 }
 
+/** Reads the row before the write. Only a public write needs all of it, because `path` may read any field. */
 async function readPreviousPublicDoc(args: {
   operation: "create" | "update";
   collectionSlug: string;
   originalDoc: Record<string, unknown> | undefined;
+  isDraftOnly: boolean;
   req: Parameters<CollectionBeforeChangeHook>[0]["req"];
 }): Promise<Record<string, unknown> | null> {
-  const { operation, collectionSlug, originalDoc, req } = args;
+  const { operation, collectionSlug, originalDoc, isDraftOnly, req } = args;
 
   if (operation !== "update") {
     return null;
@@ -122,6 +150,7 @@ async function readPreviousPublicDoc(args: {
   const doc = await req.payload.db.findOne({
     collection: collectionSlug,
     where: { id: { equals: id as string | number } },
+    ...(isDraftOnly ? { select: PUBLICATION_COLUMNS } : {}),
     req,
   });
 
@@ -160,21 +189,17 @@ function createPublicationBeforeChange(
     const isRestoringAsDraft =
       Boolean(context.isRestoringVersion) &&
       popStack<boolean>(context, restoreDraftKey(collection.slug)) === true;
+    const isDraftOnly =
+      isTrashing || isRestoringAsDraft || (hasDrafts && incoming._status !== "published");
     const previousPublic = await readPreviousPublicDoc({
       operation,
       collectionSlug: collection.slug,
       originalDoc: originalDoc as Record<string, unknown> | undefined,
+      isDraftOnly,
       req,
     });
 
-    const kind = classifyWrite({
-      hasDrafts,
-      operation,
-      incomingStatus: incoming._status,
-      isTrashing,
-      isRestoringAsDraft,
-      previousPublic,
-    });
+    const kind = classifyWrite({ hasDrafts, operation, isDraftOnly, previousPublic });
 
     const mayMovePublicPath =
       redirectsEnabled &&
@@ -205,9 +230,10 @@ function createPublicationBeforeChange(
 
     Object.assign(incoming, dates);
 
-    const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
+    const id = (originalDoc as { id?: unknown } | undefined)?.id;
 
-    if (id !== undefined && id !== null) {
+    if (operation === "update" && id !== undefined && id !== null) {
+      const key = handoffKey(collection.slug, id);
       const handoff: PublicationHandoff = { kind };
 
       if (hasDrafts && kind === "draft-only" && wasPublic && !dates.contentUpdatedAt) {
@@ -221,13 +247,7 @@ function createPublicationBeforeChange(
             : null;
 
         if (freshness.length > 0) {
-          const previousFreshnessValues: Record<string, unknown> = {};
-
-          for (const field of freshness) {
-            previousFreshnessValues[field] = previousPublic?.[field];
-          }
-
-          handoff.previousFreshnessValues = previousFreshnessValues;
+          handoff.previousFreshness = await digestFreshness(previousPublic, freshness);
         }
       }
 
@@ -244,7 +264,15 @@ function createPublicationBeforeChange(
         );
       }
 
-      pushStack(context, handoffKey(collection.slug, id), handoff);
+      // `afterChange` does nothing without an entry. A nested write still needs its own if the outer write has one:
+      // without it, the nested write would take the entry of the outer write.
+      if (
+        kind === "public-update" ||
+        handoff.mayLoseLastPublicDate === true ||
+        hasEntry(context, key)
+      ) {
+        pushStack(context, key, handoff);
+      }
     }
 
     return incoming;
@@ -311,6 +339,7 @@ async function keepLastPublicDate(params: {
   const row = (await req.payload.db.findOne({
     collection: collectionSlug,
     where: { id: { equals: id } },
+    select: PUBLICATION_COLUMNS,
     req,
   })) as Record<string, unknown> | null;
 
@@ -323,6 +352,7 @@ async function keepLastPublicDate(params: {
     id,
     // `updatedAt: null` keeps the stored value.
     data: { contentUpdatedAt: row.publishedAt, updatedAt: null },
+    returning: false,
     req,
   });
 
@@ -341,10 +371,11 @@ function createPublicationAfterChange(
   const hasDrafts = hasDraftsEnabled(collection);
   const freshness = collectionOptions.freshness ?? [];
 
-  return async ({ context, doc, req }) => {
+  return async ({ context, doc, operation, req }) => {
     const id = (doc as { id?: unknown } | undefined)?.id;
 
-    if (id === undefined || id === null) {
+    // Only an update has an entry. An entry under the id of a new document is of a refused update of a deleted one.
+    if (operation === "create" || id === undefined || id === null) {
       return doc;
     }
 
@@ -385,9 +416,9 @@ function createPublicationAfterChange(
     }
 
     if (needsFreshnessCheck) {
-      const previousValues = handoff.previousFreshnessValues ?? {};
+      const persistedFreshness = await digestFreshness(persistedDoc, freshness);
       const changed = freshness.some(
-        (field) => JSON.stringify(persistedDoc[field]) !== JSON.stringify(previousValues[field]),
+        (field) => persistedFreshness[field] !== handoff.previousFreshness?.[field],
       );
       const persistedContentUpdatedAt =
         typeof persistedDoc.contentUpdatedAt === "string" ? persistedDoc.contentUpdatedAt : null;
@@ -399,6 +430,7 @@ function createPublicationAfterChange(
           collection: collectionSlug,
           id: id as string | number,
           data: { contentUpdatedAt: nextTimestamp },
+          returning: false,
           req,
         });
 
@@ -421,6 +453,7 @@ function createPublicationAfterChange(
                   contentUpdatedAt: nextTimestamp,
                 },
               },
+              returning: false,
               req,
             });
           }

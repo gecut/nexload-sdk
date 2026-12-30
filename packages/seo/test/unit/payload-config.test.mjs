@@ -901,3 +901,33 @@ test("afterChange stamps the matching published version and leaves newer draft v
     "2026-01-01T00:00:00.000Z",
   );
 });
+
+test("a create does not take over the entry that a refused update left for the same id", async () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { freshness: ["title"] } },
+  })({ collections: [{ slug: "posts", fields: [{ name: "title", type: "text" }] }] });
+  const { hooks } = transformed.collections.find((c) => c.slug === "posts");
+  const updates = [];
+  const rows = { 1: { id: 1, title: "Old", contentUpdatedAt: "2026-01-01T00:00:00.000Z" } };
+  const req = {
+    payload: {
+      db: {
+        findOne: async ({ where }) => rows[where.id.equals] ?? null,
+        updateOne: async (args) => {
+          updates.push(args);
+        },
+      },
+    },
+  };
+  const context = {};
+
+  // The update is refused after this hook, so its entry stays. Then the row is deleted, and a new row gets its id.
+  await hooks.beforeChange[0]({ context, data: { title: "New" }, operation: "update", originalDoc: { id: 1 }, req });
+  rows[1] = { id: 1, title: "Another post", contentUpdatedAt: "2026-01-01T00:00:00.000Z" };
+  await hooks.beforeChange[0]({ context, data: { title: "Another post" }, operation: "create", req });
+  await hooks.afterChange[0]({ context, doc: { ...rows[1] }, operation: "create", req });
+
+  assert.deepEqual(updates, []);
+});

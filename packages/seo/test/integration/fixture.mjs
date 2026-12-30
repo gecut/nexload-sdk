@@ -46,7 +46,23 @@ export async function createSeoFixtureConfig({
     fields: [
       { name: "title", type: "text" },
       { name: "slug", type: "text" },
-      { name: "content", type: "textarea" },
+      { name: "content", type: "textarea", maxLength: 500_000 },
+      {
+        name: "code",
+        type: "text",
+        // A draft skips the validation but not the hook, so each value refuses its own kind of write.
+        validate: (value) => (value === "bad" ? "This code is not valid" : true),
+        hooks: {
+          beforeChange: [
+            ({ value }) => {
+              if (value === "refused") {
+                throw new Error("Simulated field hook failure");
+              }
+              return value;
+            },
+          ],
+        },
+      },
     ],
   };
 
