@@ -607,6 +607,63 @@ test('the first-listed plugin gives the logger', async () => {
   assert.deepEqual(second.entries, []);
 });
 
+// Payload calls `config.db.init` again when the same object is initialized again, and gets a new adapter.
+function rebootConfig(options) {
+  const adapters = [];
+  const payload = {};
+  const config = afterCommitPlugin(options)({
+    db: {
+      name: 'fake',
+      init: () => {
+        const { calls, payload: stub } = fakePayload();
+        adapters.push(calls);
+
+        return stub.db;
+      },
+    },
+  });
+
+  return { adapters, config, payload };
+}
+
+test('a second init of one payload uses the new adapter and its own queue', async () => {
+  const { adapters, config, payload } = rebootConfig();
+  const ran = [];
+  const register = (value) =>
+    runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+      ran.push(value);
+    });
+
+  const first = config.db.init({ payload });
+  register('first');
+  payload.db = config.db.init({ payload });
+  await config.onInit(payload);
+  await payload.db.commitTransaction('tx1');
+  assert.deepEqual(ran, [], 'the queue of the first adapter does not reach the second');
+
+  register('second');
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['second']);
+  assert.notEqual(first, payload.db);
+  assert.deepEqual(adapters, [[], [['commit', 'tx1'], ['commit', 'tx1']]]);
+});
+
+test('onInit installs on the new adapter when config.db was replaced', async () => {
+  const { payload } = fakePayload();
+  await init(payload);
+  payload.db = fakePayload().payload.db;
+  await init(payload);
+
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+});
+
 test('onInit installs when a later plugin replaced config.db', async () => {
   const { built, payload } = bootConfig();
   const replacement = fakePayload().payload.db;
@@ -625,4 +682,45 @@ test('onInit installs when a later plugin replaced config.db', async () => {
   });
   await payload.db.commitTransaction('tx1');
   assert.deepEqual(ran, ['a']);
+});
+
+test('the last-listed plugin gives the logger when the installation happens in onInit', async () => {
+  const first = createTestLogger();
+  const last = createTestLogger();
+  const { payload } = fakePayload();
+  const config = afterCommitPlugin({ logger: last.logger })(
+    afterCommitPlugin({ logger: first.logger })({}),
+  );
+  await config.onInit(payload);
+
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    throw new Error('boom');
+  });
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(first.entries, []);
+  assert.deepEqual(
+    last.entries.map(({ event, key }) => ({ event, key })),
+    [{ event: 'payload-hooks.after_commit.callback_failed', key: 'a' }],
+  );
+});
+
+test('a later plugin that copies the adapter keeps every callback, once', async () => {
+  const { built, calls, payload } = bootConfig();
+  const config = afterCommitPlugin()(built);
+  payload.db = { ...config.db.init({ payload }) };
+
+  const ran = [];
+  const req = { payload, transactionID: 'tx1' };
+  runAfterCommit(req, 'a', () => {
+    ran.push('a');
+  });
+  await config.onInit(payload);
+  runAfterCommit(req, 'b', () => {
+    ran.push('b');
+  });
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a', 'b']);
+  assert.deepEqual(calls, [['commit', 'tx1']]);
 });

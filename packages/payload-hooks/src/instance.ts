@@ -23,15 +23,16 @@ function isThenable(
 }
 
 /**
- * Wraps the transaction methods of `db` and makes `payload` accept callbacks. Does nothing when `payload` already has
- * an installation, so the first caller gives the logger.
+ * Wraps the transaction methods of `db` and makes `payload` accept callbacks. Does nothing when `payload` is already
+ * installed on `db`, so the first caller gives the logger. A payload that is initialized again has a new adapter and
+ * gets a new installation.
  */
 export function installAfterCommit(
   payload: Payload,
   db: DatabaseAdapter,
   log: AfterCommitLogger,
 ): void {
-  if (getInstance(payload)) {
+  if (getInstance(payload)?.db === db) {
     return;
   }
 
@@ -94,6 +95,7 @@ export function installAfterCommit(
   }
 
   setInstance(payload, {
+    db,
     register(req, key, fn) {
       const store = (resolvedId: TransactionId | null | undefined): void => {
         if (!resolvedId) {

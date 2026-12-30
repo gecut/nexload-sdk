@@ -42,7 +42,7 @@ export function afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin {
         },
       }),
       onInit: async (payload) => {
-        // Installs only when a plugin listed later replaced `config.db`.
+        // Installs only when a plugin listed later replaced `config.db` or the adapter.
         installAfterCommit(payload, payload.db, getLogger());
         await config.onInit?.(payload);
       },

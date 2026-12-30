@@ -1,4 +1,4 @@
-import type { Payload, PayloadRequest } from "payload";
+import type { DatabaseAdapter, Payload, PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
@@ -7,6 +7,8 @@ export type AfterCommitLogger = Pick<Logger, "error" | "warn">;
 
 /** What one Payload instance offers after installation. Copies of this package call each other through it. */
 export interface AfterCommitInstance {
+  /** The adapter whose commits run the callbacks. */
+  readonly db: DatabaseAdapter;
   register(req: PayloadRequest, key: string, fn: AfterCommitCallback): void;
 }
 

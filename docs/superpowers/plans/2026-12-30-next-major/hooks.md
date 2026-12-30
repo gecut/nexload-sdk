@@ -97,11 +97,11 @@ Test gaps of the area `hooks` are in the task of their code: 1 (`disableOnInit`,
 ```ts
 // registry.ts
 export type AfterCommitLogger = Pick<Logger, "error" | "warn">;
-export interface AfterCommitInstance { register(req: PayloadRequest, key: string, fn: AfterCommitCallback): void }
+export interface AfterCommitInstance { readonly db: DatabaseAdapter; register(req: PayloadRequest, key: string, fn: AfterCommitCallback): void }
 export function getInstance(payload: Payload): AfterCommitInstance | undefined;
 export function setInstance(payload: Payload, instance: AfterCommitInstance): void;
 // instance.ts
-export function installAfterCommit(payload: Payload, db: DatabaseAdapter, log: AfterCommitLogger): void; // no-op when installed
+export function installAfterCommit(payload: Payload, db: DatabaseAdapter, log: AfterCommitLogger): void; // no-op when installed on this db
 // after-commit.ts
 export type AfterCommitPluginOptions = { logger?: AfterCommitLogger };
 ```
