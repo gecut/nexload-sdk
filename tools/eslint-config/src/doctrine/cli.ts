@@ -101,9 +101,12 @@ function git(args: string[]): { status: number; stderr: string; stdout: string }
   };
 }
 
-/** Runs git and returns stdout lines; throws on a non-zero exit. */
-function gitLines(args: string[]): string[] {
-  const result = git(args);
+/**
+ * Runs a git command that lists paths and returns them; throws on a non-zero
+ * exit. With `-z` git prints each path as it is, without quotes or escapes.
+ */
+function gitPaths(args: string[]): string[] {
+  const result = git([...args, "-z"]);
 
   if (result.status !== 0) {
     throw new Error(
@@ -111,7 +114,7 @@ function gitLines(args: string[]): string[] {
     );
   }
 
-  return lines(result.stdout);
+  return result.stdout.split("\0").filter((path) => path.length > 0);
 }
 
 function lines(text: string): string[] {
@@ -120,7 +123,8 @@ function lines(text: string): string[] {
 
 /**
  * Lists changed .ts/.tsx files relative to cwd. `--relative` keeps git paths
- * cwd-relative, so they are correct to pass to checkPath and eslint.
+ * cwd-relative, so they are correct to pass to checkPath and eslint. A file that
+ * the working tree no longer has is left out: ESLint fails on a missing path.
  */
 function changedFiles(base: string | undefined): string[] {
   const hasHead = git(["rev-parse", "--verify", "--quiet", "HEAD"]).status === 0;
@@ -130,26 +134,28 @@ function changedFiles(base: string | undefined): string[] {
   if (hasHead) {
     const range = base === undefined ? "HEAD" : `${base}...HEAD`;
 
-    for (const file of gitLines(["diff", "--name-only", "--relative", filter, range])) {
+    for (const file of gitPaths(["diff", "--name-only", "--relative", filter, range])) {
       found.add(file);
     }
 
     if (base !== undefined) {
-      for (const file of gitLines(["diff", "--name-only", "--relative", filter, "HEAD"])) {
+      for (const file of gitPaths(["diff", "--name-only", "--relative", filter, "HEAD"])) {
         found.add(file);
       }
     }
   } else {
-    for (const file of gitLines(["diff", "--name-only", "--relative", filter, "--cached"])) {
+    for (const file of gitPaths(["diff", "--name-only", "--relative", filter, "--cached"])) {
       found.add(file);
     }
   }
 
-  for (const file of gitLines(["ls-files", "--others", "--exclude-standard"])) {
+  for (const file of gitPaths(["ls-files", "--others", "--exclude-standard"])) {
     found.add(file);
   }
 
-  return [...found].filter((file) => /\.tsx?$/.test(file)).sort();
+  return [...found]
+    .filter((file) => /\.tsx?$/.test(file) && existsSync(file))
+    .sort();
 }
 
 const DOCTRINE_ID = /^\[([A-Z]{2}-\d{2})\]/;

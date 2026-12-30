@@ -49,6 +49,12 @@ export default nexloadConfig({
 });
 ```
 
+`node: true` adds the globals of Node.js and combines with every other option, for example for the config files of a Next.js app:
+
+```js
+export default nexloadConfig({ next: true, node: true });
+```
+
 For Payload CMS:
 
 ```js
@@ -74,6 +80,17 @@ export default nexloadConfig(
 );
 ```
 
+To limit the presets to a part of the project, name the files. The `rules` option follows `files`. Ignores stay global, and the configs after the options keep their own `files`:
+
+```js
+export default nexloadConfig({
+  node: true,
+  files: ["src/**"],
+  ignores: ["generated/**"],
+  rules: { "no-alert": "error" },
+});
+```
+
 ### 2. Using Composable Presets Directly
 
 ```js
@@ -84,6 +101,8 @@ export default [
   ...react,
 ];
 ```
+
+`nodeGlobalsConfig` holds only the globals of Node.js, to add to another preset.
 
 ## Rules to know
 
@@ -110,7 +129,7 @@ pnpm exec nexload-doctrine suggest <path> --kind <role>
 pnpm exec nexload-doctrine verify [--base <ref>]
 ```
 
-`suggest` prints a `<verb><What>` symbol hint for verb-named roles (`util`, `service`, Payload `before-*` / `after-*` hooks) and exits `2` for a junk-drawer name (`utils`, `helpers`, `common`); split that file by responsibility first. `verify` prints `<tool>: not run (<reason>)` for a missing ESLint or enola, and `eslint: failed (eslint exit <n>)` (exit `1`) when an installed ESLint crashes. A file-name finding from both the name check and `nexload/file-role` is counted once. The skill ships at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`; install it with `npx skills add gecut/nexload-sdk --skill nexload-way`. To move a whole legacy project, see [Migrate a Project to the nexload Way](https://gecut.github.io/nexload-sdk/standards/nexload-way-migration/).
+`suggest` prints a `<verb><What>` symbol hint for verb-named roles (`util`, `service`, Payload `before-*` / `after-*` hooks) and exits `2` for a junk-drawer name (`utils`, `helpers`, `common`); split that file by responsibility first. `verify` prints `<tool>: not run (<reason>)` for a missing ESLint or enola, and `eslint: failed (eslint exit <n>)` (exit `1`) when an installed ESLint crashes. A file-name finding from both the name check and `nexload/file-role` is counted once. A file that is deleted in the working tree is left out. The skill ships at `node_modules/@nexload-sdk/eslint-config/skills/nexload-way/`; install it with `npx skills add gecut/nexload-sdk --skill nexload-way`. To move a whole legacy project, see [Migrate a Project to the nexload Way](https://gecut.github.io/nexload-sdk/standards/nexload-way-migration/).
 
 ## Available Subpath Exports
 

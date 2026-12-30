@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 
 import { ESLint } from "eslint";
 
-import { baseConfig, nextJsConfig, reactConfig } from "../dist/index.js";
+import { baseConfig, nexloadConfig, nextJsConfig, reactConfig } from "../dist/index.js";
 
 const root = mkdtempSync(join(tmpdir(), "eslint-presets-"));
 
@@ -81,6 +81,70 @@ for (const [preset, config] of [["react", reactConfig], ["next", nextJsConfig]])
     });
   }
 }
+
+const NODE_FILE = 'export const size = Buffer.byteLength(process.env.NODE_ENV ?? "");\n';
+
+for (const options of [{ next: true, node: true }, { react: true, node: true }, { payload: true, node: true }, { node: true }]) {
+  test(`${JSON.stringify(options)} knows the globals of Node`, async () => {
+    const reported = await ruleIds(eslint(nexloadConfig(options)), NODE_FILE, "next.config.mjs");
+
+    assert.deepEqual(reported.filter((id) => id === "no-undef"), []);
+  });
+}
+
+test("without the node option, the globals of Node are not defined", async () => {
+  assert.deepEqual(await ruleIds(eslint(nexloadConfig()), NODE_FILE, "next.config.mjs"), ["no-undef", "no-undef"]);
+});
+
+test("node adds only its globals to the react preset", () => {
+  const count = (options, name) => nexloadConfig(options).filter((config) => config.name === name).length;
+
+  assert.equal(count({ react: true, node: true }, "nexload/unicorn"), 1);
+  assert.equal(count({ react: true, node: true }, "nexload/node"), 1);
+});
+
+test("files limits the composed configs, and the ignores stay global", async () => {
+  const linter = eslint(
+    nexloadConfig(
+      { node: true, files: ["src/**"], ignores: ["gen/**"], rules: { "no-alert": "error" } },
+      { rules: { "no-eval": "error" } },
+    ),
+  );
+  const inside = await linter.calculateConfigForFile("src/a.mjs");
+  const outside = await linter.calculateConfigForFile("other/a.mjs");
+
+  assert.equal(inside.rules["no-debugger"][0], 2);
+  assert.equal(inside.rules["no-alert"][0], 2);
+  assert.ok("Buffer" in inside.languageOptions.globals);
+  assert.equal(outside.rules["no-debugger"], undefined);
+  assert.equal(outside.rules["no-alert"], undefined);
+  // The caller's own config decides its files itself.
+  assert.equal(inside.rules["no-eval"][0], 2);
+  assert.equal(outside.rules["no-eval"][0], 2);
+
+  for (const ignored of ["dist/a.mjs", "other/dist/a.mjs", "gen/a.mjs"]) {
+    assert.equal(await linter.isPathIgnored(ignored), true, ignored);
+  }
+
+  assert.equal(await linter.isPathIgnored("src/a.mjs"), false);
+});
+
+test("files keeps the file limits of a preset", async () => {
+  const linter = eslint(nexloadConfig({ react: true, files: ["src/**"] }));
+  const typescript = await linter.calculateConfigForFile("src/a.tsx");
+  const script = await linter.calculateConfigForFile("src/a.mjs");
+
+  assert.equal(typescript.rules["@typescript-eslint/no-floating-promises"][0], 2);
+  assert.equal(script.rules["@typescript-eslint/no-floating-promises"][0], 0);
+  assert.equal(script.rules["react-hooks/rules-of-hooks"], undefined);
+});
+
+test("rules and ignores both take effect", async () => {
+  const linter = eslint(nexloadConfig({ rules: { "no-debugger": "off" }, ignores: ["gen/**"] }));
+
+  assert.deepEqual(await ruleIds(linter, "debugger;\n", "src/a.mjs"), []);
+  assert.equal(await linter.isPathIgnored("gen/a.mjs"), true);
+});
 
 test("base accepts top-level node:test calls and reports other floating promises", async () => {
   const code = [

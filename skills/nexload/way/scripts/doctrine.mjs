@@ -1391,14 +1391,14 @@ function git(args) {
     stdout: result.stdout
   };
 }
-function gitLines(args) {
-  const result = git(args);
+function gitPaths(args) {
+  const result = git([...args, "-z"]);
   if (result.status !== 0) {
     throw new Error(
       `git ${args.join(" ")} failed: ${result.stderr.trim() || `exit ${String(result.status)}`}`
     );
   }
-  return lines(result.stdout);
+  return result.stdout.split("\0").filter((path) => path.length > 0);
 }
 function lines(text) {
   return text.split("\n").filter((line) => line.length > 0);
@@ -1409,23 +1409,23 @@ function changedFiles(base) {
   const filter = "--diff-filter=ACMR";
   if (hasHead) {
     const range = base === void 0 ? "HEAD" : `${base}...HEAD`;
-    for (const file of gitLines(["diff", "--name-only", "--relative", filter, range])) {
+    for (const file of gitPaths(["diff", "--name-only", "--relative", filter, range])) {
       found.add(file);
     }
     if (base !== void 0) {
-      for (const file of gitLines(["diff", "--name-only", "--relative", filter, "HEAD"])) {
+      for (const file of gitPaths(["diff", "--name-only", "--relative", filter, "HEAD"])) {
         found.add(file);
       }
     }
   } else {
-    for (const file of gitLines(["diff", "--name-only", "--relative", filter, "--cached"])) {
+    for (const file of gitPaths(["diff", "--name-only", "--relative", filter, "--cached"])) {
       found.add(file);
     }
   }
-  for (const file of gitLines(["ls-files", "--others", "--exclude-standard"])) {
+  for (const file of gitPaths(["ls-files", "--others", "--exclude-standard"])) {
     found.add(file);
   }
-  return [...found].filter((file) => /\.tsx?$/.test(file)).sort();
+  return [...found].filter((file) => /\.tsx?$/.test(file) && existsSync(file)).sort();
 }
 var DOCTRINE_ID = /^\[([A-Z]{2}-\d{2})\]/;
 function findingKey(file, ruleId) {

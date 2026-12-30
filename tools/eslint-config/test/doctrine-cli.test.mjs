@@ -83,14 +83,27 @@ function eslintRepo(prefix, config, files, shim) {
   writeFileSync(join(dir, "eslint.config.mjs"), config);
 
   for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(dir, dirname(path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
+    write(dir, path, text);
   }
 
   return dir;
 }
 
 const DOCTRINE_CONFIG = `import { doctrineConfig } from "${DOCTRINE_INDEX}";\nexport default doctrineConfig;\n`;
+const DEBUGGER_CONFIG = 'export default [{ files: ["**/*.ts"], rules: { "no-debugger": "error" } }];\n';
+
+function write(dir, path, text) {
+  mkdirSync(join(dir, dirname(path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+}
+
+/** Commits the whole tree and returns the new commit. */
+function commitAll(dir, message) {
+  git(dir, "add", ".");
+  git(dir, "commit", "-q", "-m", message);
+
+  return git(dir, "rev-parse", "HEAD").trim();
+}
 
 for (const bin of BINARIES) {
   const label = bin.endsWith(".mjs") ? "bundle" : "cli.js";
@@ -267,7 +280,7 @@ for (const bin of BINARIES) {
 
 for (const bin of BINARIES) {
   const label = bin.endsWith(".mjs") ? "bundle" : "cli.js";
-  const verify = (dir) => run(bin, ["verify"], dir, { PATH: NO_ENOLA_PATH });
+  const verify = (dir, ...args) => run(bin, ["verify", ...args], dir, { PATH: NO_ENOLA_PATH });
 
   test(`${label}: verify reports an installed ESLint violation`, () => {
     const dir = eslintRepo("doctrine-eslint-", DOCTRINE_CONFIG, {
@@ -339,6 +352,77 @@ for (const bin of BINARIES) {
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.equal(result.stdout.match(/\[ST-06\]/g)?.length, 1, result.stdout);
       assert.match(result.stdout, /verify: 1 violation\(s\); not run: enola$/m);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify --base skips a file that was deleted but not committed`, () => {
+    const dir = eslintRepo("doctrine-deleted-", DEBUGGER_CONFIG, { "a.txt": "a\n" });
+
+    try {
+      const base = commitAll(dir, "first");
+
+      write(dir, "src/modules/orders/total.util.ts", "debugger;\n");
+      write(dir, "src/modules/orders/tax.util.ts", "export const x = 1;\n");
+      commitAll(dir, "second");
+      rmSync(join(dir, "src/modules/orders/tax.util.ts"));
+
+      const result = verify(dir, "--base", base);
+
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.doesNotMatch(result.stdout, /eslint: failed/);
+      assert.match(result.stdout, /^src\/modules\/orders\/total\.util\.ts:1:1: .*debugger/m);
+      assert.match(result.stdout, /verify: 1 violation\(s\); not run: enola$/m);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify checks a file with a Persian name, committed or not`, () => {
+    const dir = eslintRepo("doctrine-persian-", DOCTRINE_CONFIG, { "a.txt": "a\n" });
+
+    try {
+      const base = commitAll(dir, "first");
+
+      write(dir, "src/modules/orders/سفارش.ts", "export const x = 1;\n");
+
+      const untracked = verify(dir);
+
+      commitAll(dir, "second");
+
+      const committed = verify(dir, "--base", base);
+
+      for (const result of [untracked, committed]) {
+        assert.equal(result.status, 1, result.stdout + result.stderr);
+        assert.match(result.stdout, /^src\/modules\/orders\/سفارش\.ts: \[ST-06\]/m);
+      }
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test(`${label}: verify checks a renamed file under its new name`, () => {
+    const dir = eslintRepo("doctrine-renamed-", DOCTRINE_CONFIG, {
+      "src/modules/orders/total.util.ts": "export const x = 1;\n",
+    });
+
+    try {
+      const base = commitAll(dir, "first");
+
+      git(dir, "mv", "src/modules/orders/total.util.ts", "src/modules/orders/OrderTotal.ts");
+
+      const staged = verify(dir);
+
+      commitAll(dir, "second");
+
+      const committed = verify(dir, "--base", base);
+
+      for (const result of [staged, committed]) {
+        assert.equal(result.status, 1, result.stdout + result.stderr);
+        assert.match(result.stdout, /^src\/modules\/orders\/OrderTotal\.ts: \[ST-06\]/m);
+        assert.doesNotMatch(result.stdout, /total\.util\.ts/);
+      }
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

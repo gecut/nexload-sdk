@@ -1,11 +1,11 @@
 import type { Linter } from "eslint";
 
-import tseslint from "typescript-eslint";
+import { defineConfig } from "eslint/config";
 
 import { baseConfig } from "./base.js";
 import { doctrineConfig } from "./doctrine/config.js";
 import { nextJsConfig } from "./nextjs.js";
-import { nodeConfig } from "./node.js";
+import { nodeGlobalsConfig } from "./node.js";
 import { payloadConfig } from "./payload.js";
 import { reactConfig } from "./react.js";
 
@@ -16,7 +16,7 @@ export interface NexloadConfigOptions {
   next?: boolean;
   /** Opt in to the nexload doctrine rules (file roles, import boundaries, size). Default false */
   doctrine?: boolean;
-  /** Include Node.js and builtin globals */
+  /** Add Node.js and builtin globals, also next to `react`, `next` or `payload` */
   node?: boolean;
   /** Include Payload CMS specific adjustments */
   payload?: boolean;
@@ -24,7 +24,10 @@ export interface NexloadConfigOptions {
   rules?: Linter.RulesRecord;
   /** Additional global ignores */
   ignores?: string[];
-  /** File pattern overrides */
+  /**
+   * Limit the composed presets and `rules` to these file patterns. Ignores stay
+   * global, and the configs passed after the options keep their own `files`.
+   */
   files?: string[];
 }
 
@@ -42,10 +45,12 @@ export function nexloadConfig(
     configs.push(...nextJsConfig);
   } else if (options.react) {
     configs.push(...reactConfig);
-  } else if (options.node) {
-    configs.push(...nodeConfig);
   } else {
     configs.push(...baseConfig);
+  }
+
+  if (options.node) {
+    configs.push(nodeGlobalsConfig);
   }
 
   if (options.payload) {
@@ -70,15 +75,17 @@ export function nexloadConfig(
     });
   }
 
-  for (const c of userConfigs) {
-    if (Array.isArray(c)) {
-      configs.push(...c);
-    } else {
-      configs.push(c);
-    }
-  }
+  // `extends` narrows each preset config to `files` and leaves global ignores as they are.
+  const composed: Linter.Config[] =
+    options.files && options.files.length > 0
+      ? defineConfig({
+          name: "nexload/files",
+          files: options.files,
+          extends: configs,
+        })
+      : configs;
 
-  return tseslint.config(...configs) as Linter.Config[];
+  return defineConfig(composed, ...userConfigs);
 }
 
 export default nexloadConfig;

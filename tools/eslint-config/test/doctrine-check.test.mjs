@@ -88,6 +88,9 @@ const IMPORTS = [
   [CARTS, "@/modules/orders/_price-row.comp", "ST-05"],
   [CARTS, "~/modules/orders/_price-row.comp", "ST-05"],
   [CARTS, "@/modules/orders/pricing.service", "ST-04"],
+  // index is the only door of a module, also where a module has a server and a client side.
+  [CARTS, "@/modules/orders/server", "ST-04"],
+  [CARTS, "@/modules/orders/client", "ST-04"],
   [`${WEB}shared/lib/price.util.ts`, "@/modules/carts", "ST-13"],
   [`${WEB}modules/orders/a.service.ts`, "../../../../cms/src/modules/orders", "ST-13"],
   [`${WEB}modules/orders/a.service.ts`, "@/app/page", "ST-13"],
