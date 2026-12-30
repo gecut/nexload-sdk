@@ -1,0 +1,85 @@
+---
+"@nexload-sdk/seo": major
+---
+
+Store `from` as the lookup key, point a reused path to its last page, and answer custom redirects.
+
+| | Before | After |
+| --- | --- | --- |
+| `from` of a redirect | stored as typed, so `/old/` never matched | stored as `toRedirectKey` writes it: `/old` |
+| `toRedirectKey("/blog/c%23")`, the same for `%3F` and an encoded space at the end | `/blog/c#` | `/blog/c%23` |
+| `toRedirectKey("/a//")` | `/a/` | `/a` |
+| The old path has a redirect to a deleted page | kept | replaced |
+| The old path has a redirect that the plugin wrote for another page | kept | replaced |
+| The old path has a redirect to another page that a person wrote | kept, `info` | kept, `warn` `seo.redirect.preserved` with `reason: "other-document"` |
+| The `redirects` collection requires `type` | each rename is refused | the plugin writes `"308"`, else `"301"` |
+| A custom redirect in the documented endpoint | 404 | 308 |
+
+**Database.** With `redirects: true`, the `redirects` collection gets the hidden checkbox `seoAutomatic`. On SQL this adds:
+
+| Table | Column |
+| --- | --- |
+| `redirects` | `seo_automatic`, boolean, default `false`, nullable |
+| `_redirects_v`, only if the collection has versions | `version_seo_automatic`, boolean, default `false`, nullable |
+
+Create the migration with `payload migrate:create` and run it before the new CMS takes traffic, because each query on `redirects` names the column. The old CMS works with the new column. A `redirects` collection that already has a field `seoAutomatic` stops the start.
+
+**Rows from before the upgrade.** They have no mark, so they count as manual, also those that the plugin wrote: a rename keeps them and logs the `warn` above. If the old path should lead to the new page, delete the row and write a new one.
+
+A `from` in another spelling is repaired at the next save of its row. To repair all of them, do this once after the migration.
+
+First look at each row that has a literal `?` or `#`. Version 1 stored an encoded one like this, and such a row no longer matches:
+
+```ts
+const { docs } = await payload.find({
+  collection: "redirects",
+  where: { or: [{ from: { contains: "?" } }, { from: { contains: "#" } }] },
+  depth: 0,
+  pagination: false,
+  overrideAccess: true,
+});
+```
+
+If the character belongs to the path, write it encoded, such as `/blog/c%23`. If it starts a query or a fragment, do nothing: the script drops that part. So `/search?q=x` becomes a redirect from `/search`.
+
+Then save the rows:
+
+```ts
+import { ValidationError } from "payload";
+
+const { docs } = await payload.find({
+  collection: "redirects",
+  // A save makes a row a manual one, so leave out the rows that the plugin has marked. They have the key already.
+  where: { seoAutomatic: { not_equals: true } },
+  depth: 0,
+  pagination: false,
+  overrideAccess: true,
+});
+const refused = [];
+
+for (const { id, from } of docs) {
+  try {
+    await payload.update({ collection: "redirects", id, data: { from }, depth: 0, overrideAccess: true });
+  } catch (err) {
+    // A second row with the same key, or a row whose page is gone. Change or delete it by hand.
+    if (!(err instanceof ValidationError)) throw err;
+    refused.push({ id, from, reason: err.message });
+  }
+}
+
+payload.logger.info({ event: "seo.redirect.normalized", total: docs.length, refused }, "Redirects normalized");
+```
+
+`refused` names the rows that stay as they are. Of two rows with one key, delete one. A row whose page is gone needs a new target, or delete it.
+
+**Endpoint.** Add the custom redirects to your `/api/seo/route`, before the last line:
+
+```ts
+if (row?.to?.type === "custom" && row.to.url) {
+  return Response.json({ kind: "redirect", location: row.to.url });
+}
+
+return Response.json({ kind: "missing" });
+```
+
+**Deploy order.** You can deploy the web app and the CMS in any order. The JSON of the endpoints only gained optional fields.
