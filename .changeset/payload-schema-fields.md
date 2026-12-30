@@ -1,0 +1,70 @@
+---
+"@nexload-sdk/payload-schema": major
+---
+
+Correct empty values, slugs, row bounds, text length and the types of nested relationships. Accept entities and fields of a second installed copy.
+
+| | Before | After |
+| --- | --- | --- |
+| An optional text, textarea, slug or date that somebody empties | `""` stored, or refused by a pattern or a length; a date ends in a `RangeError` | `null` stored; a stored `""` becomes `null` with the next write of the document |
+| A slug without a letter or digit, such as `"---"` | parses to `""` | refused by the schema; stored as `null` in an optional field; a static default such as `""` fails in `defineEntity` |
+| `minRows` and `maxRows` | not in a schema from `entity.schema()` | in it; a static default outside the bounds fails in `defineEntity` |
+| An optional `array` or `blocks` with `minRows` and no rows | refused | accepted, as in Payload |
+| Length of a text | code points: `"👍"` counts 1 | UTF-16 units, as in Payload: `"👍"` counts 2 |
+| Class of the schema of a text with a rule or a normalization | `ZodPipe` | `ZodString` |
+| A relationship in a `group`, `array` or `blocks`, with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
+| `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |
+| Entities and fields of version 3 | – | not accepted by version 4: `payloadFields()` throws `INVALID_ENTITY`, `defineEntity()` a `TypeError` |
+
+What to do:
+
+- A query that looks for an emptied text must look for `null` too:
+
+  ```ts
+  // before
+  where: { subtitle: { equals: "" } }
+  // after, while old rows can still hold ""
+  where: { or: [{ subtitle: { equals: "" } }, { subtitle: { equals: null } }] }
+  ```
+
+- Remove an empty static default:
+
+  ```ts
+  field.slug({ defaultValue: "" }); // before
+  field.slug(); // after
+  ```
+
+- Set `required: true` on an `array` or `blocks` field that must have rows:
+
+  ```ts
+  field.array({ minRows: 1, fields }); // before: [] is refused
+  field.array({ minRows: 1, required: true, fields }); // after: [] is refused
+  ```
+
+- Raise `maxLength` where people write emoji up to the limit.
+- Fix the new type errors of nested relationship IDs. Before, such a number compiled and failed at run time:
+
+  ```ts
+  const order = defineEntity({
+    name: "Order",
+    relationshipIdSchema: z.uuid(),
+    fields: { buyer: field.group({ fields: { user: field.relationship({ relationTo: "users", required: true }) } }) },
+  });
+  type Buyer = z.infer<typeof order.fields.buyer.schema>;
+
+  const before: Buyer = { user: 7 }; // compiled in version 3, a type error now
+  const after: Buyer = { user: "4b1c3a52-7f0e-4c55-9d0e-0a6f4f6a2f11" };
+  ```
+
+- Use `field.native({ payload: { type: "blocks", blockReferences: ["hero"], blocks: [] } })` for shared blocks.
+- Update every package of a workspace that defines or compiles entities together.
+
+Fixed: a date schema threw a `RangeError` for a text that is no date, and now gives an issue. Frozen `payload` options no longer make the properties of the compiled field read-only.
+
+New:
+
+- `inspect().fields.<name>.blocks` holds the fields of each block, by block slug.
+- The types `RelationshipFieldDefinition`, `GroupFieldDefinition`, `ArrayFieldDefinition`, `BlocksFieldDefinition` and `ZodObjectForPickedFields` are exported, so a project that writes declarations can export an entity with these fields.
+- A workspace can install two copies of version 4. `payloadFields()`, `defineEntity()`, `isPayloadSchemaError()` and `instanceof PayloadSchemaError` accept the objects of both.
+
+A tighter rule still refuses every later update of a document whose stored value breaks it, as with a native field. Write a data migration before you tighten a rule. A `schema` transform must be idempotent, because Payload sends the stored value through the hooks with every update.
