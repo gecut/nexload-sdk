@@ -47,6 +47,7 @@ export const SlugFieldComponent = ({
   const openedAt = useRef(0);
   const chosenSlug = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  const place = useRef(path);
   const editing = open && !readOnly;
   const changeText = labels?.change?.[lang];
   const label = fieldLabel(field.label, i18n);
@@ -64,6 +65,10 @@ export const SlugFieldComponent = ({
 
   // The slug that somebody asked for has no place any more when the field is gone, locked, or in another row.
   useEffect(() => () => request.current?.abort(), [editing, path]);
+  useEffect(() => { place.current = path; }, [path]);
+
+  // After an unlock an old message would say nothing about the slug of that moment.
+  if (failure !== null && !editing) setFailure(null);
 
   const changeSlug = useCallback((slug: string) => {
     chosenSlug.current = slug;
@@ -82,6 +87,11 @@ export const SlugFieldComponent = ({
   const requestSlug = async (sourceValue: string) => {
     const controller = new AbortController();
     const { signal, } = controller;
+    const fail = (message: unknown) => {
+      // Nobody waits for a slug in a field that is gone or locked. The field of a moved row is still there.
+      if (signal.aborted && place.current === path) return;
+      setFailure(typeof message === "string" && message ? message : t(lang, "slug.failed"));
+    };
 
     request.current = controller;
     setBusy(true);
@@ -98,12 +108,11 @@ export const SlugFieldComponent = ({
       );
       const { slug, message, } = await readAnswer(response);
 
-      if (signal.aborted) return;
-      if (typeof slug === "string" && slug) changeSlug(slug);
-      else setFailure(typeof message === "string" && message ? message : t(lang, "slug.failed"));
+      if (!signal.aborted && typeof slug === "string" && slug) changeSlug(slug);
+      else fail(message);
     } catch {
       // No answer at all. The person sees that here; a failure on the server is logged by the endpoint.
-      if (!signal.aborted) setFailure(t(lang, "slug.failed"));
+      fail(undefined);
     } finally { setBusy(false); }
   };
 

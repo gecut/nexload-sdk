@@ -4,7 +4,7 @@ import type { DefaultCellComponentProps } from "payload";
 
 import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions } from "../money/format-money.js";
 import { LinkableCell } from "./_linkable-cell.js";
-import { toShownAmount } from "./_shown-amount.js";
+import { keepMinusInFront, toShownAmount } from "./_shown-amount.js";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT" };
 export const MoneyCell = ({ currency, display, displayCurrency, ...props }: DefaultCellComponentProps & Props) => {
@@ -12,5 +12,5 @@ export const MoneyCell = ({ currency, display, displayCurrency, ...props }: Defa
   const amount = typeof value === "number" ? toShownAmount(value, currency, displayCurrency) : null;
   const formatted = amount === null ? null : formatMoney(amount, displayCurrency ?? currency, display);
 
-  return <LinkableCell {...props} cellData={formatted ?? "—"} />;
+  return <LinkableCell {...props} cellData={formatted === null ? "—" : keepMinusInFront(formatted)} />;
 };

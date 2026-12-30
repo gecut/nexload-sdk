@@ -49,7 +49,8 @@ export const MoneyFieldComponent = ({
     const sent = read(next, strict);
 
     draft.change(next, sent);
-    setStrictDraft(strict);
+    // Undo, for example, brings the text of the field itself back, and then its separators are the own ones again.
+    setStrictDraft(strict && !(typeof sent === "number" && moneyEntryText(sent, options) === next));
     if (sent !== UNREADABLE_ENTRY) setMistake("none");
     else setMistake(alerting || !isUnfinishedEntry(next) ? "named" : "unnamed");
     setValue(sent);

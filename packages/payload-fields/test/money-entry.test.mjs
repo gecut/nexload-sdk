@@ -14,7 +14,7 @@ test("an amount in rials shows its odd rials in toman", () => {
   assert.equal(readMoneyEntry("۱٬۲۳۴٫۵", inToman), 12345);
   assert.equal(moneyEntryText(12340, inToman), "۱٬۲۳۴");
   assert.equal(readMoneyEntry("۱٬۲۳۴", inToman), 12340);
-  assert.equal(moneyEntryText(-5, { ...inToman, display: latin }), "-0.5");
+  assert.equal(moneyEntryText(-5, { ...inToman, display: latin }), "\u200e-0.5");
 });
 
 test("the text of an amount always reads back to the same amount", () => {
@@ -36,6 +36,12 @@ test("the text of an amount always reads back to the same amount", () => {
 test("a locale whose separators would be read in another way is not used in the input", () => {
   assert.equal(moneyEntryText(125000, { currency: IRT, display: { locale: "de-DE", digits: "latin" } }), "125,000");
   assert.equal(moneyEntryText(125000, { currency: IRT, display: { locale: "en-US" } }), "125,000");
+});
+
+test("the minus of an amount in Latin digits stays in front of it in a page from right to left", () => {
+  for (const display of [latin, { locale: "en-US" }]) assert.equal(moneyEntryText(-125000, { currency: IRT, display }), "\u200e-125,000");
+  assert.equal(moneyEntryText(-125000, { currency: IRT, display: { locale: "de-DE", grouping: false } }), "\u200e-125000");
+  assert.equal(moneyEntryText(125000, { currency: IRT, display: latin }), "125,000");
 });
 
 test("a number that is no amount has no text", () => {

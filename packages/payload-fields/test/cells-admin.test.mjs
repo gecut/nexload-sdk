@@ -46,3 +46,13 @@ for (const { file, name, value, text, type, own } of cells) {
     }
   });
 }
+
+test("MoneyCell: the minus of an amount in Latin digits stays in front of it in a page from right to left", async () => {
+  const shown = async (display) => {
+    const view = await mountAdmin("money-cell", "MoneyCell", { ...shared, ...cells[0].own, cellData: -125000, display, field: { name: "f", type: "number" } });
+
+    return view.find("DefaultCell").props.cellData;
+  };
+  assert.equal(await shown({ digits: "latin" }), "\u200e-125,000 تومان");
+  assert.equal(await shown({}), "\u200e\u2212۱۲۵٬۰۰۰ تومان");
+});

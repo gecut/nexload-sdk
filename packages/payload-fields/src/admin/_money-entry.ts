@@ -1,6 +1,7 @@
 import { convertMoney, money } from "@nexload-sdk/persian/money";
 
 import { formatMoney, IRT, type MoneyCurrencyDefinition, type MoneyDisplayOptions, parseMoneyToMinorUnits, resolveCurrency } from "../money/format-money.js";
+import { keepMinusInFront } from "./_shown-amount.js";
 
 export type MoneyEntryOptions = {
   currency: MoneyCurrencyDefinition
@@ -72,10 +73,10 @@ export function moneyEntryText (value: number, options: MoneyEntryOptions): stri
   for (const candidate of [display, { ...display, locale: undefined, }]) {
     const text = formatMoney(amount, currency, candidate);
 
-    if (text !== null && readMoneyEntry(text, options) === value) return text;
+    if (text !== null && readMoneyEntry(text, options) === value) return keepMinusInFront(text);
   }
 
-  return plainText(amount, currency);
+  return keepMinusInFront(plainText(amount, currency));
 }
 
 /**

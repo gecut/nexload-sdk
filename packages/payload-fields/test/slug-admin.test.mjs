@@ -274,6 +274,17 @@ test("the message of a failed generator goes away at the next edit and at the ne
   assert.equal(view.state.value, "felt-hat");
 });
 
+test("the message of a failed generator goes away with the lock and does not come back", async (t) => {
+  const { view } = await mountGenerator(t, () => Promise.reject(new Error("down")));
+  press(view);
+  await settled();
+  assert.equal(message(view), failed.fa);
+  for (const readOnly of [true, false]) {
+    view.props.readOnly = readOnly;
+    assert.equal(message(view), undefined, String(readOnly));
+  }
+});
+
 test("the message of the generator does not hide the error of the slug", async (t) => {
   const { view } = await mountGenerator(t, () => Promise.reject(new Error("down")), { field: { showError: true, errorMessage: "تکراری" } });
   press(view);
@@ -305,7 +316,8 @@ test("the request sends the cookies and ends when nobody waits for it", async (t
       settle();
       await settled();
       assert.deepEqual([view.state.sent, view.state.dispatched], [[], []], `${name} ${outcome}`);
-      assert.equal(message(view), undefined);
+      // The field of a moved row is still there, and the person asked for a slug.
+      assert.equal(message(view), name === "move" ? failed.fa : undefined);
       t.mock.restoreAll();
     }
   }

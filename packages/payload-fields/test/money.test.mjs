@@ -354,6 +354,20 @@ test('a digit in a grouped amount counts, a separator that somebody brings must 
   }
 });
 
+test('a text that has the form of the field again can be edited like one of the field', async () => {
+  const view = await mountMoney({}, { value: 1000 });
+  type(view, '1,0005', { inputType: 'insertText', data: '5' });
+  type(view, '1,000', { inputType: 'historyUndo', data: null });
+  assert.equal(view.state.value, 1000);
+  type(view, '1,0007', { inputType: 'insertText', data: '7' });
+  assert.equal(view.state.value, 10007);
+  // Undo and redo can also bring a separator of the person back.
+  type(view, '125,5', { inputType: 'historyRedo', data: null });
+  assert.equal(view.state.value, UNREADABLE_ENTRY);
+  type(view, '125,50', { inputType: 'insertText', data: '0' });
+  assert.equal(view.state.value, UNREADABLE_ENTRY);
+});
+
 test('a comma that somebody typed as a decimal mark is never dropped', async () => {
   const view = await mountMoney({}, { value: null });
   for (const text of ['1', '12', '125', '125,', '125,5']) type(view, text);

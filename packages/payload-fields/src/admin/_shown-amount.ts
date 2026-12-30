@@ -10,3 +10,11 @@ export function toShownAmount (value: number, currency: MoneyCurrencyDefinition,
 
   return convertMoney(money(value, currency.code as "IRR" | "IRT"), displayCurrency, { rounding: "round", }).amount;
 }
+
+/**
+ * A page from right to left would draw the minus of Latin digits behind them. An invisible mark keeps it in front, as in
+ * the Persian text of an amount.
+ */
+export function keepMinusInFront (text: string): string {
+  return text.startsWith("-") ? `\u200e${text}` : text;
+}
