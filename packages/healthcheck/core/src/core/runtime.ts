@@ -27,6 +27,9 @@ type BunLike = {
   revision?: string
 };
 
+/** cgroup reports "no limit" as a number close to 2 ** 63 or 2 ** 64. */
+const UNLIMITED_BYTES = 2 ** 60;
+
 function getProcess (): ProcessLike | undefined {
   return (globalThis as typeof globalThis & { process?: ProcessLike }).process;
 }
@@ -76,12 +79,19 @@ function runtimeInfo (): RuntimeIdentity {
 function memorySnapshot (): RuntimeMemorySnapshot {
   const processLike = getProcess();
   const memory = processLike?.memoryUsage?.();
-  const constrainedBytes = finitePositive(processLike?.constrainedMemory?.());
-  const availableBytes = finitePositive(processLike?.availableMemory?.());
-  const totalBytes = constrainedBytes;
+  const reportedLimit = finitePositive(processLike?.constrainedMemory?.());
+  const constrainedBytes = reportedLimit !== null && reportedLimit < UNLIMITED_BYTES ? reportedLimit : null;
   const rssBytes = finitePositive(memory?.rss);
-  const usedRatio = totalBytes && rssBytes ? rssBytes / totalBytes : null;
-  const availableRatio = totalBytes && availableBytes ? availableBytes / totalBytes : null;
+  let availableBytes: number | null = null;
+
+  if (constrainedBytes === null) {
+    availableBytes = finitePositive(processLike?.availableMemory?.());
+  } else if (rssBytes !== null) {
+    // Not availableMemory(): it counts page cache that the kernel can free as used.
+    availableBytes = Math.max(
+      0, constrainedBytes - rssBytes
+    );
+  }
 
   return {
     rssBytes,
@@ -91,10 +101,10 @@ function memorySnapshot (): RuntimeMemorySnapshot {
     arrayBuffersBytes: finitePositive(memory?.arrayBuffers),
     constrainedBytes,
     availableBytes,
-    totalBytes,
-    usedRatio,
-    availableRatio,
-    source: totalBytes ? "process" : memory ? "process-memory" : "none",
+    totalBytes: constrainedBytes,
+    usedRatio: constrainedBytes !== null && rssBytes !== null ? rssBytes / constrainedBytes : null,
+    availableRatio: constrainedBytes !== null && availableBytes !== null ? availableBytes / constrainedBytes : null,
+    source: constrainedBytes ? "process" : memory ? "process-memory" : "none",
   };
 }
 

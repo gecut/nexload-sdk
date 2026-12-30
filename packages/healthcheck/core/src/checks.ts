@@ -140,35 +140,8 @@ export function memoryCheck (options: {
     critical: options.critical ?? { readiness: true, diagnostics: false, },
     async run (ctx): Promise<HealthCheckRunResult> {
       const snapshot = await ctx.runtime.getMemory?.();
-
-      if (!snapshot) {
-        return {
-          status: "degraded",
-          metrics: {} satisfies HealthMetrics,
-          error: {
-            code: HEALTH_ERROR_CODES.METRIC_UNAVAILABLE,
-            message: "Memory metrics are unavailable.",
-          },
-        };
-      }
-
-      const statusFromAvailable = thresholdStatus(
-        snapshot.availableRatio, availableRatio.degraded, availableRatio.unhealthy, "below"
-      );
-      const statusFromUsed = usedRatio
-        ? thresholdStatus(
-          snapshot.usedRatio, usedRatio.degraded, usedRatio.unhealthy, "above"
-        )
-        : "ok";
-      const status = statusFromAvailable === "unhealthy" || statusFromUsed === "unhealthy"
-        ? "unhealthy"
-        : statusFromAvailable === "degraded" || statusFromUsed === "degraded"
-          ? "degraded"
-          : "ok";
-
-      return {
-        status,
-        metrics: {
+      const metrics: HealthMetrics = snapshot
+        ? {
           rssBytes: snapshot.rssBytes,
           heapTotalBytes: snapshot.heapTotalBytes,
           heapUsedBytes: snapshot.heapUsedBytes,
@@ -179,7 +152,45 @@ export function memoryCheck (options: {
           totalBytes: snapshot.totalBytes,
           usedRatio: snapshot.usedRatio,
           availableRatio: snapshot.availableRatio,
-        } satisfies HealthMetrics,
+        }
+        : {};
+
+      if (!snapshot || snapshot.rssBytes === null) {
+        return {
+          status: "degraded",
+          metrics,
+          error: {
+            code: HEALTH_ERROR_CODES.METRIC_UNAVAILABLE,
+            message: "Memory metrics are unavailable.",
+          },
+        };
+      }
+
+      // Without a limit there is no ratio to judge. With one, a missing ratio is missing data.
+      const ratioStatus = (
+        value: number | null, limits: { degraded: number, unhealthy: number }, direction: "above" | "below"
+      ) => value === null && snapshot.constrainedBytes === null
+        ? "ok"
+        : thresholdStatus(
+          value, limits.degraded, limits.unhealthy, direction
+        );
+      const statusFromAvailable = ratioStatus(
+        snapshot.availableRatio, availableRatio, "below"
+      );
+      const statusFromUsed = usedRatio
+        ? ratioStatus(
+          snapshot.usedRatio, usedRatio, "above"
+        )
+        : "ok";
+      const status = statusFromAvailable === "unhealthy" || statusFromUsed === "unhealthy"
+        ? "unhealthy"
+        : statusFromAvailable === "degraded" || statusFromUsed === "degraded"
+          ? "degraded"
+          : "ok";
+
+      return {
+        status,
+        metrics,
         details: { source: snapshot.source, },
       };
     },

@@ -49,10 +49,13 @@ export interface RuntimeMemorySnapshot {
   heapUsedBytes: number | null
   externalBytes: number | null
   arrayBuffersBytes: number | null
+  /** The memory limit of the process or its container. `null` means that there is no limit. */
   constrainedBytes: number | null
   availableBytes: number | null
   totalBytes: number | null
+  /** Used part of the limit. `null` without a limit. */
   usedRatio: number | null
+  /** Free part of the limit. `null` without a limit. */
   availableRatio: number | null
   source: string
 }

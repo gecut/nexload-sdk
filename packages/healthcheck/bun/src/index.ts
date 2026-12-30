@@ -1,11 +1,10 @@
 import type {
   HealthCheckDefinition,
   HealthScope,
-  RuntimeAdapter,
-  RuntimeMemorySnapshot
+  RuntimeAdapter
 } from "@nexload-sdk/healthcheck";
 
-import { defineHealthCheck } from "@nexload-sdk/healthcheck";
+import { defineHealthCheck, genericRuntimeAdapter } from "@nexload-sdk/healthcheck";
 
 interface BunGlobalShape {
   version?: string
@@ -32,25 +31,6 @@ function finitePositive (value: unknown): number | null {
     : null;
 }
 
-function memorySnapshot (): RuntimeMemorySnapshot {
-  const processLike = getProcess();
-  const memory = processLike?.memoryUsage?.();
-
-  return {
-    rssBytes: finitePositive(memory?.rss),
-    heapTotalBytes: finitePositive(memory?.heapTotal),
-    heapUsedBytes: finitePositive(memory?.heapUsed),
-    externalBytes: finitePositive(memory?.external),
-    arrayBuffersBytes: finitePositive(memory?.arrayBuffers),
-    constrainedBytes: null,
-    availableBytes: null,
-    totalBytes: null,
-    usedRatio: null,
-    availableRatio: null,
-    source: memory ? "process" : "none",
-  };
-}
-
 export function bunRuntimeAdapter (): RuntimeAdapter {
   const bun = getBun();
   const processLike = getProcess();
@@ -67,7 +47,7 @@ export function bunRuntimeAdapter (): RuntimeAdapter {
       arch: processLike?.arch,
       pid: processLike?.pid,
     }),
-    getMemory: memorySnapshot,
+    getMemory: genericRuntimeAdapter().getMemory,
   };
 }
 

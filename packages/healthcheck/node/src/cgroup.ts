@@ -2,12 +2,16 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 
 export interface ContainerMemorySnapshot {
+  /** Usage of the group that the files describe, with its page cache. */
   currentBytes: number | null
+  /** Usage without the page cache that the kernel can free at once. */
+  workingSetBytes: number | null
   limitBytes: number | null
   highBytes: number | null
   swapCurrentBytes: number | null
   swapLimitBytes: number | null
   isLimited: boolean
+  /** `workingSetBytes / limitBytes`. `null` without a limit. */
   usageRatio: number | null
   source: string
 }
@@ -39,6 +43,11 @@ export interface ContainerResourceSnapshot {
 export interface ContainerResourceOptions {
   root?: string
   platform?: string
+  /**
+   * Takes the limit of `process.constrainedMemory()` when the files give none, for example
+   * in a nested cgroup. Default: `true` only without `root`.
+   */
+  processLimit?: boolean
 }
 
 const V1_UNLIMITED_MEMORY = 2 ** 60;
@@ -79,6 +88,31 @@ function ratio (
   current: number | null, limit: number | null
 ): number | null {
   return current !== null && limit !== null && limit > 0 ? current / limit : null;
+}
+
+function parseInactiveFile (
+  memoryStat: string | null, field: "inactive_file" | "total_inactive_file"
+): number {
+  for (const line of memoryStat?.split("\n") ?? []) {
+    const [
+      name,
+      value
+    ] = line.trim().split(/\s+/);
+
+    if (name === field) return parsePositiveNumber(value ?? null) ?? 0;
+  }
+
+  return 0;
+}
+
+function workingSet (
+  currentBytes: number | null, inactiveFileBytes: number
+): number | null {
+  return currentBytes === null
+    ? null
+    : Math.max(
+      0, currentBytes - inactiveFileBytes
+    );
 }
 
 export function parseCpuList (value: string | null): number | null {
@@ -123,9 +157,17 @@ function getHostCpuCount (): number | null {
   return cpus.length > 0 ? cpus.length : null;
 }
 
+function isCpuLimited (
+  quotaCpus: number | null, cpusetCpus: number | null, hostCpuCount: number | null
+): boolean {
+  // A cpuset file exists without a limit too. It limits only when it leaves CPUs out.
+  return quotaCpus !== null || (cpusetCpus !== null && hostCpuCount !== null && cpusetCpus < hostCpuCount);
+}
+
 function emptyMemory (source: string): ContainerMemorySnapshot {
   return {
     currentBytes: null,
+    workingSetBytes: null,
     limitBytes: null,
     highBytes: null,
     swapCurrentBytes: null,
@@ -161,6 +203,7 @@ async function readCgroupV2 (
 ): Promise<Pick<ContainerResourceSnapshot, "memory" | "cpu"> | null> {
   const [
     memoryCurrentRaw,
+    memoryStatRaw,
     memoryMaxRaw,
     memoryHighRaw,
     swapCurrentRaw,
@@ -170,6 +213,9 @@ async function readCgroupV2 (
   ] = await Promise.all([
     readText(
       `${root}/memory.current`, warnings
+    ),
+    readText(
+      `${root}/memory.stat`, warnings
     ),
     readText(
       `${root}/memory.max`, warnings
@@ -196,6 +242,11 @@ async function readCgroupV2 (
   }
 
   const currentBytes = parsePositiveNumber(memoryCurrentRaw);
+  const workingSetBytes = workingSet(
+    currentBytes, parseInactiveFile(
+      memoryStatRaw, "inactive_file"
+    )
+  );
   const limitBytes = parsePositiveNumber(memoryMaxRaw);
   const cpusetCpus = parseCpuList(cpusetRaw);
   const cpuMaxParts = cpuMaxRaw?.split(/\s+/) ?? [];
@@ -208,13 +259,14 @@ async function readCgroupV2 (
   return {
     memory: {
       currentBytes,
+      workingSetBytes,
       limitBytes,
       highBytes: parsePositiveNumber(memoryHighRaw),
       swapCurrentBytes: parsePositiveNumber(swapCurrentRaw),
       swapLimitBytes: parsePositiveNumber(swapMaxRaw),
       isLimited: limitBytes !== null,
       usageRatio: ratio(
-        currentBytes, limitBytes
+        workingSetBytes, limitBytes
       ),
       source: "cgroup-v2",
     },
@@ -231,7 +283,9 @@ async function readCgroupV2 (
         availableParallelism,
         hostCpuCount
       ]),
-      isLimited: quotaCpus !== null || cpusetCpus !== null,
+      isLimited: isCpuLimited(
+        quotaCpus, cpusetCpus, hostCpuCount
+      ),
       source: "cgroup-v2",
     },
   };
@@ -242,6 +296,7 @@ async function readCgroupV1 (
 ): Promise<Pick<ContainerResourceSnapshot, "memory" | "cpu"> | null> {
   const [
     usageRaw,
+    statRaw,
     limitRaw,
     quotaRaw,
     periodRaw,
@@ -249,6 +304,9 @@ async function readCgroupV1 (
   ] = await Promise.all([
     readText(
       `${root}/memory/memory.usage_in_bytes`, warnings
+    ),
+    readText(
+      `${root}/memory/memory.stat`, warnings
     ),
     readText(
       `${root}/memory/memory.limit_in_bytes`, warnings
@@ -269,6 +327,11 @@ async function readCgroupV1 (
   }
 
   const currentBytes = parsePositiveNumber(usageRaw);
+  const workingSetBytes = workingSet(
+    currentBytes, parseInactiveFile(
+      statRaw, "total_inactive_file"
+    )
+  );
   const limitBytes = parseV1Limit(limitRaw);
   const quotaNumber = Number(quotaRaw);
   const quotaMicros = Number.isFinite(quotaNumber) && quotaNumber > 0 ? quotaNumber : null;
@@ -281,13 +344,14 @@ async function readCgroupV1 (
   return {
     memory: {
       currentBytes,
+      workingSetBytes,
       limitBytes,
       highBytes: null,
       swapCurrentBytes: null,
       swapLimitBytes: null,
       isLimited: limitBytes !== null,
       usageRatio: ratio(
-        currentBytes, limitBytes
+        workingSetBytes, limitBytes
       ),
       source: "cgroup-v1",
     },
@@ -304,15 +368,39 @@ async function readCgroupV1 (
         availableParallelism,
         hostCpuCount
       ]),
-      isLimited: quotaCpus !== null || cpusetCpus !== null,
+      isLimited: isCpuLimited(
+        quotaCpus, cpusetCpus, hostCpuCount
+      ),
       source: "cgroup-v1",
     },
+  };
+}
+
+/** The files can describe another group than the one of this process, so its limit goes with its own usage. */
+function withProcessLimit (memory: ContainerMemorySnapshot): ContainerMemorySnapshot {
+  const limitBytes = process.constrainedMemory?.() ?? 0;
+
+  // "No limit" reads as 0 or as a number far above the memory of the host.
+  if (memory.limitBytes !== null || limitBytes <= 0 || limitBytes > os.totalmem()) return memory;
+
+  const workingSetBytes = process.memoryUsage().rss;
+
+  return {
+    ...memory,
+    workingSetBytes,
+    limitBytes,
+    isLimited: true,
+    usageRatio: ratio(
+      workingSetBytes, limitBytes
+    ),
+    source: "process",
   };
 }
 
 export async function readContainerResourceSnapshot (options: ContainerResourceOptions = {}): Promise<ContainerResourceSnapshot> {
   const root = options.root ?? "/sys/fs/cgroup";
   const platform = options.platform ?? process.platform;
+  const processLimit = options.processLimit ?? options.root === undefined;
   const warnings: string[] = [];
 
   if (platform !== "linux") {
@@ -332,48 +420,37 @@ export async function readContainerResourceSnapshot (options: ContainerResourceO
   const v2 = await readCgroupV2(
     root, warnings
   );
-
-  if (v2) {
-    return {
-      detected: true,
-      platform,
-      cgroupVersion: 2,
-      isContainerLikely: true,
-      memory: v2.memory,
-      cpu: v2.cpu,
-      source: "cgroup-v2",
-      confidence: v2.memory.isLimited || v2.cpu.isLimited ? "high" : "medium",
-      warnings,
-    };
-  }
-
-  const v1 = await readCgroupV1(
+  const files = v2 ?? await readCgroupV1(
     root, warnings
   );
+  const fileMemory = files?.memory ?? emptyMemory("none");
+  const memory = processLimit ? withProcessLimit(fileMemory) : fileMemory;
+  const cpu = files?.cpu ?? emptyCpu("os");
+  const isContainerLikely = memory.isLimited || cpu.isLimited ? true : null;
 
-  if (v1) {
+  if (!files) {
     return {
-      detected: true,
+      detected: false,
       platform,
-      cgroupVersion: 1,
-      isContainerLikely: true,
-      memory: v1.memory,
-      cpu: v1.cpu,
-      source: "cgroup-v1",
-      confidence: v1.memory.isLimited || v1.cpu.isLimited ? "high" : "medium",
+      cgroupVersion: null,
+      isContainerLikely,
+      memory,
+      cpu,
+      source: "os",
+      confidence: warnings.length > 0 ? "low" : "medium",
       warnings,
     };
   }
 
   return {
-    detected: false,
+    detected: true,
     platform,
-    cgroupVersion: null,
-    isContainerLikely: null,
-    memory: emptyMemory("none"),
-    cpu: emptyCpu("os"),
-    source: "os",
-    confidence: warnings.length > 0 ? "low" : "medium",
+    cgroupVersion: v2 ? 2 : 1,
+    isContainerLikely,
+    memory,
+    cpu,
+    source: v2 ? "cgroup-v2" : "cgroup-v1",
+    confidence: fileMemory.isLimited || cpu.isLimited ? "high" : "medium",
     warnings,
   };
 }

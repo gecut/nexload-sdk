@@ -32,15 +32,20 @@ function finitePositive (value: unknown): number | null {
     : null;
 }
 
-async function nodeMemory (): Promise<RuntimeMemorySnapshot> {
+async function nodeMemory (options: ContainerResourceOptions): Promise<RuntimeMemorySnapshot> {
   const memory = process.memoryUsage();
-  const container = await readContainerResourceSnapshot();
-  const constrainedBytes = finitePositive(process.constrainedMemory?.());
-  const availableBytes = finitePositive(process.availableMemory?.());
-  const totalBytes = container.memory.limitBytes ?? constrainedBytes ?? os.totalmem();
-  const usedBytes = container.memory.currentBytes ?? memory.rss;
-  const usedRatio = totalBytes > 0 ? usedBytes / totalBytes : null;
-  const availableRatio = totalBytes > 0 && availableBytes !== null ? availableBytes / totalBytes : null;
+  const { memory: container, } = await readContainerResourceSnapshot(options);
+  const hostBytes = os.totalmem();
+  // A limit above the memory of the host never takes effect.
+  const constrainedBytes = container.limitBytes !== null && container.limitBytes <= hostBytes
+    ? container.limitBytes
+    : null;
+  const usedBytes = container.workingSetBytes ?? memory.rss;
+  const availableBytes = constrainedBytes === null
+    ? finitePositive(process.availableMemory?.())
+    : Math.max(
+      0, constrainedBytes - usedBytes
+    );
 
   return {
     rssBytes: memory.rss,
@@ -50,14 +55,14 @@ async function nodeMemory (): Promise<RuntimeMemorySnapshot> {
     arrayBuffersBytes: memory.arrayBuffers,
     constrainedBytes,
     availableBytes,
-    totalBytes,
-    usedRatio,
-    availableRatio,
-    source: container.memory.source !== "none" ? container.memory.source : "process",
+    totalBytes: constrainedBytes ?? hostBytes,
+    usedRatio: constrainedBytes === null ? null : usedBytes / constrainedBytes,
+    availableRatio: constrainedBytes === null || availableBytes === null ? null : availableBytes / constrainedBytes,
+    source: container.source !== "none" ? container.source : "process",
   };
 }
 
-export function nodeRuntimeAdapter (): RuntimeAdapter {
+export function nodeRuntimeAdapter (options: ContainerResourceOptions = {}): RuntimeAdapter {
   return {
     name: "node",
     now: () => performance.now(),
@@ -69,7 +74,7 @@ export function nodeRuntimeAdapter (): RuntimeAdapter {
       arch: process.arch,
       pid: process.pid,
     }),
-    getMemory: nodeMemory,
+    getMemory: () => nodeMemory(options),
     getCpu (previous?: RuntimeCpuSnapshot): RuntimeCpuSnapshot {
       const usage = process.cpuUsage(previous?.userMicros && previous.systemMicros
         ? { user: previous.userMicros, system: previous.systemMicros, }
@@ -104,10 +109,9 @@ export function nodeRuntimeAdapter (): RuntimeAdapter {
   };
 }
 
-export function containerResourceCheck (options: {
+export function containerResourceCheck (options: ContainerResourceOptions & {
   scopes?: readonly HealthScope[]
   memory?: { usageRatio?: { degraded: number, unhealthy: number } }
-  root?: string
   critical?: boolean | Partial<Record<HealthScope, boolean>>
 } = {}): HealthCheckDefinition<"container.resources"> {
   return defineHealthCheck({
@@ -115,7 +119,7 @@ export function containerResourceCheck (options: {
     scopes: options.scopes ?? ["diagnostics"],
     critical: options.critical ?? false,
     async run (): Promise<HealthCheckRunResult> {
-      const snapshot = await readContainerResourceSnapshot({ root: options.root, });
+      const snapshot = await readContainerResourceSnapshot(options);
       const usageRatio = snapshot.memory.usageRatio;
       const thresholds = options.memory?.usageRatio;
       const status = thresholds && usageRatio !== null
@@ -134,6 +138,7 @@ export function containerResourceCheck (options: {
           detected: snapshot.detected,
           cgroupVersion: snapshot.cgroupVersion,
           memoryCurrentBytes: snapshot.memory.currentBytes,
+          memoryWorkingSetBytes: snapshot.memory.workingSetBytes,
           memoryLimitBytes: snapshot.memory.limitBytes,
           memoryUsageRatio: snapshot.memory.usageRatio,
           cpuQuotaCpus: snapshot.cpu.quotaCpus,
@@ -183,6 +188,7 @@ export function containerMetricsCollector (options: ContainerResourceOptions & {
           { name: "container.detected", value: snapshot.detected, type: "gauge", },
           { name: "container.cgroup.version", value: snapshot.cgroupVersion, type: "gauge", },
           { name: "container.memory.current_bytes", value: snapshot.memory.currentBytes, unit: "bytes", type: "gauge", },
+          { name: "container.memory.working_set_bytes", value: snapshot.memory.workingSetBytes, unit: "bytes", type: "gauge", },
           { name: "container.memory.limit_bytes", value: snapshot.memory.limitBytes, unit: "bytes", type: "gauge", },
           { name: "container.memory.usage_ratio", value: snapshot.memory.usageRatio, unit: "ratio", type: "gauge", },
           { name: "container.cpu.quota_cpus", value: snapshot.cpu.quotaCpus, unit: "count", type: "gauge", },
