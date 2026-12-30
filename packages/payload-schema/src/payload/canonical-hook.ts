@@ -6,14 +6,20 @@ import { parseCanonical } from "../internal/canonical-parse.js";
 import { cloneConfig } from "../internal/clone.js";
 import { fieldError, issuesMessage } from "./canonical-issues.js";
 
-/** With `locale: "all"` a localized field holds one value for each locale. Any other value gives `undefined`. */
+/**
+ * With `locale: "all"` a localized field holds one value for each locale. Any other value gives `undefined`.
+ * A key that is no locale is left out, because Payload neither validates nor stores it.
+ */
 export function localeValues ({ field, req, value, }: FieldHookArgs): Array<[locale: string, value: unknown]> | undefined {
   if (req.locale !== "all" || !("localized" in field) || !field.localized) return undefined;
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const { localization, } = req.payload.config;
-  const entries = Object.entries(value);
 
-  return localization && entries.every(([locale]) => localization.localeCodes.includes(locale)) ? entries : undefined;
+  if (!localization) return undefined;
+  const entries = Object.entries(value);
+  const known = entries.filter(([locale]) => localization.localeCodes.includes(locale));
+
+  return known.length > 0 || entries.length === 0 ? known : undefined;
 }
 
 /**
@@ -45,15 +51,18 @@ export function canonicalHook (
     const values = localeValues(args);
 
     return values
-      ? Object.fromEntries(values.map(([
-        locale,
-        value
-      ]) => [
-        locale,
-        normalize(
-          value, locale
-        )
-      ]))
+      ? {
+        ...args.value as object,
+        ...Object.fromEntries(values.map(([
+          locale,
+          value
+        ]) => [
+          locale,
+          normalize(
+            value, locale
+          )
+        ])),
+      }
       : normalize(args.value);
   };
 }

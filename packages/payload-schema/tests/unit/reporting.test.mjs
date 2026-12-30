@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { BlocksFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import { ValidationError } from "payload";
 import { z } from "zod";
 
@@ -285,16 +286,96 @@ test("a field inside a hidden container of the host is still checked", async () 
   }), ["b.0.d"]);
 });
 
-test("errors of a visible container are collected with the others", async () => {
-  const shown = { admin: { condition: () => true } };
+test("a field inside a block of a rich text is checked, also when the rich text or a row is hidden", async () => {
+  const write = ({ body = {}, d = "xy", row = {}, ...rest } = {}) => ({
+    fields: [{
+      name: "body",
+      type: "richText",
+      ...body,
+      editor: lexicalEditor({
+        features: [BlocksFeature({
+          blocks: [{ slug: "note", fields: [{ type: "row", ...row, fields: compiled({ d: field.text({ maxLength: 1 }) }) }] }],
+        })],
+      }),
+    }],
+    data: {
+      body: {
+        root: {
+          type: "root",
+          children: [{ type: "block", version: 2, fields: { blockType: "note", id: "1", d } }],
+          direction: null,
+          format: "",
+          indent: 0,
+          version: 1,
+        },
+      },
+    },
+    ...rest,
+  });
+
+  for (const place of [{ row: hidden }, { body: hidden }, {}]) {
+    assert.ok((await pathsOf(write(place))).includes("body.d"));
+    assert.equal((await writeDocument(write({ ...place, d: "x" }))).body.root.children[0].fields.d, "x");
+    assert.equal(
+      (await writeDocument(write({ ...place, draft: true, drafts: true }))).body.root.children[0].fields.d,
+      "xy",
+    );
+  }
+});
+
+test("a hook that changes the input of a condition does not switch the check off", async () => {
+  // Payload asks the condition while `kind` is still "no", and the guard runs when it is "shown".
+  const kind = { name: "kind", type: "text", hooks: { beforeChange: [() => "shown"] } };
+  const rule = { admin: { condition: (data) => data.kind === "shown" } };
+  const slow = { hooks: { beforeChange: [async ({ value }) => value] } };
+  const child = () => field.text({ maxLength: 1 });
+  const cases = [
+    [compiled({ g: field.group({ payload: rule, fields: { d: child() } }) }), { g: { d: "xy" } }, "g.d"],
+    [[{ type: "group", name: "g", ...slow, ...rule, fields: compiled({ d: child() }) }], { g: { d: "xy" } }, "g.d"],
+    [compiled({ d: field.text({ maxLength: 1, payload: { ...rule, ...slow } }) }), { d: "xy" }, "d"],
+  ];
+
+  for (const [fields, data, path] of cases) {
+    assert.deepEqual(await pathsOf({ fields: [kind, ...fields], data: { kind: "no", ...data } }), [path]);
+  }
+});
+
+test("errors inside containers without a condition are collected with the others", async () => {
+  const child = () => field.text({ maxLength: 1 });
 
   assert.deepEqual(await pathsOf({
+    blocks: [{ slug: "shared", fields: [{ type: "row", fields: compiled({ d: child() }) }] }],
     fields: [
-      { type: "row", ...shown, fields: compiled({ a: field.text({ maxLength: 1 }), b: field.text({ maxLength: 1, payload: shown }) }) },
-      ...compiled({ g: field.group({ payload: shown, fields: { d: field.text({ maxLength: 1 }) } }) }),
+      { type: "row", fields: compiled({ a: child() }) },
+      { type: "collapsible", label: "C", fields: [{ type: "tabs", tabs: [{ label: "A", fields: compiled({ b: child() }) }, { name: "t", fields: compiled({ d: child() }) }] }] },
+      { type: "blocks", name: "s", blockReferences: ["shared"], blocks: [] },
+      ...compiled({
+        g: field.group({ fields: { d: child() } }),
+        r: field.array({ fields: { d: child() } }),
+        x: field.blocks({ blocks: { hero: { fields: { d: child() } }, other: { fields: { d: child() } } } }),
+      }),
     ],
-    data: { a: "xy", b: "xy", g: { d: "xy" } },
-  }), ["a", "b", "g.d"]);
+    data: {
+      a: "xy",
+      b: "xy",
+      t: { d: "xy" },
+      s: [{ blockType: "shared", d: "xy" }],
+      g: { d: "xy" },
+      r: [{ d: "x" }, { d: "xy" }],
+      x: [{ blockType: "hero", d: "x" }, { blockType: "other", d: "xy" }],
+    },
+  }), ["a", "b", "g.d", "r.1.d", "s.0.d", "t.d", "x.1.d"]);
+});
+
+test("a wrong value under a condition that shows the field is refused", async () => {
+  const shown = { admin: { condition: () => true } };
+  const child = () => field.text({ maxLength: 1 });
+
+  for (const [fields, data, path] of [
+    [[{ type: "row", ...shown, fields: compiled({ a: child() }) }], { a: "xy" }, "a"],
+    [compiled({ b: field.text({ maxLength: 1, payload: shown }) }), { b: "xy" }, "b"],
+    [compiled({ g: field.group({ payload: shown, fields: { d: child() } }) }), { g: { d: "xy" } }, "g.d"],
+  ]) assert.deepEqual(await pathsOf({ fields, data }), [path]);
 });
 
 test("a document with a stored value that breaks a rule goes to the trash", async () => {
@@ -316,6 +397,22 @@ test("a document with a stored value that breaks a rule goes to the trash", asyn
 
   assert.equal((await writeDocument({ ...trashed, data: { deletedAt: null } })).code, "12");
   assert.deepEqual(await pathsOf({ ...trashed, data: { deletedAt: null, _status: "published" } }), ["code"]);
+});
+
+test("unpublishing all locales does not check a stored value that the write does not send", async () => {
+  const [code] = compiled({ code: field.text({ pattern: tenDigits, payload: hidden }) });
+  const [open] = compiled({ open: field.text({ pattern: tenDigits }) });
+  const write = {
+    fields: [code, { ...open, validate: () => true }],
+    doc: { _status: "published", code: "12", open: "12" },
+    drafts: { validate: true },
+    operation: "update",
+    unpublishAllLocales: true,
+  };
+
+  assert.equal((await writeDocument({ ...write, data: { _status: "draft" } })).code, "12");
+  assert.deepEqual(await pathsOf({ ...write, data: { _status: "draft", code: "13" } }), ["code"]);
+  assert.deepEqual(await pathsOf({ ...write, doc: { _status: "draft", code: "12" }, data: { _status: "published" } }), ["code"]);
 });
 
 test("the admin form gets no false error while someone types", async () => {
@@ -348,6 +445,9 @@ test("locale all normalizes and checks each locale", async () => {
   assert.deepEqual((await writeDocument({ ...write, data: { title: { fa: " ab " } } })).title, { fa: "ab" });
   assert.deepEqual(await pathsOf({ ...write, data: { title: { fa: "a", en: "cd" } } }), ["title"]);
 
+  // A key that is no locale, for example of a removed one, does not stop the others. Payload does not store it.
+  assert.deepEqual((await writeDocument({ ...write, data: { title: { fa: " ab ", zz: "q" } } })).title, { fa: "ab" });
+
   // The guard answers for a replaced validate and for a hidden field.
   for (const changed of [{ ...title, validate: () => true }, { ...title, ...hidden }]) {
     assert.deepEqual(
@@ -358,6 +458,8 @@ test("locale all normalizes and checks each locale", async () => {
       (await errorsOf({ ...write, fields: [changed], data: { title: { fa: "a", en: "cd" } } })).map(({ label, path }) => [path, label]),
       [["title", "Title (fa)"]],
     );
+    assert.deepEqual(await pathsOf({ ...write, fields: [changed], data: { title: { fa: "a", zz: "q" } } }), ["title"]);
+    assert.deepEqual((await writeDocument({ ...write, fields: [changed], data: { title: { fa: " ab ", zz: "q" } } })).title, { fa: "ab" });
   }
 });
 

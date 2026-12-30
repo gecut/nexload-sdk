@@ -31,6 +31,7 @@ export async function writeDocument({
   locale = null,
   localization,
   trash = false,
+  unpublishAllLocales = false,
 }) {
   const config = await buildConfig({
     secret: "payload-schema-write-secret-0000000000000000",
@@ -49,9 +50,10 @@ export async function writeDocument({
   const incoming = structuredClone(data);
   const stored = structuredClone(doc);
   const skipValidation = draft && !drafts?.validate;
-  // As in `updateDocument`: a write that moves a document to the trash or back validates only the fields that it sends.
+  // As in `updateDocument`: a write that moves a document to the trash or back, and one that unpublishes all locales,
+  // validates only the fields that it sends.
   const movesInTrash = trash && (data.deletedAt || (doc.deletedAt && data._status !== "published"));
-  const submittedTopLevelFieldNames = movesInTrash ? new Set(Object.keys(data)) : undefined;
+  const submittedTopLevelFieldNames = movesInTrash || unpublishAllLocales ? new Set(Object.keys(data)) : undefined;
 
   if (draft) incoming._status = "draft";
 

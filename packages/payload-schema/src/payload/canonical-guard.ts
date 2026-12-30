@@ -1,4 +1,4 @@
-import type { Condition, FieldHook, FieldHookArgs } from "payload";
+import type { FieldHook, FieldHookArgs } from "payload";
 
 import type { FieldSeed } from "../internal/field-definition.js";
 
@@ -8,7 +8,7 @@ import { fieldError, issuesMessage } from "./canonical-issues.js";
 import { isCanonicalValidate } from "./canonical-validate.js";
 
 type ConfigNode = {
-  admin?: { condition?: Condition }
+  admin?: { condition?: unknown }
   blockReferences?: ReadonlyArray<ConfigNode | string>
   blocks?: ReadonlyArray<ConfigNode | string>
   fields?: readonly ConfigNode[]
@@ -31,87 +31,80 @@ function blockFields (
 }
 
 /**
- * Says whether `admin.condition` of the field or of a container around it hides the field.
- * Payload does not tell a hook. It gives a field below a hidden container no validation.
+ * Says whether Payload validates the field in every case: no `admin.condition` on the field or on a container around it.
+ *
+ * Payload does not tell a hook that a condition hid the field. To ask the condition again is not safe, because hooks of
+ * other fields can have changed its input. A field that is not below the fields of the collection, for example in a block
+ * of a rich text, can have a hidden container that is not visible here.
  */
-function isHidden (args: FieldHookArgs): boolean {
-  const { collection, data, field, global, operation, path, req, } = args;
-  const passes = (
-    node: ConfigNode, depth: number, siblingData: unknown, blockData: unknown
-  ): boolean => {
-    const condition = node.admin?.condition;
-
-    return !condition || Boolean(condition(
-      data as object, siblingData as object, { blockData: blockData as object, operation: operation as "create" | "update", path: path.slice(
-        0, depth
-      ), user: req.user, }
-    ));
-  };
-
-  if (!passes(
-    field as ConfigNode, path.length, args.siblingData, args.blockData
-  )) return true;
-
+function isAlwaysValidated ({ collection, data, field, global, path, req, }: FieldHookArgs): boolean {
   // `undefined`: the field is not below these nodes.
-  const isHiddenBelow = (
-    nodes: readonly ConfigNode[] | undefined, depth: number, siblingData: Data, blockData: Data
+  const isOpen = (
+    nodes: readonly ConfigNode[] | undefined, depth: number, siblingData: Data
   ): boolean | undefined => {
     for (const node of nodes ?? []) {
       if (node.name && node.name !== path[depth]) continue;
       const nextDepth = node.name ? depth + 1 : depth;
-
-      if (nextDepth === path.length) return false;
       const value = node.name ? siblingData?.[node.name] : siblingData;
       const row = Array.isArray(value) ? value[Number(path[nextDepth])] as Data : undefined;
       let below: boolean | undefined;
 
-      if (!row) {
-        below = isHiddenBelow(
-          node.tabs ?? node.fields, nextDepth, value as Data, blockData
-        );
-      } else if (node.fields) {
-        below = isHiddenBelow(
-          node.fields, nextDepth + 1, row, blockData
+      if (node === field) {
+        below = true;
+      } else if (row) {
+        below = isOpen(
+          node.fields ?? blockFields(
+            node, row.blockType, req
+          ), nextDepth + 1, row
         );
       } else {
-        below = isHiddenBelow(
-          blockFields(
-            node, row.blockType, req
-          ), nextDepth + 1, row, row
+        below = isOpen(
+          node.tabs ?? node.fields, nextDepth, value as Data
         );
       }
-      if (below !== undefined) return below || !passes(
-        node, nextDepth, siblingData, blockData
-      );
+      if (below !== undefined) return below && !node.admin?.condition;
     }
 
     return undefined;
   };
 
-  return isHiddenBelow(
-    (collection ?? global)?.fields as readonly ConfigNode[] | undefined, 0, data as Data, undefined
+  return isOpen(
+    (collection ?? global)?.fields as readonly ConfigNode[] | undefined, 0, data as Data
   ) ?? false;
 }
 
-/** Payload stores a draft without validation unless `drafts.validate` is on. */
-function isUncheckedDraft ({ collection, data, global, }: FieldHookArgs): boolean {
-  const drafts = (collection ?? global)?.versions?.drafts;
-
-  return data?._status === "draft" && Boolean(drafts) && !(typeof drafts === "object" && drafts.validate);
-}
-
-/** A write that moves a document to the trash or back validates only the fields that it sends. */
-function isUntouchedInTrashWrite ({ collection, data, operation, originalDoc, previousValue, value, }: FieldHookArgs): boolean {
-  if (operation !== "update" || !collection?.trash) return false;
-  const publishes = data?._status === "published" && originalDoc?._status !== "published";
-  const movesInTrash = Boolean(data?.deletedAt) || (Boolean(originalDoc?.deletedAt) && !publishes);
-
-  // Payload fills a field that the write does not send with a copy of the stored value.
-  return movesInTrash && JSON.stringify(value) === JSON.stringify(previousValue);
+/** The write leaves a draft behind. */
+function isDraft ({ collection, data, global, }: FieldHookArgs): boolean {
+  return data?._status === "draft" && Boolean((collection ?? global)?.versions?.drafts);
 }
 
 /**
- * Refuses a wrong value that `validate` will not report, because the host replaced `validate` or a condition hides
+ * Payload stores a draft without validation unless `drafts.validate` is on.
+ * It does not tell a hook whether the write asked for a draft, so the status decides. Publishing checks the value.
+ */
+function isUncheckedDraft (args: FieldHookArgs): boolean {
+  const drafts = (args.collection ?? args.global)?.versions?.drafts;
+
+  return isDraft(args) && !(typeof drafts === "object" && drafts.validate);
+}
+
+/**
+ * A write that moves a document to the trash or back, or that unpublishes all locales, validates only the fields that it
+ * sends. The other fields hold a copy of the stored value here.
+ */
+function isUntouchedInUnpublishedWrite (args: FieldHookArgs): boolean {
+  const { collection, data, operation, originalDoc, previousValue, value, } = args;
+
+  if (operation !== "update") return false;
+  const publishes = data?._status === "published" && originalDoc?._status !== "published";
+  const movesInTrash = Boolean(collection?.trash)
+    && (Boolean(data?.deletedAt) || (Boolean(originalDoc?.deletedAt) && !publishes));
+
+  return (movesInTrash || isDraft(args)) && JSON.stringify(value) === JSON.stringify(previousValue);
+}
+
+/**
+ * Refuses a wrong value that `validate` may not report, because the host replaced `validate` or a condition can hide
  * the field. Every other wrong value is left to `validate`, so that Payload reports all fields together.
  */
 export function canonicalGuard (
@@ -142,9 +135,9 @@ export function canonicalGuard (
     });
 
     if (failures.length === 0) return value;
-    const isReportedByValidate = "validate" in field && isCanonicalValidate(field.validate) && !isHidden(args);
+    const isReportedByValidate = "validate" in field && isCanonicalValidate(field.validate) && isAlwaysValidated(args);
 
-    if (isReportedByValidate || isUntouchedInTrashWrite(args)) return value;
+    if (isReportedByValidate || isUntouchedInUnpublishedWrite(args)) return value;
     throw fieldError(
       args, failures
     );
