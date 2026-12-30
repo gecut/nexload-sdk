@@ -9,7 +9,7 @@
       "expectations": [
         "Creates the operations client with smsContract and an Authorization Bearer header.",
         "Registers kavenegarAdapter and melipayamakAdapter and passes the shared templates module.",
-        "Starts exactly one worker and awaits worker.stop() on shutdown.",
+        "Starts exactly one worker, and on shutdown awaits worker.stop() with a timeoutMs and then flush().",
         "Handles SmsError from sendNow without leaking details to the user."
       ]
     },
@@ -41,6 +41,17 @@
       "expectations": [
         "Checks that an admin activated a provider in sms-providers.",
         "Checks nextAttemptAt and the service token."
+      ]
+    },
+    {
+      "id": 5,
+      "category": "trap",
+      "prompt": "Our API runs serverless-style: a cron endpoint does sms.worker().tick() every minute. Sometimes customers get the same SMS twice.",
+      "expected_output": "Keep one worker object for the process and call tick() on it, call stop() before the process ends, because the results that CMS did not take live in the worker. Delivery stays at least once after a crash or a provider timeout.",
+      "expectations": [
+        "Creates the worker once and calls tick() on the same object.",
+        "Calls stop() before the process ends.",
+        "Says that a duplicate stays possible after a crash or a provider timeout."
       ]
     }
   ]
