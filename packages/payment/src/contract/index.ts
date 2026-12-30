@@ -157,6 +157,7 @@ export const paymentContract = defineCMSOperations({
       output: z.object({ status: AttemptStatusSchema }),
       errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION"),
     }),
+    // Ends an attempt that never reached the provider. CMS refuses it once a redirect was attached.
     failAttempt: operation({
       input: z.object({ attemptId: z.string(), code: z.string().min(1) }),
       output: z.object({ status: AttemptStatusSchema }),

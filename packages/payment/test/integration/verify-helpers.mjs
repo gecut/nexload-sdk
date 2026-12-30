@@ -37,8 +37,8 @@ export async function setup(options = {}) {
     find: (collection, where) => payload.find({ collection, where, depth: 0, limit: 0, pagination: false }).then((r) => r.docs),
     count: (collection, where) => payload.count({ collection, where }).then((r) => r.totalDocs),
 
-    /** Creates an invoice and a method, starts an attempt and attaches an authority: the attempt is `redirected`. */
-    async redirected({ type = "mock", amount = money(1_000_000), payable = amount, items, providerRef, methodData = {} } = {}) {
+    /** Creates an invoice and a method and starts an attempt on them: the attempt is `created`. */
+    async created({ type = "mock", amount = money(1_000_000), payable = amount, items, methodData = {} } = {}) {
       seq += 1;
       const idempotencyKey = `k-${seq}`;
       const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox", ...methodData } });
@@ -47,17 +47,28 @@ export async function setup(options = {}) {
         { ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey, expectedPayable: payable },
         auth,
       );
-      const authority = `AUTH-${seq}`;
 
-      await client.payment.attachAuthority(
-        { attemptId: started.attemptId, authority, redirect: { method: "GET", url: `https://mock.test/pay/${authority}` }, ...(providerRef ? { providerRef } : {}) },
-        auth,
-      );
-
-      return { attemptId: started.attemptId, invoiceId: invoice.id, methodId: String(method.id), authority, type, idempotencyKey, payable };
+      return { attemptId: started.attemptId, invoiceId: invoice.id, methodId: String(method.id), type, idempotencyKey, payable };
     },
 
-    /** Starts an attempt of `redirected` again with its key, as a customer does who reloads the payment page. */
+    /** Gives a `created` attempt an authority and a redirect, as API does once the provider answered. */
+    attach: (attemptId, { authority = `AUTH-${attemptId}`, providerRef } = {}) =>
+      client.payment.attachAuthority(
+        { attemptId, authority, redirect: { method: "GET", url: `https://mock.test/pay/${authority}` }, ...(providerRef ? { providerRef } : {}) },
+        auth,
+      ),
+
+    /** As `created`, then `attach`: the attempt is `redirected`. */
+    async redirected({ providerRef, ...input } = {}) {
+      const attempt = await h.created(input);
+      const authority = `AUTH-${attempt.attemptId}`;
+
+      await h.attach(attempt.attemptId, { authority, providerRef });
+
+      return { ...attempt, authority };
+    },
+
+    /** Starts an attempt again with its key, as a customer does who reloads the payment page. */
     replay: ({ invoiceId, methodId, idempotencyKey, payable }) =>
       client.payment.startAttempt({ ownerId, invoiceId, methodId, idempotencyKey, expectedPayable: payable }, auth),
 

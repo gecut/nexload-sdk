@@ -4,7 +4,7 @@ import test from "node:test";
 import { getPayload } from "payload";
 
 import { usesTransactions } from "./fixture.mjs";
-import { paid, setup } from "./verify-helpers.mjs";
+import { operationCode, paid, setup } from "./verify-helpers.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
 // SQLite runs without transactions here, so each conditional update must hold on its own. Postgres runs with them.
@@ -239,7 +239,6 @@ test("a payment stays recorded when another request was about to move its attemp
     { name: "failed report", start: "verifying", to: "failed", run: (id) => c.record(id, { status: "failed" }) },
     { name: "cancelled report", start: "verifying", to: "cancelled", run: (id) => c.record(id, { status: "cancelled" }) },
     { name: "wrong amount", start: "verifying", to: "failed", run: (id) => c.record(id, paid({ amount: 5, unit: "IRR" })) },
-    { name: "failAttempt", start: "redirected", to: "failed", run: (id) => c.fail(id, "GATEWAY_TIMEOUT") },
     { name: "callback", start: "redirected", to: "verifying", run: (id) => c.begin(id) },
   ];
 
@@ -263,9 +262,21 @@ test("a payment stays recorded when another request was about to move its attemp
   }
 });
 
+test("a failed start does not end an attempt that another start attached meanwhile", withoutTransactions, async () => {
+  const { attemptId, invoiceId } = await c.created();
+  const settled = beforeUpdate((data) => data.status === "failed", () => c.attach(attemptId));
+
+  await assert.rejects(c.fail(attemptId, "GATEWAY_TIMEOUT"), operationCode("INVALID_TRANSITION"));
+  settled();
+  assert.equal((await c.getAttempt(attemptId)).status, "redirected");
+  assert.equal(await c.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onAttemptFailed" } }] }), 0);
+  await c.record(attemptId, paid());
+  assert.equal((await c.getInvoice(invoiceId)).status, "paid");
+});
+
 test("every move of a gateway attempt that can meet a payment is one write", async () => {
   const redirected = await c.redirected();
-  const failing = await c.redirected();
+  const failing = await c.created();
   const failed = await c.verifying();
   const cancelled = await c.verifying();
 

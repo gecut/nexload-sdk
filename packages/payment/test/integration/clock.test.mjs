@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { money, paid, setup } from "./verify-helpers.mjs";
+import { money, operationCode, paid, setup } from "./verify-helpers.mjs";
 
 /** `mock`: asked again after 60 s, window of 10 min plus the margin of 5 min. */
 const RECONCILE_AFTER_MS = 60_000;
@@ -538,7 +538,6 @@ test("ending an attempt clears its clock", async () => {
     [(id) => h.record(id, windowMissed, abandoned), "failed"],
     [(id) => h.record(id, paid(money(1))), "failed"],
     [(id) => h.record(id, paid()), "paid"],
-    [(id) => h.fail(id, "GATEWAY_ERROR"), "failed"],
   ]) {
     const attemptId = await rescheduled();
 
@@ -549,4 +548,12 @@ test("ending an attempt clears its clock", async () => {
     assert.equal(attempt.status, status);
     assert.equal(attempt.nextReconcileAt ?? null, null, status);
   }
+
+  // The customer is at the provider: a failed start does not end the attempt, and the worker still asks about it.
+  const redirected = await rescheduled();
+  const { nextReconcileAt } = await h.getAttempt(redirected);
+
+  await assert.rejects(h.fail(redirected, "GATEWAY_ERROR"), operationCode("INVALID_TRANSITION"));
+  assert.equal((await h.getAttempt(redirected)).status, "redirected");
+  assert.equal((await h.getAttempt(redirected)).nextReconcileAt, nextReconcileAt);
 });

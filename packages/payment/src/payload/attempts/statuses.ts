@@ -9,5 +9,8 @@ export const VERIFIABLE: readonly AttemptStatus[] = sourcesOf("verifying");
 export const ENDED: readonly AttemptStatus[] = sourcesOf("paid").filter(isEnded);
 /** Statuses a confirmed payment settles from while the attempt is live: gateway and card-to-card review. */
 export const LIVE: readonly AttemptStatus[] = sourcesOf("paid").filter((status) => !isEnded(status));
-/** Attempts API can still fail before verification starts; `verifying` fails through `recordVerification`. */
-export const FAILABLE: readonly AttemptStatus[] = sourcesOf("failed").filter((status) => status !== "verifying");
+/**
+ * Attempts that `failAttempt` ends: those that never reached the provider. From `redirected` on the customer may have
+ * paid, so only what the provider answered ends the attempt, through `recordVerification`.
+ */
+export const FAILABLE: readonly AttemptStatus[] = ["created"];

@@ -350,7 +350,9 @@ test("failAttempt sets failed with failureCode", async () => {
   const redirected = await start({ invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) });
 
   await attach({ attemptId: redirected.attemptId, authority: `AUTH-${seq}`, redirect });
-  assert.deepEqual(await fail({ attemptId: redirected.attemptId, code: "GATEWAY_ERROR" }), { status: "failed" });
+  // The customer may be paying at the provider now, so another start of this key cannot end the attempt.
+  await assert.rejects(fail({ attemptId: redirected.attemptId, code: "GATEWAY_ERROR" }), operationCode("INVALID_TRANSITION"));
+  assert.equal((await getAttempt(redirected.attemptId)).status, "redirected");
 
   const paid = await start({ invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) });
 

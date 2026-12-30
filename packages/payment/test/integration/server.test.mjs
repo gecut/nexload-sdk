@@ -151,6 +151,10 @@ test("start with the same idempotency key returns the stored redirect", async ()
   assert.deepEqual(second.redirect, first.redirect);
 });
 
+/** Records that the provider refused the payment: the attempt is `failed`. */
+const recordFailed = (attemptId) =>
+  createServiceClient(payload, serviceToken).payment.recordVerification({ attemptId, result: { status: "failed", failureCode: "GATEWAY_ERROR" } });
+
 /** Starts a gateway attempt with a known idempotency key, so a test can repeat the start. */
 async function startWithKey(idempotencyKey) {
   const method = await createMethod();
@@ -163,7 +167,7 @@ async function startWithKey(idempotencyKey) {
 test("a repeated start of a failed attempt returns no stale redirect", async () => {
   const { input, first } = await startWithKey("replay-failed");
 
-  await createServiceClient(payload, serviceToken).payment.failAttempt({ attemptId: first.attemptId, code: "GATEWAY_ERROR" });
+  await recordFailed(first.attemptId);
   await assert.rejects(server.start(input), (error) => {
     paymentCode("INVALID_TRANSITION")(error);
     assert.equal(error.details.status, "failed");
@@ -320,7 +324,7 @@ test("a cancelled payment redirects status=cancelled", async () => {
 test("a late callback for an attempt that already failed still verifies and settles it", async () => {
   const { attemptId } = await redirected();
 
-  await createServiceClient(payload, serviceToken).payment.failAttempt({ attemptId, code: "GATEWAY_ERROR" });
+  await recordFailed(attemptId);
   assertResult(await callback(attemptId, { status: "success", authority: `mock-${attemptId}` }), attemptId, "paid");
   assert.equal((await getAttempt(attemptId)).status, "paid");
 });

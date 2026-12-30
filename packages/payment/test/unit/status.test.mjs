@@ -38,7 +38,7 @@ test("sourcesOf matches every from-list the operations used to hard-code", () =>
   same(sourcesOf("verifying"), ["redirected", "verifying"]);
   // settle: live statuses plus the ended ones a provider success still settles.
   same(sourcesOf("paid"), ["redirected", "verifying", "awaiting-review", "failed", "cancelled", "expired"]);
-  // failAttempt takes the first two; `verifying` fails through recordVerification.
+  // failAttempt takes only `created`; the others may be paid already and fail through recordVerification.
   same(sourcesOf("failed"), ["created", "redirected", "verifying"]);
   same(sourcesOf("rejected"), ["awaiting-review"]);
   same(sourcesOf("created"), []);

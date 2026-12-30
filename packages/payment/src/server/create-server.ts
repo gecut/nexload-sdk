@@ -145,12 +145,22 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     eligibilityTimeoutMs: options.eligibilityTimeoutMs ?? 5_000,
   };
 
-  /** Fails an attempt API cannot continue. A CMS failure here is logged and swallowed: the reconciler expires a `created` attempt. */
-  async function failAttempt(attemptId: string, code: string): Promise<void> {
+  /**
+   * Fails an attempt API cannot continue. `refused` means that the attempt is no longer `created`: another start with
+   * its key moved it, and the caller decides what to answer. Any other CMS failure is logged and swallowed
+   * (`unrecorded`): the reconciler expires a `created` attempt.
+   */
+  async function failAttempt(attemptId: string, code: string): Promise<"failed" | "refused" | "unrecorded"> {
     try {
-      await runtime.cms.failAttempt({ attemptId, code });
+      await callCms(runtime.cms.failAttempt({ attemptId, code }));
+
+      return "failed";
     } catch (error) {
+      if (isPaymentError(error) && error.code === "INVALID_TRANSITION") return "refused";
+
       runtime.log.error({ event: "payment.attempt.fail_unrecorded", err: error, attemptId, code }, "Could not record the attempt failure");
+
+      return "unrecorded";
     }
   }
 
@@ -215,16 +225,37 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     return current.attemptId === attemptId && current.status === "redirected" ? current.redirect : undefined;
   }
 
+  /** The answer for a start that lost to another one with its key: the redirect that one attached, if it is still open. */
+  async function racedStart(started: StartedAttempt, input: StartInput): Promise<StartResult | undefined> {
+    const { attemptId, methodType: provider } = started;
+    const redirect = await attachedRedirect(attemptId, input);
+
+    if (!redirect) return undefined;
+
+    runtime.log.warn(
+      { event: "payment.attempt.start_raced", attemptId, provider, outcome: "retry" },
+      "Concurrent start attached first; returning its stored redirect (a provider payment requested here is left unused)",
+    );
+
+    return { kind: "redirect", attemptId, redirect };
+  }
+
+  /** Gives up a start with `refusal`: fails the attempt and throws, unless another start with the key attached a redirect first. */
+  async function giveUp(started: StartedAttempt, input: StartInput, refusal: PaymentError): Promise<StartResult> {
+    const raced = (await failAttempt(started.attemptId, refusal.code)) === "refused" ? await racedStart(started, input) : undefined;
+
+    if (!raced) throw refusal;
+
+    return raced;
+  }
+
   /** Opens the credentials, asks the provider for a payment and attaches its authority (spec 7.2 steps 3 to 5). */
   async function requestRedirect(started: StartedAttempt, input: StartInput): Promise<StartResult> {
     const { customer } = input;
     const { attemptId, methodType: provider } = started;
     const adapter = runtime.adapters.get(provider);
 
-    if (!adapter) {
-      await failAttempt(attemptId, "METHOD_UNAVAILABLE");
-      throw new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-adapter" });
-    }
+    if (!adapter) return giveUp(started, input, new PaymentError("METHOD_UNAVAILABLE", { attemptId, reason: "no-adapter" }));
 
     let credentials: Record<string, unknown>;
 
@@ -236,10 +267,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     } catch (error) {
       // Handled by failing the attempt; the refusal goes back to the caller.
       // A non-payment error (for example a decrypt failure) may quote secret material: neither its message nor cause leaves.
-      const refusal = isPaymentError(error) ? error : new PaymentError("INVALID_CREDENTIALS", { attemptId });
-
-      await failAttempt(attemptId, refusal.code);
-      throw refusal;
+      return giveUp(started, input, isPaymentError(error) ? error : new PaymentError("INVALID_CREDENTIALS", { attemptId }));
     }
 
     const startedAt = Date.now();
@@ -259,13 +287,13 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     } catch (error) {
       const code: PaymentErrorCode = isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR";
 
-      // Handled: no redirect was issued, so no money moved; the attempt fails and the customer may retry.
+      // Handled: no redirect was issued here, so no money moved; the attempt fails and the customer may start again with a new key.
       runtime.log.warn(
         { event: "payment.provider.request_failed", error: adapterErrorFields(error), attemptId, provider, code, durationMs: Date.now() - startedAt, outcome: "failure" },
         "Provider payment request failed",
       );
-      await failAttempt(attemptId, code);
-      throw new PaymentError(code, { attemptId }, { cause: error });
+
+      return giveUp(started, input, new PaymentError(code, { attemptId }, { cause: error }));
     }
 
     // If this fails the attempt stays `created`; the customer never gets the redirect and the reconciler expires it.
@@ -282,16 +310,11 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
       if (!isPaymentError(error) || error.code !== "INVALID_TRANSITION") throw error;
 
       // A concurrent start with the same key attached first: answer with the redirect it stored, so both callers get one.
-      const stored = await attachedRedirect(attemptId, input);
+      const raced = await racedStart(started, input);
 
-      if (!stored) throw error;
+      if (!raced) throw error;
 
-      runtime.log.warn(
-        { event: "payment.attempt.start_raced", attemptId, provider, outcome: "retry" },
-        "Concurrent start attached first; returning the stored redirect (the provider payment requested here is left unused)",
-      );
-
-      return { kind: "redirect", attemptId, redirect: stored };
+      return raced;
     }
     runtime.log.info(
       { event: "payment.attempt.redirected", attemptId, provider, durationMs: Date.now() - startedAt, outcome: "success" },

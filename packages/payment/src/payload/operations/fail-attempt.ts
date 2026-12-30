@@ -10,9 +10,10 @@ import { FAILABLE } from "../attempts/statuses.js";
 import { writeEvent } from "../events/events.js";
 
 /**
- * `failAttempt`: `created | redirected → failed` with `failureCode` (for example a provider
- * timeout on `request`). Repeating it with the same code returns `failed`; any other state is
- * `INVALID_TRANSITION`. The first failure writes `onAttemptFailed` in the same transaction.
+ * `failAttempt`: `created → failed` with `failureCode` (for example a provider timeout on `request`).
+ * Repeating it with the same code returns `failed`; any other state is `INVALID_TRANSITION`. That
+ * includes `redirected`: another start with the same key attached its redirect, and its customer may
+ * be paying. The first failure writes `onAttemptFailed` in the same transaction.
  */
 export function failAttempt(req: PayloadRequest, input: { attemptId: string; code: string }): Promise<{ status: AttemptStatus }> {
   return withTransaction(req, async () => {
