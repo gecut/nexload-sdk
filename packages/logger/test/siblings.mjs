@@ -10,3 +10,8 @@ export function payloadPino() {
 
   return fromPayload("pino");
 }
+
+/** Loads modules of the Next.js that this workspace installs. `seo` is a package that has it as a dependency. */
+export function nextRequire() {
+  return createRequire(new URL("../../seo/package.json", import.meta.url));
+}

@@ -2,9 +2,10 @@
 
 import pino from "pino";
 
+import type { Outside } from "./context.node.js";
 import type { Logger, LoggerOptions, LogLevel } from "./types.js";
 
-import { getLogContext, isBrowser } from "./context.node.js";
+import { captureOutside, getLogContext, isBrowser } from "./context.node.js";
 import { LEVELS } from "./levels.js";
 import { createLogMethod } from "./log-method.js";
 import { createPrettyStream } from "./pretty.js";
@@ -20,7 +21,8 @@ export type PayloadLoggerConfig = {
 };
 
 type LoggerState = {
-  configured?: { logger: PinoLogger; config: PayloadLoggerConfig };
+  // An installed older copy writes no `outside`.
+  configured?: { logger: PinoLogger; config: PayloadLoggerConfig; outside?: Outside };
   fallbackLogger?: PinoLogger;
 };
 
@@ -30,6 +32,18 @@ const runtime = globalThis as typeof globalThis & { [stateKey]?: LoggerState };
 
 function getState(): LoggerState {
   return (runtime[stateKey] ??= {});
+}
+
+// Taken once when the module loads, never in a log call: that would keep the stores of one request alive.
+const moduleOutside = captureOutside();
+
+/**
+ * Reads the clock or a random value outside the render that called.
+ * Next.js ends a prerender with `cacheComponents` when it reads one of them.
+ * Wrap only the read. The rest of a log call needs the context of its caller.
+ */
+export function outside<T>(read: () => T): T {
+  return (getState().configured?.outside ?? moduleOutside)(read);
 }
 
 let configuredProxy: Logger | undefined;
@@ -87,7 +101,7 @@ function buildPinoOptions(options: Partial<LoggerOptions>) {
       environment: options.environment,
       pid: process.pid,
     },
-    timestamp: pino.stdTimeFunctions.isoTime,
+    timestamp: () => outside(pino.stdTimeFunctions.isoTime),
     formatters: { level: (label) => ({ level: label }), bindings: redactor.fields, log: redactor.fields },
   } satisfies pino.LoggerOptions;
 }
@@ -150,6 +164,7 @@ export function configureLogger(options: LoggerOptions): Logger {
   state.configured = {
     logger: createPinoLogger(options, sharedOptions),
     config: { options: sharedOptions, destination: options.destination },
+    outside: captureOutside(),
   };
   state.fallbackLogger = undefined;
 

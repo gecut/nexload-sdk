@@ -6,6 +6,13 @@ export const isBrowser = true;
 const runtime: { process?: typeof globalThis.process } = globalThis;
 export const browserProcess = runtime.process ?? { env: {} };
 
+export type Outside = <T>(read: () => T) => T;
+
+/** There is no async context to leave here. */
+export function captureOutside(): Outside {
+  return (read) => read();
+}
+
 export function withLogContext<T>(_bindings: LogBindings, fn: () => T): T {
   return fn();
 }

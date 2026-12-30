@@ -88,6 +88,8 @@ export async function register() {
 
 Configuration is stored process-wide, so one `configureLogger()` call in `instrumentation.ts` also applies to route handlers, Server Components and every other copy of the package in the same process.
 
+With `cacheComponents`, a log call or `resolveTraceId()` in a page does not end its prerender. The logger reads the clock and makes the trace id outside the render, in the async context of the `configureLogger()` call. So call it at startup, not inside a render or a request. `next build` does not run `instrumentation.ts`. There the logger uses the async context in which its module loaded, and the environment defaults.
+
 ### Payload CMS logger bridge
 
 Call `configureLogger()` before `buildConfig()`, then pass `getPayloadLoggerConfig()` to `config.logger`:
