@@ -606,7 +606,7 @@ for (;;) {
 }
 ```
 
-- Do not use `payload.update` here. It starts from the newest version, so it would publish a pending draft.
+- Do not use `payload.update` here. It starts from the newest version, so a pending draft would replace the published content and the page would go offline.
 - For a collection without drafts, leave out the `_status` filter.
 - No hook runs, so revalidate the cached pages afterwards. The admin shows the date after the next save of the document.
 - `updatedAt: null` is tested on Postgres and SQLite, not on MongoDB.
@@ -632,7 +632,7 @@ What happens if the old path already has a redirect:
 
 The hidden checkbox `seoAutomatic` of the `redirects` collection marks the rows of the plugin. It becomes `false` as soon as somebody saves the row. On SQL it is the column `seo_automatic`, so create and run a migration before you start the new CMS.
 
-- `from` is stored as `toRedirectKey` writes it: `/old/`, `/%D8%B3` and `https://example.com/old?a=1` become `/old`, `/س` and `/old`. The query is dropped, so a redirect from `/search?q=x` answers for `/search`. A URL of another site stays as it is.
+- `from` is stored as `toRedirectKey` writes it: `/old/`, `/%D8%B3` and `https://example.com/old?a=1` become `/old`, `/س` and `/old`. The query is dropped, so a redirect from `/search?q=x` answers for `/search`. A query without a path, such as `/?p=12`, stays as it is and matches no request. A URL of another site stays as it is.
 - If the collection requires `type` and has no default, the plugin writes `"308"`, or `"301"` if `"308"` is not offered. The proxy above always answers 308.
 - A further required field without a default in the `redirects` collection refuses the rename with a `ValidationError`.
 - The plugin asks for a transaction only if it sees the new path before the field hooks run. A slug that a field hook changes is saved without this check, also on a database without transactions.

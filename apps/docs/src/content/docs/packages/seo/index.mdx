@@ -96,7 +96,7 @@ The [guides](./guides/#web-setup) have the page, the sitemap, the proxy and the 
 - **No cache invalidation:** The app owns the HTTP reads, the route lookup and the cache. Pair with `@nexload-sdk/payload-revalidate` when caching pages, sitemap, or robots.
 - **No slug normalization:** The plugin requires a unique slug field on SEO collections; it does not generate or normalize slugs itself.
 - **No direct Payload calls from Next.js:** The root and `./next` entries never import `payload`. Next.js reads public JSON from the CMS over HTTP.
-- **Not supported:** Content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, existing top-level `meta`, `publishedAt`, or `contentUpdatedAt` fields, or an unknown `freshness` name (these throw a startup error).
+- **Not supported:** Content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, existing top-level `meta`, `publishedAt`, or `contentUpdatedAt` fields, an existing `seoAutomatic` field in `redirects`, or an unknown `freshness` name (these throw a startup error).
 
 See [guides](./guides/) for the full CMS endpoints implementation, `sitemap.ts`, `robots.ts`, `proxy.ts`, AI crawler presets, public dates, redirects, Persian URLs, and limits, and the [API reference](./api/) for exports and logging events.
 

@@ -93,7 +93,7 @@ const { docs } = await payload.find({
 });
 ```
 
-If the character belongs to the path, write it encoded, such as `/blog/c%23`. If it starts a query or a fragment, do nothing: the script drops that part.
+If the character belongs to the path, write it encoded, such as `/blog/c%23`. If it starts a query or a fragment, do nothing: the script drops that part. Delete a row that has only a query or a fragment and no path, such as `/?p=12` or `https://<your site>/?p=12`: it matches no request, and the script neither changes nor names it.
 
 Then store each `from` as the lookup key:
 
@@ -110,7 +110,13 @@ const { docs } = await payload.find({
 });
 const refused = [];
 
-for (const { id, from } of docs) {
+for (const { id, from, updatedAt } of docs) {
+  // `payload.update` starts from the newest version, so a pending draft would replace the live row.
+  const newest = await payload.findByID({ collection: "redirects", id, draft: true, depth: 0, overrideAccess: true });
+  if (newest.updatedAt !== updatedAt) {
+    refused.push({ id, from, reason: "The row has a pending draft" });
+    continue;
+  }
   try {
     await payload.update({ collection: "redirects", id, data: { from }, depth: 0, overrideAccess: true });
   } catch (err) {
@@ -123,7 +129,7 @@ for (const { id, from } of docs) {
 payload.logger.info({ event: "seo.redirect.normalized", total: docs.length, refused }, "Redirects normalized");
 ```
 
-`refused` names the rows that stay as they are. Of two rows with one key, delete one. A row whose page is gone needs a new target, or delete it.
+`refused` names the rows that stay as they are. Of two rows with one key, delete one. A row whose page is gone needs a new target, or delete it. If the collection has drafts, a row with a pending draft stays too: publish the draft, which also stores the key, or revert it and run the script again.
 
 ## Check
 
