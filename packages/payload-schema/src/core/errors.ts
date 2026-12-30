@@ -1,3 +1,5 @@
+import { schemaErrorSymbol } from "../internal/brands.js";
+
 export type SafeIssueSummary = {
   code: string
   path: Array<number | string>
@@ -73,7 +75,19 @@ export type SerializedPayloadSchemaError<TCode extends PayloadSchemaErrorCode = 
   data: PayloadSchemaErrorDataMap[TCode]
 };
 
+/** A class check would miss the error of a second installed copy, and a check of the name would accept a foreign error. */
+function isBrandedError (value: unknown): boolean {
+  return value instanceof Error && Object.hasOwn(
+    value, schemaErrorSymbol
+  );
+}
+
 export class PayloadSchemaError<TCode extends PayloadSchemaErrorCode> extends Error {
+  /** `instanceof PayloadSchemaError` accepts an error of a second installed copy too. A subclass accepts only its own. */
+  static override [Symbol.hasInstance] (value: unknown): boolean {
+    return this === PayloadSchemaError ? isBrandedError(value) : super[Symbol.hasInstance](value);
+  }
+
   readonly code: TCode;
 
   readonly phase: PayloadSchemaErrorPhase;
@@ -98,6 +112,9 @@ export class PayloadSchemaError<TCode extends PayloadSchemaErrorCode> extends Er
     this.phase = options.phase;
     this.data = options.data;
     this.cause = options.cause;
+    Object.defineProperty(
+      this, schemaErrorSymbol, { value: true, }
+    );
   }
 
   toJSON (): SerializedPayloadSchemaError<TCode> {

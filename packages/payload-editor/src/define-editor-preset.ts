@@ -6,7 +6,11 @@ import type {
 
 import { validateDefinition } from "./definition/validate-definition.js";
 
-const presets = new WeakSet<object>();
+/**
+ * Every copy of this package in one process shares this key, so a preset of a second installed copy is recognised.
+ * The number after `@` is the format version. Raise it when an older copy cannot read the preset.
+ */
+const presetBrand = Symbol.for("@nexload-sdk/payload-editor/preset@1");
 
 function snapshotFeatures (features: Readonly<EditorFeatureConfig>): EditorFeatureConfig {
   const snapshot = Object.fromEntries(Object.entries(features).map(([
@@ -40,12 +44,16 @@ function snapshotFeatures (features: Readonly<EditorFeatureConfig>): EditorFeatu
 export function defineEditorPreset (options: DefineEditorPresetOptions): EditorPreset {
   if (typeof options !== "object" || options === null) validateDefinition(undefined);
   validateDefinition(options.features);
-  const preset = Object.freeze({ features: snapshotFeatures(options.features), }) as EditorPreset;
-  presets.add(preset);
+  const preset = { features: snapshotFeatures(options.features), };
+  Object.defineProperty(
+    preset, presetBrand, { value: true, }
+  );
 
-  return preset;
+  return Object.freeze(preset) as EditorPreset;
 }
 
 export function isEditorPreset (value: unknown): value is EditorPreset {
-  return typeof value === "object" && value !== null && presets.has(value);
+  return typeof value === "object" && value !== null && Object.hasOwn(
+    value, presetBrand
+  );
 }

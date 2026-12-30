@@ -1,4 +1,4 @@
-import { createEditor } from "@nexload-sdk/payload-editor";
+import { createEditor, isPayloadEditorConfigError } from "@nexload-sdk/payload-editor";
 
 // @ts-expect-error An explicit definition is required.
 createEditor();
@@ -11,3 +11,9 @@ createEditor({ features: { heading: { sizes: ["title"] } } });
 
 // @ts-expect-error null is never a feature state.
 createEditor({ features: { bold: null } });
+
+// @ts-expect-error A preset comes from defineEditorPreset().
+createEditor({ preset: { features: { paragraph: true } } });
+
+// @ts-expect-error The code is a closed union.
+isPayloadEditorConfigError(undefined, "UNKNOWN");

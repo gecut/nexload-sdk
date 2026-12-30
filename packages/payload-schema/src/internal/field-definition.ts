@@ -4,7 +4,7 @@ import type {
   AnyCanonicalSchema, AnyFieldDefinition, EntityFieldMap, FieldDefinition, PayloadDataField
 } from "../core/types.js";
 
-export const fieldSeedSymbol: unique symbol = Symbol("payload-schema.field-seed");
+import { fieldSeedSymbol, otherMajorHint } from "./brands.js";
 
 export type BlockSeed = {
   slug: string
@@ -63,7 +63,7 @@ export function createFieldDefinition<
 export function getFieldSeed (field: AnyFieldDefinition): FieldSeed {
   const seed = (field as InternalFieldDefinition)[fieldSeedSymbol];
 
-  if (!seed) throw new TypeError("Value is not a payload-schema field definition.");
+  if (!seed) throw new TypeError(`Value is not a payload-schema field definition. ${otherMajorHint}`);
 
   return seed;
 }

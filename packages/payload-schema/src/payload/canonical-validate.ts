@@ -4,15 +4,15 @@ import { validations } from "payload";
 
 import type { FieldSeed } from "../internal/field-definition.js";
 
+import { canonicalValidateSymbol } from "../internal/brands.js";
 import { parseCanonical } from "../internal/canonical-parse.js";
 import { issuesMessage } from "./canonical-issues.js";
 
-const canonicalValidateKey = Symbol.for("@nexload-sdk/payload-schema/canonical-validate");
 const accept: Validate = () => true;
 
 export function isCanonicalValidate (value: unknown): boolean {
   return typeof value === "function" && Object.hasOwn(
-    value, canonicalValidateKey
+    value, canonicalValidateSymbol
   );
 }
 
@@ -65,6 +65,6 @@ export function canonicalValidate (
   };
 
   return Object.defineProperty(
-    validate, canonicalValidateKey, { value: true, }
+    validate, canonicalValidateSymbol, { value: true, }
   );
 }

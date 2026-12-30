@@ -175,8 +175,6 @@ export interface RelationshipFieldOptions<
   payload?: NativePayloadExtras<RelationshipField, "hasMany" | "relationTo">
 }
 
-declare const relationshipDefinitionType: unique symbol;
-
 type RelationshipCanonicalValue<
   TRelationTo,
   THasMany extends boolean,
@@ -212,7 +210,8 @@ export type RelationshipFieldDefinition<
   TPayloadField,
   TRequired
 > & {
-  readonly [relationshipDefinitionType]?: {
+  /** Exists only in the type, like `~container`. A string key, so that the types of two installed copies fit. */
+  readonly "~relationship"?: {
     relationTo: TRelationTo
     hasMany: THasMany
     nullable: TNullable
@@ -275,14 +274,12 @@ type BlocksCanonicalSchema<
     : z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>
   : undefined;
 
-declare const containerDefinitionType: unique symbol;
-
 export interface GroupFieldDefinition<
   TFields extends EntityFieldMap,
   TNullable extends boolean,
   TRequired extends boolean = boolean
 > extends FieldDefinition<"group", GroupCanonicalSchema<TFields, TNullable>, NamedGroupField, TRequired> {
-  readonly [containerDefinitionType]?: { fields: TFields, nullable: TNullable }
+  readonly "~container"?: { fields: TFields, nullable: TNullable }
 }
 
 export interface ArrayFieldDefinition<
@@ -290,7 +287,7 @@ export interface ArrayFieldDefinition<
   TNullable extends boolean,
   TRequired extends boolean = boolean
 > extends FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, TRequired> {
-  readonly [containerDefinitionType]?: { fields: TFields, nullable: TNullable }
+  readonly "~container"?: { fields: TFields, nullable: TNullable }
 }
 
 export interface BlocksFieldDefinition<
@@ -298,7 +295,7 @@ export interface BlocksFieldDefinition<
   TNullable extends boolean,
   TRequired extends boolean = boolean
 > extends FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired> {
-  readonly [containerDefinitionType]?: { blocks: TBlocks, nullable: TNullable }
+  readonly "~container"?: { blocks: TBlocks, nullable: TNullable }
 }
 
 type BindFields<TFields extends EntityFieldMap, TRelationshipIdSchema extends AnyCanonicalSchema> = {
@@ -332,7 +329,7 @@ type BindField<TField extends AnyFieldDefinition, TRelationshipIdSchema extends 
       TRelationshipIdSchema
     >
     // A definition typed as a plain `FieldDefinition` does not name its fields, so its type stays as it is.
-    : typeof containerDefinitionType extends keyof TField
+    : "~container" extends keyof TField
       ? BindContainer<TField, TRelationshipIdSchema>
       : TField;
 type BindContainer<TField extends AnyFieldDefinition, TRelationshipIdSchema extends AnyCanonicalSchema>

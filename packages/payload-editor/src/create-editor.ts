@@ -72,9 +72,13 @@ export function createEditor (options: CreateEditorOptions): ReturnType<typeof l
   } else if (options.preset !== undefined) {
     if (!isEditorPreset(options.preset)) {
       throw new PayloadEditorConfigError(
-        "PAYLOAD_EDITOR_UNKNOWN_PRESET", "preset", "Expected a built-in preset name or a preset created by defineEditorPreset."
+        "PAYLOAD_EDITOR_UNKNOWN_PRESET", "preset", "Expected a built-in preset name or a preset created by defineEditorPreset. An object of another major version of this package is not accepted."
       );
     }
+    // Another copy of the package may know features that this one does not.
+    validateDefinition(
+      options.preset.features, "preset.features"
+    );
     preset = options.preset;
   }
 

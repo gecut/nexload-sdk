@@ -52,10 +52,9 @@ export interface EditorFeatureConfig {
   fixedToolbar?: FeatureOption
 }
 
-declare const editorPresetBrand: unique symbol;
-
 export interface EditorPreset {
-  readonly [editorPresetBrand]: true
+  /** Exists only in the type. A string key, so that the types of two installed copies fit. */
+  readonly "~payloadEditorPreset": true
   readonly features: Readonly<EditorFeatureConfig>
 }
 
