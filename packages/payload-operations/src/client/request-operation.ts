@@ -57,19 +57,67 @@ export async function requestOperation (options: RequestOperationOptions): Promi
   const init = createOperationInit(
     options.baseInit, options.callOptions, body
   );
-  const response = await options.transport({
-    init,
-    operation: {
-      name: options.name,
-      path: options.path,
-    },
-    source: "operation",
-    url: joinOperationURL(
-      options.baseURL, options.path
-    ),
-  });
+  const settlement = createSettlement();
 
-  return parseOperationResponse(
-    response, options.definition, { name: options.name, signal: init.signal, }
-  );
+  try {
+    const response = await options.transport({
+      init,
+      onSettled: settlement.onSettled,
+      operation: {
+        name: options.name,
+        path: options.path,
+      },
+      source: "operation",
+      url: joinOperationURL(
+        options.baseURL, options.path
+      ),
+    });
+
+    return await parseOperationResponse(
+      response, options.definition, { name: options.name, signal: init.signal, }
+    );
+  } finally {
+    settlement.settle();
+  }
+}
+
+interface Settlement {
+  onSettled: (callback: () => void) => void
+  settle: () => void
+}
+
+function createSettlement (): Settlement {
+  const callbacks: (() => void)[] = [];
+  let settled = false;
+
+  return {
+    onSettled: (callback) => {
+      if (settled) {
+        callback();
+      } else {
+        callbacks.push(callback);
+      }
+    },
+    settle: () => {
+      settled = true;
+      runAll(callbacks);
+    },
+  };
+}
+
+/** Runs every callback, also after one that throws, so that no plugin keeps a timer of the call. */
+function runAll (callbacks: readonly (() => void)[]): void {
+  const failures: unknown[] = [];
+
+  for (const callback of callbacks) {
+    try {
+      callback();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+
+  if (failures.length > 0) {
+    throw failures[0];
+  }
 }

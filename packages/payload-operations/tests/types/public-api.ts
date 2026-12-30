@@ -198,7 +198,11 @@ void testSafe;
 const plugin: CMSClientPlugin = timeoutPlugin({ timeout: 5000 });
 const customPlugin: CMSClientPlugin = defineClientPlugin({
   name: "custom",
-  wrapTransport: (next) => (req) => next(req),
+  wrapTransport: (next) => (req) => {
+    req.onSettled?.(() => undefined);
+
+    return next(req);
+  },
 });
 void [plugin, customPlugin];
 
