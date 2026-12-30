@@ -248,7 +248,15 @@ for (const { dir, lang } of [{ dir: "rtl", lang: "fa" }, { dir: "ltr", lang: "en
 
       assert.deepEqual(await page.evaluate((all) => all.filter((selector) => !document.querySelector(selector)), selectors), []);
       assert.equal(await page.locator(".money-field.wide").evaluate((field) => getComputedStyle(field).getPropertyValue("--field-width")), "50%");
-      assert.equal(await page.locator(".jalali-date-field__input:read-only").count(), 0);
+      const readOnly = () => page.locator(".jalali-date-field__input:read-only, .money-field > input:read-only").evaluateAll((inputs) => inputs.map(({ id }) => id));
+
+      // While the form saves, the inputs stay and are read-only.
+      assert.deepEqual(await readOnly(), []);
+      await page.evaluate(() => window.setProcessing(true));
+      await settle(page, readOnly, ["field-price", "field-wrong", "field-day", "field-wrongDay"]);
+      assert.ok(await page.locator(".jalali-date-field__clear").first().isDisabled());
+      await page.evaluate(() => window.setProcessing(false));
+      await settle(page, readOnly, []);
     });
 
     await t.test("a style of the host wins over the calendar", async (t) => {

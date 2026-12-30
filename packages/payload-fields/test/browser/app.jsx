@@ -1,4 +1,4 @@
-import { ConfigProvider, Form, ServerFunctionsProvider, TranslationProvider, UploadHandlersProvider, useFormFields } from "@payloadcms/ui";
+import { ConfigProvider, Form, ServerFunctionsProvider, TranslationProvider, UploadHandlersProvider, useForm, useFormFields } from "@payloadcms/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppRouterContext, en, fa, SearchParamsContext } from "virtual:next";
@@ -24,8 +24,9 @@ const config = {
   serverURL: "",
 };
 
-/** Shows the check what the form would save. */
+/** Shows the check what the form would save, and lets it set the state of a form that saves. */
 function FormValues() {
+  window.setProcessing = useForm().setProcessing;
   window.values = useFormFields(([fields]) => Object.fromEntries(Object.entries(fields).map(([path, { value }]) => [path, value])));
 
   return null;
