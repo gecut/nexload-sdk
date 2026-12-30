@@ -60,6 +60,7 @@ Test gaps closed here: deadline cleanup (1); bundler (2); NodeNext types of `pay
 
 - **tooling-12, second half: `server.ts` and `client.ts` as module doors.** Kind `api-gap`. Design section 6 allows it: the consumer already enforces these doors with its own rule, and no defect needs it. `ST-04` is a mandatory rule of the owner, and the verifier asks for the owner's decision before the checker changes. Task 6 pins today's behaviour.
 - `react/no-unescaped-entities` has no replacement. The ESLint 10 parser already rejects a bare `>` or `}` in text; quotes are cosmetic.
+- **tooling-04, rest: some integration suites do not run in full on Postgres.** Design section 5 asks for every suite on both databases; Task 8 does it for `payment` and `sms`, where the races are. Still open, for the unit that owns each package: `payload-operations` and `payload-preset` run only on SQLite; `payload-fields` has only the search key on Postgres, not the money, date, locale and slug cases; `payload-hooks`, `payload-schema` and `seo` have a Postgres suite with fewer cases than the one on SQLite. Reason: those units change the same test files, so a second fixture here would collide with their work. Checked once by hand with only the adapter replaced: the SQLite suites of the first three packages pass on Postgres. `payload-preset` must keep one schema name for the two boots of `sqlite.test.mjs`, because Payload pushes an unchanged schema only once per process.
 
 Not in this unit, so that nobody assumes it is done: the Next fixture app with `cacheComponents` (design section 7) needs the `seo`, `healthcheck-next` and `payload-revalidate` fixes; `AbortSignal.timeout` in `payload-operations` and `payload-revalidate` and the listener leak in `healthcheck` have findings in their own units; the published migration guide (section 8) is written from all changesets at the end.
 
@@ -498,14 +499,14 @@ Tried during planning on Payload 3.86.0 with Postgres 16: all 185 payment and 61
 
 - [ ] **Step 3: Both databases in the payment and sms fixtures**
 
-Use `postgresAdapter({ pool: { connectionString }, schemaName })` with a random schema name per boot, `transactionOptions: false` for the callers that pass `transactions: false`, and drop the schema after `payload.destroy()`. Add `@payloadcms/db-postgres` (`catalog:`) to their dev dependencies and the two variables to `turbo.json`. Check table access in `setColumns`, `card-to-card.test.mjs`, `server.test.mjs` and `verify-helpers.mjs`.
+Use `postgresAdapter({ pool: { connectionString }, schemaName })` with a random schema name per boot, transactions always on (`transactions: false` counts only for SQLite, where libsql needs it), and drop the schema after `payload.destroy()`. Add `@payloadcms/db-postgres` (`catalog:`) to their dev dependencies and the two variables to `turbo.json`. Check table access in `setColumns`, `card-to-card.test.mjs`, `server.test.mjs` and `verify-helpers.mjs`.
 
 - [ ] **Step 4: Rewrite `test.yml`**
 
 - `unit`, matrix Node 22 and 24, 30 minutes: install, `turbo run build --filter='!docs'` (the demo app stays in), lint, `skills:check`, `audit-reasoning-skills`, `test:repo`, `turbo run test test:types test:tz`.
 - `integration`, 40 minutes, service `postgres:17`, all seven URLs, matrix `include`: Node 22 with the locked Payload, Node 24 with the locked Payload, Node 22 with Payload 3.95.0, and only on schedule or manual start Node 24 with `latest`. A row with a version runs `set-payload-version.mjs` and `pnpm install --no-frozen-lockfile`. Then `turbo run test:sqlite test:integration test:postgres --concurrency=1`.
 - `consumer`, 20 minutes: `turbo run test:consumer test:compat`; `test:compat:latest` only on schedule.
-- Triggers: today's, plus `workflow_dispatch` and a weekly `schedule`. Cache `.turbo/cache` with `actions/cache`, key `turbo-${{ runner.os }}-node${{ matrix.node }}-${{ github.sha }}` and a prefix restore key. `docs.yml` gets the same cache.
+- Triggers: today's, plus `workflow_dispatch` and a weekly `schedule`. Cache `.turbo/cache` with `actions/cache`, key `turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}` (the installed version, because turbo does not hash it) and a prefix restore key. `docs.yml` gets the same cache.
 
 - [ ] **Step 5: Prove what can be proven here**
 
