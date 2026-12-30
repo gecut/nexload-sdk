@@ -28,7 +28,8 @@ export function operation<
   errors?: TErrors
   input: TInput
   output: TOutput
-}): CMSOperation<TInput, TOutput, TErrors> {
+  // `NoInfer`: inside an operations tree, the type of the tree must not stand in for missing errors.
+}): CMSOperation<TInput, TOutput, NoInfer<TErrors>> {
   if (!isRecord(definition)) {
     throw new TypeError("Operation definition must be an object.");
   }
