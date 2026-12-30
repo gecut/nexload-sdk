@@ -58,6 +58,13 @@ test("parseJalaliDate", () => {
   assert.equal(parseJalaliDate("1404/07/02", { time: "25:00" }), null);
   assert.equal(parseJalaliDate("hello"), null);
 });
+test("parseJalaliDate ignores the invisible marks of right-to-left text", () => {
+  for (const text of ["\u200e1404/07/02", "1404/07/02\u200f", "\u20671404/07/02\u2069", "\u200e 1404/\u200e07/\u200e02 "]) {
+    assert.equal(parseJalaliDate(text)?.toISOString(), "2025-09-24T08:30:00.000Z", JSON.stringify(text));
+  }
+  assert.equal(parseJalaliDate("1404/07/02", { time: "\u200e14:00" })?.toISOString(), "2025-09-24T10:30:00.000Z");
+  assert.equal(parseJalaliDate("\u200e"), null);
+});
 test("bounds", () => {
   assert.equal(
     startOfJalaliMonth(at).toISOString(),
