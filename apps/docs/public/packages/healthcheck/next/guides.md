@@ -14,6 +14,8 @@ In Kubernetes and container platforms, configure two separate route handlers:
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
+export const dynamic = "force-dynamic";
+
 export const { GET } = createNextHealthRoute(health, {
   scope: "liveness",
 });
@@ -23,6 +25,8 @@ export const { GET } = createNextHealthRoute(health, {
 // app/api/health/ready/route.ts
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
+
+export const dynamic = "force-dynamic";
 
 export const { GET } = createNextHealthRoute(health, {
   scope: "readiness",
@@ -42,6 +46,8 @@ import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
 const token = process.env.HEALTH_DIAGNOSTICS_TOKEN;
 if (!token) throw new Error("HEALTH_DIAGNOSTICS_TOKEN is required");
+
+export const dynamic = "force-dynamic";
 
 export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "diagnostics",

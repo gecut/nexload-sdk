@@ -28,6 +28,8 @@ const health = createHealthManager({
   service: { name: "web-storefront" },
 });
 
+export const dynamic = "force-dynamic";
+
 export const { GET } = createNextHealthRoute(health, {
   scope: "readiness",
 });
