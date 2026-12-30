@@ -105,7 +105,7 @@ Do not await them one after another: the waits add up.
 | --- | --- | --- | --- | --- |
 | `started` | none, required | `info` | `start()` | `startedFields` |
 | `stopped` | none, required | `info` | `stop()`, no pass is running any more | |
-| `failed` | `worker.pass_failed` | `error` | A pass or `runPass` threw. One line for each failed pass. | `err`, `durationMs`, `outcome` |
+| `failed` | `worker.pass_failed` | `error` | A pass or `runPass` threw. One line for each failed pass, and none for a pass that rejects with the reason of its own `signal`: `stopTimedOut` already told it. | `err`, `durationMs`, `outcome` |
 | `slow` | `worker.pass_slow` | `warn` | A pass runs longer than `slowAfterMs`. | `limitMs`, `outcome` |
 | `stopTimedOut` | `worker.stop_timed_out` | `warn` | `stop()` gave up waiting. | `waitedMs`, `outcome` |
 

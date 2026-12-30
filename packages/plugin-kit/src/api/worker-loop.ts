@@ -34,7 +34,7 @@ export type WorkerLoopOptions = {
    * One pass. It logs its own failures; the loop only catches what is left so the schedule survives.
    * `shouldStop()` turns true once `stop()` was called, so a pass can skip provider calls it has not started.
    * `signal` aborts with an `AbortError` only when a `stop()` gave up waiting for this pass. Pass it to calls that
-   * are safe to cut off, such as reads.
+   * are safe to cut off, such as reads. A pass that rejects with that reason is a failure, but gets no error line.
    */
   pass: (shouldStop: () => boolean, signal: AbortSignal) => Promise<WorkerPassResult | void>;
   /**
@@ -204,7 +204,8 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
     /** The last boundary: one line for each failed pass, and the schedule goes on. */
     const fail = (error: unknown) => {
       end.outcome = "failure";
-      if (logged) return;
+      // A pass that ended because its signal aborted: the warning of `stop()` already told it.
+      if (logged || (abandon.signal.aborted && error === abandon.signal.reason)) return;
 
       logged = true;
       guarded(() => log.error({ event: events.failed ?? "worker.pass_failed", err: error, durationMs: Math.round(performance.now() - from), outcome: "failure" }, `${label} pass failed`));

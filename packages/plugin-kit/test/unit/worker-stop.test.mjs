@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test, { afterEach } from "node:test";
 
-import { createWorkerLoop } from "../../dist/api/index.js";
+import { createWorkerLoop, withDeadline } from "../../dist/api/index.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
@@ -109,6 +109,54 @@ test("a pass that ends after the limit starts nothing and logs no second closing
   assert.equal(seen.passes, 1);
   assert.equal(worker.status().state, "stopped");
   assert.deepEqual(eventsOf(log), ["demo.worker.started", "demo.worker.stop_timed_out"]);
+});
+
+test("a pass that ends with the reason of its signal is a failure without an error line", async () => {
+  const wrappers = { "no wrapper": undefined, "a wrapper": (pass) => pass() };
+
+  for (const [name, runPass] of Object.entries(wrappers)) {
+    const entered = gate();
+    const { worker, log } = loop(
+      (_shouldStop, signal) =>
+        withDeadline(
+          60_000,
+          () => {
+            entered.open();
+
+            return new Promise(() => {});
+          },
+          () => new Error("timeout"),
+          { signal },
+        ),
+      { runPass },
+    );
+    const running = worker.tick();
+
+    await entered.opened;
+    await worker.stop({ timeoutMs: 10 });
+    await running;
+
+    // The warning of `stop()` already told it.
+    assert.deepEqual(eventsOf(log), ["demo.worker.stop_timed_out"], name);
+    assert.equal(worker.status().lastPass.outcome, "failure", name);
+  }
+});
+
+test("a pass that fails for another reason after the limit is logged", async () => {
+  const held = gate();
+  const entered = gate();
+  const { worker, log } = loop(async () => {
+    entered.open();
+    await held.opened;
+    throw new Error("the CMS is down");
+  });
+  const running = worker.tick();
+
+  await entered.opened;
+  await worker.stop({ timeoutMs: 10 });
+  held.open();
+  await running;
+  assert.deepEqual(eventsOf(log), ["demo.worker.stop_timed_out", "worker.pass_failed"]);
 });
 
 test("the pass signal stays quiet while stop still waits", async () => {
@@ -261,7 +309,7 @@ test("two loops stopped together share one limit and start no new call", async (
   const loops = [await heldLoop(), await heldLoop()];
   let stopping;
   const took = await elapsed(async () => {
-    stopping = loops.map(({ worker }) => worker.stop({ timeoutMs: 100 }));
+    stopping = loops.map(({ worker }) => worker.stop({ timeoutMs: 300 }));
     // Both know it before the first wait, so neither starts a provider call while the other one ends.
     assert.deepEqual(
       loops.map(({ seen }) => seen.shouldStop()),
@@ -270,7 +318,8 @@ test("two loops stopped together share one limit and start no new call", async (
     await Promise.all(stopping);
   });
 
-  assert.ok(took < 180, `took ${took} ms`);
+  // One after the other would take 600 ms.
+  assert.ok(took < 550, `took ${took} ms`);
   for (const { log } of loops) assert.deepEqual(eventsOf(log), ["demo.worker.stop_timed_out"]);
 });
 

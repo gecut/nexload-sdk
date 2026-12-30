@@ -304,6 +304,28 @@ test("a full pass is followed at once by the next", async () => {
   await worker.stop();
 });
 
+test("start during a pass of a tick schedules the passes after it", async () => {
+  const held = gate();
+  let passes = 0;
+  const { worker } = loop(async () => {
+    passes += 1;
+    if (passes === 1) await held.opened;
+  });
+  const running = worker.tick();
+
+  await until(() => passes === 1);
+  worker.start();
+  // Longer than the interval: the schedule waits for the end of the running pass.
+  await sleep(30);
+  assert.equal(passes, 1);
+
+  held.open();
+  await running;
+  await until(() => passes >= 3);
+  assert.ok(passes >= 3, `expected scheduled passes, got ${passes}`);
+  await worker.stop();
+});
+
 test("a failed pass waits the interval whatever it says about more work", async () => {
   const failing = {
     reported: async () => ({ more: true, outcome: "failure" }),
