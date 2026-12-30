@@ -1,0 +1,418 @@
+import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+
+import { createLocalReq, initTransaction, killTransaction } from "payload";
+
+import { runAfterCommit } from "../../dist/index.js";
+import { deferred } from "../fake-payload.mjs";
+
+const DROPPED = "payload-hooks.after_commit.callback_dropped";
+const UNVERIFIED = "payload-hooks.after_commit.callback_unverified";
+
+/** A nested create that fails, so Payload rolls the transaction of `req` back. */
+const failNested = (req) =>
+  req.payload.create({ collection: "logs", data: {}, req });
+
+/** The same, and the caller goes on as if nothing had happened. */
+const swallowNested = (req) => assert.rejects(failNested(req), /name/i);
+
+/**
+ * The cases in which one request writes several times and a nested failure rolls some of the writes back.
+ *
+ * They run on every database, on the Payload instance of `runCases`.
+ */
+export async function runWriteCases({ entries, payload, ran, steps, t }) {
+  /** Runs one case without the callbacks and entries of its setup, and takes its steps back after it. */
+  const act = async (caseSteps, operation) => {
+    await setImmediate();
+    ran.length = 0;
+    entries.length = 0;
+    Object.assign(steps, caseSteps);
+
+    try {
+      return await operation();
+    } finally {
+      for (const step of Object.keys(steps)) delete steps[step];
+      await setImmediate();
+    }
+  };
+
+  const warnings = () => entries.map(({ event, key }) => ({ event, key }));
+
+  const createThree = async (collection) => {
+    const ids = [];
+
+    for (const title of ["first", "second", "third"]) {
+      const { id } = await payload.create({
+        collection,
+        data: { _status: "published", status: "old", title },
+      });
+      ids.push(id);
+    }
+
+    return ids;
+  };
+
+  const statuses = async (collection, ids) => {
+    const { docs } = await payload.find({
+      collection,
+      sort: "id",
+      where: { id: { in: ids } },
+    });
+
+    return docs.map(({ id, status }) => `${id}:${status}`);
+  };
+
+  /**
+   * The steps of a bulk operation on three documents: the first one is written in the transaction, the hook of the
+   * second one rolls it back, and the third one is written after that.
+   */
+  const bulkSteps = ([first, second, third]) => {
+    const firstWritten = deferred();
+    const rolledBack = deferred();
+
+    return {
+      beforeWrite: async ({ id }) => {
+        if (id === third) await rolledBack.promise;
+      },
+      afterWrite: async ({ id, req }) => {
+        if (id === first) {
+          firstWritten.resolve();
+          await rolledBack.promise;
+        }
+
+        if (id === second) {
+          await firstWritten.promise;
+          await failNested(req).finally(rolledBack.resolve);
+        }
+      },
+    };
+  };
+
+  for (const [collection, name, title] of [
+    ["orders", "order", "bulk update: only saved documents run a callback"],
+    ["articles", "article", "bulk update with versions: the same"],
+  ]) {
+    await t.test(title, async () => {
+      const ids = await createThree(collection);
+      const [first, second, third] = ids;
+
+      const { errors } = await act(bulkSteps(ids), () =>
+        payload.update({
+          collection,
+          data: { status: "new" },
+          where: { id: { in: ids } },
+        }),
+      );
+
+      assert.deepEqual(
+        errors.map(({ id }) => id),
+        [second],
+      );
+      assert.deepEqual(await statuses(collection, ids), [
+        `${first}:old`,
+        `${second}:old`,
+        `${third}:new`,
+      ]);
+      assert.deepEqual(ran, [`${third}:new`]);
+      assert.deepEqual(warnings(), [
+        { event: DROPPED, key: `${name}:${first}` },
+      ]);
+    });
+  }
+
+  await t.test(
+    "bulk delete: a row that came back runs no callback",
+    async () => {
+      const ids = await createThree("orders");
+      const [first, second, third] = ids;
+
+      await act(bulkSteps(ids), () =>
+        payload.delete({ collection: "orders", where: { id: { in: ids } } }),
+      );
+
+      assert.deepEqual(await statuses("orders", ids), [
+        `${first}:old`,
+        `${second}:old`,
+      ]);
+      assert.deepEqual(ran, [`${third}:deleted`]);
+      assert.deepEqual(warnings(), [{ event: DROPPED, key: `order:${first}` }]);
+    },
+  );
+
+  const articleKey = ({ id }) => `article:${id}`;
+  const newArticle = (data) =>
+    payload.create({
+      collection: "articles",
+      data: { _status: "published", status: "old", ...data },
+    });
+  const updateArticle = (id, options) =>
+    payload.update({
+      collection: "articles",
+      data: { status: "new" },
+      id,
+      ...options,
+    });
+
+  // `setup` gives what `write` gets. The hook of `write` swallows a nested failure.
+  for (const [title, setup, write, key] of [
+    ["an update", newArticle, ({ id }) => updateArticle(id), articleKey],
+    [
+      "a draft save",
+      newArticle,
+      ({ id }) => updateArticle(id, { draft: true }),
+      articleKey,
+    ],
+    [
+      "a first autosave",
+      newArticle,
+      ({ id }) => updateArticle(id, { autosave: true, draft: true }),
+      articleKey,
+    ],
+    [
+      "a later autosave",
+      async () => {
+        const article = await newArticle();
+        await updateArticle(article.id, { autosave: true, draft: true });
+
+        return article;
+      },
+      ({ id }) => updateArticle(id, { autosave: true, draft: true }),
+      articleKey,
+    ],
+    [
+      "a restored version",
+      async () => {
+        const { id } = await newArticle();
+        const { docs } = await payload.findVersions({
+          collection: "articles",
+          where: { parent: { equals: id } },
+        });
+
+        return { id, version: docs[0].id };
+      },
+      ({ version }) =>
+        payload.restoreVersion({ collection: "articles", id: version }),
+      articleKey,
+    ],
+    [
+      "a first save of a global",
+      () => {},
+      () => payload.updateGlobal({ data: { status: "new" }, slug: "settings" }),
+      () => "global:settings",
+    ],
+    [
+      "an update of a global",
+      () =>
+        payload.updateGlobal({
+          data: { _status: "published", status: "old" },
+          slug: "settings",
+        }),
+      () => payload.updateGlobal({ data: { status: "new" }, slug: "settings" }),
+      () => "global:settings",
+    ],
+    [
+      "a draft save of a global",
+      () => {},
+      () =>
+        payload.updateGlobal({
+          data: { status: "new" },
+          draft: true,
+          slug: "settings",
+        }),
+      () => "global:settings",
+    ],
+    [
+      "an autosave of a global",
+      () =>
+        payload.updateGlobal({
+          autosave: true,
+          data: { status: "old" },
+          draft: true,
+          slug: "settings",
+        }),
+      () =>
+        payload.updateGlobal({
+          autosave: true,
+          data: { status: "new" },
+          draft: true,
+          slug: "settings",
+        }),
+      () => "global:settings",
+    ],
+  ]) {
+    await t.test(
+      `a swallowed nested failure drops the callback of ${title}`,
+      async () => {
+        const target = await setup();
+
+        await act({ afterWrite: ({ req }) => swallowNested(req) }, () =>
+          write(target),
+        );
+
+        assert.deepEqual(ran, []);
+        assert.deepEqual(warnings(), [{ event: DROPPED, key: key(target) }]);
+      },
+    );
+  }
+
+  await t.test(
+    "a swallowed nested failure drops the callback of a new document with versions",
+    async () => {
+      let created;
+
+      await act(
+        {
+          afterWrite: async ({ id, req }) => {
+            created = id;
+            await swallowNested(req);
+          },
+        },
+        () => newArticle(),
+      );
+
+      assert.deepEqual(ran, []);
+      assert.deepEqual(warnings(), [
+        { event: DROPPED, key: `article:${created}` },
+      ]);
+      assert.deepEqual(await statuses("articles", [created]), []);
+    },
+  );
+
+  await t.test("a callback of a field hook is dropped too", async () => {
+    await act(
+      {
+        afterFieldChange: async ({ req }) => {
+          await swallowNested(req);
+          runAfterCommit(req, "field", () => {
+            ran.push("field");
+          });
+          // Leaves the hook of the collection out of the result.
+          throw new Error("stop");
+        },
+      },
+      () =>
+        assert.rejects(
+          payload.create({ collection: "orders", data: { status: "new" } }),
+          /stop/,
+        ),
+    );
+
+    assert.deepEqual(ran, []);
+    assert.deepEqual(warnings(), [{ event: DROPPED, key: "field" }]);
+  });
+
+  await t.test(
+    "a write after the owner rolled back runs its callback",
+    async () => {
+      const req = await createLocalReq({}, payload);
+      await initTransaction(req);
+      const data = { status: "new", title: "again" };
+      await payload.create({ collection: "orders", data, req });
+
+      const { id } = await act({}, async () => {
+        await killTransaction(req);
+
+        return payload.create({ collection: "orders", data, req });
+      });
+
+      assert.deepEqual(ran, [`${id}:new`]);
+      assert.deepEqual(warnings(), []);
+    },
+  );
+
+  await t.test(
+    "a callback without a new write after a rollback runs, with a warning",
+    async () => {
+      const req = await createLocalReq({}, payload);
+      await initTransaction(req);
+      const data = { status: "new", title: "undone" };
+      await payload.create({ collection: "orders", data, req });
+
+      await act({}, async () => {
+        await killTransaction(req);
+        runAfterCommit(req, "report", () => {
+          ran.push("report");
+        });
+      });
+
+      assert.deepEqual(ran, ["report"]);
+      assert.deepEqual(warnings(), [{ event: UNVERIFIED, key: "report" }]);
+    },
+  );
+
+  await t.test(
+    "a user that the hook of a rolled-back document creates runs its callback",
+    async () => {
+      const order = await payload.create({
+        collection: "orders",
+        data: { status: "old" },
+      });
+      let created;
+
+      await act(
+        {
+          afterWrite: async ({ id, req }) => {
+            if (created || id !== order.id) return;
+
+            await swallowNested(req);
+            created = await payload.create({
+              collection: "users",
+              data: {
+                email: "nested@example.com",
+                password: "a-long-password",
+                status: "nested",
+              },
+              req,
+            });
+          },
+        },
+        () =>
+          payload.update({
+            collection: "orders",
+            data: { status: "new" },
+            id: order.id,
+          }),
+      );
+
+      assert.deepEqual(await statuses("users", [created.id]), [
+        `${created.id}:nested`,
+      ]);
+      assert.deepEqual(ran, [`${created.id}:nested`]);
+      assert.deepEqual(warnings(), [
+        { event: DROPPED, key: `order:${order.id}` },
+      ]);
+    },
+  );
+
+  // Payload writes a new user one function deeper than any other document, so the hooks cannot tell how that write ended.
+  await t.test(
+    "a new user whose hook swallowed a nested failure runs its callback, with a warning",
+    async () => {
+      let created;
+
+      await act(
+        {
+          afterWrite: async ({ id, req }) => {
+            created = id;
+            await swallowNested(req);
+          },
+        },
+        () =>
+          payload.create({
+            collection: "users",
+            data: {
+              email: "user@example.com",
+              password: "a-long-password",
+              status: "new",
+            },
+          }),
+      );
+
+      assert.deepEqual(ran, [`${created}:new`]);
+      assert.deepEqual(warnings(), [
+        { event: UNVERIFIED, key: `user:${created}` },
+      ]);
+    },
+  );
+}

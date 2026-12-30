@@ -5,22 +5,17 @@ import type { TransactionId, TransactionState } from "./transactions.js";
 
 import { logSafe, runSafe, scheduleImmediate } from "./callback-runner.js";
 import { getInstance, setInstance } from "./registry.js";
-import { assertNotAborted, createTransactions } from "./transactions.js";
-
-function isThenable(
-  value: unknown,
-): value is PromiseLike<TransactionId | null | undefined> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as PromiseLike<unknown>).then === "function"
-  );
-}
+import {
+  assertNotAborted,
+  createTransactions,
+  isThenable,
+} from "./transactions.js";
+import { trackWrites } from "./write-records.js";
 
 /**
- * Wraps the transaction methods of `db` and makes `payload` accept callbacks. Does nothing when `payload` is already
- * installed on `db`, so the first caller gives the logger. A payload that is initialized again has a new adapter and
- * gets a new installation.
+ * Wraps the transaction and write methods of `db` and makes `payload` accept callbacks. Does nothing when `payload` is
+ * already installed on `db`, so the first caller gives the logger. A payload that is initialized again has a new adapter
+ * and gets a new installation.
  */
 export function installAfterCommit(
   payload: Payload,
@@ -32,6 +27,7 @@ export function installAfterCommit(
   }
 
   const transactions = createTransactions(db);
+  const writes = trackWrites(db, transactions);
 
   const originalCommit = db.commitTransaction.bind(db);
   const originalRollback = db.rollbackTransaction.bind(db);
@@ -119,6 +115,11 @@ export function installAfterCommit(
   };
 
   db.rollbackTransaction = async (incomingId) => {
+    // Before the first `await`, so that the caller forgets it too: a flow that rolls back itself starts clean.
+    if (incomingId && !isThenable(incomingId)) {
+      writes.forget(transactions.live(incomingId));
+    }
+
     const id = await incomingId;
     const state = id ? transactions.live(id) : undefined;
 
@@ -153,17 +154,19 @@ export function installAfterCommit(
   setInstance(payload, {
     db,
     register(req, key, fn) {
+      const write = writes.lastWrite(req);
+
       const store = (id: TransactionId | null | undefined): void => {
         // A write under an ended ID runs outside any transaction, like a write without an ID.
         const state = id ? transactions.live(id) : undefined;
+        const writeLost = write.state?.outcome === "rolledBack";
+        // The hooks of a new user find the record of the flow that started the create, so the callback can belong to a
+        // later write than the record. `nested` tells when it does.
+        const lost =
+          write.known && writeLost && !(state && state === write.nested);
+        const savedOutside = write.known && !write.state;
 
-        if (!state) {
-          scheduleImmediate(log, key, fn);
-
-          return;
-        }
-
-        if (state.outcome === "rolledBack") {
+        if (lost || (state?.outcome === "rolledBack" && !savedOutside)) {
           logSafe(
             log,
             "warn",
@@ -178,9 +181,24 @@ export function installAfterCommit(
           return;
         }
 
-        if (!state.started.has(key)) {
-          state.callbacks.set(key, fn);
+        if (state && state.outcome !== "rolledBack") {
+          if (!state.started.has(key)) {
+            state.callbacks.set(key, fn);
+          }
+
+          return;
         }
+
+        if (writeLost) {
+          logSafe(
+            log,
+            "warn",
+            { event: "payload-hooks.after_commit.callback_unverified", key },
+            "After-commit callback runs, but its request last wrote in a transaction that rolled back",
+          );
+        }
+
+        scheduleImmediate(log, key, fn);
       };
 
       const txId = req.transactionID;

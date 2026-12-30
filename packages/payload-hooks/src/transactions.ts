@@ -4,6 +4,16 @@ import type { AfterCommitCallback } from "./registry.js";
 
 export type TransactionId = string | number;
 
+export function isThenable(
+  value: unknown,
+): value is PromiseLike<TransactionId | null | undefined> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as PromiseLike<unknown>).then === "function"
+  );
+}
+
 export type TransactionState = {
   outcome: "open" | "committing" | "committed" | "rolledBack";
   /** The one COMMIT of this ID. It settles before the callbacks run, so a callback can wait for it. */
@@ -20,6 +30,11 @@ export interface Transactions {
    * `sessions` does not tell which IDs are open, so there each ID without a state counts as a new one.
    */
   live(id: TransactionId): TransactionState | undefined;
+  /**
+   * The state of the transaction that a write with this ID is part of. Undefined when the adapter runs the write outside
+   * any transaction, which it does from the moment that a COMMIT or ROLLBACK is sent.
+   */
+  joined(id: TransactionId): TransactionState | undefined;
   end(id: TransactionId): void;
   /** Drops the callbacks that wait. A transaction that is ending keeps its state until it has ended. */
   clear(): void;
@@ -28,28 +43,35 @@ export interface Transactions {
 export function createTransactions(db: DatabaseAdapter): Transactions {
   const states = new Map<TransactionId, TransactionState>();
 
+  const live = (id: TransactionId): TransactionState | undefined => {
+    const known = states.get(id);
+
+    if (known) {
+      return known;
+    }
+
+    if (db.sessions && !db.sessions[id]) {
+      return undefined;
+    }
+
+    const state: TransactionState = {
+      outcome: "open",
+      callbacks: new Map(),
+      started: new Set(),
+    };
+    states.set(id, state);
+
+    return state;
+  };
+
   return {
-    live(id) {
-      const known = states.get(id);
-
-      if (known) {
-        return known;
-      }
-
-      if (db.sessions && !db.sessions[id]) {
-        return undefined;
-      }
-
-      const state: TransactionState = {
-        outcome: "open",
-        callbacks: new Map(),
-        started: new Set(),
-      };
-      states.set(id, state);
-
-      return state;
+    live,
+    joined(id) {
+      return db.sessions && !db.sessions[id] ? undefined : live(id);
     },
     end(id) {
+      // A flow can remember the state for longer than the transaction lives.
+      states.get(id)?.callbacks.clear();
       states.delete(id);
     },
     clear() {

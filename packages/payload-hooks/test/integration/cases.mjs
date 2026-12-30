@@ -13,6 +13,7 @@ import { createTestLogger } from "@nexload-sdk/logger/testing";
 
 import { runAfterCommit } from "../../dist/index.js";
 import { createAfterCommitConfig } from "./fixture.mjs";
+import { runWriteCases } from "./write-cases.mjs";
 
 /** A request that owns an open transaction, and the ID of that transaction. */
 export async function openTransaction(payload) {
@@ -79,7 +80,7 @@ export async function runCases(
     await noTxPayload.destroy();
   }
 
-  const { config, ran } = await createAfterCommitConfig({
+  const { config, ran, steps } = await createAfterCommitConfig({
     db: createDb({ transactions: true }),
     logger,
     failAfterRegister: true,
@@ -223,6 +224,8 @@ export async function runCases(
         assert.deepEqual(ran, ["late"]);
       }
     });
+
+    await runWriteCases({ entries, payload, ran, steps, t });
 
     await extraCases?.({ entries, payload, ran, t });
 

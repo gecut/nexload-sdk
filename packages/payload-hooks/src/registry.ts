@@ -1,5 +1,7 @@
 import type { DatabaseAdapter, Payload, PayloadRequest } from "payload";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import type { Logger } from "@nexload-sdk/logger";
 
 export type AfterCommitCallback = () => void | Promise<void>;
@@ -15,26 +17,35 @@ export interface AfterCommitInstance {
 // The number changes with the shape of the instance, so a copy with another shape finds no installation.
 const REGISTRY_SYMBOL = Symbol.for("@nexload-sdk/payload-hooks/after-commit/4");
 
-type GlobalWithRegistry = typeof globalThis & {
-  [REGISTRY_SYMBOL]?: WeakMap<Payload, AfterCommitInstance>;
+type Registry = {
+  instances: WeakMap<Payload, AfterCommitInstance>;
+  /** What the current flow last wrote. One for the process, because Node.js 22 never releases one that is in use. */
+  writeContext: AsyncLocalStorage<unknown>;
 };
 
-function getRegistry(): WeakMap<Payload, AfterCommitInstance> {
+type GlobalWithRegistry = typeof globalThis & { [REGISTRY_SYMBOL]?: Registry };
+
+function getRegistry(): Registry {
   const g = globalThis as GlobalWithRegistry;
-  g[REGISTRY_SYMBOL] ??= new WeakMap<Payload, AfterCommitInstance>();
+  g[REGISTRY_SYMBOL] ??= {
+    instances: new WeakMap(),
+    writeContext: new AsyncLocalStorage(),
+  };
 
   return g[REGISTRY_SYMBOL];
 }
 
-const registry = getRegistry();
+const { instances, writeContext } = getRegistry();
+
+export { writeContext };
 
 export function getInstance(payload: Payload): AfterCommitInstance | undefined {
-  return registry.get(payload);
+  return instances.get(payload);
 }
 
 export function setInstance(
   payload: Payload,
   instance: AfterCommitInstance,
 ): void {
-  registry.set(payload, instance);
+  instances.set(payload, instance);
 }

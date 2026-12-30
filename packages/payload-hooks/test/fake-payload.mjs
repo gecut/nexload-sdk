@@ -4,10 +4,13 @@
  * With `sessions` it behaves like Payload's Drizzle adapters: `beginTransaction` adds a session, and a commit or a
  * rollback deletes the session first and ignores an ID without one. `calls` holds each call of the adapter, `sent` each
  * COMMIT and ROLLBACK that reaches the database.
+ *
+ * With `writes` it also has the methods that write a document or a version. They answer after a turn and store nothing.
  */
 export function fakePayload({
   name = 'fake',
   sessions = false,
+  writes = false,
   execute,
   onCommit = async () => {},
   onRollback = async () => {},
@@ -45,6 +48,22 @@ export function fakePayload({
 
       return id;
     };
+  }
+
+  if (writes) {
+    for (const method of [
+      'create',
+      'createVersion',
+      'findVersions',
+      'updateOne',
+      'updateVersion',
+    ]) {
+      db[method] = async () => {
+        await null;
+
+        return { id: 1 };
+      };
+    }
   }
 
   return { payload: { db }, calls, sent };

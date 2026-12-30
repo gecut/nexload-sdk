@@ -12,17 +12,54 @@ export async function createAfterCommitConfig({
   plugins = [],
 }) {
   const ran = [];
+  // What a case does inside the hooks. A step that is not set does nothing.
+  const steps = {};
 
-  const afterChange = [
-    ({ doc, req }) => {
-      runAfterCommit(req, `order:${doc.id}`, () => {
-        ran.push(`${doc.id}:${doc.status}`);
-      });
+  const register = (req, name, id, status) => {
+    runAfterCommit(req, `${name}:${id}`, () => {
+      ran.push(`${id}:${status}`);
+    });
+  };
+
+  /** Hooks that run the steps and register one callback for each saved or deleted document. */
+  const documentHooks = (name) => ({
+    beforeChange: [
+      async ({ originalDoc, req }) => {
+        await steps.beforeWrite?.({ id: originalDoc?.id, req });
+      },
+    ],
+    beforeDelete: [({ id, req }) => steps.beforeWrite?.({ id, req })],
+    afterChange: [
+      async ({ doc, req }) => {
+        await steps.afterWrite?.({ id: doc.id, req });
+        register(req, name, doc.id, doc.status);
+      },
+    ],
+    afterDelete: [
+      async ({ id, req }) => {
+        await steps.afterWrite?.({ id, req });
+        register(req, name, id, "deleted");
+      },
+    ],
+  });
+
+  const status = {
+    name: "status",
+    type: "text",
+    hooks: {
+      afterChange: [
+        async ({ req }) => {
+          await steps.afterFieldChange?.({ req });
+        },
+      ],
     },
-  ];
+  };
+  const versions = { drafts: { autosave: true } };
+
+  const orderHooks = documentHooks("order");
 
   if (failAfterRegister) {
-    afterChange.push(({ doc }) => {
+    orderHooks.afterChange.push(({ doc }) => {
       if (doc.status === "fail") {
         throw new Error("later hook failed");
       }
@@ -33,12 +70,40 @@ export async function createAfterCommitConfig({
     slug: "orders",
     fields: [
       { name: "title", type: "text" },
-      { name: "status", type: "text" },
+      status,
       { name: "code", type: "text", unique: true },
     ],
+    hooks: orderHooks,
+  };
+  const articles = {
+    slug: "articles",
+    fields: [{ name: "title", type: "text" }, status],
+    hooks: documentHooks("article"),
+    versions,
+  };
+  const users = {
+    slug: "users",
+    auth: true,
+    fields: [status],
+    hooks: documentHooks("user"),
+  };
+  // A create without the name fails.
+  const logs = {
+    slug: "logs",
+    fields: [{ name: "name", type: "text", required: true }],
+  };
+  const settings = {
+    slug: "settings",
+    fields: [status],
     hooks: {
-      afterChange,
+      afterChange: [
+        async ({ doc, req }) => {
+          await steps.afterWrite?.({ req });
+          register(req, "global", "settings", doc.status);
+        },
+      ],
     },
+    versions,
   };
 
   // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one
@@ -51,9 +116,10 @@ export async function createAfterCommitConfig({
     secret: "x".repeat(32),
     typescript: { autoGenerate: false },
     db,
-    collections: [orders],
+    collections: [orders, articles, users, logs],
+    globals: [settings],
     plugins: [afterCommitPlugin({ logger }), ...plugins],
   });
 
-  return { config, ran };
+  return { config, ran, steps };
 }
