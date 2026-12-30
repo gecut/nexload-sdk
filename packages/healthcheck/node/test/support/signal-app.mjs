@@ -18,6 +18,18 @@ const drainOnce = () => {
   });
 };
 
+/** Like the signal libraries that clean up and end the process only when they hold the last listener. */
+const endWhenLast = () => {
+  const listener = () => {
+    if (process.listeners("SIGTERM").length !== 1) return;
+
+    console.log("cleaned up");
+    process.off("SIGTERM", listener);
+    process.kill(process.pid, "SIGTERM");
+  };
+  process.on("SIGTERM", listener);
+};
+
 /** Runs the garbage collector until the condition holds. A WeakRef keeps its target until the end of the current job. */
 const collect = async (condition) => {
   for (let round = 0; round < 20 && !condition(); round += 1) {
@@ -38,6 +50,17 @@ const scenarios = {
   "drain-after": () => {
     const health = create(["SIGTERM"]);
     drainOnce();
+
+    return health;
+  },
+  "last-listener-before": () => {
+    endWhenLast();
+
+    return create(["SIGTERM"]);
+  },
+  "last-listener-after": () => {
+    const health = create(["SIGTERM"]);
+    endWhenLast();
 
     return health;
   },

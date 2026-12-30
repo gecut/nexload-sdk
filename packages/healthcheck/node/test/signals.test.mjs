@@ -71,6 +71,13 @@ test("an app that drains with once is not interrupted", async () => {
   assert.deepEqual(await endOf("drain-after"), drained);
 });
 
+test("a library that ends the process only as the last listener still ends it", async () => {
+  const cleaned = { code: null, signal: "SIGTERM", lines: ["ready", "cleaned up"] };
+
+  assert.deepEqual(await endOf("last-listener-before"), cleaned);
+  assert.deepEqual(await endOf("last-listener-after"), cleaned);
+});
+
 test("a dropped manager can be collected", async () => {
   assert.deepEqual(await endOf("dropped-managers"), { code: null, signal: "SIGTERM", lines: ["collected", "ready"] });
 });
@@ -95,19 +102,50 @@ test("two copies of the package share the listener", async (t) => {
   const copy = await import("../dist/index.js?copy=2");
   assert.notEqual(copy.nodeRuntimeAdapter, nodeRuntimeAdapter);
 
-  const first = manager();
-  const second = manager(["SIGTERM"], copy.nodeRuntimeAdapter());
-  t.after(() => { first.dispose(); second.dispose(); });
+  const pair = () => [manager(), manager(["SIGTERM"], copy.nodeRuntimeAdapter())];
   appHandler(t);
 
+  const [first, second] = pair();
   assert.equal(listeners(), 2);
-  process.emit("SIGTERM", "SIGTERM", 15);
-  assert.deepEqual([first.isShuttingDown(), second.isShuttingDown()], [true, true]);
-
   first.dispose();
   assert.equal(listeners(), 2);
   second.dispose();
   assert.equal(listeners(), 1);
+
+  const signalled = pair();
+  assert.equal(listeners(), 2);
+  process.emit("SIGTERM", "SIGTERM", 15);
+  assert.deepEqual(signalled.map((health) => health.isShuttingDown()), [true, true]);
+});
+
+test("the listener leaves with the first signal, a later manager adds it again", (t) => {
+  const handler = appHandler(t);
+  const first = manager();
+  process.emit("SIGTERM", "SIGTERM", 15);
+  assert.equal(listeners(), 1);
+
+  const second = manager();
+  assert.equal(listeners(), 2);
+  first.dispose();
+  assert.equal(listeners(), 2);
+  process.emit("SIGTERM", "SIGTERM", 15);
+  assert.equal(second.isShuttingDown(), true);
+  assert.equal(listeners(), 1);
+  assert.equal(handler.mock.callCount(), 2);
+});
+
+test("a later manager restores the listener that an app removed", (t) => {
+  const first = manager(["SIGUSR2"]);
+  process.removeAllListeners("SIGUSR2");
+  const second = manager(["SIGUSR2"]);
+  t.after(() => { first.dispose(); second.dispose(); });
+  const handler = () => {};
+  process.on("SIGUSR2", handler);
+  t.after(() => process.off("SIGUSR2", handler));
+
+  assert.equal(process.listenerCount("SIGUSR2"), 2);
+  process.emit("SIGUSR2", "SIGUSR2", 12);
+  assert.deepEqual([first.isShuttingDown(), second.isShuttingDown()], [true, true]);
 });
 
 test("a disposed manager no longer follows the signal, the others do", (t) => {
@@ -143,7 +181,12 @@ test("a callback that throws or disposes does not keep the process alive", (t) =
   ]);
 });
 
-test("a name that is not a signal is refused", () => {
-  assert.throws(() => manager(["SIGTERM", "SIGTREM"]), { name: "HEALTHCHECK_INVALID_CONFIG", message: /"SIGTREM"/ });
+test("a name that no process can listen to is refused", () => {
+  for (const name of ["SIGTREM", "SIGKILL", "SIGSTOP"]) {
+    assert.throws(
+      () => manager(["SIGTERM", name]),
+      { name: "HEALTHCHECK_INVALID_CONFIG", message: new RegExp(`"${name}"`) },
+    );
+  }
   assert.equal(listeners(), 0);
 });

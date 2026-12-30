@@ -23,12 +23,15 @@ function registry (): Map<string, SignalEntry> {
   return holder[REGISTRY_KEY] ??= new Map();
 }
 
+/** The kernel handles these itself. Node.js lists them, but throws when a process listens to one. */
+const UNTRACKABLE = new Set(["SIGKILL", "SIGSTOP"]);
+
 function assertSignal (name: string): asserts name is NodeJS.Signals {
-  if (!Object.hasOwn(
+  if (UNTRACKABLE.has(name) || !Object.hasOwn(
     os.constants.signals, name
   )) {
-    // Node.js accepts any event name, so tracking would be off without a word.
-    const error = new Error(`shutdownSignals: "${name}" is not a signal of this platform.`);
+    // Node.js accepts any other event name, so tracking would be off without a word.
+    const error = new Error(`shutdownSignals: "${name}" is not a signal that a process can listen to on this platform.`);
     error.name = HEALTH_ERROR_CODES.HEALTHCHECK_INVALID_CONFIG;
 
     throw error;
@@ -63,12 +66,15 @@ function uninstall (signal: NodeJS.Signals): void {
   );
 }
 
-function install (signal: NodeJS.Signals): SignalEntry {
+function createEntry (signal: NodeJS.Signals): SignalEntry {
   const entry: SignalEntry = {
     listeners: new Set(),
     handler () {
-      // A listener may dispose its manager and remove this handler, so only the others count.
       const isAlone = process.listeners(signal).every((other) => other === entry.handler);
+
+      // Leave before the other listeners run: some libraries end the process only when they hold the last
+      // listener. Node.js calls a copy of the list, so all of them still run.
+      uninstall(signal);
 
       try {
         for (const reference of entry.listeners) reference.deref()?.(signal);
@@ -76,7 +82,6 @@ function install (signal: NodeJS.Signals): SignalEntry {
         // A signal listener turns off the default action of the signal. Without another listener nobody
         // would end the process, so give the signal back. In `finally`, because a listener may throw.
         if (isAlone) {
-          uninstall(signal);
           process.kill(
             process.pid, signal
           );
@@ -85,20 +90,35 @@ function install (signal: NodeJS.Signals): SignalEntry {
     },
   };
 
-  registry().set(
-    signal, entry
-  );
-  // First in line: Node.js removes a `once` listener before it calls it. Behind the `once` listener of an
-  // app this handler would find itself alone and end the process in the middle of the drain.
-  process.prependListener(
-    signal, entry.handler
-  );
-
   return entry;
 }
 
+function track (
+  signal: NodeJS.Signals, reference: WeakRef<Listener>
+): void {
+  // Forget the collected listeners.
+  drop(signal);
+
+  const entry = registry().get(signal) ?? createEntry(signal);
+
+  registry().set(
+    signal, entry
+  );
+  entry.listeners.add(reference);
+
+  // Not only for a new entry: an app may have called `process.removeAllListeners`.
+  if (!process.listeners(signal).includes(entry.handler)) {
+    // First in line: Node.js removes a `once` listener before it calls it. Behind the `once` listener of an
+    // app this handler would find itself alone and end the process in the middle of the drain.
+    process.prependListener(
+      signal, entry.handler
+    );
+  }
+}
+
 /**
- * Calls back on each signal, with one handler per signal for the whole process.
+ * Calls back once for each signal, with one handler per signal for the whole process. The first arrival of
+ * a signal ends its tracking, so the listeners of the app and the default action decide how the process ends.
  * Keep the returned function: it ends the tracking, and the callback is dropped when nothing holds it.
  */
 export function onSignals (
@@ -114,8 +134,9 @@ export function onSignals (
   const reference = new WeakRef(listener);
 
   for (const name of names) {
-    drop(name);
-    (registry().get(name) ?? install(name)).listeners.add(reference);
+    track(
+      name, reference
+    );
   }
 
   return () => {
