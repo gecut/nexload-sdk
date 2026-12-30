@@ -96,6 +96,7 @@ export const apiPackages = [
       { exportPath: "@nexload-sdk/payload-fields/admin/formatted-cell", entry: "../../packages/payload-fields/src/admin/formatted-cell.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/jalali-date-cell", entry: "../../packages/payload-fields/src/admin/jalali-date-cell.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/jalali-date-field", entry: "../../packages/payload-fields/src/admin/jalali-date-field.tsx" },
+      { exportPath: "@nexload-sdk/payload-fields/admin/jalali-date-filter", entry: "../../packages/payload-fields/src/admin/jalali-date-filter.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/money-cell", entry: "../../packages/payload-fields/src/admin/money-cell.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/money-field", entry: "../../packages/payload-fields/src/admin/money-field.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/slug-field", entry: "../../packages/payload-fields/src/admin/slug-field.tsx" },

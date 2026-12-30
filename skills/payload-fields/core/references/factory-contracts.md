@@ -7,8 +7,9 @@
 ## Return shapes
 
 - `slugField(options)` returns a readonly tuple `[TextField, CheckboxField]`; spread it into `fields`.
-- `jalaliDateField(options)` returns one native Payload `DateField` with timezone-stable ISO storage.
+- `jalaliDateField(options)` returns one native Payload `DateField` with timezone-stable ISO storage, a cell and a list filter.
 - `jalaliDateRangeField(options)` returns a `RowField` containing `startsAt` and `endsAt` date fields with order validation.
+- `withJalaliDates(fields, options)` returns a field list in which existing dates have the Jalali components; it adds no field.
 - `moneyField(options)` returns one Payload `NumberField` storing integer minor units.
 - `withJalaliTimestamps(fields, options)` returns a field array with virtual read-only timestamp fields.
 - `iranMobileField(options)` returns a `TextField` for Iranian mobile numbers (`09...` or E.164) with cell formatting.
@@ -21,8 +22,9 @@
 - `ltrTextField(options)` returns a `TextField` forced to LTR layout (`nexload-ltr` class).
 - `sortOrderField(options)` returns a sidebar `NumberField` for non-negative integer ordering.
 - `iranAddressField(options)` returns a `GroupField` containing province, city, line, postal code, and optional recipient fields.
-- `payloadFieldsPlugin(options)` returns a Payload plugin registering slug generator endpoints and `beforeOperation` string money normalization.
-- Subpath `./schema` exposes `schemaFields` for `@nexload-sdk/payload-schema` (`iranAddressField` and `jalaliDateRangeField` are omitted in 4.0).
+- `payloadFieldsPlugin(options)` returns a Payload plugin registering slug generator endpoints and the hook that reads money text. `jalaliDates` converts every date of the config.
+- `searchKeyField(options)` returns a hidden `TextField`, indexed unless `index: false`.
+- Subpath `./schema` exposes `schemaFields` for `@nexload-sdk/payload-schema` (`iranAddressField` and `jalaliDateRangeField` are omitted).
 
 Do not change tuple/single return shapes in a patch. Consumer collection syntax depends on them.
 
@@ -32,11 +34,11 @@ Factories reject attempts to replace semantic field `name` or `type`. Slug also 
 
 Slug uniqueness only applies to top-level slug fields; slugs placed inside arrays or groups receive character formatting only.
 
-`payloadFieldsPlugin()` is REQUIRED when money values are sent through REST or Local API as strings (Payload `parseFloat()`s number-field strings before field hooks; the plugin's `beforeOperation` hook converts Persian-digit/grouped strings to integers). Numbers work without the plugin.
+`payloadFieldsPlugin()` is REQUIRED when money values are sent through REST or Local API as strings (Payload `parseFloat()`s number-field strings before field hooks, so `"125,000"` is stored as `125`; the plugin's `beforeOperation` hook reads the text first and refuses what is not exactly one amount). Numbers work without the plugin.
 
 Validation messages follow the admin language: `fa*` receives Persian messages, while all other locales receive English (v3 was always Persian).
 
-Required Admin `Field`/`Cell` paths and `custom.nexload` metadata are package-owned. Consumer metadata can be merged, but semantic wiring must remain last and authoritative.
+Required Admin `Field`/`Cell` paths (and `Filter` of a date, unless the consumer sets one) and `custom.nexload` metadata are package-owned. Consumer metadata can be merged, but semantic wiring must remain last and authoritative.
 
 ## Hook composition
 

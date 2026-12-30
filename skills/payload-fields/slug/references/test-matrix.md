@@ -23,6 +23,9 @@
 - unlocked manual string normalizes;
 - an update without the lock uses the stored lock: a new source keeps an unlocked slug, and a new slug is stored;
 - a create does not use the lock of the document it copies;
+- a title without letters: `null` on a create, the stored slug on an update, and two such documents can exist;
+- a taken slug, also of a document in the trash, gets the next number, and the 51st one a random suffix;
+- an update that keeps its slug runs no query; the publication of a draft whose slug was taken since gets a suffix;
 - dot-path source reads data/originalDoc correctly;
 - nested Admin source and sibling lock paths match the intended form.
 
@@ -39,7 +42,7 @@ Cover Persian/Arabic letter variants, Persian/Arabic digits, diacritics, Unicode
 - inherited and unknown generator keys => 404;
 - currentSlug/sourceValue/request context forwarded;
 - success always final-normalized;
-- callback throw/non-string output => structured 500;
+- callback throw, non-string output and a result without a letter or a digit => structured 500;
 - access callback rejection behavior explicitly covered if changed.
 
 ## Admin

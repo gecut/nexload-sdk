@@ -5,14 +5,17 @@
 - valid initial ISO hydrates selected state and formatted Jalali text;
 - external value update refreshes selection;
 - null/invalid value renders safely without NaN controls;
-- an unreadable text sends `UNREADABLE_ENTRY`, stays visible, and shows one alert while `FieldError` stays silent;
+- the text and the cursor stay while somebody types in the middle of a date, also when the form hands the older value back one render late;
+- an unreadable text sends `UNREADABLE_ENTRY`, stays visible, and shows one alert after the press or key that leaves the field, while `FieldError` stays silent;
+- a pressed day, clear button or button below keeps its click when the text was unfinished;
+- a Gregorian date such as `2025-09-24` is unreadable;
 - after a remount with `UNREADABLE_ENTRY` the day and time come from `initialValue`;
 - after that remount the input shows a word of the Admin's language, and the form state keeps `UNREADABLE_ENTRY`;
 - the clear button names the field and gives the focus back to the input without opening the calendar;
 - `admin.readOnly` of the config locks the field like the `readOnly` prop;
 - the clear button calls `setValue(null)`; a second click on the chosen day does not clear;
 - `readOnly` shows text (or `—`) without input, calendar and clear button;
-- `disabled` from `useField` (loading, saving) keeps the input as read-only and does not open the calendar;
+- `disabled` from `useField` (loading, saving) keeps the input as read-only and the clear button disabled, and does not open the calendar;
 - label targets a real input; with `readOnly` its target is the text.
 
 ## Calendar
@@ -33,11 +36,21 @@
 - a click between the buttons (a weekday heading) keeps the focus in the calendar, so `Escape` still closes the calendar and not the drawer;
 - the month follows the last readable date, also while typing, and otherwise the arrows and dropdowns;
 - `pointerdown` and `focusin` outside close it, inside they do not;
-- the last month follows `calendarYearsAhead`, and a later stored date widens the range.
+- the last month follows `calendarYearsAhead`, and a later stored date widens the range;
+- with `min` and `max` only the days that the save accepts can be chosen, in a browser of another time zone too.
+
+## Filter
+
+Check it in the real `WhereBuilder` of Payload, because Payload gives the component neither its value nor its place:
+
+- each operator gives the right edge of the day, and a change of the operator keeps the text;
+- a second condition, a second group, and the removal of the first one change only their own value;
+- a link with a filter shows the Jalali text;
+- a day that Payload's own picker stored is found.
 
 ## Modes
 
-- dayOnly: calendar on demand, no time, exact local noon;
+- dayOnly: calendar on demand, no time, noon in the timezone of the field;
 - monthOnly: first Jalali day/noon across ordinary, Nowruz, and leap boundaries;
 - dayAndTime: a chosen day keeps the time of the last readable value, also after a half-typed text;
 - timeOnly existing: no calendar, no combobox role, and the day kept, also after a half-typed time;
@@ -47,10 +60,10 @@
 ## Formatting and cell
 
 - Persian versus Latin digits affect digits only;
-- timezone changes formatted output without mutating storage;
+- `display` changes formatted output without mutating storage;
 - null/invalid field display is empty, and an em dash with `readOnly`;
 - null/invalid cell display is an em dash;
-- timezone/control mismatch is either prevented or documented.
+- a cell in the first column opens the document on a page and chooses the row in a drawer.
 
 ## Virtual timestamps
 
@@ -60,4 +73,4 @@ Test independent opt-out, formatted source, missing source returning null, dupli
 
 ## Test layers
 
-Keep pure calendar/formatter tests fast. Add component tests for state and controls, then one real Payload Admin/browser smoke for Import Map, rendering, selection, clear, read-only, and accessibility. Component tests mount the built component with `test/admin-harness.mjs`, which stubs `@payloadcms/ui` and the React hooks; it does not render child components. Do not claim the full matrix has passed until a real Admin run covers the rest.
+Keep pure calendar/formatter tests fast. Add component tests for state and controls, then one real Payload Admin/browser smoke for Import Map, rendering, selection, clear, read-only, and accessibility. Component tests mount the built component with `test/admin-harness.mjs`, which stubs `@payloadcms/ui` and the React hooks; of the child components it renders only those of this package. `pnpm -C packages/payload-fields check:browser` runs the built components in Chromium, in the real form and list filter of Payload. Do not claim the full matrix has passed until a real Admin run covers the rest.

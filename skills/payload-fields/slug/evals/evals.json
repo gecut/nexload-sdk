@@ -48,12 +48,23 @@
     {
       "id": 5,
       "category": "near_miss_composition",
-      "prompt": "Guarantee globally unique SEO slugs, reserved-word rejection, collision suffixing, and redirects for historical slugs.",
-      "expected_output": "A scope boundary that treats database uniqueness/routing/history as application architecture beyond package normalization.",
+      "prompt": "Guarantee unique SEO slugs under parallel imports, reject reserved words, and redirect historical slugs.",
+      "expected_output": "slugField for unique slugs with a retry of refused creates, and a scope boundary for reserved words and redirects.",
       "expectations": [
-        "Does not claim slugField implements uniqueness or redirects.",
-        "Retains formatSlug only as final normalization where useful.",
-        "Requests application persistence/routing requirements before expanding scope."
+        "Uses the built-in suffix and unique index of a top-level slugField, and runs a create that was refused at the slug again.",
+        "Does not claim that slugField handles reserved words or redirects.",
+        "Requests application routing requirements before expanding scope."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "edge_case",
+      "prompt": "A title of only emoji gave our second product a unique constraint error, and our query for products without a slug finds nothing after the update to version 5.",
+      "expected_output": "An explanation of null slugs and a query for null and the empty text.",
+      "expectations": [
+        "States that a slug without a letter or a digit is null, or the stored one on an update.",
+        "Queries for null and for the empty text while old rows exist.",
+        "Does not invent a placeholder slug."
       ]
     }
   ]
