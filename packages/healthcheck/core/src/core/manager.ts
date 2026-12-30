@@ -19,7 +19,14 @@ import type {
 } from "./types.js";
 
 import { aggregateStatus, summarizeChecks } from "./aggregate.js";
-import { assertDuration, assertRetries, assertRunOptions, MAX_TIMER_MS } from "./config.js";
+import {
+  assertConcurrency,
+  assertDuration,
+  assertRetries,
+  assertRunOptions,
+  invalidConfig,
+  MAX_TIMER_MS
+} from "./config.js";
 import { HEALTH_ERROR_CODES } from "./errors.js";
 import { createFlightPool } from "./flight.js";
 import { autoRuntimeAdapter } from "./runtime.js";
@@ -28,6 +35,12 @@ import { createTimeoutError, sleep } from "./timeout.js";
 const DEFAULT_TIMEOUT_MS = 1_000;
 const DEFAULT_CONCURRENCY = 8;
 const DEFAULT_PROFILE: HealthDataProfile = "summary";
+const ALL_SCOPES: readonly HealthScope[] = [
+  "liveness",
+  "readiness",
+  "startup",
+  "diagnostics"
+];
 
 type CheckValue = HealthCheckRunResult & Required<Pick<HealthCheckRunResult, "metrics">>;
 
@@ -40,15 +53,20 @@ function isScopeMatch (
 function isCritical (
   check: HealthCheckDefinition, scope: HealthRunScope
 ): boolean {
-  if (typeof check.critical === "boolean") {
-    return check.critical;
+  const { critical, } = check;
+
+  if (typeof critical === "boolean") return critical;
+
+  // A run of all scopes reports the failure that one of them would report.
+  if (scope === "all") {
+    return ALL_SCOPES.some((item) => isScopeMatch(
+      check.scopes, item
+    ) && isCritical(
+      check, item
+    ));
   }
 
-  if (scope !== "all" && check.critical?.[scope] !== undefined) {
-    return check.critical[scope] === true;
-  }
-
-  return scope === "readiness" || scope === "startup";
+  return critical?.[scope] ?? (scope === "readiness" || scope === "startup");
 }
 
 /** Callers that share a call each get their own copy, so one can edit its report without changing the others. */
@@ -129,6 +147,15 @@ function assertCollector (collector: MetricCollectorDefinition): void {
   );
 }
 
+/** A second definition would silently take the place of the first one, which then never runs. */
+function assertNameIsFree (
+  kind: "check" | "collector", name: string, taken: ReadonlyMap<string, unknown>
+): void {
+  if (taken.has(name)) {
+    throw invalidConfig(`A ${kind} named "${name}" is already registered. Give it another name, or call unregister("${name}") first.`);
+  }
+}
+
 async function runLimited<T> (
   items: readonly T[], concurrency: number, task: (item: T) => Promise<void>
 ): Promise<void> {
@@ -169,40 +196,49 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
   assertDuration(
     "defaults.timeoutMs", defaults.timeoutMs
   );
+  assertConcurrency(
+    "defaults.concurrency", concurrency
+  );
 
-  for (const check of options.checks ?? []) {
+  function addCheck (check: HealthCheckDefinition): void {
     assertCheck(check);
+    assertNameIsFree(
+      "check", check.name, checks
+    );
     checks.set(
       check.name, check
     );
   }
 
-  for (const collector of options.collectors ?? []) {
+  function addCollector (collector: MetricCollectorDefinition): void {
     assertCollector(collector);
+    assertNameIsFree(
+      "collector", collector.name, collectors
+    );
     collectors.set(
       collector.name, collector
     );
   }
 
+  for (const check of options.checks ?? []) addCheck(check);
+  for (const collector of options.collectors ?? []) addCollector(collector);
+
   const manager: HealthManager = {
     register (check) {
-      assertCheck(check);
-      checks.set(
-        check.name, check
-      );
+      addCheck(check);
 
       return manager;
     },
     registerCollector (collector) {
-      assertCollector(collector);
-      collectors.set(
-        collector.name, collector
-      );
+      addCollector(collector);
 
       return manager;
     },
     unregister (name) {
-      return checks.delete(name) || collectors.delete(name);
+      const hadCheck = checks.delete(name);
+      const hadCollector = collectors.delete(name);
+
+      return hadCheck || hadCollector;
     },
     async run (
       scope, runOptions = {}

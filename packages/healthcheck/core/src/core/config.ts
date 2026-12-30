@@ -22,6 +22,14 @@ export function assertDuration (
   }
 }
 
+export function assertConcurrency (
+  name: string, value: number
+): void {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw invalidConfig(`${name} must be a whole number of 1 or more, got ${String(value)}.`);
+  }
+}
+
 export function assertRetries (
   name: string, retries: RetryPolicy | undefined
 ): void {

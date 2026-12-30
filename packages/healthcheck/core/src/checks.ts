@@ -51,10 +51,8 @@ export function runtimeInfoCheck (options: {
 export function shutdownCheck (options: { scopes?: readonly HealthScope[] } = {}): HealthCheckDefinition<"shutdown"> {
   return defineHealthCheck({
     name: "shutdown",
-    scopes: options.scopes ?? [
-      "liveness",
-      "readiness"
-    ],
+    // Not liveness: a process that drains its work is healthy and must not be restarted.
+    scopes: options.scopes ?? ["readiness"],
     critical: true,
     run (ctx) {
       const state = ctx.getShutdownState();

@@ -184,9 +184,15 @@ export interface HealthCheckRunResult {
 
 export interface HealthCheckDefinition<TName extends string = string> {
   kind?: "check"
+  /** Unique among the checks of a manager. */
   name: TName
   component?: string
   scopes: readonly HealthScope[]
+  /**
+   * An `unhealthy` critical check makes the report `unhealthy`, any other failed check makes it `degraded`.
+   * A scope without a value is critical for `readiness` and `startup`. In a run of `"all"` the check is
+   * critical when it is critical in one of its `scopes`.
+   */
   critical?: boolean | Partial<Record<HealthScope, boolean>>
   timeoutMs?: number
   retries?: RetryPolicy
@@ -201,6 +207,7 @@ export interface MetricCollectionResult {
 
 export interface MetricCollectorDefinition<TName extends string = string> {
   kind?: "collector"
+  /** Unique among the collectors of a manager. */
   name: TName
   scopes?: readonly HealthScope[]
   defaultEnabled?: boolean
@@ -214,6 +221,7 @@ export interface HealthManagerOptions {
   environment?: EnvironmentIdentity
   defaults?: {
     timeoutMs?: number
+    /** How many checks run at once, and how many collectors after them. A whole number of 1 or more, 8 by default. */
     concurrency?: number
     /** Defaults to true. Set false to report timed-out checks as degraded. */
     unhealthyOnTimeout?: boolean
@@ -244,8 +252,11 @@ export interface HealthRunOptions {
 }
 
 export interface HealthManager {
+  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a check has this name. Call `unregister` first to replace it. */
   register(check: HealthCheckDefinition): HealthManager
+  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a collector has this name. Call `unregister` first to replace it. */
   registerCollector(collector: MetricCollectorDefinition): HealthManager
+  /** Removes the check and the collector of this name. Returns false when there is neither. */
   unregister(name: string): boolean
   run(scope: HealthRunScope, options?: HealthRunOptions): Promise<HealthReport>
   setShutdownState(state: boolean, reason?: string): void
@@ -257,4 +268,6 @@ export interface HealthHttpStatusPolicy {
   ok: number
   degraded: number
   unhealthy: number
+  /** For a degraded report in which every critical check is `ok`. Defaults to `degraded`. */
+  nonCritical?: number
 }
