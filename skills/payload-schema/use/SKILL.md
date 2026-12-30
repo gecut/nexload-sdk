@@ -64,7 +64,8 @@ Prefer the installed package's exports and declarations, target package README, 
 - Canonical relationship/upload values contain IDs or polymorphic references, never populated documents.
 - Group/array/blocks schemas are strict and unavailable when any data descendant lacks a schema.
 - Non-required child fields inside group/array/blocks are optional and nullable (`child.schema.nullable().optional()`).
-- Array item schemas exclude Payload row metadata, but field.blocks() member schemas accept optional id (string) and blockName (string | null); block child fields cannot be named id, blockName, or blockType.
+- `z.input` and `z.output` of derived schemas are both typed; a relationship takes the input of its ID schema.
+- Array item schemas exclude Payload row metadata, so an output schema or a form that meets stored rows extends the row with `id`, and each nested array too, also in a group or block, with its parent schema rebuilt; but field.blocks() member schemas accept optional id (string) and blockName (string | null); block child fields cannot be named id, blockName, or blockType.
 - Entities and fields of another major version of the package are refused; those of a second installed copy of the same version are accepted.
 - Entity APIs do not create collections, persistence types, CRUD contracts, access rules, or layout.
 

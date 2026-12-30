@@ -60,7 +60,7 @@ export type CredentialsChange = {
 };
 
 export type SealedCredentialsField = {
-  /** Spread into the collection's top-level `fields`. */
+  /** Spread into the collection's top-level `fields`. With `versions.drafts` every write is refused. */
   fields: Field[];
   /**
    * Whether the document has credentials once this write is stored. Call it from the collection's
@@ -144,6 +144,19 @@ function willHoldCredentials(ctx: FieldContext, change: CredentialsChange): bool
   return effect === "replace" || (effect === "keep" && change.originalDoc?.[ctx.flagField] === true);
 }
 
+type FieldOwner = { slug: string; versions?: { drafts?: unknown } };
+
+/**
+ * Payload stores a draft as a version. When it is published, the hooks see neither its token (reads hide
+ * it) nor its input (which is never stored), so the document would keep credentials of before, perhaps
+ * sealed for another discriminator value. A field cannot see its collection when the config is built.
+ */
+function refuseDrafts(owner: FieldOwner | null | undefined): void {
+  if (!owner?.versions?.drafts) return;
+
+  throw new APIError(`sealedCredentialsField does not support drafts. Turn off versions.drafts of "${owner.slug}".`, 500, undefined, true);
+}
+
 /** The token to store for a non-empty input, or the refusal `ctx.reject` builds. */
 async function tokenFor(ctx: FieldContext, input: unknown, discriminator: string | undefined, schema: z.ZodType): Promise<string> {
   if (typeof input === "string") {
@@ -171,7 +184,9 @@ async function tokenFor(ctx: FieldContext, input: unknown, discriminator: string
  * `siblingData` before Payload moves on; Payload persists `siblingData` after the field hooks.
  */
 function beforeChangeHook(ctx: FieldContext): FieldHook {
-  return async ({ operation = "create", previousSiblingDoc, siblingData }) => {
+  return async ({ collection, global, operation = "create", previousSiblingDoc, siblingData }) => {
+    refuseDrafts(collection ?? global);
+
     const data = siblingData as Record<string, unknown>;
     const originalDoc = previousSiblingDoc as Data;
     const input: unknown = data[ctx.inputField];
@@ -276,7 +291,7 @@ function fieldConfigs(ctx: FieldContext): Field[] {
  * validated and sealed here. The hooks live on the fields, so spreading `fields` into a collection is
  * the whole wiring: only the input field's `beforeChange` writes the sealed and flag fields, and the
  * sealed field's `afterRead` hides its value on every Payload read. Read the token server-side
- * through the database adapter (`req.payload.db`).
+ * through the database adapter (`req.payload.db`). `versions.drafts` is not supported: a write then fails.
  */
 export function sealedCredentialsField(options: SealedCredentialsFieldOptions): SealedCredentialsField {
   const ctx = resolveContext(options);

@@ -175,17 +175,23 @@ export interface RelationshipFieldOptions<
   payload?: NativePayloadExtras<RelationshipField, "hasMany" | "relationTo">
 }
 
-type RelationshipCanonicalValue<
+type RelationshipCanonicalValue<TRelationTo, THasMany extends boolean, TId>
+  = TRelationTo extends readonly string[]
+    ? THasMany extends true
+      ? Array<{ relationTo: TRelationTo[number], value: TId }>
+      : { relationTo: TRelationTo[number], value: TId }
+    : THasMany extends true
+      ? Array<TId>
+      : TId;
+type RelationshipCanonicalSchema<
   TRelationTo,
   THasMany extends boolean,
+  TNullable extends boolean,
   TIdSchema extends AnyCanonicalSchema
-> = TRelationTo extends readonly string[]
-  ? THasMany extends true
-    ? Array<{ relationTo: TRelationTo[number], value: z.output<TIdSchema> }>
-    : { relationTo: TRelationTo[number], value: z.output<TIdSchema> }
-  : THasMany extends true
-    ? Array<z.output<TIdSchema>>
-    : z.output<TIdSchema>;
+> = z.ZodType<
+  MaybeNullable<RelationshipCanonicalValue<TRelationTo, THasMany, z.output<TIdSchema>>, TNullable>,
+  MaybeNullable<RelationshipCanonicalValue<TRelationTo, THasMany, z.input<TIdSchema>>, TNullable>
+>;
 
 /**
  * `TIdSchema` is the `idSchema` option of the field, or `undefined`. `TEntityIdSchema` is the ID schema that the
@@ -202,11 +208,12 @@ export type RelationshipFieldDefinition<
   TEntityIdSchema extends AnyCanonicalSchema = DefaultIdSchema
 > = FieldDefinition<
   TKind,
-  z.ZodType<MaybeNullable<RelationshipCanonicalValue<
+  RelationshipCanonicalSchema<
     TRelationTo,
     THasMany,
+    TNullable,
     TIdSchema extends AnyCanonicalSchema ? TIdSchema : TEntityIdSchema
-  >, TNullable>>,
+  >,
   TPayloadField,
   TRequired
 > & {

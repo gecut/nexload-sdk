@@ -27,6 +27,7 @@ admin browser --seal(publicKey)--> CMS (stores token only) --token--> API --open
 - An opened value leaves the cache `cacheTtlMs` after it was opened, by one unreferenced timer, also when nobody calls again.
 - No error message, `cause` or data contains plaintext. JSON parse failures carry no `cause`.
 - The input field's `beforeChange` hook is the only writer of the sealed and flag fields. It and `willHoldCredentials` share one rule (`effectOf`), so a consumer that guards a write cannot disagree with the field. A duplicate starts without credentials, although Payload passes its source as `originalDoc`.
+- `versions.drafts` is refused on every write, in the same hook. When a draft is published, the hooks see neither its token nor its input, and the document would keep credentials of before, perhaps of another type. A field cannot see its collection when the config is built, so the refusal comes with the first write.
 - The sealed field's `afterRead` hook removes the token from every Payload read. Both hooks live on the fields, so no collection hooks are needed.
 
 ## Change checklist

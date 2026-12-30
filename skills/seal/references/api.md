@@ -35,7 +35,7 @@ Returns `{ purpose, keyIds(), open(token) }`. Order of checks in `open`: header 
 | `clientComponent` | `@nexload-sdk/seal/payload/client#SealedCredentialsField`; wrappers pass their own re-export |
 | `rejectInput` | Payload `APIError`, status 400, data `{ reason, discriminator, issues? }` |
 
-Returns `{ fields, willHoldCredentials }`. The hooks sit on the fields; add none to the collection for them.
+Returns `{ fields, willHoldCredentials }`. The hooks sit on the fields; add none to the collection for them. `versions.drafts` is not supported: every write in such a collection or global throws an `APIError` with status 500.
 
 `willHoldCredentials({ data, operation, originalDoc })`: whether the document has credentials once this write is stored. For the collection's `beforeChange` hook. `false` for a new document or a copy without input, and for a changed discriminator without input. Type `CredentialsChange`.
 
