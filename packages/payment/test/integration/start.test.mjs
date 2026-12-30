@@ -14,10 +14,10 @@ import { createPaymentTestPayload } from "./fixture.mjs";
 const ATTEMPT_TTL_MS = 30 * 60 * 1000;
 
 const dir = await mkdtemp(path.join(tmpdir(), "payment-start-"));
-const { payload, owner, client, serviceToken } = await createPaymentTestPayload({ dir });
+const { payload, owner, client, serviceToken, destroy } = await createPaymentTestPayload({ dir });
 
 test.after(async () => {
-  await payload.destroy();
+  await destroy();
   await rm(dir, { recursive: true, force: true });
 });
 

@@ -2,6 +2,7 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 
+import { postgresAdapter } from "@payloadcms/db-postgres";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, createPayloadRequest, getPayload } from "payload";
 
@@ -14,11 +15,50 @@ import { paymentPlugin } from "../../dist/payload/index.js";
 const OPERATIONS_BASE_PATH = "/api/operations";
 
 /**
- * Boots Payload on SQLite in `dir` with the payment plugin, an `users` auth collection
+ * The database of one boot: a SQLite file in `dir`, or, when `NEXLOAD_TEST_DB` is `postgres`, a new schema in the
+ * database of `PAYMENT_POSTGRES_URL`. There is no fallback, so a run on Postgres never passes on SQLite.
+ */
+function testDatabase({ dir, transactions }) {
+  if (process.env.NEXLOAD_TEST_DB !== "postgres") {
+    return sqliteAdapter({
+      client: { url: `file:${path.join(dir, "db.sqlite")}` },
+      // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.
+      ...(transactions ? { transactionOptions: {} } : {}),
+    });
+  }
+
+  return postgresAdapter({
+    pool: { connectionString: postgresUrl() },
+    schemaName: `payment_${randomBytes(6).toString("hex")}`,
+    ...(transactions ? {} : { transactionOptions: false }),
+  });
+}
+
+function postgresUrl() {
+  const url = process.env.PAYMENT_POSTGRES_URL;
+
+  if (!url) throw new Error("PAYMENT_POSTGRES_URL is not set");
+
+  return url;
+}
+
+/** Ends Payload, then drops the schema of a Postgres boot. The pool stays usable after `payload.destroy()`. */
+async function destroyPayload(payload) {
+  const { pool, schemaName } = payload.db;
+
+  await payload.destroy();
+
+  // A transaction that a test left open blocks the drop: fail instead of waiting for it.
+  if (pool) await pool.query(`SET lock_timeout = '10s'; DROP SCHEMA "${schemaName}" CASCADE`);
+}
+
+/**
+ * Boots Payload on the test database with the payment plugin, an `users` auth collection
  * (admins carry `roles: ["admin"]`), one owner and one admin, and an operations client
  * that calls the plugin's endpoints in process. `collections` adds host collections;
- * `pluginOptions` overrides payment plugin options. `transactions: false` runs SQLite without
- * transactions, on one connection, so concurrent writes interleave instead of failing busy.
+ * `pluginOptions` overrides payment plugin options. `transactions: false` runs without transactions,
+ * so concurrent writes interleave; SQLite, on one connection, would fail them as busy.
+ * `destroy` ends Payload and removes what the boot made on Postgres; the caller removes `dir`.
  */
 export async function createPaymentTestPayload({
   dir,
@@ -39,11 +79,7 @@ export async function createPaymentTestPayload({
   const config = await buildConfig({
     secret: "x".repeat(32),
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({
-      client: { url: `file:${path.join(dir, "db.sqlite")}` },
-      // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.
-      ...(transactions ? { transactionOptions: {} } : {}),
-    }),
+    db: testDatabase({ dir, transactions }),
     collections: [
       {
         slug: "users",
@@ -88,7 +124,7 @@ export async function createPaymentTestPayload({
     fetch: (url, init) => callEndpoint(payload, url, init),
   });
 
-  return { payload, keys, serviceToken, owner, admin, client, logs: log.entries };
+  return { payload, keys, serviceToken, owner, admin, client, logs: log.entries, destroy: () => destroyPayload(payload) };
 }
 
 /** An operations client authenticated with the service token on every call, as API holds it. */

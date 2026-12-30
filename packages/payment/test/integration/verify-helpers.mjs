@@ -98,7 +98,7 @@ export async function setup(options = {}) {
     },
 
     async destroy() {
-      await payload.destroy();
+      await env.destroy();
       await rm(dir, { recursive: true, force: true });
     },
   };

@@ -63,7 +63,7 @@ test("a malformed sealPublicKey is a TypeError with a fixed message that never q
 
 test("works next to afterCommitPlugin; concurrent transitions have one winner", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "payment-plugin-"));
-  const { payload, owner } = await createPaymentTestPayload({ dir, plugins: [afterCommitPlugin()], transactions: false });
+  const { payload, owner, destroy } = await createPaymentTestPayload({ dir, plugins: [afterCommitPlugin()], transactions: false });
 
   try {
     const invoice = await payload.create({
@@ -96,7 +96,7 @@ test("works next to afterCommitPlugin; concurrent transitions have one winner", 
 
     assert.equal(stored.status, winners[0].status);
   } finally {
-    await payload.destroy();
+    await destroy();
     await rm(dir, { recursive: true, force: true });
   }
 });

@@ -19,10 +19,10 @@ import { createPaymentTestPayload, createServiceClient } from "./fixture.mjs";
 // SQLite runs without transactions here (libsql fails concurrent ones with SQLITE_BUSY); the unique
 // `idempotencyScope` index still decides the race.
 const dir = await mkdtemp(path.join(tmpdir(), "payment-start-race-"));
-const { payload, owner, client, serviceToken, keys } = await createPaymentTestPayload({ dir, transactions: false });
+const { payload, owner, client, serviceToken, keys, destroy } = await createPaymentTestPayload({ dir, transactions: false });
 
 test.after(async () => {
-  await payload.destroy();
+  await destroy();
   await rm(dir, { recursive: true, force: true });
 });
 

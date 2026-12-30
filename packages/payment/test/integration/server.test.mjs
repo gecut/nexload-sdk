@@ -57,7 +57,7 @@ const boomAdapter = defineAdapter(boomDescriptor, {
 
 const dir = await mkdtemp(path.join(tmpdir(), "payment-server-"));
 const env = await createPaymentTestPayload({ dir, methodTypes: [mockDescriptor, slowDescriptor, eligibleDescriptor, hangingDescriptor, boomDescriptor] });
-const { payload, owner, keys, serviceToken } = env;
+const { payload, owner, keys, serviceToken, destroy } = env;
 const log = createTestLogger({ level: "debug" });
 const scenarios = {};
 const server = createPaymentServer({
@@ -72,7 +72,7 @@ const server = createPaymentServer({
 });
 
 test.after(async () => {
-  await payload.destroy();
+  await destroy();
   await rm(dir, { recursive: true, force: true });
 });
 

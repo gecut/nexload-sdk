@@ -22,10 +22,10 @@ const bnplDescriptor = defineAdapterDescriptor({
 });
 
 const dir = await mkdtemp(path.join(tmpdir(), "payment-invoice-"));
-const { payload, owner, client, serviceToken } = await createPaymentTestPayload({ dir, methodTypes: [mockDescriptor, bnplDescriptor] });
+const { payload, owner, client, serviceToken, destroy } = await createPaymentTestPayload({ dir, methodTypes: [mockDescriptor, bnplDescriptor] });
 
 test.after(async () => {
-  await payload.destroy();
+  await destroy();
   await rm(dir, { recursive: true, force: true });
 });
 

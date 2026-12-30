@@ -70,7 +70,8 @@
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
     "test": "node --test test/unit/*.test.mjs && tsc -p test/types/tsconfig.json && tsc -p test/types/tsconfig.register.json",
-    "test:integration": "node --test --test-force-exit test/integration/*.test.mjs"
+    "test:integration": "node --test --test-force-exit test/integration/*.test.mjs",
+    "test:postgres": "NEXLOAD_TEST_DB=postgres node --test --test-force-exit --test-concurrency=2 test/integration/*.test.mjs"
   },
   "dependencies": {
     "@nexload-sdk/logger": "workspace:^",
@@ -101,6 +102,7 @@
     "@nexload-sdk/payload-db": "workspace:*",
     "@nexload-sdk/plugin-kit": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/db-postgres": "catalog:",
     "@payloadcms/db-sqlite": "catalog:",
     "@payloadcms/ui": "catalog:",
     "@types/node": "catalog:",

@@ -45,7 +45,9 @@
         "PAYLOAD_HOOKS_POSTGRES_URL",
         "PAYLOAD_REVALIDATE_POSTGRES_URL",
         "PAYLOAD_SCHEMA_POSTGRES_URL",
-        "SEO_POSTGRES_URL"
+        "PAYMENT_POSTGRES_URL",
+        "SEO_POSTGRES_URL",
+        "SMS_POSTGRES_URL"
       ],
       "passThroughEnv": [
         "HTTP_PROXY",
@@ -65,7 +67,9 @@
         "PAYLOAD_HOOKS_POSTGRES_URL",
         "PAYLOAD_REVALIDATE_POSTGRES_URL",
         "PAYLOAD_SCHEMA_POSTGRES_URL",
-        "SEO_POSTGRES_URL"
+        "PAYMENT_POSTGRES_URL",
+        "SEO_POSTGRES_URL",
+        "SMS_POSTGRES_URL"
       ]
     },
     "test:consumer": {

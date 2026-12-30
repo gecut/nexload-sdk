@@ -17,13 +17,13 @@ import { isPaymentError, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
 import { createPaymentTestPayload } from "./fixture.mjs";
 
 const dir = await mkdtemp(path.join(tmpdir(), "payment-collections-"));
-const { payload, keys, serviceToken, owner, admin, client, logs } = await createPaymentTestPayload({ dir });
+const { payload, keys, serviceToken, owner, admin, client, logs, destroy } = await createPaymentTestPayload({ dir });
 const sealer = createSealer({ publicKey: keys.publicKey, purpose: PAYMENT_SEAL_PURPOSE });
 const opener = createOpener({ privateKeys: [keys.privateKey], purpose: PAYMENT_SEAL_PURPOSE });
 const openCredentials = (token) => opener.open(token);
 
 test.after(async () => {
-  await payload.destroy();
+  await destroy();
   await rm(dir, { recursive: true, force: true });
 });
 

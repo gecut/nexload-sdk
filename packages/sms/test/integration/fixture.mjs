@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 
+import { postgresAdapter } from "@payloadcms/db-postgres";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, createLocalReq, createPayloadRequest, getPayload } from "payload";
 
@@ -19,8 +20,47 @@ import { providerTypes, templates } from "./templates.mjs";
 const OPERATIONS_BASE_PATH = "/api/operations";
 
 /**
- * Boots Payload on SQLite with the sms plugin, a `users` auth collection (admins carry `roles: ["admin"]`), one admin
- * and one customer. `transactions: false` runs SQLite on one connection so concurrent writes interleave.
+ * The database of one boot: a SQLite file in `dir`, or, when `NEXLOAD_TEST_DB` is `postgres`, a new schema in the
+ * database of `SMS_POSTGRES_URL`. There is no fallback, so a run on Postgres never passes on SQLite.
+ */
+function testDatabase({ dir, transactions }) {
+  if (process.env.NEXLOAD_TEST_DB !== "postgres") {
+    return sqliteAdapter({
+      client: { url: `file:${path.join(dir, "db.sqlite")}` },
+      // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.
+      ...(transactions ? { transactionOptions: {} } : {}),
+    });
+  }
+
+  return postgresAdapter({
+    pool: { connectionString: postgresUrl() },
+    schemaName: `sms_${randomBytes(6).toString("hex")}`,
+    ...(transactions ? {} : { transactionOptions: false }),
+  });
+}
+
+function postgresUrl() {
+  const url = process.env.SMS_POSTGRES_URL;
+
+  if (!url) throw new Error("SMS_POSTGRES_URL is not set");
+
+  return url;
+}
+
+/** Ends Payload, then drops the schema of a Postgres boot. The pool stays usable after `payload.destroy()`. */
+async function destroyPayload(payload) {
+  const { pool, schemaName } = payload.db;
+
+  await payload.destroy();
+
+  // A transaction that a test left open blocks the drop: fail instead of waiting for it.
+  if (pool) await pool.query(`SET lock_timeout = '10s'; DROP SCHEMA "${schemaName}" CASCADE`);
+}
+
+/**
+ * Boots Payload on the test database with the sms plugin, a `users` auth collection (admins carry
+ * `roles: ["admin"]`), one admin and one customer. `transactions: false` runs without transactions, so concurrent
+ * writes interleave; SQLite, on one connection, would fail them as busy.
  */
 export async function setup({ transactions = true, pluginOptions = {} } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "sms-"));
@@ -30,7 +70,7 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
   const config = await buildConfig({
     secret: "x".repeat(32),
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({ client: { url: `file:${path.join(dir, "db.sqlite")}` }, ...(transactions ? { transactionOptions: {} } : {}) }),
+    db: testDatabase({ dir, transactions }),
     collections: [{ slug: "users", auth: true, fields: [{ name: "roles", type: "select", hasMany: true, options: ["admin", "customer"] }] }],
     plugins: [
       smsPlugin({
@@ -104,7 +144,7 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
       await db.drizzle.update(table).set(values).where(db.operators.equals(table.id, id));
     },
     async destroy() {
-      await payload.destroy();
+      await destroyPayload(payload);
       await rm(dir, { recursive: true, force: true });
     },
   };

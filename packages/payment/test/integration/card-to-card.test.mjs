@@ -20,11 +20,11 @@ const env = await createPaymentTestPayload({
   collections: [{ slug: "receipts", upload: { staticDir: uploadDir }, access: { read: ({ req }) => Boolean(req.user) }, fields: [] }],
   pluginOptions: { receiptUploadCollection: "receipts" },
 });
-const { payload, owner, admin, client, serviceToken } = env;
+const { payload, owner, admin, client, serviceToken, destroy } = env;
 const stranger = await createUser(payload, "stranger@example.com", ["customer"]);
 
 test.after(async () => {
-  await payload.destroy();
+  await destroy();
   await rm(dir, { recursive: true, force: true });
   await rm(uploadDir, { recursive: true, force: true });
 });
