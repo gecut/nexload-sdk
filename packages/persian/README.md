@@ -321,7 +321,7 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 | `formatNumber` | `digits` | `"persian" \| "latin"` | `"persian"` | Output digit script |
 | `formatNumber` | `grouping` | `boolean` | `true` | Enables thousands separators |
 | `formatNumber` | `fractionDigits` | `number` | `undefined` | Fixed decimal places, 0 to 100 |
-| `formatNumber` | `minimumIntegerDigits` | `number` | `1` | Shortest integer part, an integer from 1 to 21; zeros fill it from the left, before grouping |
+| `formatNumber` | `minimumIntegerDigits` | `number` | `1` | Shortest integer part, an integer from 1 to 21; zeros fill it from the left, before grouping. `parseNumber` refuses a group after a leading zero, so set `grouping: false` when a number padded beyond three digits is read back |
 | `normalizePersianText` | `digits` | `"keep" \| "latin" \| "persian"` | `"keep"` | Controls digit normalization |
 | `formatJalali` | `timeZone` | `string` | `"Asia/Tehran"` | IANA zone for wall-time formatting |
 | `formatJalali` | `format` | `"short" \| "medium" \| "long" \| "full"` | `"medium"` | Preset format style |

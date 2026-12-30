@@ -76,7 +76,11 @@ export type NumberFormatOptions = {
   grouping?: boolean;
   /** Exact number of decimals, 0 to 100. The value is rounded. */
   fractionDigits?: number;
-  /** Shortest integer part, an integer from 1 to 21. Zeros fill it from the left, before grouping. */
+  /**
+   * Shortest integer part, an integer from 1 to 21. Zeros fill it from the left,
+   * before grouping. `parseNumber` refuses a group after a leading zero, so set
+   * `grouping: false` when a number padded beyond three digits is read back.
+   */
   minimumIntegerDigits?: number;
 };
 function decimalString(value: number): string {

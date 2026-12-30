@@ -139,6 +139,11 @@ test("minimumIntegerDigits pads before grouping", () => {
   assert.equal(formatNumber(1, { minimumIntegerDigits: 21, grouping: false, digits: "latin" }), "1".padStart(21, "0"));
   for (const minimumIntegerDigits of [0, 22, 1.5, NaN])
     assert.throws(() => formatNumber(1, { minimumIntegerDigits }), RangeError);
+  for (const value of [7, -7]) {
+    assert.equal(parseNumber(formatNumber(value, { minimumIntegerDigits: 3 })), value);
+    assert.equal(parseNumber(formatNumber(value, { minimumIntegerDigits: 7, grouping: false })), value);
+    assert.equal(parseNumber(formatNumber(value, { minimumIntegerDigits: 7 })), null);
+  }
 });
 test("fractionDigits builds one formatter per value", () => {
   const original = Intl.NumberFormat;

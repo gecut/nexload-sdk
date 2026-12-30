@@ -35,7 +35,7 @@ All other text gives `null`: `"125,5"`, `"0,125"`, an unfinished group such as `
 
 ### Write a number
 
-`formatNumber` accepts finite numbers with absolute value below `1e21`; strings use `parseNumber`. Invalid input throws `RangeError`. A negative Persian number starts with U+200E and `−` (U+2212), so that the sign stays on the left of the digits in right-to-left text; `parseNumber` reads it back. A number that is shown as zero has no sign. `minimumIntegerDigits` (1 to 21) fills with zeros before grouping. Pass `digits: "latin"` for text that a machine reads.
+`formatNumber` accepts finite numbers with absolute value below `1e21`; strings use `parseNumber`. Invalid input throws `RangeError`. A negative Persian number starts with U+200E and `−` (U+2212), so that the sign stays on the left of the digits in right-to-left text; `parseNumber` reads it back. A number that is shown as zero has no sign. `minimumIntegerDigits` (1 to 21) fills with zeros before grouping. `parseNumber` refuses a group after a leading zero, so set `grouping: false` when a number padded beyond three digits is read back. Pass `digits: "latin"` for text that a machine reads.
 
 ## Text
 
