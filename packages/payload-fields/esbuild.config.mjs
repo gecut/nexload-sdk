@@ -27,6 +27,7 @@ await buildPackage({
     "src/admin/jalali-date-filter.tsx",
     "src/admin/money-field.tsx",
     "src/admin/money-cell.tsx",
+    "src/admin/money-filter.tsx",
   ],
   esbuild: { plugins: [ownStyles] },
 });

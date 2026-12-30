@@ -523,6 +523,8 @@ async function dateText(t, boot) {
           endsAt: "2025-09-24T06:30:00.000Z",
         });
         assert.equal((await save({ day: "1404-07-02" }, draft)).day, "2025-09-24T08:30:00.000Z");
+        // The marks that a copy from right-to-left text can hold.
+        for (const day of ["\u200e1404/07/02", "1404/07/02\u200f", "\u2067۱۴۰۴/۰۷/۰۲\u2069 "]) assert.equal((await save({ day }, draft)).day, "2025-09-24T08:30:00.000Z");
         await refuses(save({ day: "1404-13-01" }, draft), ["day"], "Invalid date.");
       });
     }
@@ -632,6 +634,266 @@ async function slugLookup(t, boot) {
       assert.ok(!stored.includes(retried.slug));
     }
   });
+}
+
+/** Sends a request to the REST API, as the Admin does. */
+async function sendRequest(payload, method, path, body) {
+  const [key] = [...globalThis._payload].find(([, cached]) => cached.payload === payload);
+  const request = new Request(`http://localhost/api/${path}`, {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const response = await handleEndpoints({ config: payload.config, payloadInstanceCacheKey: key, request });
+
+  return { status: response.status, ...await response.json() };
+}
+
+async function slugLocales(t, boot) {
+  const payload = await boot(t, "slugLocales");
+  const send = (...request) => sendRequest(payload, ...request);
+  const readAll = (collection, id) => payload.findByID({ collection, id, locale: "all", draft: true });
+  const search = async (text) => (await payload.find({ collection: "books", where: { searchKey: { like: toSearchQuery(text) } } })).docs.map(({ id }) => id);
+
+  await t.test('`locale: "all"` stores every locale like a save of its own', async (t) => {
+    const collection = "books";
+    const titles = { fa: "کتاب یک", en: "Book One" };
+
+    await t.test("a create through REST", async () => {
+      const { status, doc } = await send("POST", `${collection}?locale=all`, {
+        title: titles, sku: "۱۲۳", mobile: { fa: "۰۹۱۲۳۴۵۶۷۸۹", en: "+98 912 345 6789" },
+      });
+      assert.equal(status, 201);
+      const stored = await readAll(collection, doc.id);
+      assert.deepEqual(stored.slug, { fa: "کتاب-یک", en: "Book-One" });
+      assert.deepEqual(stored.mobile, { fa: "09123456789", en: "09123456789" });
+      assert.equal(stored.searchKey, "کتاب یک 123 book one");
+      assert.deepEqual(stored.ownKey, { fa: "کتاب یک 123", en: "book one 123" });
+      for (const text of ["كتاب", "book", "123"]) assert.deepEqual(await search(text), [doc.id], text);
+    });
+
+    await t.test("a taken slug gets its number in each locale", async () => {
+      const { id } = await payload.create({ collection, data: { title: { fa: "کتاب یک", en: "Other" } }, locale: "all" });
+      assert.deepEqual((await readAll(collection, id)).slug, { fa: "کتاب-یک-2", en: "Other" });
+    });
+
+    await t.test("an update of all locales, of one of them, and of another field", async () => {
+      const { id } = await payload.create({ collection, data: { title: "قلم", sku: "7" }, locale: "fa" });
+      const update = async (data) => {
+        await payload.update({ collection, id, data, locale: "all" });
+        const { slug, searchKey, ownKey } = await readAll(collection, id);
+
+        return { slug, searchKey, ownKey };
+      };
+
+      assert.deepEqual(await update({ title: { en: "Pen" } }), {
+        slug: { fa: "قلم", en: "Pen" }, searchKey: "قلم 7 pen", ownKey: { fa: "قلم 7", en: "pen 7" },
+      });
+      const changed = { slug: { fa: "خودکار", en: "Ballpoint" }, searchKey: "خودکار 7 ballpoint", ownKey: { fa: "خودکار 7", en: "ballpoint 7" } };
+      assert.deepEqual(await update({ title: { fa: "خودکار", en: "Ballpoint" } }), changed);
+      assert.deepEqual(await update({ mobile: { fa: "09123456780" } }), changed);
+      assert.deepEqual((await update({ title: { fa: null } })).ownKey, { fa: "7", en: "ballpoint 7" });
+    });
+
+    await t.test("an empty save repairs what an older version stored", async () => {
+      const data = { title: { fa: "تعمیر", en: "Repair" }, mobile: { fa: "09123456789", en: "+98 912 345 6789" }, slug: { fa: null, en: null }, searchKey: "", ownKey: { fa: null, en: null } };
+      const { id } = await payload.db.create({ collection, data });
+      await payload.update({ collection, id, data: {}, locale: "all" });
+      const { slug, mobile, searchKey, ownKey } = await readAll(collection, id);
+      assert.deepEqual({ slug, mobile, searchKey, ownKey }, {
+        slug: data.title, mobile: { fa: "09123456789", en: "09123456789" }, searchKey: "تعمیر repair", ownKey: { fa: "تعمیر", en: "repair" },
+      });
+    });
+
+    await t.test("a typed slug", async () => {
+      const typed = { title: titles, slug: { fa: "دستی / ۲", en: "By hand!" }, slugLock: { fa: false, en: false } };
+      const { id } = await payload.create({ collection, data: typed, locale: "all" });
+      assert.deepEqual((await readAll(collection, id)).slug, { fa: "دستی-2", en: "By-hand" });
+      await payload.update({ collection, id, data: { title: { fa: "نو", en: "New" } }, locale: "all" });
+      assert.deepEqual((await readAll(collection, id)).slug, { fa: "دستی-2", en: "By-hand" });
+    });
+
+    await t.test("an invalid number is still refused", async () => {
+      await refuses(payload.create({ collection, data: { mobile: { fa: "09123456789", en: "12" } }, locale: "all" }), ["mobile"]);
+    });
+
+    await t.test("one slug for all locales comes from the default one, or else from the first with a title", async () => {
+      const create = async (title) => (await payload.create({ collection: "pages", data: { meta: { title } }, locale: "all" }));
+      const { id, slug } = await create({ en: "Page", fa: "صفحه" });
+      assert.equal(slug, "صفحه");
+      assert.equal((await create({ en: "Page", fa: "صفحه" })).slug, "صفحه-2");
+      assert.equal((await create({ en: "Page" })).slug, "Page");
+      assert.equal((await payload.update({ collection: "pages", id, data: { meta: { title: { en: "Changed" } } }, locale: "all" })).slug, "صفحه");
+      assert.equal((await payload.update({ collection: "pages", id, data: { meta: { title: { fa: "برگه" } } }, locale: "all" })).slug, "برگه");
+    });
+
+    await t.test("a draft", async () => {
+      const { id } = await payload.create({ collection: "news", data: { title: { fa: "پیش", en: "Draft" } }, locale: "all", draft: true });
+      await payload.create({ collection: "news", data: { title: { fa: "دیگر", en: "Late" }, _status: "published" }, locale: "all" });
+      await send("PATCH", `news/${id}?locale=all&draft=true&autosave=true`, { title: { fa: "دیرتر", en: "Later" } });
+      await payload.create({ collection: "news", data: { title: { fa: "پیشین", en: "Later" }, _status: "published" }, locale: "all" });
+      const { status } = await send("PATCH", `news/${id}?locale=all`, { _status: "published" });
+      assert.equal(status, 200);
+      assert.deepEqual((await readAll("news", id)).slug, { fa: "دیرتر", en: "Later-2" });
+    });
+  });
+
+  // An autosave gives a draft its slug in the versions only, so the rows do not hold it yet.
+  const draftOf = async (collection, titles) => {
+    const { doc: { id } } = await send("POST", `${collection}?draft=true&autosave=true&locale=fa`, {});
+    for (const [locale, title] of Object.entries(titles)) {
+      const { status } = await send("PATCH", `${collection}/${id}?draft=true&autosave=true&locale=${locale}`, { title });
+      assert.equal(status, 200);
+    }
+
+    return id;
+  };
+  // The request of the button that publishes the selected documents of a list.
+  const publishAll = (collection, ids, locale = "fa") => {
+    const query = ids.map((id, index) => `where[id][in][${index}]=${id}`).join("&");
+
+    return send("PATCH", `${collection}?${query}&draft=true&locale=${locale}`, { _status: "published" });
+  };
+
+  await t.test("drafts with one title are published together", async () => {
+    const ids = [];
+    for (const title of ["خبر", "خبر", "چیز دیگر", "خبر"]) ids.push(await draftOf("drafts", { fa: title }));
+    const { status, errors, docs } = await publishAll("drafts", ids);
+    assert.deepEqual([status, errors], [200, []]);
+    assert.deepEqual(docs.map(({ slug }) => slug).sort(), ["خبر", "خبر-2", "خبر-3", "چیز-دیگر"].sort());
+    assert.equal((await payload.count({ collection: "drafts", where: { _status: { equals: "published" } } })).totalDocs, 4);
+  });
+
+  await t.test("drafts with one title in another locale are published together", async () => {
+    const ids = [];
+    for (const [fa, en] of [["الف", "Same"], ["ب", "Same"], ["پ", "Own"]]) ids.push(await draftOf("news", { fa, en }));
+    const { status, errors } = await publishAll("news", ids);
+    assert.deepEqual([status, errors], [200, []]);
+    const slugs = await Promise.all(ids.map(async (id) => (await readAll("news", id)).slug));
+    assert.deepEqual(slugs.map(({ fa }) => fa), ["الف", "ب", "پ"]);
+    assert.deepEqual(slugs.map(({ en }) => en).sort(), ["Own", "Same", "Same-2"]);
+  });
+
+  await t.test("a slug is free again in the transaction that gave it up", async () => {
+    const collection = "drafts";
+    const transactionID = await payload.db.beginTransaction() ?? undefined;
+    const req = { transactionID, headers: new Headers() };
+    const save = (id, data) => (id
+      ? payload.update({ collection, id, data, req })
+      : payload.create({ collection, data: { _status: "published", ...data }, req }));
+    const { id, slug } = await save(null, { title: "swap" });
+    assert.equal(slug, "swap");
+    assert.equal((await save(id, { title: "moved" })).slug, "moved");
+    const second = await save(null, { title: "swap" });
+    assert.equal(second.slug, "swap");
+    await payload.delete({ collection, id: second.id, req });
+    // At the same moment, and in two requests of the one transaction.
+    const both = await Promise.all([save(null, { title: "swap" }), payload.create({ collection, data: { title: "swap" }, req: { transactionID, headers: req.headers } })]);
+    assert.deepEqual(both.map((doc) => doc.slug).sort(), ["swap", "swap-2"]);
+    if (transactionID) await payload.db.commitTransaction(transactionID);
+  });
+
+  await t.test("a publication in one locale finds a free slug for the others", async (t) => {
+    const collection = "news";
+    const publish = async (id, query = "") => {
+      const { status, errors } = await send("PATCH", `${collection}/${id}?locale=fa${query}`, { _status: "published" });
+      assert.deepEqual([status, errors], [200, undefined]);
+
+      return (await readAll(collection, id)).slug;
+    };
+
+    const first = await draftOf(collection, { fa: "خبر یک", en: "News" });
+    const second = await draftOf(collection, { fa: "خبر دو", en: "News" });
+    assert.deepEqual(await publish(first), { fa: "خبر-یک", en: "News" });
+    assert.deepEqual(await publish(second), { fa: "خبر-دو", en: "News-2" });
+    // The rows hold their slugs now.
+    assert.deepEqual(await publish(first), { fa: "خبر-یک", en: "News" });
+    assert.deepEqual((await payload.find({ collection, where: { slug: { equals: "News-2" } }, locale: "en" })).docs.map(({ id }) => id), [second]);
+
+    await t.test("an autosave leaves them as they are", async () => {
+      const id = await draftOf(collection, { fa: "خبر سه", en: "News three" });
+      await payload.create({ collection, data: { title: "News three", _status: "published" }, locale: "en" });
+      const { status } = await send("PATCH", `${collection}/${id}?draft=true&autosave=true&locale=fa`, { stock: 1 });
+      assert.equal(status, 200);
+      assert.deepEqual((await readAll(collection, id)).slug, { fa: "خبر-سه", en: "News-three" });
+
+      // The trash writes the row as well.
+      const trashed = await send("PATCH", `${collection}/${id}?locale=fa`, { deletedAt: new Date().toISOString() });
+      assert.equal(trashed.status, 200);
+      const { slug } = await payload.findByID({ collection, id, locale: "all", trash: true, draft: true });
+      assert.deepEqual(slug, { fa: "خبر-سه", en: "News-three-2" });
+      assert.equal((await payload.create({ collection, data: { title: "News three", _status: "published" }, locale: "en" })).slug, "News-three-3");
+    });
+  });
+
+  await t.test("a restored version finds a free slug for the locales that another document has now", async () => {
+    const collection = "news";
+    const { id } = await payload.create({ collection, data: { title: { fa: "بازگشت", en: "Return" }, _status: "published" }, locale: "all" });
+    await payload.update({ collection, id, data: { title: { fa: "بازگشت دو", en: "Return two" }, _status: "published" }, locale: "all" });
+    await payload.create({ collection, data: { title: "Return", _status: "published" }, locale: "en" });
+    const { docs: versions } = await payload.findVersions({ collection, where: { parent: { equals: id } }, sort: "createdAt", locale: "en" });
+    assert.equal(versions[0].version.slug, "Return");
+    await payload.restoreVersion({ collection, id: versions[0].id, locale: "fa" });
+    assert.deepEqual((await readAll(collection, id)).slug, { fa: "بازگشت", en: "Return-2" });
+  });
+
+  for (const collection of ["books", "news"]) {
+    await t.test(`copies of a document with two locales in ${collection}`, async () => {
+      const { id } = await payload.create({ collection, data: { title: { fa: "رمان", en: "Novel" }, _status: "published" }, locale: "all" });
+      for (const number of [2, 3]) {
+        const { status, doc } = await send("POST", `${collection}/${id}/duplicate?locale=fa`, {});
+        assert.equal(status, 200);
+        assert.deepEqual((await readAll(collection, doc.id)).slug, { fa: `رمان-${number}`, en: `Novel-${number}` });
+      }
+      const copy = await payload.duplicate({ collection, id, locale: "all" });
+      assert.deepEqual((await readAll(collection, copy.id)).slug, { fa: "رمان-4", en: "Novel-4" });
+      assert.deepEqual((await readAll(collection, id)).slug, { fa: "رمان", en: "Novel" });
+    });
+  }
+
+  await t.test("copies of a document without a title, and of a slug in a group", async () => {
+    const { id } = await payload.create({ collection: "drafts", data: { slug: "by hand", slugLock: false } });
+    assert.equal((await payload.duplicate({ collection: "drafts", id })).slug, "by-hand-2");
+    const row = await payload.create({ collection: "rows", data: { part: { slug: "part" } } });
+    assert.match((await payload.duplicate({ collection: "rows", id: row.id })).part.slug, /^part-[0-9a-f]{8}$/);
+  });
+
+  await t.test("a document without a slug gets one, also when the slug does not follow its source", async () => {
+    const collection = "fixed";
+    const { id } = await payload.create({ collection, data: {}, draft: true, locale: "fa" });
+    const save = async (data, locale = "fa", draft = true) => {
+      await payload.update({ collection, id, data, draft, locale });
+      const { slug } = await readAll(collection, id);
+
+      return [slug.fa ?? null, slug.en ?? null];
+    };
+
+    assert.deepEqual(await save({ title: "!!!" }), [null, null]);
+    assert.deepEqual(await save({ title: "کتاب" }), ["کتاب", null]);
+    assert.deepEqual(await save({ title: "دفتر" }), ["کتاب", null]);
+    // The title of another locale is not the source, also when Payload reads it as a fallback.
+    assert.deepEqual(await save({ stock: 1 }, "en"), ["کتاب", null]);
+    assert.deepEqual(await save({ _status: "published" }, "fa", false), ["کتاب", null]);
+    assert.deepEqual(await save({ title: "Book" }, "en"), ["کتاب", "Book"]);
+    assert.deepEqual(await save({ title: "Notebook", _status: "published" }, "en", false), ["کتاب", "Book"]);
+  });
+}
+
+async function copies(t, boot) {
+  const payload = await boot(t, "copies");
+  const data = { mobile: "09123456789", code: "AB-1" };
+
+  for (const [collection, draft] of [["customers", false], ["leads", true]]) {
+    const { id } = await payload.create({ collection, data });
+    for (const code of ["AB-1 - Copy", "AB-2"]) {
+      const copy = await payload.duplicate({ collection, id, draft, ...(code === "AB-2" ? { data: { code } } : {}) });
+      assert.deepEqual([copy.mobile ?? null, copy.code], [null, code]);
+    }
+    assert.equal((await payload.duplicate({ collection, id, data: { mobile: "0912 345 6780", code: "AB-3" } })).mobile, "09123456780");
+    assert.equal((await payload.findByID({ collection, id })).mobile, data.mobile);
+  }
+
+  const { id } = await payload.create({ collection: "accounts", data: { mobile: data.mobile } });
+  await refuses(payload.duplicate({ collection: "accounts", id }), ["mobile"], "This field is required.");
+  assert.equal((await payload.duplicate({ collection: "accounts", id, data: { mobile: "09123456780" } })).mobile, "09123456780");
 }
 
 async function dateFilter(t, boot) {
@@ -821,6 +1083,8 @@ const cases = {
   "money text from a client is stored exactly or refused, in every kind of save": moneyText,
   "date text from a client is stored in the time zone of its field, in every kind of save": dateText,
   "a slug is looked up once and is never empty or taken": slugLookup,
+  "a localized slug, a copy and a bulk update store a free slug for every locale": slugLocales,
+  "a copy leaves out a unique number": copies,
   "the values of the list filter find the documents of a day": dateFilter,
   "a search key is built from its sources and finds its document": searchKey,
 };

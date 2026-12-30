@@ -36,7 +36,7 @@ test("the README names every entry of the package", () => {
 });
 
 test("the README names the classes of the Admin components, and no other ones", () => {
-  const className = /(?<![\w-])(?:money-field|jalali-date-field|jalali-date-filter|slug-field-component)(?:__\w+)?(?![\w-])/g;
+  const className = /(?<![\w-])(?:money-field|jalali-date-field|jalali-date-filter|money-filter|slug-field-component)(?:__\w+)?(?![\w-])/g;
   const built = globSync("dist/{admin,internal}/**/*.js", { cwd: new URL("../", import.meta.url) })
     // The name of an entry looks like a class.
     .map((file) => read(file).replace(/admin\/[\w-]+/g, "")).join("\n");

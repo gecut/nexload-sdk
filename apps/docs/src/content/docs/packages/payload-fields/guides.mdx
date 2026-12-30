@@ -34,7 +34,11 @@ const fields = [
 ### Uniqueness & Collision Suffixing
 - Slugs are unique by default (`unique: true`). When another document has the slug, also one in the trash, the new one gets the first free number from `-2` to `-50`, and after that a random suffix such as `-3f9c1a7e`. One query finds it. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
 - An update that keeps its slug runs no query. A save that publishes a draft looks again, because another document may have taken the slug since. A save of a draft through the Local API, a hook or GraphQL looks as well.
-- **Two creates at the same moment** can choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that create again.
+- The saves of one transaction never choose the same slug. So a bulk update can publish drafts with one title together: they get `news`, `news-2` and `news-3`.
+- A localized slug is unique in each locale. A save that writes a draft into the document writes the slugs of all locales, so it looks for a free one in the others too, with one query for each. A publication in Persian can therefore add a number to the English slug.
+- A duplicate builds its slugs from the titles and gets the next free number in each locale. A slug in a group or a row gets a random suffix. `overrides.slug.hooks.beforeDuplicate` replaces that.
+- A write with `locale: "all"` treats each locale like a save of its own. One slug for a localized title comes from the default locale, or else from the first locale that gives one.
+- **Two requests at the same moment** can choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that save again.
 - **Top-level only:** Uniqueness collision queries apply only to top-level fields. Slugs placed inside nested arrays or groups receive character normalization only.
 - If migrating an existing database with duplicate slug values, resolve duplicates before creating unique indexes or pass `unique: false`.
 
@@ -49,8 +53,8 @@ The tests run on SQLite and PostgreSQL, where a unique index accepts many `null`
 
 ### Slug Locking Mechanism
 - When a document is created, `slugLock` defaults to `true`.
-- Creating a document always builds the slug from the source field.
-- A locked slug follows later source edits unless you pass `regenerateOnSourceChange: false`. Pass a function to decide per document. It gets the document as it was before the save (the latest draft), for example `(storedDocument) => !storedDocument.publishedAt` to keep the slug after the first publication.
+- A document without a slug builds one from the source field: a new document, a draft that saved itself before it had a title, and a locale whose title comes later.
+- A locked slug follows later source edits unless you pass `regenerateOnSourceChange: false`. Pass a function to decide per document. It gets the document as it was before the save (the latest draft), for example `(storedDocument) => !storedDocument.publishedAt` to keep the slug after the first publication. With `drafts.autosave` use a function, not `false`: an autosave can send half a title, and with `false` the slug of that first title stays.
 - An unlocked slug never follows the source.
 - An update that does not send `slugLock` uses the stored one. To set a slug through the API while the stored lock is on, send `slugLock: false` with it; without it the slug stays as it was.
 
@@ -228,6 +232,16 @@ An `IRR` field with `displayCurrency: "IRT"` shows and reads one decimal in the 
 - An amount that the config or the permissions lock is plain text.
 - While the text is unreadable the form holds `UNREADABLE_ENTRY`, so the server refuses the save and names the field.
 
+### Money List Filter
+
+The list filter reads an amount like the input of the field, in the currency that the list shows: `1250` finds 12,500 stored rials with `displayCurrency: "IRT"`, and `12.50` finds 1250 cents. The empty input names the currency. Run `pnpm payload generate:importmap` after the update: until then Payload shows its own filter, which compares the text with the stored minor units.
+
+- "In" takes amounts with a comma and a space, or a semicolon, between them: `1,250, 2,000`.
+- An amount that the field cannot store, such as `12505` rials in a toman field, is unreadable. The message comes after the press or the key that leaves the input.
+- The list cell rounds, and the filter does not: `1,234` toman does not find 12,345 rials.
+- Payload shows a field filter only for top-level fields. An amount in a named group, tab or row keeps Payload's filter, which takes minor units of the stored currency. `admin.disableListFilter: true` removes it.
+- `overrides.admin.components.Filter` replaces the filter of the factory.
+
 ### Localized Amounts
 Write a localized number or money field one locale at a time. Payload 3.90 and later refuses every `update` with `locale: "all"` in a collection that has such a field. The answer is `This field has an invalid input.`, also when the save does not touch the field and when the document has no amount. A plain Payload `number` field behaves the same. Reading with `locale: "all"` works.
 
@@ -247,6 +261,7 @@ await payload.update({ collection: "products", id, data: { price: 8 }, locale: "
 | Amount | `money-field`, `money-field__text` (locked by config or permission), `money-field__currency`, `money-field__error` |
 | Date | `jalali-date-field`, `jalali-date-field__control` (box around input and calendar), `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` (locked), `jalali-date-field__clear`, `jalali-date-field__error` |
 | Date filter | `jalali-date-filter`, `jalali-date-filter__error` |
+| Amount filter | `money-filter`, `money-filter__error` |
 | Slug | `slug-field-component`, `slug-field-component__control` (text or input with the button), `slug-field-component__text`, `slug-field-component__error` |
 
 - The input of an amount and the currency stay direct children of `.money-field`, and the messages direct children of their field. A message stands between the label and the input.
@@ -296,8 +311,12 @@ const fields = [
 ];
 ```
 
+### Copies of a Unique Number
+
+A duplicate leaves a unique field of these factories empty, because no two documents may hold one number. A required one refuses the copy with "This field is required.": send a new value in the `data` of the duplicate, or set `disableDuplicate: true` on the collection. `overrides.hooks.beforeDuplicate` replaces that. `ltrTextField` keeps the rule of Payload, which adds " - Copy" to a unique text.
+
 ### Validation & Localization
-- Values written through any API are normalized server-side in `beforeValidate` (Persian digits converted, dashes/spaces removed).
+- Values written through any API are normalized server-side in `beforeValidate` (Persian digits converted, dashes/spaces removed), with `locale: "all"` in each locale.
 - Validation errors are localized: admin sessions in `fa` (e.g. `fa-IR`) see Persian error messages; other languages see English error messages.
 - Admin list views automatically display formatted strings via `FormattedCell` (e.g. `۰۹۱۲ ۳۴۵ ۶۷۸۹`, `۶۰۳۷-۹۹۱۲-۳۴۵۶-۷۸۹۰`).
 
@@ -429,7 +448,7 @@ In a file that the browser loads, write `import * as z from "zod"`. One `import 
 
 ## Migration to 5.0
 
-Update `payload-fields` 5, `payload-schema` 4 and `persian` together, on Payload 3.95 or later. Then regenerate the Import Map for the new list filter:
+Update `payload-fields` 5, `payload-schema` 4 and `persian` together, on Payload 3.95 or later. Then regenerate the Import Map for the new list filters of dates and amounts:
 
 ```bash
 pnpm payload generate:importmap
@@ -500,9 +519,18 @@ A client that sends an instant with `Z` or an offset needs no change.
 | A title that loses its letters on an update | `""` stored | the stored slug stays |
 | More than 50 equal slugs | the save fails | a random suffix |
 | A slug of a document in the trash | the save fails | the next number |
+| Autosaved drafts with one title, published together | all stay drafts | each gets its number |
+| A publication whose slug in another locale is taken | refused | that locale gets the next number |
+| A duplicate with a localized slug | `Novel - Copy` in the other locales | `Novel-2` |
+| A write with `locale: "all"` | no slug, or the text as it was typed | a slug for each locale |
+| `regenerateOnSourceChange: false`, with a title after the first save | no slug | a slug from the first title |
 | A `generator` that gives no slug | an empty slug | `500`, and a message in the Admin |
 
 Search for `null` and `""` while old rows exist, see [No Slug](#no-slug).
+
+### Copies of a Document
+
+A duplicate leaves a unique mobile, landline, national code, legal ID, postal code, card or Sheba empty. Before, it was refused or stored `09123456789 - Copy` in a draft. When the field is required, send a new value with the duplicate, see [Copies of a Unique Number](#copies-of-a-unique-number).
 
 ### Search Keys
 

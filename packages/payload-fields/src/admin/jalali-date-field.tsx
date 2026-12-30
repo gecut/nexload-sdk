@@ -21,7 +21,7 @@ import {
 
 import type { JalaliPickerAppearance } from "../date/picker-types.js";
 
-import { jalaliParts, startsWithJalaliYear } from "../date/date-text.js";
+import { jalaliParts, plainDateText, startsWithJalaliYear } from "../date/date-text.js";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date.js";
 import { toStoredJalaliInstant } from "../date/stored-instant.js";
 import { type Language, resolveLanguage, t } from "../i18n/messages.js";
@@ -58,7 +58,7 @@ function instantKey (value: string | null | undefined): number | string | null {
 function parseInput (
   text: string, appearance: JalaliPickerAppearance, timeZone: string, currentDay: string | null
 ): string | null {
-  const [dayText, timeText, extra] = text.trim().split(/\s+/);
+  const [dayText, timeText, extra] = plainDateText(text).split(/\s+/);
   const day = appearance === "timeOnly" ? currentDay : dayText;
   const time = appearance === "timeOnly" ? dayText : timeText;
 
@@ -124,7 +124,7 @@ export const JalaliDateFieldComponent = ({
   };
 
   const read = (entered: string): string | null => {
-    if (!entered.trim()) return null;
+    if (!plainDateText(entered)) return null;
     const currentDay = appearance === "timeOnly" ? formatJalaliPattern(parts ? readable : new Date(), DATE_FORMAT, { timeZone, }) : null;
 
     return parseInput(entered, appearance, timeZone, currentDay) ?? UNREADABLE_ENTRY;

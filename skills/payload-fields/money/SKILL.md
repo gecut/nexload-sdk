@@ -48,6 +48,7 @@ Read money source/Admin component, tests, package README/export map, target fiel
 - `parseMoneyToMinorUnits` and the Admin input read text in major units. `payloadFieldsPlugin()` reads the text of an API request as minor units.
 - Text is read exactly or refused. A group separator stands between groups of three digits, so `125,5` is no amount and never `1255`.
 - Without `payloadFieldsPlugin()` Payload cuts the text of an amount before any hook of the field: `"125,000"` is stored as `125`.
+- The list filter reads the amount in the shown currency and sends minor units of the stored one. An amount in a named group, tab or row keeps Payload's filter, which takes minor units.
 - Fraction digits define scaling and excess precision is rejected, not rounded.
 - `allowNegative` defaults false; min/max remain authoritative when negatives are allowed.
 - Bounds are safe minor-unit integers and min cannot exceed max.

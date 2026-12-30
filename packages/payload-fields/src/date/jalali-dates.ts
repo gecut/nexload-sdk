@@ -7,7 +7,7 @@ import type { JalaliPickerAppearance } from "./picker-types.js";
 
 import { convertEntry } from "../internal/convert-entry.js";
 import { refuseEntry } from "../internal/refuse-entry.js";
-import { toStorableDate } from "./date-text.js";
+import { plainDateText, toStorableDate } from "./date-text.js";
 
 export type JalaliDatesOptions = {
   timeZone?: string
@@ -60,7 +60,7 @@ export function dateComponents ({ name, appearance, display, timeZone, calendarY
 export function storeDateText (appearance: JalaliPickerAppearance, timeZone: string): FieldHook {
   return (args) => convertEntry(args, (value) => {
     if (value === undefined || value === null) return value;
-    if (typeof value === "string" && !value.trim()) return null;
+    if (typeof value === "string" && !plainDateText(value)) return null;
 
     // One stored date that cannot be read makes the whole collection unreadable.
     return toStorableDate(value, appearance, timeZone) ?? refuseEntry(args, "date.invalid");
