@@ -39,7 +39,8 @@ const records = toOtelMetricRecords(report);
 
 * **`toOtelResourceAttributes(report)`**: `service.name`, `service.version`, `deployment.environment.name`, `service.instance.id`, `process.runtime.name`, `process.runtime.version`, `host.arch` and `os.type`. A missing value becomes `"unknown"`.
 * **`toOtelMetricRecords(report)`**: `health.status`, `health.run.duration_ms`, `health.check.status`, `health.check.duration_ms`, plus every collector metric in `report.metrics`.
-* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`.
+* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`. The status is not an attribute, so each series keeps its attributes.
+* **Numbers only**: `value` is a number, and a metric without one has no record.
 * **No SDK dependency**: the functions return plain objects. The package does not create spans, meters or OTLP requests.
 
 ***

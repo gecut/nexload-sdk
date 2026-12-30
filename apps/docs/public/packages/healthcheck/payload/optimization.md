@@ -11,11 +11,11 @@ Choose a small collection, use depth zero and supply a narrow where clause for f
 
 ## Interpret probe failures
 
-The Payload query check is critical for readiness and noncritical for diagnostics. A failed query reports PAYLOAD\_QUERY\_FAILED.
+The Payload query check is critical for readiness and noncritical for diagnostics, unless you set `critical`. A failed query reports PAYLOAD\_QUERY\_FAILED.
 
 ## Keep the default query small
 
-The check defaults to `limit: 1`, `depth: 0`, and readiness. Frequent heavy queries can overload the database.
+The check defaults to `limit: 1`, `depth: 0`, and readiness. It makes no count without `expectedMinDocuments`. Frequent heavy queries can overload the database.
 
 ## Decide whether an empty collection is unhealthy
 

@@ -74,9 +74,9 @@ toOpenMetricsText(report: HealthReport, options?: OpenMetricsExportOptions) => s
 
 **Exported from:** `@nexload-sdk/healthcheck-prometheus`
 
-Public function exported by @nexload-sdk/healthcheck-prometheus.
+Writes a report in the OpenMetrics text format 1.0.0, up to and with `# EOF`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L262)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L344)
 
 ### `toPrometheusText`
 
@@ -86,9 +86,9 @@ toPrometheusText(report: HealthReport, options?: PrometheusExportOptions) => str
 
 **Exported from:** `@nexload-sdk/healthcheck-prometheus`
 
-Public function exported by @nexload-sdk/healthcheck-prometheus.
+Writes a report in the Prometheus text format 0.0.4: one group of lines per metric, with its `# TYPE`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L236)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L333)
 
 ## Interfaces
 
@@ -96,8 +96,16 @@ Public function exported by @nexload-sdk/healthcheck-prometheus.
 
 ```ts
 interface PrometheusExportOptions {
+  /** First part of every metric name, `"nexload"` by default. Characters a name cannot have become `_`. */
   prefix?: string
+  /** Labels of every sample. Only names of the built-in list and of `allowedLabels` are written. */
   defaultLabels?: Record<string, string>
+  /**
+   * Label names to write besides the built-in list. Every other label is dropped. Samples that are equal
+   * without it are written once, and `health_export_dropped_samples` counts the others.
+   */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
   includeDescriptions?: boolean
 }
 ```
@@ -106,7 +114,7 @@ interface PrometheusExportOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-prometheus.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L3)
 
 ## Types
 
@@ -120,7 +128,7 @@ type OpenMetricsExportOptions = PrometheusExportOptions;
 
 Public type exported by @nexload-sdk/healthcheck-prometheus.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L17)
 
 ***
 
@@ -144,29 +152,26 @@ Configuring Prometheus endpoints, metric labels, Grafana alerts, and troubleshoo
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/guides/
 ## Exposing the `/metrics` Endpoint
 
-In Next.js, use `createNextMetricsRoute` from `@nexload-sdk/healthcheck-next`. In any other framework, serialize the report yourself:
+In Next.js, use `createNextMetricsRoute` from `@nexload-sdk/healthcheck-next`. In any other framework that speaks `Request` and `Response`, use `createMetricsRoute` of the core:
 
 ```ts
+import { createMetricsRoute } from "@nexload-sdk/healthcheck/http";
 import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
 
 import { health } from "@/lib/health";
 
-export async function handleMetrics() {
-  const report = await health.run("all", { profile: "monitoring" });
-  const body = toPrometheusText(report, {
+export const { GET, HEAD } = createMetricsRoute(health, {
+  contentType: "text/plain; version=0.0.4; charset=utf-8",
+  serialize: (report) => toPrometheusText(report, {
     prefix: "shop_api",
     defaultLabels: { version: "1.2.0" },
     includeDescriptions: true,
-  });
-
-  return new Response(body, {
-    status: 200,
-    headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" },
-  });
-}
+  }),
+  protect: { bearerToken: process.env.METRICS_TOKEN },
+});
 ```
 
-For OpenMetrics, call `toOpenMetricsText` with the same options and answer with `Content-Type: application/openmetrics-text; version=1.0.0; charset=utf-8`.
+The route runs the scope `"all"` and answers with status 200 for every report, so the scraper keeps the series of a failing service. For OpenMetrics, call `toOpenMetricsText` with the same options and set `contentType` to `application/openmetrics-text; version=1.0.0; charset=utf-8`.
 
 ***
 
@@ -174,8 +179,9 @@ For OpenMetrics, call `toOpenMetricsText` with the same options and answer with 
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `prefix` | `string` | `"nexload"` | Metric name prefix. |
+| `prefix` | `string` | `"nexload"` | First part of every metric name. Characters that a name cannot have become `_`. |
 | `defaultLabels` | `Record<string, string>` | `{}` | Labels added to every series. Labels outside the allowlist are dropped. |
+| `allowedLabels` | `readonly string[]` | `[]` | Label names to write besides the built-in list. |
 | `includeDescriptions` | `boolean` | `false` | Emits `# HELP` lines. |
 
 ***
@@ -188,7 +194,21 @@ For OpenMetrics, call `toOpenMetricsText` with the same options and answer with 
 | `<prefix>_health_check_status` | `check`, `component`, `scope`, `service`, `status` | Same encoding, per check. |
 | `<prefix>_health_check_duration_milliseconds` | `check`, `component`, `scope`, `service` | Duration of each check. |
 | `<prefix>_health_run_duration_milliseconds` | `scope`, `service` | Duration of the whole run. |
-| `<prefix>_<collector_metric_name>` | from the collector | Every metric in `report.metrics`. |
+| `<prefix>_<collector_metric_name>` | from the collector | Every metric in `report.metrics` with a value. A text counts as `1`; `null`, `NaN` and infinite values are left out. |
+| `<prefix>_health_export_dropped_samples` | `scope`, `service` | Samples left out because another one has the same name and labels. Only present above 0. |
+
+***
+
+## Types
+
+Each metric has one `# TYPE` line above its samples:
+
+```text
+# TYPE nexload_process_cpu_user_seconds_total counter
+nexload_process_cpu_user_seconds_total{scope="all",service="api"} 1.5
+```
+
+A collector metric without a `type`, and a `histogram`, is `untyped` (`unknown` in OpenMetrics). OpenMetrics also asks for the name: a `counter` must end in `_total` and an `info` metric in `_info`, or they are written as `unknown`. Its `# TYPE` line then has the name without that ending.
 
 ***
 
@@ -200,7 +220,15 @@ Send the content type that matches the function you called: `text/plain; version
 
 ### 2. A Label Does Not Appear
 
-Only the allowlisted labels are emitted. Do not use user IDs or request IDs as labels; put static service data in `defaultLabels`.
+Only the allowlisted labels are emitted. Name your own in `allowedLabels`, as the collector writes them. Do not use user IDs or request IDs as labels; put static service data in `defaultLabels`.
+
+### 3. A Series Is Missing
+
+A dropped label can make two samples equal. The first one is written, and `health_export_dropped_samples` counts the others. Allow the label that tells them apart:
+
+```ts
+const body = toPrometheusText(report, { allowedLabels: ["queue"] });
+```
 
 ---
 
@@ -247,7 +275,8 @@ const body = toPrometheusText(report, { prefix: "shop_api" });
 * **`toPrometheusText(report, options?)`**: Prometheus text format `0.0.4`, with no dependency on `prom-client`.
 * **`toOpenMetricsText(report, options?)`**: OpenMetrics `1.0.0` text, ending with `# EOF`.
 * **Status and duration series**: aggregate status, per-check status, per-check duration, run duration, and every collector metric in `report.metrics`.
-* **Label allowlist**: only bounded labels are emitted (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`). Other labels are dropped.
+* **One group per metric**: the samples of a metric stand under one `# TYPE` line, and no two samples are equal.
+* **Label allowlist**: only bounded labels are emitted (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`). Other labels are dropped unless you name them in `allowedLabels`.
 
 ***
 
@@ -264,7 +293,7 @@ Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 ## Next Steps
 
 * Explore [Production Guides & Scraping Setup](./guides/) for metric names, label conventions, and scraping routes.
-* Check the [API Reference & Signatures](./api/) for `prefix`, `defaultLabels` and `includeDescriptions`.
+* Check the [API Reference & Signatures](./api/) for `prefix`, `defaultLabels`, `allowedLabels` and `includeDescriptions`.
 
 ## Next steps
 
@@ -285,7 +314,7 @@ Production choices for @nexload-sdk/healthcheck-prometheus.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 
-Use low-cardinality labels from the exporter allowlist. Unsupported labels are dropped.
+Use low-cardinality labels from the exporter allowlist, or name your own in `allowedLabels`. Every other label is dropped.
 
 ## Export collector metrics
 
@@ -297,7 +326,7 @@ Use `toPrometheusText` for Prometheus text or `toOpenMetricsText` for OpenMetric
 
 ## Review dropped labels
 
-The allowlist also applies to `defaultLabels` and collector labels. Unsupported labels are silently dropped.
+The allowlist also applies to `defaultLabels` and collector labels. When a dropped label makes two samples equal, only the first one is written. Set an alert on `health_export_dropped_samples`, which counts the others.
 
 ## Sources
 

@@ -9,6 +9,30 @@ The complete public API symbol inventory is generated automatically from package
 
 ## Functions
 
+### `JalaliDateFilter`
+
+```ts
+JalaliDateFilter({ name, appearance, display, timeZone, calendarYearsAhead, }: Props) => JSX.Element
+```
+
+**Exported from:** `@nexload-sdk/payload-fields/admin/jalali-date-filter`
+
+The filter of a Jalali date in the list view of Payload.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-filter.tsx#L101)
+
+### `MoneyFilter`
+
+```ts
+MoneyFilter({ name, currency, display, displayCurrency, }: Props) => JSX.Element
+```
+
+**Exported from:** `@nexload-sdk/payload-fields/admin/money-filter`
+
+The filter of an amount in the list view of Payload. It reads the text like the input of the field, in the currency that the list shows.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-filter.tsx#L38)
+
 ### `bankCardField`
 
 ```ts
@@ -43,7 +67,7 @@ formatMoney(value: number | null | undefined, currency: MoneyCurrency, display?:
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L63)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L79)
 
 ### `iranAddressField`
 
@@ -91,7 +115,7 @@ jalaliDateField(options: JalaliDateFieldOptions) => DateField
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L63)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L44)
 
 ### `jalaliDateRangeField`
 
@@ -103,7 +127,7 @@ jalaliDateRangeField(options?: { start?: string; end?: string; pickerAppearance?
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L146)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L112)
 
 ### `legalIdField`
 
@@ -139,7 +163,7 @@ moneyField(options: MoneyFieldOptions) => NumberField
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L28)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L27)
 
 ### `nationalCodeField`
 
@@ -161,9 +185,10 @@ parseMoneyToMinorUnits(input: string, currency: MoneyCurrency) => number
 
 **Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/money`
 
-Public function exported by @nexload-sdk/payload-fields.
+Reads the text of one amount without its currency. A separator must stand between groups of three digits, so "125,5"
+is refused and never read as 1255.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L37)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/format-money.ts#L53)
 
 ### `payloadFieldsPlugin`
 
@@ -175,7 +200,7 @@ payloadFieldsPlugin(options?: PayloadFieldsPluginOptions) => Plugin
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/plugin.ts#L132)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/plugin.ts#L46)
 
 ### `postalCodeField`
 
@@ -209,10 +234,11 @@ searchKeyField(o: SearchKeyFieldOptions) => TextField
 
 **Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/search`
 
-Hidden, read-only, indexed text field that maintains a normalized Persian search key
-from the given source fields on every create/update.
+Hidden, read-only text field, indexed by default, that maintains a normalized Persian search key
+from the given source fields on every create/update. A save with `locale: "all"` gives a localized key the text
+of each locale, and any other key the texts of all of them.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L25)
 
 ### `shebaField`
 
@@ -236,7 +262,7 @@ slugField(options?: SlugFieldOptions) => SlugFieldResult
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L22)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L23)
 
 ### `sortOrderField`
 
@@ -250,6 +276,20 @@ Public function exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/common/index.ts#L63)
 
+### `toFilterValue`
+
+```ts
+toFilterValue(text: string, operator: string, options: DateOptions) => string | null
+```
+
+**Exported from:** `@nexload-sdk/payload-fields/admin/jalali-date-filter`
+
+The value of a filter for the text of a person, or `null` when the text cannot be read. A day stands for its first or its
+last millisecond, as the operator needs. For an equal value it is the day itself, which Payload compares as a whole. A list
+cannot hold a day, so it holds the instants that this package and the date input of Payload store for it.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-filter.tsx#L76)
+
 ### `toStoredJalaliInstant`
 
 ```ts
@@ -262,6 +302,20 @@ Public function exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/stored-instant.ts#L5)
 
+### `withJalaliDates`
+
+```ts
+withJalaliDates(fields: Field[], options?: JalaliDatesOptions) => Field[]
+```
+
+**Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/date`
+
+Gives existing date fields the Jalali input, cell and list filter, at every depth, and stores date text like
+`jalaliDateField`. A component of the field stays. Fields of the factories, fields with `timezone` and those for which
+`options.field` returns `false` do not change, and neither does the given config.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/jalali-dates.ts#L202)
+
 ### `withJalaliTimestamps`
 
 ```ts
@@ -272,7 +326,7 @@ withJalaliTimestamps<T extends Field[]>(fields: T, options?: JalaliTimestampsOpt
 
 Public function exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L183)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L149)
 
 ## Constants
 
@@ -322,19 +376,19 @@ JalaliDateCell({ display, ...props }: DefaultCellComponentProps<DateFieldClient,
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-cell.tsx#L9)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-cell.tsx#L8)
 
 ### `JalaliDateFieldComponent`
 
 ```ts
-JalaliDateFieldComponent({ field, path: providedPath, appearance, display, timeZone, calendarYearsAhead, readOnly: readOnlyProp, }: DateFieldClientProps & Props) => JSX.Element
+JalaliDateFieldComponent({ field, path: providedPath, appearance, display, timeZone, calendarYearsAhead, min, max, readOnly: readOnlyProp, }: DateFieldClientProps & Props) => JSX.Element
 ```
 
 **Exported from:** `@nexload-sdk/payload-fields/admin/jalali-date-field`
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-field.tsx#L142)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/jalali-date-field.tsx#L82)
 
 ### `MoneyCell`
 
@@ -346,19 +400,19 @@ MoneyCell({ currency, display, displayCurrency, ...props }: DefaultCellComponent
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-cell.tsx#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-cell.tsx#L10)
 
 ### `MoneyFieldComponent`
 
 ```ts
-MoneyFieldComponent({ field, path: providedPath, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => JSX.Element
+MoneyFieldComponent({ field, path: providedPath, currency, display, displayCurrency, readOnly: readOnlyProp, }: NumberFieldClientProps & Props) => JSX.Element
 ```
 
 **Exported from:** `@nexload-sdk/payload-fields/admin/money-field`
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-field.tsx#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/money-field.tsx#L20)
 
 ### `PAYLOAD_FIELDS_PLUGIN_ORDER`
 
@@ -370,7 +424,7 @@ PAYLOAD_FIELDS_PLUGIN_ORDER: 900
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/plugin.ts#L130)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/plugin.ts#L44)
 
 ### `SlugFieldComponent`
 
@@ -382,7 +436,7 @@ SlugFieldComponent({ field, path: providedPath, source, lockName, generator, lab
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/slug-field.tsx#L25)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/slug-field.tsx#L33)
 
 ### `UNREADABLE_ENTRY`
 
@@ -407,7 +461,7 @@ ValidatedTextFieldComponent({ field, path: providedPath, readOnly, kind, }: Text
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/validated-text-field.tsx#L10)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/admin/validated-text-field.tsx#L12)
 
 ### `formatSlug`
 
@@ -419,7 +473,7 @@ formatSlug(value: string) => string
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L44)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L47)
 
 ### `formatSlugHook`
 
@@ -429,9 +483,9 @@ formatSlugHook(options: SlugHookOptions) => FieldHook
 
 **Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/slug`
 
-Public constant exported by @nexload-sdk/payload-fields.
+Gives the slug to store. It is never an empty text: a source or an entry that gives no slug is stored as `null`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L46)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L53)
 
 ### `schemaFields`
 
@@ -443,7 +497,7 @@ schemaFields: SchemaFields
 
 Public constant exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/schema/index.ts#L139)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/schema/index.ts#L138)
 
 ## Types
 
@@ -546,7 +600,13 @@ type JalaliDateFieldOptions = {
   pickerAppearance?: JalaliPickerAppearance
   display?: JalaliDateDisplayOptions
   timeZone?: string
+  /**
+   * The first allowed date, as Gregorian text (`2025-09-24`, `2025-09-24T10:00`, also with an offset) or Jalali text (`1404/07/02`, `1404-07-02`).
+   * Without a time it allows the whole day, or the whole month for `monthOnly`. A Jalali date with a time needs slashes:
+   * `1404/07/02 10:00`. The factory throws for any other text.
+   */
   min?: string
+  /** The last allowed date, read like `min`. */
   max?: string
   /** Jalali years after the current one that the Admin calendar offers. Default `0`. Typed dates are not limited. */
   calendarYearsAhead?: number
@@ -573,6 +633,23 @@ type JalaliDateValue = Date | string | number | null | undefined;
 Public type exported by @nexload-sdk/payload-fields.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/format-date.ts#L3)
+
+### `JalaliDatesOptions`
+
+```ts
+type JalaliDatesOptions = {
+  timeZone?: string
+  display?: JalaliDateDisplayOptions
+  /** Called for each date field. `false` leaves the field as it is; an object changes this one field. */
+  field?: (field: DateField) => false | undefined | { display?: JalaliDateDisplayOptions, pickerAppearance?: JalaliPickerAppearance }
+};
+```
+
+**Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/date`
+
+Public type exported by @nexload-sdk/payload-fields.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/jalali-dates.ts#L12)
 
 ### `JalaliPickerAppearance`
 
@@ -605,7 +682,7 @@ type JalaliTimestampsOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L31)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/date/index.ts#L37)
 
 ### `LegalIdFieldOptions`
 
@@ -706,7 +783,7 @@ type MoneyFieldOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/money/index.ts#L14)
 
 ### `NationalCodeFieldOptions`
 
@@ -723,7 +800,15 @@ Public type exported by @nexload-sdk/payload-fields.
 ### `PayloadFieldsPluginOptions`
 
 ```ts
-type PayloadFieldsPluginOptions = { slugGenerators?: Record<string, SlugGenerator>, generateSlugAccess?: SlugGenerationAccess };
+type PayloadFieldsPluginOptions = {
+  slugGenerators?: Record<string, SlugGenerator>
+  generateSlugAccess?: SlugGenerationAccess
+  /**
+   * Gives every date of the config the Jalali input, cell and list filter: collections with their timestamps, globals and
+   * shared blocks, also those of other plugins. Adds no field, column or index.
+   */
+  jalaliDates?: boolean | JalaliDatesOptions
+};
 ```
 
 **Exported from:** `@nexload-sdk/payload-fields`
@@ -751,6 +836,11 @@ type SearchKeyFieldOptions = {
   name: string;
   sources: string[];
   localized?: boolean;
+  /**
+   * Whether the column gets an index. Default: `true`. A Postgres B-tree row holds 2,704 bytes,
+   * so the save of a key over some 1,300 Persian characters can fail. Set `false` for long sources.
+   */
+  index?: boolean;
 };
 ```
 
@@ -758,7 +848,7 @@ type SearchKeyFieldOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L5)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/search/index.ts#L7)
 
 ### `ShebaFieldOptions`
 
@@ -792,7 +882,7 @@ type SlugFieldOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L9)
 
 ### `SlugFieldResult`
 
@@ -804,7 +894,7 @@ type SlugFieldResult = readonly [TextField, CheckboxField];
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L20)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/index.ts#L21)
 
 ### `SlugFollowRule`
 
@@ -814,9 +904,10 @@ type SlugFollowRule = boolean | ((storedDocument: Record<string, unknown>) => bo
 
 **Exported from:** `@nexload-sdk/payload-fields`, `@nexload-sdk/payload-fields/slug`
 
-Whether a locked slug follows its source; a function is asked with the document as it was before the save.
+Whether a locked slug follows a new source. A function is asked with the document as it was before the save. A document
+without a slug builds one in any case.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L6)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L9)
 
 ### `SlugGenerationAccess`
 
@@ -881,7 +972,7 @@ type SlugHookOptions = {
 
 Public type exported by @nexload-sdk/payload-fields.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-fields/src/slug/format-slug.ts#L11)
 
 ### `SortOrderFieldOptions`
 
@@ -905,9 +996,10 @@ Public type exported by @nexload-sdk/payload-fields.
 
 | Function | Output | Description |
 |---|---|---|
-| `slugField(options)` | `[TextField, CheckboxField]` | Returns `[slug, slugLock]` fields with Unicode slugifier, collision suffixing (`-2`, `-3`), and sync logic. |
+| `slugField(options)` | `[TextField, CheckboxField]` | Returns `[slug, slugLock]` fields with Unicode slugifier, collision suffixing (`-2` to `-50`, then random), and sync logic. |
 | `jalaliDateField(options)` | `DateField` | Returns a Payload `date` field configured with the Jalali solar calendar Admin component and timezone stability. |
 | `jalaliDateRangeField(options)` | `RowField` | Returns a paired row containing `startsAt` and `endsAt` Jalali date fields with order validation. |
+| `withJalaliDates(fields, options)` | `Field[]` | Gives the existing `date` fields of a list the Jalali input, cell and list filter, at every depth. |
 | `withJalaliTimestamps(fields, options)` | `Field[]` | Appends virtual read-only `createdAtJalali` and `updatedAtJalali` fields to an existing field array. |
 | `moneyField(options)` | `NumberField` | Returns an integer `number` field configured with formatted currency Admin component and cell. |
 | `iranMobileField(options)` | `TextField` | Returns a `text` field validating Iranian mobile numbers (`09XXXXXXXXX` or `+989...`). |
@@ -920,7 +1012,8 @@ Public type exported by @nexload-sdk/payload-fields.
 | `ltrTextField(options)` | `TextField` | Returns a `text` field with forced LTR direction and optional monospace styling. |
 | `sortOrderField(options)` | `NumberField` | Returns an indexed non-negative integer `number` field in the sidebar for sorting. |
 | `iranAddressField(options)` | `GroupField` | Returns a `group` field containing province (31 Iranian provinces), city, line, postal code, and optional recipient. |
-| `payloadFieldsPlugin(options)` | `Plugin` | Registers server slug generator endpoints and `beforeOperation` string money normalization. |
+| `searchKeyField(options)` | `TextField` | Returns a hidden, read-only `text` field with the search key of its `sources`. `index: false` leaves out the B-tree index. |
+| `payloadFieldsPlugin(options)` | `Plugin` | Registers server slug generator endpoints and the `beforeOperation` hook that reads money text. `jalaliDates` gives every date of the config the Jalali components. |
 
 ***
 
@@ -937,13 +1030,13 @@ Public type exported by @nexload-sdk/payload-fields.
 | `schemaFields.postalCode(options)` | `postalCodeField` | `postalCodeSchema` from `@nexload-sdk/persian/zod` |
 | `schemaFields.bankCard(options)` | `bankCardField` | `cardNumberSchema` from `@nexload-sdk/persian/zod` |
 | `schemaFields.sheba(options)` | `shebaField` | `shebaSchema` from `@nexload-sdk/persian/zod` |
-| `schemaFields.ltrText(options)` | `ltrTextField` | `z.string()` with optional min/max lengths |
+| `schemaFields.ltrText(options)` | `ltrTextField` | `z.string()` with optional min/max lengths in UTF-16 units, as in Payload |
 | `schemaFields.sortOrder(options)` | `sortOrderField` | `z.number().int().nonnegative()` |
 | `schemaFields.money(options)` | `moneyField` | `z.number().int().safe()` (non-negative by default) |
 | `schemaFields.jalaliDate(options)` | `jalaliDateField` | `z.iso.datetime({ offset: true })` |
 | `schemaFields.slug(options)` | `slugField` | `{ slug: z.string(), slugLock: z.boolean() }` |
 
-> Note: `iranAddressField` and `jalaliDateRangeField` are not included in `./schema` in 4.0.
+> Note: `iranAddressField` and `jalaliDateRangeField` are not included in `./schema`.
 
 ***
 
@@ -955,7 +1048,8 @@ Public type exported by @nexload-sdk/payload-fields.
 | `formatJalaliDate` | `(value, options) => string \| null` | Formats an ISO datetime or Date into a Jalali string. |
 | `toStoredJalaliInstant` | `(picked, appearance, timeZone?) => string` | Converts picked Jalali components to an ISO instant (noon for date-only modes). |
 | `formatMoney` | `(value, currency, display?) => string \| null` | Formats integer minor units into currency strings. |
-| `parseMoneyToMinorUnits` | `(input, currency) => number` | Parses string or major-unit text into safe integer minor units. |
+| `parseMoneyToMinorUnits` | `(input, currency) => number` | Reads major-unit text into safe integer minor units. Throws a `TypeError` for text that is not exactly one amount, such as `125,5`. |
+| `UNREADABLE_ENTRY` | `string` | The word that the form holds in place of a date or an amount that nobody can read. The server refuses it. |
 | `IRR` | `MoneyCurrencyDefinition` | Iranian Rial currency definition. |
 | `IRT` | `MoneyCurrencyDefinition` | Iranian Toman currency definition. |
 | `resolveCurrency` | `(currency: MoneyCurrency) => MoneyCurrencyDefinition` | Resolves string or object currency to canonical definition. |
@@ -973,4 +1067,4 @@ Public type exported by @nexload-sdk/payload-fields.
 | **`@nexload-sdk/payload-schema`** | `^4.0.0` | Optional, for `./schema` |
 | **`zod`** | `>=4.6.0 <5.0.0` | Optional, for `./schema` |
 | **Module Format** | ESM only | Server and Admin Import Map safe |
-| **Side Effects** | `false` | Fully tree-shakeable |
+| **Side Effects** | `["*.css"]` | Tree-shakeable; only the calendar style of the Admin has side effects |

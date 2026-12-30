@@ -11,7 +11,7 @@ Compose Payload configuration with Nexload defaults.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-preset) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-preset)
 
-`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, after-commit callbacks, field hooks, and collection audit logging. It is ESM only and runs in Node.js Payload configuration.
+`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, after-commit callbacks, field hooks, and audit logging of collections and globals. It is ESM only and runs in Node.js Payload configuration.
 
 ## Installation
 

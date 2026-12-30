@@ -11,7 +11,11 @@ Use private or authenticated endpoints for process metrics and container resourc
 
 ## Check deployment platform
 
-Use container limits only where the platform supplies the required cgroup data.
+Set a memory limit on the container. Without one there is no ratio to judge, and `memoryCheck()` is always `ok`.
+
+## Track signals on request
+
+Set `shutdownSignals` only when `shutdownCheck()` needs them. The app keeps its own listener for the drain and the exit.
 
 ## Keep network probes in readiness
 

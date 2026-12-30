@@ -20,7 +20,26 @@ const check = payloadHealthCheck(payload, {
 });
 ```
 
-The check requests zero population depth (`depth: 0`) and limits results to 1 document, ensuring minimal memory and database CPU utilization.
+The check asks for one document with `depth: 0` and `pagination: false`, so the database makes no count and the metric `totalDocs` is `null`. With `expectedMinDocuments` the query counts the matching documents; use it only for a small collection.
+
+***
+
+## Several Checks in One Manager
+
+Names are unique, and the default name is `payload`. Give a second check its own, and make it optional when the app works without it:
+
+```ts
+import { payloadHealthCheck } from "@nexload-sdk/healthcheck-payload";
+
+const checks = [
+  payloadHealthCheck(payload, { collection: "users" }),
+  payloadHealthCheck(payload, {
+    name: "payload.settings",
+    collection: "settings",
+    critical: false,
+  }),
+];
+```
 
 ***
 
@@ -28,7 +47,7 @@ The check requests zero population depth (`depth: 0`) and limits results to 1 do
 
 ### 1. `PAYLOAD_QUERY_FAILED`
 
-Indicates that the underlying database connection timed out or rejected the query. Check database pool exhaustion, connection string validity, or network partitions.
+The query failed, or found fewer documents than `expectedMinDocuments`. Check database pool exhaustion, connection string validity, or network partitions. A query that is too slow gives `CHECK_TIMEOUT` and goes on in the database, because `payload.find()` takes no signal. Set `connectionTimeoutMillis` and `statement_timeout` in the pool options of your database adapter.
 
 ### 2. Readiness Probe Is Slow (>1 second)
 

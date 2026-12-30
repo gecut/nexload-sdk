@@ -64,43 +64,43 @@ containerMetricsCollector(options?: ContainerResourceOptions & { scopes?: readon
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L174)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L153)
 
 ### `containerResourceCheck`
 
 ```ts
-containerResourceCheck(options?: { scopes?: readonly HealthScope[]; memory?: { usageRatio?: { degraded: number; unhealthy: number; }; }; root?: string; critical?: boolean | Partial<Record<HealthScope, boolean>>; }) => HealthCheckDefinition<"container.resources">
+containerResourceCheck(options?: ContainerResourceOptions & { scopes?: readonly HealthScope[]; memory?: { usageRatio?: { degraded: number; unhealthy: number; }; }; critical?: boolean | Partial<Record<HealthScope, boolean>>; }) => HealthCheckDefinition<"container.resources">
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L107)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L86)
 
 ### `dnsCheck`
 
 ```ts
-dnsCheck(name: string, options: { hostname: string; recordType?: "A" | "AAAA" | "CNAME" | "TXT" | "MX"; scopes?: readonly HealthScope[]; timeoutMs?: number; }) => HealthCheckDefinition<string>
+dnsCheck(name: string, options: { hostname: string; recordType?: "A" | "AAAA" | "CNAME" | "TXT" | "MX"; scopes?: readonly HealthScope[]; critical?: boolean | Partial<Record<HealthScope, boolean>>; timeoutMs?: number; }) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L256)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/network.ts#L80)
 
 ### `nodeRuntimeAdapter`
 
 ```ts
-nodeRuntimeAdapter() => RuntimeAdapter
+nodeRuntimeAdapter(options?: ContainerResourceOptions) => RuntimeAdapter
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L59)
 
 ### `parseCpuList`
 
@@ -112,7 +112,7 @@ parseCpuList(value: string | null) => number | null
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L84)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L122)
 
 ### `processMetricsCollector`
 
@@ -124,7 +124,7 @@ processMetricsCollector(options?: { scopes?: readonly HealthScope[]; }) => Metri
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L149)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L128)
 
 ### `readContainerResourceSnapshot`
 
@@ -136,19 +136,19 @@ readContainerResourceSnapshot(options?: ContainerResourceOptions) => Promise<Con
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L313)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L418)
 
 ### `tcpCheck`
 
 ```ts
-tcpCheck(name: string, options: { host: string; port: number; scopes?: readonly HealthScope[]; timeoutMs?: number; }) => HealthCheckDefinition<string>
+tcpCheck(name: string, options: { host: string; port: number; scopes?: readonly HealthScope[]; critical?: boolean | Partial<Record<HealthScope, boolean>>; timeoutMs?: number; }) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L198)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/network.ts#L13)
 
 ## Interfaces
 
@@ -172,18 +172,26 @@ interface ContainerCpuSnapshot {
 
 Public interface exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L23)
 
 ### `ContainerMemorySnapshot`
 
 ```ts
 interface ContainerMemorySnapshot {
+  /** Usage of the group that the files describe, with its page cache. */
   currentBytes: number | null
+  /**
+   * Usage without the page cache that the kernel can free at once. With `source: "process"`
+   * it is the resident memory (RSS) of this process, not the usage of the group.
+   */
+  workingSetBytes: number | null
+  /** `null` without a limit, and for a limit above the memory of the host: that one never takes effect. */
   limitBytes: number | null
   highBytes: number | null
   swapCurrentBytes: number | null
   swapLimitBytes: number | null
   isLimited: boolean
+  /** `workingSetBytes / limitBytes`. `null` without a limit. */
   usageRatio: number | null
   source: string
 }
@@ -201,6 +209,11 @@ Public interface exported by @nexload-sdk/healthcheck-node.
 interface ContainerResourceOptions {
   root?: string
   platform?: string
+  /**
+   * Takes the limit of `process.constrainedMemory()` when the files give none, for example
+   * in a nested cgroup. Default: `true` only without `root`.
+   */
+  processLimit?: boolean
 }
 ```
 
@@ -208,7 +221,7 @@ interface ContainerResourceOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L39)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L47)
 
 ### `ContainerResourceSnapshot`
 
@@ -230,7 +243,7 @@ interface ContainerResourceSnapshot {
 
 Public interface exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L27)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L35)
 
 ***
 
@@ -266,6 +279,44 @@ const check = containerResourceCheck({
 });
 ```
 
+The ratio is the working set divided by the limit. The working set is the usage without the page cache that the kernel can free at once, so a container that reads many files does not look full.
+
+| State | `memoryCheck()` | `usageRatio` |
+|---|---|---|
+| A limit | by the ratios | a number |
+| No limit, or one above the memory of the host | `ok` | `null` |
+| A limit that the process may not read | `degraded`, `METRIC_UNAVAILABLE` | `null` |
+
+Use `runtime: nodeRuntimeAdapter()` for `memoryCheck()` in a container. `runtime: "auto"` sees only the memory of its own process.
+
+***
+
+## Shutdown Signals
+
+```ts
+import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
+import { nodeRuntimeAdapter } from "@nexload-sdk/healthcheck-node";
+
+export const health = createHealthManager({
+  service: { name: "api" },
+  runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM"],
+  checks: [shutdownCheck()],
+});
+
+// Your own listener owns the exit. Without one the signal ends the process at once, also a second one.
+process.on("SIGTERM", () => {
+  // Readiness answers 503 now. Close after the load balancer has seen it.
+  setTimeout(() => process.exit(0), 10_000);
+});
+```
+
+* A process with workers, callbacks or a database closes them in one order: see [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
+* The first arrival of a signal ends its tracking. `setShutdownState(false)` does not start it again.
+* When you call `nodeRuntimeAdapter().onShutdown()` yourself, keep the function that it returns: the callback is dropped when nothing holds it.
+* Do not use `prependOnceListener` for the signal after the manager exists. That listener is gone when the manager looks for others, and the process ends at once.
+* Node.js as process 1 of a container ignores a signal that has no listener. Use an init such as `docker run --init`, or your own listener.
+
 ***
 
 ## TCP & DNS Dependency Probes
@@ -288,6 +339,7 @@ const stripeDns = dnsCheck("dns.stripe", {
   hostname: "api.stripe.com",
   timeoutMs: 1500,
   scopes: ["readiness"],
+  critical: false, // optional: its failure degrades the report
 });
 ```
 
@@ -297,11 +349,11 @@ const stripeDns = dnsCheck("dns.stripe", {
 
 ### 1. `cgroup` Resource Check Reports "Degraded" on Non-Linux Hosts
 
-On macOS or Windows development machines, Linux cgroup controllers do not exist. `@nexload-sdk/healthcheck-node` safely falls back to host OS metrics and reports a low-confidence degraded flag in dev environments. In production Linux containers, full cgroup v1/v2 metrics are parsed automatically.
+On macOS or Windows development machines, Linux cgroup controllers do not exist. `containerResourceCheck` then has no limits to report and is `degraded` with low confidence. `memoryCheck()` is `ok`, because there is no limit.
 
 ### 2. TCP Probe Leaks Sockets
 
-`tcpCheck` immediately destroys the created socket once the TCP handshake completes or times out. Ensure external firewalls allow transient health check connection attempts.
+`tcpCheck` destroys its socket when the connection opens, fails or reaches the time limit, and `dnsCheck` cancels its query. `tcpCheck` with a host name uses the lookup of the system, which cannot be cancelled: a silent DNS server can hold the process until that lookup ends.
 
 ---
 
@@ -337,20 +389,23 @@ import {
 export const health = createHealthManager({
   service: { name: "node-service" },
   runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
   checks: [shutdownCheck(), memoryCheck(), containerResourceCheck()],
   collectors: [processMetricsCollector()],
 });
 
 const report = await health.run("readiness");
-console.log(report.status, report.runtime.name); // "ok", "node"
+report.status; // "ok"
+report.runtime.name; // "node"
 ```
 
 ***
 
 ## What You Get
 
-* **Node.js Runtime Adapter**: Exposes V8 heap memory stats, event loop delays, process uptime, and active handle counts.
-* **Linux Container & Cgroup Detection**: Autodetects Linux cgroup v1 and cgroup v2 memory limits and CPU quotas inside Docker, Kubernetes, or Dokploy containers.
+* **Node.js Runtime Adapter**: Exposes process and heap memory, CPU time, process uptime, and the memory limit of the container.
+* **Shutdown Signals**: Marks the manager as shutting down when a signal of `shutdownSignals` arrives, and leaves the exit to your app.
+* **Linux Container & Cgroup Detection**: Autodetects Linux cgroup v1 and cgroup v2 memory limits and CPU quotas inside Docker, Kubernetes, or Dokploy containers. The usage leaves out the page cache that the kernel can free.
 * **Network Dependency Probes**: Built-in non-blocking `tcpCheck()` and `dnsCheck()` to verify database reachability and DNS resolution.
 * **Process & Container Collectors**: Observational collectors that append telemetry without failing deployment health probes.
 
@@ -402,7 +457,11 @@ Use private or authenticated endpoints for process metrics and container resourc
 
 ## Check deployment platform
 
-Use container limits only where the platform supplies the required cgroup data.
+Set a memory limit on the container. Without one there is no ratio to judge, and `memoryCheck()` is always `ok`.
+
+## Track signals on request
+
+Set `shutdownSignals` only when `shutdownCheck()` needs them. The app keeps its own listener for the drain and the exit.
 
 ## Keep network probes in readiness
 

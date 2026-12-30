@@ -91,9 +91,9 @@ discriminator's schema and seals it in the browser; the Local API may pass an ob
 validated and sealed here. The hooks live on the fields, so spreading `fields` into a collection is
 the whole wiring: only the input field's `beforeChange` writes the sealed and flag fields, and the
 sealed field's `afterRead` hides its value on every Payload read. Read the token server-side
-through the database adapter (`req.payload.db`).
+through the database adapter (`req.payload.db`). `versions.drafts` is not supported: a write then fails.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L256)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L296)
 
 ## Classes
 
@@ -124,6 +124,23 @@ Public constant exported by @nexload-sdk/seal.
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/errors.ts#L1)
 
 ## Types
+
+### `CredentialsChange`
+
+```ts
+type CredentialsChange = {
+  data: Record<string, unknown> | undefined;
+  operation: string;
+  /** The stored document. Ignored on `create`, where a duplicate passes its source: a copy never holds credentials. */
+  originalDoc?: Record<string, unknown> | undefined;
+};
+```
+
+**Exported from:** `@nexload-sdk/seal/payload`
+
+A write, as a collection's `beforeChange` hook sees it before the field hooks run.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L55)
 
 ### `CredentialsInputRejection`
 
@@ -238,8 +255,13 @@ Public type exported by @nexload-sdk/seal.
 
 ```ts
 type SealedCredentialsField = {
-  /** Spread into the collection's top-level `fields`. */
+  /** Spread into the collection's top-level `fields`. With `versions.drafts` every write is refused. */
   fields: Field[];
+  /**
+   * Whether the document has credentials once this write is stored. Call it from the collection's
+   * `beforeChange` hook. It does not check the input itself: the field refuses the write when that is not valid.
+   */
+  willHoldCredentials(change: CredentialsChange): boolean;
 };
 ```
 
@@ -247,7 +269,7 @@ type SealedCredentialsField = {
 
 Public type exported by @nexload-sdk/seal.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L52)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L62)
 
 ### `SealedCredentialsFieldOptions`
 
@@ -364,4 +386,4 @@ Public type exported by @nexload-sdk/seal.
 | `SEAL_KEY_UNKNOWN` | No configured key has the token's `kid`. |
 | `SEAL_PURPOSE_MISMATCH` | The token was sealed for another purpose. |
 
-Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points.
+Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points. `instanceof` a subclass of your own holds only for errors of that subclass.

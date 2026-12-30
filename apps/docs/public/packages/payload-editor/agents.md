@@ -14,7 +14,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-editor/core/SKILL.md)
 
 ```text
-Use when integrating, changing, or reviewing the @nexload-sdk/payload-editor public interface, semantic feature definitions, merge and error contracts, Payload version compatibility, ESM packaging, or package-wide validation. Use the preset or extensions sibling when that is the primary task.
+Use when integrating, changing, or reviewing the @nexload-sdk/payload-editor public interface, semantic feature definitions, translations and Lexical configuration, merge and error contracts, Payload version compatibility, ESM packaging, or package-wide validation. Use the preset or extensions sibling when that is the primary task.
 ```
 
 ```bash

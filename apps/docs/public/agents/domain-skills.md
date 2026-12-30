@@ -25,9 +25,9 @@ Designed to accompany `@nexload-sdk/healthcheck` across containerized and cloud 
 ### Core & Runtime Probes
 
 * **`healthcheck-core`** (`--skill healthcheck-core`)
-  * **Mission**: Defines health managers, collectors, checks, timeouts, status aggregation (`ok`, `degraded`, `unhealthy`), and report serialization.
-  * **Trigger**: Initializing health check architectures; defining system check scopes; orchestrating health managers.
-  * **Boundary**: Writing framework HTTP route handlers; parsing Linux cgroup files.
+  * **Mission**: Defines health managers, collectors, checks, timeouts, status aggregation (`ok`, `degraded`, `unhealthy`), report serialization, and the framework-neutral routes of `@nexload-sdk/healthcheck/http`.
+  * **Trigger**: Initializing health check architectures; defining system check scopes; orchestrating health managers; health routes on another server that speaks `Request` and `Response`.
+  * **Boundary**: Next.js and Bun route files; parsing Linux cgroup files.
 
 * **`healthcheck-container-resources`** (`--skill healthcheck-container-resources`)
   * **Mission**: Guides Node.js container resource detection, cgroup memory and CPU limits, readiness thresholds, and collector selection.
@@ -35,14 +35,14 @@ Designed to accompany `@nexload-sdk/healthcheck` across containerized and cloud 
   * **Boundary**: Bun runtime environments; frontend React components.
 
 * **`healthcheck-nextjs-routes`** (`--skill healthcheck-nextjs-routes`)
-  * **Mission**: Implements no-store, zero-cache route handlers (`/api/health`, `/api/ready`) in Next.js App Router with proxy protection.
+  * **Mission**: Implements `no-store` route handlers (`/api/health`, `/api/ready`) in Next.js App Router that run at request time without segment config, with proxy protection.
   * **Trigger**: Next.js health endpoints; Kubernetes/Dokploy liveness and readiness probes; proxy authorization.
   * **Boundary**: Express/Fastify apps; creating custom database checks from scratch.
 
 * **`healthcheck-bun`** (`--skill healthcheck-bun`)
-  * **Mission**: Wires the manager into a `Bun.serve` service with `bunRuntimeAdapter`, `bunRuntimeInfoCheck`, and `bunServerMetricsCheck`.
-  * **Trigger**: Bun HTTP services; Bun health routes in a `fetch` handler; Bun diagnostics.
-  * **Boundary**: Container memory limits (the Bun adapter does not read cgroups); Next.js routes.
+  * **Mission**: Wires the manager and its routes into `Bun.serve({ routes })` with `bunRuntimeAdapter`, `createHealthRoute`, `bunRuntimeInfoCheck`, and `bunServerMetricsCheck`, including shutdown and the memory limit that Bun reports.
+  * **Trigger**: Bun HTTP services; Bun health and metrics routes; readiness during a Bun shutdown; Bun diagnostics.
+  * **Boundary**: CPU limits and the usage of a whole container (the Bun adapter reads no cgroup files); Next.js routes.
 
 ```bash
 npx skills add gecut/nexload-sdk --skill healthcheck-nextjs-routes
@@ -56,7 +56,7 @@ npx skills add gecut/nexload-sdk --skill healthcheck-nextjs-routes
 
 * **`healthcheck-diagnostics-security`** (`--skill healthcheck-diagnostics-security`)
   * **Mission**: Protects diagnostic endpoints from unauthorized access, masks internal IP addresses and connection strings, and configures authorization tokens.
-  * **Trigger**: Hardening public or internal health endpoints; implementing Bearer token or secret query authorization.
+  * **Trigger**: Hardening public or internal health endpoints; implementing Bearer token, basic or IP address protection.
 
 * **`healthcheck-monitoring-exporters`** (`--skill healthcheck-monitoring-exporters`)
   * **Mission**: Serializes health reports into Prometheus text, OpenMetrics, and OpenTelemetry attributes without bloated external SDKs.
@@ -98,9 +98,9 @@ npx skills add gecut/nexload-sdk --skill payload-fields-core
 * **`payload-editor-core`** (`--skill payload-editor-core`)
   * Configures deterministic Payload Lexical rich-text editors from explicit presets and clean feature sets.
 * **`payload-editor-presets`** (`--skill payload-editor-presets`)
-  * Standardizes editor configurations into predictable presets (`minimal`, `standard`, `article`, `full`).
+  * Standardizes editor configurations into predictable presets (`compact`, `standard`, `structured-content`, `article`, `product-description`).
 * **`payload-editor-extensions`** (`--skill payload-editor-extensions`)
-  * Authors native Lexical features, custom nodes, decorator blocks, and HTML serializers.
+  * Adds native Lexical features and Blocks through `extendFeatures` without duplicate keys.
 
 ### Schemas & Custom Operations
 

@@ -36,7 +36,7 @@ Production choices for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/optimization/
 ## Interpret missing memory limits
 
-The Bun adapter reads process memory when available and returns null for container limits. The memory check reports degraded with this adapter.
+The Bun adapter compares the memory of its process with the limit that Bun reports. Without a limit the ratios are `null` and the memory check is `ok`. A limit that equals the memory of the host also counts as no limit.
 
 ## Restrict diagnostic routes
 
@@ -48,7 +48,7 @@ Protect endpoints that expose Bun runtime and server metrics.
 
 ## Use the Bun runtime
 
-This adapter is designed for Bun. It does not read Linux cgroups, so missing memory limits are not container limits.
+This adapter is designed for Bun. It reads no Linux cgroup files, so it knows no CPU limit and no usage of other processes in the container.
 
 ## Sources
 
@@ -65,7 +65,7 @@ Production choices for @nexload-sdk/healthcheck.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/optimization/
 ## Reserve liveness for the process
 
-Keep database, cache and remote HTTP checks in readiness when dependency outages should stop traffic without restarting the process.
+Keep database, cache and remote HTTP checks in readiness when dependency outages should stop traffic without restarting the process. The same holds for `shutdownCheck()`, which runs in readiness by default.
 
 ## Protect diagnostics
 
@@ -73,7 +73,11 @@ Expose a minimal public probe. Restrict detailed reports and metrics to authoriz
 
 ## Bound probe execution
 
-The manager defaults to a 1,000 ms timeout per check and eight concurrent checks. Tune these limits for the dependencies being probed.
+The manager defaults to a 1,000 ms timeout per check and eight concurrent checks. Tune these limits for the dependencies being probed. Set `budgetMs` on a route below the time limit of the probe that calls it, so a slow optional check does not fail the probe.
+
+## Bound the query, not only the check
+
+Overlapping runs share one call per check, and a time limit ends the check. The query behind it can go on. Set `statement_timeout` and `connectionTimeoutMillis` on the database pool.
 
 ## Profiles do not filter output
 
@@ -102,11 +106,15 @@ Select bearer token or basic authentication per route. Both use the Authorizatio
 
 ## Keep responses uncached
 
-Responses use `cache-control: no-store, max-age=0`. Health route `includeDetails` defaults to `false`; enable details only for protected routes.
+Responses use `cache-control: no-store, max-age=0`, and the `headers` option cannot replace it. Health route `includeDetails` defaults to `false`; enable details only for protected routes.
 
-## Match the runtime to the manager
+## Export no segment config
 
-The route adapter supports Next.js Node.js and Edge runtimes. Use `runtime = "nodejs"` when the manager uses the Node adapter.
+The routes run at request time on their own. With `cacheComponents` Next.js refuses `dynamic`, `revalidate`, `fetchCache`, `runtime` and `dynamicParams` in a route file. A manager with the Node adapter needs the Node.js runtime, which is the default.
+
+## Answer before the probe gives up
+
+Set `budgetMs` below the time limit of the probe. Slow optional checks are then reported as timed out and the route still answers.
 
 ## Sources
 
@@ -127,7 +135,11 @@ Use private or authenticated endpoints for process metrics and container resourc
 
 ## Check deployment platform
 
-Use container limits only where the platform supplies the required cgroup data.
+Set a memory limit on the container. Without one there is no ratio to judge, and `memoryCheck()` is always `ok`.
+
+## Track signals on request
+
+Set `shutdownSignals` only when `shutdownCheck()` needs them. The app keeps its own listener for the drain and the exit.
 
 ## Keep network probes in readiness
 
@@ -185,11 +197,11 @@ Choose a small collection, use depth zero and supply a narrow where clause for f
 
 ## Interpret probe failures
 
-The Payload query check is critical for readiness and noncritical for diagnostics. A failed query reports PAYLOAD\_QUERY\_FAILED.
+The Payload query check is critical for readiness and noncritical for diagnostics, unless you set `critical`. A failed query reports PAYLOAD\_QUERY\_FAILED.
 
 ## Keep the default query small
 
-The check defaults to `limit: 1`, `depth: 0`, and readiness. Frequent heavy queries can overload the database.
+The check defaults to `limit: 1`, `depth: 0`, and readiness. It makes no count without `expectedMinDocuments`. Frequent heavy queries can overload the database.
 
 ## Decide whether an empty collection is unhealthy
 
@@ -210,7 +222,7 @@ Production choices for @nexload-sdk/healthcheck-prometheus.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 
-Use low-cardinality labels from the exporter allowlist. Unsupported labels are dropped.
+Use low-cardinality labels from the exporter allowlist, or name your own in `allowedLabels`. Every other label is dropped.
 
 ## Export collector metrics
 
@@ -222,7 +234,7 @@ Use `toPrometheusText` for Prometheus text or `toOpenMetricsText` for OpenMetric
 
 ## Review dropped labels
 
-The allowlist also applies to `defaultLabels` and collector labels. Unsupported labels are silently dropped.
+The allowlist also applies to `defaultLabels` and collector labels. When a dropped label makes two samples equal, only the first one is written. Set an alert on `health_export_dropped_samples`, which counts the others.
 
 ## Sources
 
@@ -237,25 +249,69 @@ Production choices for @nexload-sdk/logger.
 **Topic:** optimization
 **Package:** `@nexload-sdk/logger` v5.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/optimization/
+## Cost of a line
+
+Microseconds for one call, the best of six runs, in production mode with a destination that drops the line. The machine was a shared cloud server at 2.3 GHz, so compare the columns and not the absolute values. "v5.1.0" is the version before this major.
+
+| Call | Node.js 22.24, v5.1.0 | Node.js 22.24, now | Bun 1.4, v5.1.0 | Bun 1.4, now |
+|---|---:|---:|---:|---:|
+| Message only | 1.8 | 1.1 | 1.2 | 0.6 |
+| 9 flat fields | 11.3 | 2.5 | 12.4 | 1.8 |
+| 9 flat fields in `withLogContext` | 12.1 | 2.7 | 13.5 | 2.2 |
+| Sensitive keys at two levels | 5.5 | 2.1 | 5.5 | 1.5 |
+| A class instance with `toJSON` | 5.9 | 3.3 | 5.7 | 2.5 |
+| `err` with a cause | 6.5 | 3.0 | 5.7 | 1.4 |
+| Disabled level | 0.02 | 0.01 | 0.01 | 0.01 |
+| New child, then a disabled level | 1.3 | 0.2 | 1.5 | 0.3 |
+| New child, then `info` | 14.0 | 3.9 | 14.3 | 4.1 |
+| 9 flat fields, own paths with a wildcard | 12.6 | 4.3 | 12.5 | 4.0 |
+| A raw Node.js request under `req` | 86 | 78 | 55 | 49 |
+| An instance, own path through its getter | 6.3 | 10.1 | 6.3 | 10.0 |
+
+To measure on your hardware, run this in a clone of the repository:
+
+```bash
+pnpm exec turbo run build --filter=@nexload-sdk/logger
+node packages/logger/bench/log-line.mjs
+bun packages/logger/bench/log-line.mjs
+```
+
+What follows from the numbers:
+
+* **Leave log calls for a disabled level in the code.** They read no field. Use `isLevelEnabled` only if building the fields is expensive.
+* **Log chosen fields of a request.** The whole request costs about 30 times a line with nine fields, and it also shows its raw headers.
+* **Keep the paths of your own few and named**, see below.
+
 ## Extend redaction for deeper objects
 
-Default redaction covers keys at the top level and one level below it. Add explicit paths for sensitive fields deeper in the object.
+The defaults cover keys at the top level and one level below it. The package censors them itself, without a copy of each value. Add a path for a sensitive field deeper in the object. Pino censors these paths:
+
+* A path with a name, such as `customer.address.zip` or `users[*].phone`, adds almost nothing to a line without this field.
+* A path into a list, such as `users[*].phone`, costs under a microsecond for each plain object, and about two microseconds for each instance with `toJSON`. Log the count or the IDs of a long list.
+* A path that starts with a wildcard, such as `*.iban`, makes pino copy every value of every line.
+* In the browser and Edge build, a path that goes into a `Map`, `FormData`, `Headers` or `Set` copies its entries, up to 1000, for each line. A default key in one of the first three does the same. Without them the logger does not read the entries.
+* A path that goes through a getter of a class instance costs several microseconds more for each line with this instance. Log plain fields there.
+* Do not pass `DEFAULT_REDACT_PATHS` with `replaceDefaults: true`. Pino then censors the defaults with its slow wildcard paths.
 
 ## Configure once
 
-Call `configureLogger()` at startup. A subsequent call without `force: true` keeps the existing configuration.
+Call `configureLogger()` at startup, not inside a request or a render: the logger keeps the async context of that call to read the clock. A subsequent call without `force: true` keeps the existing configuration.
 
 ## Respect browser and Edge behavior
 
-Browser and Edge builds use Pino browser output. `withLogContext` is pass-through, and `pretty` and `destination` do not configure a server stream.
+Browser and Edge builds use Pino browser output. A production browser bundle starts at `info` and writes no stacks, if the bundler replaces `process.env.NODE_ENV`. `withLogContext` is pass-through, and `pretty` and `destination` do not configure a server stream.
 
 ## Rebuild Payload configuration after replacement
 
 A forced logger reconfiguration requires rebuilding Payload configuration created with `getPayloadLoggerConfig()` to pick up the change.
 
+## Read the active service
+
+`getLoggerService()` copies nothing, so it is cheap enough for every line. `getPayloadLoggerConfig()` copies the whole configuration. Use it only to configure Payload.
+
 ## Sources
 
-[Package guidance](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/README.md) · [Implementation](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/index.ts). · [Matching skill](https://github.com/gecut/nexload-sdk/blob/main/skills/logger/SKILL.md).
+[Package guidance](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/README.md) · [Implementation](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/index.ts) · [Benchmark](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/bench/log-line.mjs) · [Matching skill](https://github.com/gecut/nexload-sdk/blob/main/skills/logger/SKILL.md).
 
 ---
 
@@ -278,6 +334,10 @@ Relational preset features default to a maximum depth of one. Account for this w
 
 Use matching versions of `payload` and all `@payloadcms/*` packages. The supported Payload and Lexical peer range is `>=3.95.0 <4.0.0`.
 
+## Create every editor in one place
+
+All editors of a config share their `translations`. One function of your own that calls `createEditor` keeps the value the same in each of them.
+
 ## Configure on the server
 
 The package is ESM-only and intended for Node.js Payload configuration. Add a native Payload Block via `extendFeatures` when block-level code highlighting is needed.
@@ -297,7 +357,7 @@ Production choices for @nexload-sdk/payload-fields.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/optimization/
 ## Normalize strings before field hooks
 
-Install payloadFieldsPlugin() when REST or Local API callers send money values as strings. It normalizes Persian digits and separators before Payload parses number fields.
+Install `payloadFieldsPlugin()` when REST or Local API callers send money values as strings. It reads Persian digits and separators before Payload parses number fields, and refuses text that is not exactly one amount. Send `blockType` with each row of a `blocks` field, so that the plugin knows the fields of the row.
 
 ## Send integers from numeric clients
 
@@ -307,9 +367,17 @@ Pass minor-unit integers when the client already owns numeric conversion.
 
 Automatic collision suffixes apply only to top-level slugs. For slugs inside arrays, groups, or named tabs, use `unique: false` to avoid relying on suffixing.
 
+## Retry a create that lost its slug
+
+An update that keeps its slug runs no query, and a create runs one. An import that creates documents with equal titles at the same moment can still get a `ValidationError` at the slug. Create such rows one after the other, or run a refused one again.
+
+## Leave out the B-tree index of a long search key
+
+A B-tree index does not speed up `like`, and on PostgreSQL it refuses a key over some 1,300 Persian characters. Set `index: false` on `searchKeyField` and add a `pg_trgm` index in a migration. See [Index on PostgreSQL](../guides/#index-on-postgresql).
+
 ## Order field plugins deliberately
 
-The plugin sees collections and globals present when it runs. Place plugins adding money fields before it, respecting its order of 900.
+The plugin sees collections and globals present when it runs. Place plugins that add money fields or dates before it, respecting its order of 900.
 
 ## Sources
 
@@ -328,9 +396,21 @@ Production choices for @nexload-sdk/payload-hooks.
 
 Declare an auth collection in the config to include it in auditing. Payload creates its implicit users collection after plugins run.
 
-## Interpret write events in context
+## Send network requests in the background
 
-Write events from afterChange and afterDelete run before the database transaction commits.
+The save waits for each callback. Give a callback that sends a network request `{ background: true }`, and merge the work of many documents into one callback with `transactionValue`. See [merge the work of many documents](../guides/#merge-the-work-of-many-documents).
+
+## Know the cost of the check
+
+On Postgres, a transaction that writes a document or has callbacks costs one more round trip: a `select 1` before the `COMMIT`. Postgres answers the `COMMIT` of an aborted transaction without an error, so only this check shows that nothing was saved. SQLite and other adapters send nothing.
+
+## Install the after-commit plugin with the audit plugin
+
+With `afterCommitPlugin()`, write events are logged after the commit, and a write that rolls back gives none. Without it they are logged before the commit and can describe a change that was not saved.
+
+## Leave out autosaves
+
+A collection with autosave writes many entries while someone types. Set `skipDrafts: true` to leave them out, and read its [limits](../guides/#drafts-and-autosaves) first.
 
 ## Avoid read auditing by default
 
@@ -357,13 +437,29 @@ Production choices for @nexload-sdk/payload-operations.
 
 Use a codec or overwrite for output and declared error data that need conversion. A one-way transform cannot be encoded by the server.
 
+## Keep schemas synchronous
+
+On Node.js, a synchronous run of an object schema takes about a quarter to a half of the time of a run with `async: true`. Set `async: true` only on the operation whose refinement, transform or codec returns a promise, and do slow checks in the handler.
+
 ## Preserve access control
 
-Pass overrideAccess: false and req when a handler calls a Payload Local API on behalf of the caller.
+Pass overrideAccess: false and req when a handler calls a Payload Local API on behalf of the caller. An access function must not read the body of `req`; check the input in the handler.
 
 ## Bound request bodies
 
-Requests over 1 MiB return `413 PAYLOAD_TOO_LARGE` by default. Set `maxBodyBytes` when the operation needs a larger body.
+Requests over 1 MiB return `413 PAYLOAD_TOO_LARGE` by default. Give the one operation that needs a larger body its own limit in `maxBodyBytes.overrides`, and keep the default for the rest.
+
+## Choose the timeout per operation
+
+One long timeout for all calls hides a slow server. Pass a function to `timeoutPlugin` and give only the slow operation more time.
+
+## Never cache an outage
+
+In a `"use cache"` function, return `toResult(call)`. It stores a declared error as data and throws a timeout or a 5xx, so the next request asks again.
+
+## Observe on the server
+
+Use `onSettled` of `createPayloadEndpoints` for durations and outcomes. It also sees refused calls, which a wrapper around the handlers misses.
 
 ## Separate server and universal imports
 
@@ -392,7 +488,7 @@ Disable a preset option when the project registers the corresponding plugin itse
 
 ## Keep read auditing deliberate
 
-Audit read logging is off by default. The preset changes top-level configuration and does not mutate collection field definitions.
+Audit read logging is off by default. Set `audit: { skipDrafts: true }` when autosaves fill the log. The preset changes top-level configuration and does not mutate collection field definitions.
 
 ## Run in Payload configuration
 
@@ -413,19 +509,27 @@ Production choices for @nexload-sdk/payload-revalidate.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/optimization/
 ## Keep hooks non-blocking
 
-Hooks enqueue targets per transaction and return immediately. Never call `flush()` or `send()` inside a collection or global hook; `flush()` deadlocks until the 5000 ms wait cap expires, and `send()` posts before transaction commit and throws on failure.
+Hooks add targets to the batch of the transaction and never wait for a request. Install `afterCommitPlugin()`, so a long transaction keeps its batch and a rollback sends nothing. Never call `flush()` or `send()` in a hook: without the plugin `flush()` holds up the save for 5 s, and `send()` posts before the commit and throws on failure. For a raw SQL write use `enqueue(req, { tags })`.
 
-## Batch bulk updates with skipRevalidate
+## Expire only what must not be shown once more
 
-For bulk updates or deletes, pass `context: { skipRevalidate: true }` to suppress per-document hooks and the 5000 ms transaction wait cap, then call `await revalidator.send({ tags, paths })` once after the owning transaction commits.
+A tag in `expire` makes the next visitor wait, and once it has expired it does so at each later change. The tags of a removed or renamed document expire without a rule. Add a price or a stock tag to `Rules.expire`, and leave large lists on the default. Give shared tags no bare ID or slug of another thing: `tenant:1:catalog` expires when document `1` is deleted or renamed.
+
+## Set partialPrefetching for prebuilt pages
+
+A page from `generateStaticParams` that reads `params` inside `<Suspense>` can keep its build content after an expiry when `partialPrefetching` is unset. Set `partialPrefetching: true` in `next.config`, or see the other way out in [Prebuilt pages](../guides/#prebuilt-pages).
+
+## Batch bulk updates
+
+With `afterCommitPlugin()` one transaction gives one batch. When one shared tag can stand for thousands of documents, pass `context: { skipRevalidate: true }` and call `await revalidator.send({ tags })` once after the commit.
 
 ## Scope tags across locales
 
-Because a save in one locale can stale other locales via non-localized fields, emit tags across `ctx.locales` using a non-localized identifier such as `doc.id`, and share a single `as const` `CACHE_TAGS` map between Payload and Next.js.
+Because a save in one locale can stale other locales via non-localized fields, emit tags across `ctx.locales` using a non-localized identifier such as `doc.id` (a rename in any locale expires such a tag, so the page of the old slug goes), and share a single `as const` `CACHE_TAGS` map between Payload and Next.js.
 
-## Avoid maxPerDoc: 1 on versioned collections
+## Keep enough versions
 
-Recovering the prior published snapshot when `previousDoc` is a draft requires at least two retained versions. Keep `versions.maxPerDoc` above `1` on collections and globals that use drafts.
+After draft saves the hook reads the last published version to find the old tags. Set `versions.maxPerDoc` well above the number of drafts that you save between two publishes. The warning `revalidate.version.pruned` shows that it was too small.
 
 ## Sources
 
@@ -452,9 +556,17 @@ Reserve id, blockName and blockType in block definitions. Reusing those names th
 
 Use the universal root entry for shared schemas. Import the `./payload` compiler only in Node.js Payload configuration.
 
+## Import Zod as a namespace
+
+Use `import * as z from "zod"` in every file that the browser loads. One `import { z } from "zod"` keeps all of Zod in the bundle, with the messages of every language: about 98 KB with gzip in place of 34 KB.
+
 ## Choose codec-safe transformations
 
-Custom schema transforms are not codec-safe for `z.encode`. Use `.refine()` or `.overwrite()` when schemas serve as operation outputs.
+Custom schema transforms are not codec-safe for `z.encode`. Use `.refine()` or `.overwrite()` when schemas serve as operation outputs. A transform must also be idempotent, because Payload sends the stored value through it with every update.
+
+## Migrate the data before a tighter rule
+
+A stored value that breaks a new rule refuses every later update of its document, as with a native field. Correct the data first.
 
 ## Sources
 
@@ -471,23 +583,37 @@ Production choices for @nexload-sdk/payment.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
 ## One worker per deployment
 
-`payment.worker().start()` reconciles stuck attempts and runs provider tasks. Run exactly one per deployment; the worker does nothing until `start()`. Task reports are checked against the claim time, so an overlapping worker during a rollout cannot report twice, but two permanent workers only add provider load. The interval defaults to the smallest adapter `reconcileAfterMs`, floored at 30 s.
+`payment.worker().start()` asks about open attempts and runs provider tasks. Run exactly one per deployment. An overlapping worker during a rollout gets other tasks and cannot record a payment twice, but two permanent workers only add provider load.
+
+The interval defaults to the smallest `reconcileAfterMs` of the adapters, at least 30 s. A pass that got a full batch and stored a final result is followed at once, so a backlog does not wait for the interval.
+
+## One slow provider
+
+Providers are asked side by side, up to 5 attempts each at a time. After 3 timeouts in a row the rest of that provider waits for a later pass. An attempt without a final answer past its window is asked with a delay that doubles up to 6 h, so old ones do not take the place of new ones.
 
 ## Task retries and leases
 
-A failed provider task retries up to 5 tries, then fires `onTaskFailed`. CMS sets the task's `runAfter` to `2^tries × 30 s` after each retry report, and `claimTasks` returns only due tasks, so a backed-off task never holds a claim slot. The worker claims at most `leaseMs / adapterTimeoutMs − 1` tasks per pass so a slow provider cannot outlive the lease.
+A provider task that fails is tried 5 times, `2^tries × 30 s` apart, then `onTaskFailed` comes. A task that the provider accepted is asked about for as long as it needs, at most 6 h apart. A task that waits is not claimed, so it never holds a slot.
 
-## Credentials cache and timeouts
+A pass claims `leaseMs / (adapterTimeoutMs + cmsTimeoutMs) − 1` tasks, 3 with the defaults, so that each one can be reported inside the lease. For more tasks per pass raise `leaseMs`. The price: a task of a worker that died waits that long.
 
-Opened credentials stay in API memory for `credentialsTtlMs` (60 s) to avoid opening the sealed box on every call. Provider `request` and `verify` have a 15 s deadline (`adapterTimeoutMs`) and eligibility checks 5 s (`eligibilityTimeoutMs`); an adapter that ignores its `AbortSignal` still cannot hang a request. A timed-out verify leaves the attempt `verifying` for the worker instead of failing it.
+## Timeouts
 
-## Event redispatch cadence
+Provider calls have a 15 s deadline (`adapterTimeoutMs`), eligibility checks 5 s (`eligibilityTimeoutMs`) and calls to CMS 10 s (`cmsTimeoutMs`). An adapter that ignores its `AbortSignal` still cannot hang a request. A verify that runs out of time leaves the payment open for the worker instead of failing it.
 
-Schedule `payment-redispatch-events` every minute or two. It picks events undispatched for more than 60 s, 50 per run, fewest tries first, and a failing event waits 60 s before its next try, so a broken handler cannot starve healthy events. Keep handlers fast and idempotent; delivery is at-least-once.
+With lower values the customer waits less and the worker finds the result later. The idle timeout of the start and callback routes must stay above `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, see [Idle timeout of the host](../guides/#idle-timeout-of-the-host).
 
-## Postgres in production
+Opened credentials stay in API memory for `credentialsTtlMs` (60 s), so not each call opens the sealed value again.
 
-Tests run on SQLite with transactions off; locking and the single-success guarantee rely on conditional updates and unique indexes, which Postgres enforces under real concurrency. Generate a migration on first install and after each upgrade.
+## Event handlers
+
+An operation waits 3 s for the handler of each event, and the browser of the customer waits with it. Write the slow part of the work into a queue and return.
+
+Run `payment-redispatch-events` each minute. It picks 50 events that are due, fewest tries first. An event that fails again waits twice as long as before, up to an hour, so a broken handler cannot starve healthy events.
+
+## Database
+
+The engine writes the changed columns only and looks for no document locks on the six collections that it writes. The proof that a payment is recorded once rests on conditional updates and unique indexes; the races are tested on Postgres and on SQLite. Two refunds at the same moment wait for each other on Postgres. On SQLite one of them can be refused as busy; the same request with its `idempotencyKey` is safe to send again. Use Postgres in production.
 
 ## Sources
 
@@ -514,6 +640,43 @@ Supported Jalali years run from 1 to 3176. Conversion functions can throw a Rang
 
 When a display-unit conversion is not divisible, `formatMoney` keeps the source unit unless a rounding mode is supplied. `convertMoney` throws without rounding.
 
+## Give a relative time its clock
+
+`formatRelativeTime` without `now` reads the clock. In a Next.js application with Cache Components, `next build` stops with an "unstable value" error when a prerendered component does this. Choose where the time comes from:
+
+* **At request time:** wait for the request, then pass `now`. Render the component inside `<Suspense>`.
+* **From a cached value:** read the time in a function with `"use cache"` and pass it as `now`. The label is then as old as the cache entry.
+* **In the browser:** set the label in an effect of a Client Component, and render fixed text before that, such as `formatJalali(date)`. The server and the browser then render the same text first.
+
+A Client Component that calls `formatRelativeTime(date)` while it renders needs `<Suspense>` around it, because Next.js prerenders it too. The server can also render it at request time, and the browser reads its own clock again at hydration. If the label changed in between, for example from 5 to 6 minutes, React reports a text mismatch. Pass `now` from the server as a prop, or use the effect.
+
+The form for request time:
+
+```tsx
+import { connection } from "next/server";
+import { formatRelativeTime } from "@nexload-sdk/persian/relative";
+
+export async function PostedAt({ date }: { date: string }) {
+  await connection();
+
+  return <time dateTime={date}>{formatRelativeTime(date, { now: new Date() })}</time>;
+}
+```
+
+No other function of the package reads the clock.
+
+## Rely on the bounded caches
+
+The package keeps `Intl` formatters for at most 50 time zones and 101 fraction lengths. An unknown time zone is not kept. You can pass a zone name from a request without a list of your own, and you need no formatter cache around these functions.
+
+## Keep the bundle small
+
+Import from the subpaths or from the root; a bundler leaves out the tables of banks and provinces when nothing uses them. For `./zod`, write `import * as z from "zod"` in your own code if you bundle with esbuild: one `import { z } from "zod"` keeps all of Zod.
+
+## Rebuild search keys after an upgrade
+
+Stored output of `toSearchKey` and `toSearchIndexText` belongs to one major version. See the [rebuild steps](../guides/#rebuild-stored-search-keys).
+
 ## Provide timezone data
 
 Timezone conversion in `./date` and `./relative` requires host `Intl` timezone data. The package supports Node.js, Bun, Edge, and browsers.
@@ -533,7 +696,7 @@ Production choices for @nexload-sdk/seal.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
-`createOpener` keeps opened values in API memory per token for `cacheTtlMs` (default 5 minutes), so a hot path does not run X25519 and AES-GCM on every call. A re-sealed value is a new token, so new credentials are never served from a stale entry. Set `cacheTtlMs: 0` when plaintext must not stay in memory.
+`createOpener` keeps opened values in API memory per token for `cacheTtlMs` (default 5 minutes), so a hot path does not run X25519 and AES-GCM on every call. A re-sealed value is a new token, so new credentials are never served from a stale entry. Each entry leaves memory when its time is over, also when nobody calls `open` again. Set `cacheTtlMs: 0` when plaintext must not stay in memory.
 
 ## Create factories once
 
@@ -546,6 +709,10 @@ Put the new private key first and keep the old one in `privateKeys` until every 
 ## Browser support
 
 The admin panel seals in the browser with WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+). An older browser shows a sealing error and saves nothing; the Local API path seals on the server instead.
+
+## Size of the admin entry
+
+The browser entry is about 52 kB (minified and gzipped, without React and `@payloadcms/ui`), most of it Zod and `jose`. Import Zod in your own admin code as `import * as z from "zod"`: then a bundler leaves out the parts that nobody uses. `import { z }` keeps all of them.
 
 ## Sources
 
@@ -560,21 +727,31 @@ Production choices for @nexload-sdk/seo.
 **Topic:** optimization
 **Package:** `@nexload-sdk/seo` v1.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/optimization/
-## Single sitemap file and 45,000-URL warning
+## Size of a sitemap
 
-`@nexload-sdk/seo` generates a single `sitemap.xml` file. One sitemap file may contain at most `50,000` URLs: `createSitemap` logs `seo.sitemap.size_warning` once total emitted entries reach `45,000` URLs and does not split, and stops any individual source after `1,000` pages (treating that source as failed with `seo.sitemap.source_failed`). Split larger sites into several sitemap routes/sources yourself. Fault isolation ensures a failing source does not empty the rest of the sitemap; `createSitemap` throws only when every configured source fails.
+One sitemap file may hold at most 50,000 URLs. `createSitemap` logs `seo.sitemap.size_warning` from 45,000 entries on and does not split. For more, write one route for each part, each with its own sources, and name all files with `createRobots({ site, sitemaps: [...] })`.
 
-## Page-size guidance for sitemap sources
+`createSitemap` reads its sources at the same time and the pages of one source one after the other. So two slow collections as two sources are faster than one source for both. The slowest source decides how long the sitemap takes, so give each read a timeout.
 
-In your `/api/seo/sitemap/:source` endpoint, choose a balanced `limit` (such as `limit: 100`) so a source fits comfortably within the `1,000`-page cap and `50,000`-URL sitemap limit without triggering oversized single-page Payload queries. Avoid small limits like `limit: 10` on large collections, and avoid `limit: 5000` single-shot queries that risk timeouts.
+## Page size of a sitemap source
 
-## Uncached reads vs. consumer revalidation
+A source with more than 1,000 pages fails, and by default a failed source fails the sitemap. In your `/api/seo/sitemap/:source` endpoint, `limit: 100` gives room for 100,000 documents. A limit of 10 makes many requests, and one query with `limit: 5000` can run into a timeout.
 
-The default examples export `export const dynamic = "force-dynamic"` and fetch with `{ cache: "no-store" }` so Next.js never prerenders stale SEO metadata, `sitemap.xml`, or `robots.txt`. If you cache CMS responses or pages for lower latency, revalidate the current document path, any historical redirect paths, `/sitemap.xml`, `/robots.txt`, and cached `seo-settings` reads on publish, unpublish, rename, and settings changes—pair with `@nexload-sdk/payload-revalidate`.
+## Cached reads
 
-## Deduplicate per-request route fetches
+The recipes read the CMS in functions with `"use cache"`, a tag and `cacheLife("hours")`. The routes themselves wait for a request with `connection()`. So `/sitemap.xml` and `/robots.txt` have the site URL of the running server, and a request costs no CMS read while the entries are fresh. Revalidate the tags after a change with `@nexload-sdk/payload-revalidate`; the [guides](./guides/#cache-ownership) list them.
 
-In `app/[...path]/page.tsx`, both `generateMetadata` and the page component call `/api/seo/route?path=...` and `/api/seo/settings`. Wrap `getSeoRoute` and `getSeoSettings` in React `cache()` when using uncached fetches so a single page render performs one route lookup and one settings read per request.
+If you put the whole sitemap in one `"use cache"` function, keep the default `onSourceError`. `"skip"` would store a partial list for the whole lifetime of the entry.
+
+## One lookup for each page
+
+`generateMetadata` and the page both need the route and the settings. With `cacheComponents`, the cached functions of the recipe share the entry. Without it, wrap them in `cache` from `react`, because a `fetch` with a `signal` is not deduplicated. Use `resolveMetadata` in `generateMetadata` and `resolveJsonLd` in the page, so that each half is built once.
+
+## Writes in the CMS
+
+* An autosave or another draft save reads five columns of the public row, not the whole document.
+* A public save reads the full row, because `path` and `freshness` can use any field. It writes a second time only if a `freshness` field changed.
+* List in `freshness` only fields that a reader sees. Each name costs a comparison and can move `lastModified` in the sitemap.
 
 ## Sources
 
@@ -591,27 +768,39 @@ Production choices for @nexload-sdk/sms.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 
-`sms.worker().start()` claims due messages every `intervalMs` (10 s) and sends them one at a time. Run one per deployment. A second worker is safe because claims are leased, but delivery is at-least-once: a lease that runs out can let two workers send the same message.
+`sms.worker().start()` claims due messages every `intervalMs` (10 s) and sends them one at a time. After a full batch that made progress the next pass follows at once, so a backlog does not need a shorter interval. Run one per deployment. A second worker is safe because claims are leased.
+
+Keep one worker object for the whole process, also when a scheduler calls `tick()`: it holds the results that CMS did not take. `stop()` reports them once more.
 
 ## Lease, timeout and batch size
 
-The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch ends inside one lease even if every send times out. `stop()` starts no new provider call: messages claimed but not started wait for their lease to run out.
+The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch normally ends inside one lease. When reports are slow, the worker gives the rest of the batch back instead of sending with a lease that is about to end, and logs the pass as `warn`. Then raise `leaseMs`. `stop()` starts no new provider call and gives unsent messages back at once.
 
 ## Retries
 
-A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once. A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever.
+A thrown adapter error and a timeout are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once.
+
+A problem of the provider setup spends no try: an account problem, a missing adapter or mapping, credentials that do not open, or a template that the API does not know yet. The message is held and tried again with the same backoff, at most `retry.maxHeldDelayMs` (10 min) apart, until an admin fixes the setup or the message expires. So watch for the log event `sms.message.held`: these messages do not end as `failed` after three tries.
+
+A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever; a sensitive one after its first claim.
 
 ## OTP latency
 
-Send OTP with `sendNow`, not the queue: it reads the active provider (cached for `providerCacheMs`, 10 s), sends and records the result without waiting for a worker tick. Switching provider in the panel takes effect after the cache expires.
+Send OTP with `sendNow`, not the queue: it reads the active provider (cached for `providerCacheMs`, 10 s), sends and records the result without waiting for a worker tick. Sends that start together share one read of the provider. Switching provider in the panel takes effect after the cache expires.
+
+A slow CMS does not hold the answer: `sendNow` waits at most `recordWaitMs` (1 s) for its log row, and the write goes on in the background. Call `flush()` at shutdown.
 
 ## Credentials cache
 
 Opened credentials stay in API memory for `credentialsTtlMs` (60 s). A re-sealed value is a new token, so new credentials are never served from a stale entry.
 
+## Table size
+
+Messages stay until the host deletes them. Set `retention` and call `purgeSmsMessages` from a nightly job ([Retention](../guides/#retention)). The claim query stays fast without it, because finished messages have no `nextAttemptAt`; rows that an older version finished need the update of the changelog once.
+
 ## Postgres in production
 
-Generate a migration on first install and after each upgrade. `template` is stored as text, so adding a template needs none. The `expiresAt` column of message expiry needs one on upgrade (a nullable indexed date).
+Generate a migration on first install and after each upgrade. The one for the upgrade from 0.1.0 holds two changes that belong to different moments of a rollout: see [Database migrations](../guides/#database-migrations). `template` is stored as text, so adding a template needs none.
 
 ## Sources
 

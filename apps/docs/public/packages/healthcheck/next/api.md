@@ -9,74 +9,34 @@ The complete public API symbol inventory is generated automatically from package
 
 ## Functions
 
-### `createNextHealthRoute`
-
-```ts
-createNextHealthRoute(manager: HealthManager, options: NextHealthRouteOptions) => { GET: (request: Request) => Promise<Response>; HEAD: (request: Request) => Promise<Response>; }
-```
-
-**Exported from:** `@nexload-sdk/healthcheck-next`
-
-Public function exported by @nexload-sdk/healthcheck-next.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L301)
-
 ### `createNextMetricsRoute`
 
 ```ts
-createNextMetricsRoute(manager: HealthManager, options: NextMetricsRouteOptions) => { GET: (request: Request) => Promise<Response>; }
+createNextMetricsRoute(manager: HealthRouteManager, options: NextMetricsRouteOptions) => HealthRoute
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-next`
 
-Public function exported by @nexload-sdk/healthcheck-next.
+Serves the report for a monitoring system, at request time like `createNextHealthRoute`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L355)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L71)
+
+## Constants
+
+### `createNextHealthRoute`
+
+```ts
+createNextHealthRoute(manager: HealthRouteManager, options: NextHealthRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-next`
+
+`createHealthRoute` of `@nexload-sdk/healthcheck/http`. It reads the request before it runs a check, so the route
+is served at request time, with `cacheComponents` too. It needs no `dynamic` or other segment config.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L39)
 
 ## Interfaces
-
-### `NextHealthRouteOptions`
-
-```ts
-interface NextHealthRouteOptions {
-  scope: HealthScope
-  format?: "json" | "summary"
-  httpStatus?: HealthHttpStatusPolicy
-  includeDetails?: boolean | ((request: Request) => boolean)
-  protect?: NextHealthRouteProtection
-  headers?: HeadersInit | ((report: HealthReport) => HeadersInit)
-  cache?: "no-store"
-}
-```
-
-**Exported from:** `@nexload-sdk/healthcheck-next`
-
-Public interface exported by @nexload-sdk/healthcheck-next.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L33)
-
-### `NextHealthRouteProtection`
-
-```ts
-interface NextHealthRouteProtection {
-  bearerToken?: string
-  basicAuth?: {
-    username: string
-    password: string
-  }
-  allowCidrs?: readonly string[]
-  allowIps?: readonly string[]
-  trustProxy?: boolean
-  proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
-  trustedProxyHops?: number
-}
-```
-
-**Exported from:** `@nexload-sdk/healthcheck-next`
-
-Public interface exported by @nexload-sdk/healthcheck-next.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L20)
 
 ### `NextMetricsRouteOptions`
 
@@ -87,6 +47,12 @@ interface NextMetricsRouteOptions {
   protect?: NextHealthRouteProtection
   prefix?: string
   defaultLabels?: Record<string, string>
+  /** Label names to write besides the built-in list of `@nexload-sdk/healthcheck-prometheus`. */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
+  includeDescriptions?: boolean
+  /** The longest time the run may take. */
+  budgetMs?: number
 }
 ```
 
@@ -94,7 +60,33 @@ interface NextMetricsRouteOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L43)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L21)
+
+## Types
+
+### `NextHealthRouteOptions`
+
+```ts
+type NextHealthRouteOptions = HealthRouteOptions;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-next`
+
+Public type exported by @nexload-sdk/healthcheck-next.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L19)
+
+### `NextHealthRouteProtection`
+
+```ts
+type NextHealthRouteProtection = HealthRouteProtection;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-next`
+
+Public type exported by @nexload-sdk/healthcheck-next.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L17)
 
 ***
 

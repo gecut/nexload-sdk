@@ -30,20 +30,23 @@ import {
 export const health = createHealthManager({
   service: { name: "node-service" },
   runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
   checks: [shutdownCheck(), memoryCheck(), containerResourceCheck()],
   collectors: [processMetricsCollector()],
 });
 
 const report = await health.run("readiness");
-console.log(report.status, report.runtime.name); // "ok", "node"
+report.status; // "ok"
+report.runtime.name; // "node"
 ```
 
 ***
 
 ## What You Get
 
-* **Node.js Runtime Adapter**: Exposes V8 heap memory stats, event loop delays, process uptime, and active handle counts.
-* **Linux Container & Cgroup Detection**: Autodetects Linux cgroup v1 and cgroup v2 memory limits and CPU quotas inside Docker, Kubernetes, or Dokploy containers.
+* **Node.js Runtime Adapter**: Exposes process and heap memory, CPU time, process uptime, and the memory limit of the container.
+* **Shutdown Signals**: Marks the manager as shutting down when a signal of `shutdownSignals` arrives, and leaves the exit to your app.
+* **Linux Container & Cgroup Detection**: Autodetects Linux cgroup v1 and cgroup v2 memory limits and CPU quotas inside Docker, Kubernetes, or Dokploy containers. The usage leaves out the page cache that the kernel can free.
 * **Network Dependency Probes**: Built-in non-blocking `tcpCheck()` and `dnsCheck()` to verify database reachability and DNS resolution.
 * **Process & Container Collectors**: Observational collectors that append telemetry without failing deployment health probes.
 

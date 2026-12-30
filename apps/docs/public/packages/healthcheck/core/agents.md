@@ -14,7 +14,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash

@@ -12,14 +12,14 @@ The complete public API symbol inventory is generated automatically from package
 ### `payloadHealthCheck`
 
 ```ts
-payloadHealthCheck(payload: PayloadLike, options: PayloadHealthCheckOptions) => HealthCheckDefinition<"payload">
+payloadHealthCheck(payload: PayloadLike, options: PayloadHealthCheckOptions) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-payload`
 
 Public function exported by @nexload-sdk/healthcheck-payload.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/payload/src/index.ts#L34)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/payload/src/index.ts#L39)
 
 ## Interfaces
 
@@ -27,13 +27,18 @@ Public function exported by @nexload-sdk/healthcheck-payload.
 
 ```ts
 interface PayloadHealthCheckOptions {
+  /** Defaults to `"payload"`. Give each check of a manager its own name. */
+  name?: string
   collection: string
   limit?: number
   timeoutMs?: number
   where?: Record<string, unknown>
   depth?: number
+  /** Without it, the query makes no count and `totalDocs` is `null`. */
   expectedMinDocuments?: number
   scopes?: readonly HealthScope[]
+  /** Defaults to `{ readiness: true, diagnostics: false }`. */
+  critical?: boolean | Partial<Record<HealthScope, boolean>>
 }
 ```
 

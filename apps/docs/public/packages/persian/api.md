@@ -19,7 +19,7 @@ cardNumberSchema(options?: Options) => z.ZodPipe<z.ZodString, z.ZodTransform<str
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L72)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L73)
 
 ### `convertMoney`
 
@@ -67,7 +67,7 @@ endOfJalaliMonth(date: DateInput, options?: ZoneOptions) => Date
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L287)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L235)
 
 ### `endOfJalaliYear`
 
@@ -79,7 +79,7 @@ endOfJalaliYear(date: DateInput, options?: ZoneOptions) => Date
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L303)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L251)
 
 ### `escapeLikePattern`
 
@@ -91,7 +91,7 @@ escapeLikePattern(value: string) => string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L38)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L48)
 
 ### `findProvince`
 
@@ -101,9 +101,10 @@ findProvince(input: string | number | null | undefined) => Province | null
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/geo`
 
-Public function exported by @nexload-sdk/persian.
+Finds a province by its code or its Persian name. The input is compared as a
+search key, so everyday spellings such as `اذربایجان شرقی` match.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/geo/index.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/geo/index.ts#L78)
 
 ### `formatCardNumber`
 
@@ -139,7 +140,7 @@ formatJalali(date: DateInput | null | undefined, options?: JalaliFormatOptions) 
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L230)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L178)
 
 ### `formatJalaliPattern`
 
@@ -151,7 +152,7 @@ formatJalaliPattern(date: DateInput | null | undefined, pattern: string, options
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L193)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L141)
 
 ### `formatMoney`
 
@@ -161,9 +162,12 @@ formatMoney(value: Money | null | undefined, options?: MoneyFormatOptions) => st
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/money`
 
-Public function exported by @nexload-sdk/persian.
+Writes an amount with its unit. Returns `null` for an invalid amount or unit,
+for an unknown `displayUnit`, and when the amount in `displayUnit` is beyond
+the safe integers. Throws `RangeError` only for `rounding: "error"` with an
+amount that does not divide.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/money/index.ts#L51)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/money/index.ts#L57)
 
 ### `formatNumber`
 
@@ -173,9 +177,17 @@ formatNumber(value: string | number | null | undefined, options?: NumberFormatOp
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/digits`
 
-Public function exported by @nexload-sdk/persian.
+Writes a number with Persian digits and grouping, or with `digits: "latin"`
+for text that a machine reads.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L48)
+A negative Persian number starts with U+200E U+2212, so that the sign stays on
+the left of the digits in right-to-left text; `parseNumber` reads it back.
+Latin output starts with `-`. A number that is shown as zero has no sign.
+
+Throws `RangeError` for text that `parseNumber` refuses, for a number that is
+not finite or not below 1e21, and for an option outside its range.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L131)
 
 ### `formatRelativeTime`
 
@@ -187,7 +199,7 @@ formatRelativeTime(date: DateInput | null | undefined, options?: ZoneOptions & {
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/relative/index.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/relative/index.ts#L10)
 
 ### `formatSheba`
 
@@ -211,7 +223,7 @@ fromJalali(parts: JalaliParts | null | undefined, options?: ZoneOptions) => Date
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L154)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L102)
 
 ### `getBank`
 
@@ -247,7 +259,7 @@ iranLandlineSchema(options?: Options) => z.ZodPipe<z.ZodString, z.ZodTransform<s
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L69)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L70)
 
 ### `iranMobileSchema`
 
@@ -259,7 +271,7 @@ iranMobileSchema(options?: Options & { format?: "national" | "e164"; }) => z.Zod
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L49)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L50)
 
 ### `isJalaliLeapYear`
 
@@ -295,7 +307,7 @@ isValidIranLandline(input: InputValue) => boolean
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/identity/index.ts#L135)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/identity/index.ts#L136)
 
 ### `isValidIranMobile`
 
@@ -379,7 +391,7 @@ jalaliDateSchema(options?: Options & { time?: string; timeZone?: string; }) => z
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L78)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L79)
 
 ### `jalaliMonthLength`
 
@@ -415,7 +427,7 @@ legalIdSchema(options?: Options) => z.ZodPipe<z.ZodString, z.ZodTransform<string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L63)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L64)
 
 ### `money`
 
@@ -439,7 +451,7 @@ moneySchema(unit: CurrencyUnit, options?: Options) => z.ZodPipe<z.ZodNumber, z.Z
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L96)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L97)
 
 ### `nationalCodeSchema`
 
@@ -451,7 +463,7 @@ nationalCodeSchema(options?: Options) => z.ZodPipe<z.ZodString, z.ZodTransform<s
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L61)
 
 ### `normalizeCardNumber`
 
@@ -475,7 +487,7 @@ normalizeIranLandline(input: InputValue) => string | null
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/identity/index.ts#L130)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/identity/index.ts#L131)
 
 ### `normalizeIranMobile`
 
@@ -513,6 +525,32 @@ Public function exported by @nexload-sdk/persian.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/identity/index.ts#L65)
 
+### `normalizeNumberText`
+
+```ts
+normalizeNumberText(input: string | number | null | undefined) => string | null
+```
+
+**Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/digits`
+
+Reads the text of one number and returns it as ASCII `-?\d+(\.\d+)?`, or
+`null` when the text is not a number. The digits stay as written, so leading
+zeros, trailing decimal zeros and digits beyond the safe integers are kept.
+
+* Persian, Arabic-Indic and ASCII digits. Invisible marks and outer
+  whitespace are ignored.
+* An optional sign first: `-`, U+2212 or U+2013. Whitespace after the sign is
+  ignored.
+* Group separators are `٬`, `,`, `،` or one space character, such as U+0020,
+  U+00A0, U+2009 or U+202F. A tab or a line break is none, because it
+  separates two numbers. Separators may be mixed. The first group has one to
+  three digits and does not start with a zero; each later group has exactly
+  three.
+* One decimal point, `.` or `٫`, with a digit on both sides and no separator
+  after it.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L33)
+
 ### `normalizePersianLetters`
 
 ```ts
@@ -523,7 +561,7 @@ normalizePersianLetters(input: string | number | null | undefined) => string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L3)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L5)
 
 ### `normalizePersianText`
 
@@ -535,7 +573,7 @@ normalizePersianText(input: string | number | null | undefined, options?: { digi
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L11)
 
 ### `normalizePostalCode`
 
@@ -571,7 +609,7 @@ parseJalaliDate(input: string | number | null | undefined, options?: ZoneOptions
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L249)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L197)
 
 ### `parseMoney`
 
@@ -593,9 +631,9 @@ parseNumber(input: string | number | null | undefined) => number | null
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/digits`
 
-Public function exported by @nexload-sdk/persian.
+Reads the forms of `normalizeNumberText`. Returns `null` for other text and beyond the safe integers.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L66)
 
 ### `postalCodeSchema`
 
@@ -607,7 +645,7 @@ postalCodeSchema(options?: Options) => z.ZodPipe<z.ZodString, z.ZodTransform<str
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L66)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L67)
 
 ### `removeDiacritics`
 
@@ -619,7 +657,7 @@ removeDiacritics(input: string | number | null | undefined) => string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L8)
 
 ### `shebaSchema`
 
@@ -631,7 +669,7 @@ shebaSchema(options?: Options) => z.ZodPipe<z.ZodString, z.ZodTransform<string, 
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L75)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/zod/index.ts#L76)
 
 ### `slugify`
 
@@ -655,7 +693,7 @@ startOfJalaliMonth(date: DateInput, options?: ZoneOptions) => Date
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L273)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L221)
 
 ### `startOfJalaliYear`
 
@@ -667,7 +705,7 @@ startOfJalaliYear(date: DateInput, options?: ZoneOptions) => Date
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L295)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L243)
 
 ### `stripInvisible`
 
@@ -679,7 +717,7 @@ stripInvisible(input: string | number | null | undefined) => string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L6)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/shared/invisible.ts#L1)
 
 ### `toE164Mobile`
 
@@ -703,7 +741,7 @@ toEnglishDigits(input: string | number | null | undefined) => string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L1)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L3)
 
 ### `toInputString`
 
@@ -727,7 +765,7 @@ toJalali(input: DateInput, options?: ZoneOptions) => JalaliDateTime
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L135)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L83)
 
 ### `toPersianDigits`
 
@@ -739,7 +777,7 @@ toPersianDigits(input: string | number | null | undefined) => string
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L6)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L8)
 
 ### `toSearchIndexText`
 
@@ -751,7 +789,7 @@ toSearchIndexText(...values: Array<string | number | null | undefined>) => strin
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L63)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L73)
 
 ### `toSearchKey`
 
@@ -761,9 +799,15 @@ toSearchKey(input: string | number | null | undefined) => string
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/text`
 
-Public function exported by @nexload-sdk/persian.
+Returns the text to compare when somebody searches. Spellings that people use
+for the same word give the same key: a hamza or madda is dropped (`أ إ ٱ آ`
+to `ا`, `ؤ` to `و`, `ئ` to `ی`), `ۀ` and `ة` become `ه`, and the kashida is
+removed. Do not show a key to a person.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L30)
+Applications store these keys. A change of the output makes every stored key
+stale, so it is a breaking change and needs a rebuild of the stored keys.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L35)
 
 ### `toSearchQuery`
 
@@ -775,7 +819,7 @@ toSearchQuery(input: string | number | null | undefined, options?: { maxTokens?:
 
 Public function exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/text/index.ts#L52)
 
 ### `toValidDate`
 
@@ -785,9 +829,9 @@ toValidDate(input: DateInput | null | undefined, options?: ZoneOptions) => Date 
 
 **Exported from:** `@nexload-sdk/persian`, `@nexload-sdk/persian/date`
 
-Public function exported by @nexload-sdk/persian.
+Text is a date only in ISO form: `2024-03-20`, or with a time and an optional offset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L73)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L76)
 
 ### `validateCardNumber`
 
@@ -957,7 +1001,7 @@ JALALI_MONTH_NAMES_FA: readonly ["فروردین", "اردیبهشت", "خردا
 
 Public constant exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L13)
 
 ### `JALALI_WEEKDAY_NAMES_FA`
 
@@ -969,7 +1013,7 @@ JALALI_WEEKDAY_NAMES_FA: readonly ["شنبه", "یکشنبه", "دوشنبه", "
 
 Public constant exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L25)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L27)
 
 ### `LANDLINE_ERROR_MESSAGES_FA`
 
@@ -1041,7 +1085,7 @@ PROVINCE_CODES: readonly ("tehran" | "alborz" | "isfahan" | "fars" | "khorasan-r
 
 Public constant exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/geo/index.ts#L57)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/geo/index.ts#L58)
 
 ### `SHEBA_CODES`
 
@@ -1077,7 +1121,7 @@ TEHRAN_TIME_ZONE: "Asia/Tehran"
 
 Public constant exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L10)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L12)
 
 ## Types
 
@@ -1139,7 +1183,7 @@ type DateInput = Date | string | number;
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L34)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L36)
 
 ### `InputValue`
 
@@ -1169,7 +1213,7 @@ type JalaliDateTime = CalendarDate & {
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L44)
 
 ### `JalaliFormat`
 
@@ -1181,7 +1225,7 @@ type JalaliFormat = "short" | "medium" | "long" | "full";
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L187)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L135)
 
 ### `JalaliFormatOptions`
 
@@ -1197,7 +1241,7 @@ type JalaliFormatOptions = ZoneOptions & {
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L188)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L136)
 
 ### `JalaliParts`
 
@@ -1214,7 +1258,7 @@ type JalaliParts = CalendarDate & {
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L36)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L38)
 
 ### `LandlineErrorReason`
 
@@ -1315,7 +1359,14 @@ Public type exported by @nexload-sdk/persian.
 type NumberFormatOptions = {
   digits?: "persian" | "latin";
   grouping?: boolean;
+  /** Exact number of decimals, 0 to 100. The value is rounded. */
   fractionDigits?: number;
+  /**
+   * Shortest integer part, an integer from 1 to 21. Zeros fill it from the left,
+   * before grouping. `parseNumber` refuses a group after a leading zero, so set
+   * `grouping: false` when a number padded beyond three digits is read back.
+   */
+  minimumIntegerDigits?: number;
 };
 ```
 
@@ -1323,7 +1374,7 @@ type NumberFormatOptions = {
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L27)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/digits/index.ts#L74)
 
 ### `PostalCodeErrorReason`
 
@@ -1397,7 +1448,7 @@ type ZoneOptions = { timeZone?: string };
 
 Public type exported by @nexload-sdk/persian.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L35)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/persian/src/date/index.ts#L37)
 
 ## Compatibility
 

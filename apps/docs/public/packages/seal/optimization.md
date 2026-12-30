@@ -7,7 +7,7 @@ Production choices for @nexload-sdk/seal.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
-`createOpener` keeps opened values in API memory per token for `cacheTtlMs` (default 5 minutes), so a hot path does not run X25519 and AES-GCM on every call. A re-sealed value is a new token, so new credentials are never served from a stale entry. Set `cacheTtlMs: 0` when plaintext must not stay in memory.
+`createOpener` keeps opened values in API memory per token for `cacheTtlMs` (default 5 minutes), so a hot path does not run X25519 and AES-GCM on every call. A re-sealed value is a new token, so new credentials are never served from a stale entry. Each entry leaves memory when its time is over, also when nobody calls `open` again. Set `cacheTtlMs: 0` when plaintext must not stay in memory.
 
 ## Create factories once
 
@@ -20,6 +20,10 @@ Put the new private key first and keep the old one in `privateKeys` until every 
 ## Browser support
 
 The admin panel seals in the browser with WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+). An older browser shows a sealing error and saves nothing; the Local API path seals on the server instead.
+
+## Size of the admin entry
+
+The browser entry is about 52 kB (minified and gzipped, without React and `@payloadcms/ui`), most of it Zod and `jose`. Import Zod in your own admin code as `import * as z from "zod"`: then a bundler leaves out the parts that nobody uses. `import { z }` keeps all of them.
 
 ## Sources
 

@@ -7,7 +7,7 @@ Production choices for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/optimization/
 ## Interpret missing memory limits
 
-The Bun adapter reads process memory when available and returns null for container limits. The memory check reports degraded with this adapter.
+The Bun adapter compares the memory of its process with the limit that Bun reports. Without a limit the ratios are `null` and the memory check is `ok`. A limit that equals the memory of the host also counts as no limit.
 
 ## Restrict diagnostic routes
 
@@ -19,7 +19,7 @@ Protect endpoints that expose Bun runtime and server metrics.
 
 ## Use the Bun runtime
 
-This adapter is designed for Bun. It does not read Linux cgroups, so missing memory limits are not container limits.
+This adapter is designed for Bun. It reads no Linux cgroup files, so it knows no CPU limit and no usage of other processes in the container.
 
 ## Sources
 

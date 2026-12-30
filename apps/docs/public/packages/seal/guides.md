@@ -44,7 +44,7 @@ await sealer.keyId(); // RFC 7638 thumbprint of the public key
 
 ```ts
 import { createOpener } from "@nexload-sdk/seal/open";
-import { z } from "zod";
+import * as z from "zod";
 
 const opener = createOpener({
   privateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
@@ -57,7 +57,7 @@ const credentials = z.object({ apiKey: z.string() }).parse(await opener.open(tok
 
 `open` checks the header, refuses another purpose before decrypting (`SEAL_PURPOSE_MISMATCH`), picks the key by `kid` (`SEAL_KEY_UNKNOWN` when none matches) and decrypts (`SEAL_INVALID` when the token was tampered with). The header is authenticated: changing `purpose` or `kid` makes decryption fail.
 
-Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry; old entries age out. Each call returns a fresh value.
+Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry. Each entry leaves memory `cacheTtlMs` after it was opened, also when nobody calls `open` again; the timer for that does not keep the process alive. Each call returns a fresh value.
 
 ## Key rotation
 
@@ -70,12 +70,12 @@ To pin a key to the id you expect, pass `{ pem, kid }` instead of a string; a mi
 
 ## Payload sealed-credentials field
 
-`sealedCredentialsField(options)` returns fields for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
+`sealedCredentialsField(options)` returns `{ fields, willHoldCredentials }` for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
 
 ```ts
 import type { CollectionConfig } from "payload";
 import { sealedCredentialsField } from "@nexload-sdk/seal/payload";
-import { z } from "zod";
+import * as z from "zod";
 
 const credentials = sealedCredentialsField({
   publicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
@@ -112,6 +112,28 @@ What the field hooks do. They sit on the fields, so spreading `credentials.field
 * The admin component rebuilds the schema in the browser (`z.fromJSONSchema`), shows one input per property, seals in the browser and submits only the token.
 
 Put the fields at the document's top level, with the input field before the sealed and flag fields (the returned order). Do not add the hooks to the collection. The input and flag show only when the discriminator value has a schema.
+
+Drafts are not supported. In a collection or global with `versions.drafts`, every write fails with a 500 that names it, also a write without credentials. `versions` without drafts works. Publish or copy the pending drafts before you turn drafts off: their changes are only in the versions table. When you restore a version, the document keeps its current credentials, or loses them when the version has another discriminator value.
+
+`willHoldCredentials({ data, operation, originalDoc })` says whether the document has credentials once a write is stored, by the same rules as the field: an input replaces them, a changed discriminator clears them, a new document or a copy starts without any. Call it from the collection's `beforeChange` hook to refuse a state that needs credentials:
+
+```ts
+hooks: {
+  beforeChange: [
+    ({ data, operation, originalDoc }) => {
+      const isActive = data.isActive ?? originalDoc?.isActive;
+
+      if (isActive && !credentials.willHoldCredentials({ data, operation, originalDoc })) {
+        throw new APIError("Enter the credentials before you activate this provider.", 422, undefined, true);
+      }
+
+      return data;
+    },
+  ],
+},
+```
+
+It does not check the input: the field refuses the write when that is not valid. A copy matters here. Payload passes the source as `originalDoc` when a document is duplicated, so `originalDoc.hasCredentials` is true although the copy holds none.
 
 ## Reading the token server-side
 

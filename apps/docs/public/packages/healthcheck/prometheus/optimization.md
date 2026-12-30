@@ -7,7 +7,7 @@ Production choices for @nexload-sdk/healthcheck-prometheus.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 
-Use low-cardinality labels from the exporter allowlist. Unsupported labels are dropped.
+Use low-cardinality labels from the exporter allowlist, or name your own in `allowedLabels`. Every other label is dropped.
 
 ## Export collector metrics
 
@@ -19,7 +19,7 @@ Use `toPrometheusText` for Prometheus text or `toOpenMetricsText` for OpenMetric
 
 ## Review dropped labels
 
-The allowlist also applies to `defaultLabels` and collector labels. Unsupported labels are silently dropped.
+The allowlist also applies to `defaultLabels` and collector labels. When a dropped label makes two samples equal, only the first one is written. Set an alert on `health_export_dropped_samples`, which counts the others.
 
 ## Sources
 

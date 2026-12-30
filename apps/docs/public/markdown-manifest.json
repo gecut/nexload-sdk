@@ -161,6 +161,7 @@
     "start/installation.md",
     "start/introduction.md",
     "start/payload-packages.md",
-    "start/recipes/ecommerce-stack.md"
+    "start/recipes/ecommerce-stack.md",
+    "start/upgrade-next-major.md"
   ]
 }

@@ -7,14 +7,26 @@ Configure a coding agent for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/agents/
 ## Install matching skills
 
-Use the shared healthcheck skill for check design. There is no dedicated Bun skill.
+Install the skills whose triggers match the task.
+
+### healthcheck-bun
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/bun/SKILL.md)
+
+```text
+Use when wiring @nexload-sdk/healthcheck into a Bun service with @nexload-sdk/healthcheck-bun: bunRuntimeAdapter, bunRuntimeInfoCheck, bunServerMetricsCheck, createHealthRoute in Bun.serve, scope choice, shutdown, and what the Bun adapter knows of memory limits. Not for Node containers (healthcheck-container-resources) or Next.js routes.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill healthcheck-bun
+```
 
 ### healthcheck-core
 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash
@@ -24,7 +36,7 @@ npx skills add gecut/nexload-sdk --skill healthcheck-core
 ## Project AGENTS.md
 
 ```markdown
-For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+For @nexload-sdk/healthcheck-bun, load healthcheck-bun when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
 ```
 
 ## Package context
@@ -34,7 +46,7 @@ For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches
 ## Prompts
 
 ```text
-Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-core. Inspect the installed version and show a minimal typed example for my project.
+Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-bun. Inspect the installed version and show a minimal typed example for my project.
 ```
 
 ```text
@@ -64,7 +76,7 @@ bunRuntimeAdapter() => RuntimeAdapter
 
 Public function exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L54)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L44)
 
 ### `bunRuntimeInfoCheck`
 
@@ -76,7 +88,7 @@ bunRuntimeInfoCheck(options?: { scopes?: readonly HealthScope[]; }) => HealthChe
 
 Public function exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L74)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L64)
 
 ### `bunServerMetricsCheck`
 
@@ -88,7 +100,32 @@ bunServerMetricsCheck(server: BunServerLike, options?: { scopes?: readonly Healt
 
 Public function exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L91)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L81)
+
+### `createHealthRoute`
+
+```ts
+createHealthRoute(manager: HealthRouteManager, options: HealthRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Serves the report of a scope. The handler reads the headers of the request before it does anything else, so
+Next.js serves the route at request time, with `cacheComponents` too, and no segment config is needed.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L139)
+
+### `createMetricsRoute`
+
+```ts
+createMetricsRoute(manager: HealthRouteManager, options: MetricsRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Serves a report for a monitoring system. The status is `200` for every report: `x-health-status` tells its state.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L186)
 
 ## Interfaces
 
@@ -106,7 +143,116 @@ interface BunServerLike {
 
 Public interface exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L24)
+
+### `HealthRoute`
+
+```ts
+interface HealthRoute {
+  GET: (request: Request) => Promise<Response>
+  /** The status and headers of `GET` without a body. */
+  HEAD: (request: Request) => Promise<Response>
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Web-standard handlers. They fit a Next.js route file and the `routes` of `Bun.serve`.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L16)
+
+### `HealthRouteOptions`
+
+```ts
+interface HealthRouteOptions {
+  scope: HealthScope
+  format?: "json" | "summary"
+  httpStatus?: HealthHttpStatusPolicy
+  /** For the `json` format. */
+  includeDetails?: boolean | ((request: Request) => boolean)
+  protect?: HealthRouteProtection
+  /** Added to the answer. `cache-control` is always `no-store`. */
+  headers?: HeadersInit | ((report: HealthReport) => HeadersInit)
+  cache?: "no-store"
+  /**
+   * The longest time the run may take. Checks that are still pending are reported as `CHECK_TIMEOUT`.
+   * Keep it below the time limit of the probe that calls the route.
+   */
+  budgetMs?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Public interface exported by @nexload-sdk/healthcheck-bun.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L24)
+
+### `HealthRouteProtection`
+
+```ts
+interface HealthRouteProtection {
+  /** Expected as `Authorization: Bearer <token>`. White space around the configured token is ignored. */
+  bearerToken?: string | undefined
+  /**
+   * What an unset or empty `bearerToken` does. `"throw"`, the default, refuses it when the route is created.
+   * `"unavailable"` answers each request with `503` and runs no check, for a build without the secrets of the runtime.
+   * Needs the key `bearerToken`, also when its value is `undefined`.
+   */
+  onMissingToken?: "throw" | "unavailable"
+  basicAuth?: {
+    username: string
+    password: string
+  }
+  /** IPv4 ranges such as `10.0.0.0/8`. Needs `trustProxy`. */
+  allowCidrs?: readonly string[]
+  /** IPv4 addresses. Needs `trustProxy`. */
+  allowIps?: readonly string[]
+  trustProxy?: boolean
+  proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
+  trustedProxyHops?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Who may read a route. A request must pass every policy that is set.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/protection.ts#L5)
+
+### `MetricsRouteOptions`
+
+```ts
+interface MetricsRouteOptions {
+  contentType: string
+  serialize: (report: HealthReport) => string
+  /** `"all"` by default. */
+  scope?: HealthRunScope
+  protect?: HealthRouteProtection
+  /** The longest time the run may take. */
+  budgetMs?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Public interface exported by @nexload-sdk/healthcheck-bun.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L41)
+
+## Types
+
+### `HealthRouteManager`
+
+```ts
+type HealthRouteManager = Pick<HealthManager, "run">;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Public type exported by @nexload-sdk/healthcheck-bun.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L22)
 
 ***
 
@@ -128,6 +274,48 @@ Monitoring Bun.serve() HTTP servers, tracking active WebSocket connections, and 
 **Topic:** guides
 **Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/guides/
+## Protected Diagnostics and Metrics
+
+The routes take a bearer token, basic authentication or an IPv4 allowlist. The caller sends `Authorization: Bearer <token>`:
+
+```ts
+import { createHealthRoute, createMetricsRoute } from "@nexload-sdk/healthcheck-bun";
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
+
+export const routes = {
+  "/diagnostics": createHealthRoute(health, {
+    scope: "diagnostics",
+    includeDetails: true,
+    protect: { bearerToken: process.env.HEALTH_DIAGNOSTICS_TOKEN },
+  }),
+  "/metrics": createMetricsRoute(health, {
+    contentType: "text/plain; version=0.0.4; charset=utf-8",
+    serialize: (report) => toPrometheusText(report),
+    protect: { bearerToken: process.env.METRICS_TOKEN },
+  }),
+};
+```
+
+An unset token throws when the route is created. Pass `routes` to `Bun.serve({ routes })`, or call `GET(request)` and `HEAD(request)` of a route in your `fetch` handler.
+
+***
+
+## Shutdown
+
+The Bun adapter tracks no signals, and `shutdownSignals` throws with it. Mark the manager in your own listener, and stop the server later:
+
+```ts
+process.on("SIGTERM", () => {
+  health.setShutdownState(true, "SIGTERM");
+  // Longer than the interval of the readiness probe times its failure threshold.
+  setTimeout(() => void server.stop(), 10_000);
+});
+```
+
+With `shutdownCheck()` registered, readiness answers `503` while the server still serves the open requests. A process with workers stops them together with the server: see [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
+
+***
+
 ## Monitoring `Bun.serve()` Servers
 
 Pass your `Bun.serve()` server instance into `bunServerMetricsCheck`:
@@ -136,13 +324,10 @@ Pass your `Bun.serve()` server instance into `bunServerMetricsCheck`:
 import { bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
 
 const server = Bun.serve({
-  fetch(req) { /* ... */ },
-  websocket: { /* ... */ },
+  fetch: () => new Response("ok"),
 });
 
-const serverCheck = bunServerMetricsCheck(server, {
-  scopes: ["diagnostics"],
-});
+health.register(bunServerMetricsCheck(server));
 ```
 
 The check always reports `ok`. It records `pendingRequests` and `pendingWebSockets` from the server as metrics, so you can alert on them in your monitoring system. It has no thresholds of its own.
@@ -153,7 +338,7 @@ The check always reports `ok`. It records `pendingRequests` and `pendingWebSocke
 
 ### 1. `bunServerMetricsCheck` Requires a Valid Server Instance
 
-Ensure you pass the return value of `Bun.serve()` into `bunServerMetricsCheck`. If called before the server starts, wrap the manager creation in a factory function or attach the check after server initialization.
+Ensure you pass the return value of `Bun.serve()` into `bunServerMetricsCheck`. Create the manager first, use it in the routes, and call `health.register(bunServerMetricsCheck(server))` when the server exists.
 
 ### 2. Runtime Name Output
 
@@ -184,29 +369,35 @@ Bun runtime adapter and Bun server metrics for @nexload-sdk/healthcheck.
 
 ```ts
 import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
-import { bunRuntimeAdapter, bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
-
-const server = Bun.serve({
-  fetch: (req) => {
-    if (new URL(req.url).pathname === "/health") {
-      return health.run("readiness").then((r) => Response.json(r));
-    }
-    return new Response("OK");
-  },
-});
+import {
+  bunRuntimeAdapter,
+  bunServerMetricsCheck,
+  createHealthRoute,
+} from "@nexload-sdk/healthcheck-bun";
 
 export const health = createHealthManager({
   service: { name: "bun-service" },
   runtime: bunRuntimeAdapter(),
-  checks: [shutdownCheck(), bunServerMetricsCheck(server)],
+  checks: [shutdownCheck()],
 });
+
+const server = Bun.serve({
+  routes: {
+    "/livez": createHealthRoute(health, { scope: "liveness", format: "summary" }),
+    "/readyz": createHealthRoute(health, { scope: "readiness", format: "summary" }),
+  },
+  fetch: () => new Response("Not found", { status: 404 }),
+});
+
+health.register(bunServerMetricsCheck(server));
 ```
 
 ***
 
 ## What You Get
 
-* **Native Bun Runtime Adapter**: Queries JavaScriptCore heap statistics, Bun process uptime, and platform architecture.
+* **Native Bun Runtime Adapter**: Reads process memory and its limit, process uptime, version, revision and platform.
+* **Routes for `Bun.serve()`**: `createHealthRoute` and `createMetricsRoute` answer `GET` and `HEAD` with a status code, `no-store` and optional protection.
 * **`Bun.serve()` Server Metrics**: Observes pending requests and active WebSocket connections directly from the native Bun server handle.
 * **Zero Node Dependencies**: Implemented cleanly against Bun global APIs without unnecessary Node.js polyfills.
 
@@ -218,7 +409,7 @@ export const health = createHealthManager({
 pnpm add @nexload-sdk/healthcheck-bun @nexload-sdk/healthcheck
 ```
 
-Requires Bun `>=1.0.0`.
+Requires Bun `>=1.0.0`. The `routes` option of `Bun.serve()` needs Bun 1.2.3 or later.
 
 ***
 
@@ -244,7 +435,7 @@ Production choices for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/optimization/
 ## Interpret missing memory limits
 
-The Bun adapter reads process memory when available and returns null for container limits. The memory check reports degraded with this adapter.
+The Bun adapter compares the memory of its process with the limit that Bun reports. Without a limit the ratios are `null` and the memory check is `ok`. A limit that equals the memory of the host also counts as no limit.
 
 ## Restrict diagnostic routes
 
@@ -256,7 +447,7 @@ Protect endpoints that expose Bun runtime and server metrics.
 
 ## Use the Bun runtime
 
-This adapter is designed for Bun. It does not read Linux cgroups, so missing memory limits are not container limits.
+This adapter is designed for Bun. It reads no Linux cgroup files, so it knows no CPU limit and no usage of other processes in the container.
 
 ## Sources
 

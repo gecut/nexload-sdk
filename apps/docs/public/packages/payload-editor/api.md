@@ -31,7 +31,19 @@ defineEditorPreset(options: DefineEditorPresetOptions) => EditorPreset
 
 Public function exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/define-editor-preset.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/define-editor-preset.ts#L44)
+
+### `isPayloadEditorConfigError`
+
+```ts
+isPayloadEditorConfigError(error: unknown, code?: PayloadEditorConfigErrorCode) => error is PayloadEditorConfigError
+```
+
+**Exported from:** `@nexload-sdk/payload-editor`
+
+Says whether `error` is a `PayloadEditorConfigError`, also of a second installed copy, and has `code` when one is given.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/errors.ts#L51)
 
 ## Classes
 
@@ -45,7 +57,7 @@ class PayloadEditorConfigError
 
 Public classe exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/errors.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/errors.ts#L21)
 
 ## Interfaces
 
@@ -88,13 +100,14 @@ interface EditorFeatureConfig {
 
 Public interface exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L36)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L37)
 
 ### `EditorPreset`
 
 ```ts
 interface EditorPreset {
-  readonly [editorPresetBrand]: true
+  /** Exists only in the type. A string key, so that the types of two installed copies fit. */
+  readonly "~payloadEditorPreset": true
   readonly features: Readonly<EditorFeatureConfig>
 }
 ```
@@ -103,7 +116,7 @@ interface EditorPreset {
 
 Public interface exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L57)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L56)
 
 ### `HeadingOptions`
 
@@ -115,7 +128,7 @@ interface HeadingOptions { sizes?: readonly HeadingSize[] }
 
 Public interface exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L24)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L25)
 
 ### `LinkOptions`
 
@@ -127,7 +140,7 @@ interface LinkOptions extends RelationalOptions<CollectionSlug> { autoLink?: boo
 
 Public interface exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L31)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L32)
 
 ## Types
 
@@ -150,7 +163,7 @@ type CreateEditorOptions = CommonEditorOptions & (
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L69)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L80)
 
 ### `EditorPresetName`
 
@@ -167,7 +180,7 @@ type EditorPresetName
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L12)
 
 ### `FeatureOption`
 
@@ -181,7 +194,7 @@ type FeatureOption<TOptions = never> = [TOptions] extends [never]
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L19)
 
 ### `HeadingSize`
 
@@ -193,7 +206,7 @@ type HeadingSize = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L22)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L23)
 
 ### `NativeEditorFeature`
 
@@ -205,7 +218,7 @@ type NativeEditorFeature = FeatureProviderServer<any, any, any>;
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L9)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L10)
 
 ### `PayloadEditorConfigErrorCode`
 
@@ -238,7 +251,7 @@ type RelationshipOptions = RelationalOptions<CollectionSlug>;
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L34)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L35)
 
 ### `UploadOptions`
 
@@ -250,7 +263,7 @@ type UploadOptions = RelationalOptions<UploadCollectionSlug>;
 
 Public type exported by @nexload-sdk/payload-editor.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-editor/src/types.ts#L34)
 
 ***
 
@@ -258,8 +271,20 @@ Public type exported by @nexload-sdk/payload-editor.
 
 | Function | Return Type | Description |
 |---|---|---|
-| `createEditor(options)` | `RichTextAdapterProvider` | Compiles an explicit feature definition into Payload's official Lexical editor provider. |
+| `createEditor(options)` | `LexicalRichTextAdapterProvider` | Compiles an explicit feature definition into Payload's official Lexical editor provider. |
 | `defineEditorPreset(options)` | `EditorPreset` | Defines an immutable, reusable editor preset for team-wide policy sharing. |
+| `isPayloadEditorConfigError(error, code?)` | type guard | Says whether an error is a `PayloadEditorConfigError`, also of a second installed copy, and has the code when one is given. |
+
+## Options of `createEditor`
+
+| Option | Description |
+|---|---|
+| `preset` | Name of a built-in preset, or a preset from `defineEditorPreset`. Required without `features`. The value `undefined` throws. |
+| `features` | Managed features. Required without `preset`. |
+| `admin` | Passed to `lexicalEditor`. |
+| `extendFeatures` | Native Lexical features, after the managed ones. |
+| `translations` | Your own words, by language, then `lexical`, then the key of the feature. Give every editor of a config the same value. |
+| `lexical` | Namespace and theme of Lexical. It replaces the configuration of Payload. |
 
 ***
 

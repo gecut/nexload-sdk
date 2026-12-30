@@ -106,14 +106,26 @@ Configure a coding agent for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/agents/
 ## Install matching skills
 
-Use the shared healthcheck skill for check design. There is no dedicated Bun skill.
+Install the skills whose triggers match the task.
+
+### healthcheck-bun
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/bun/SKILL.md)
+
+```text
+Use when wiring @nexload-sdk/healthcheck into a Bun service with @nexload-sdk/healthcheck-bun: bunRuntimeAdapter, bunRuntimeInfoCheck, bunServerMetricsCheck, createHealthRoute in Bun.serve, scope choice, shutdown, and what the Bun adapter knows of memory limits. Not for Node containers (healthcheck-container-resources) or Next.js routes.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill healthcheck-bun
+```
 
 ### healthcheck-core
 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash
@@ -123,7 +135,7 @@ npx skills add gecut/nexload-sdk --skill healthcheck-core
 ## Project AGENTS.md
 
 ```markdown
-For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+For @nexload-sdk/healthcheck-bun, load healthcheck-bun when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
 ```
 
 ## Package context
@@ -133,7 +145,7 @@ For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches
 ## Prompts
 
 ```text
-Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-core. Inspect the installed version and show a minimal typed example for my project.
+Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-bun. Inspect the installed version and show a minimal typed example for my project.
 ```
 
 ```text
@@ -158,7 +170,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash
@@ -227,7 +239,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/nextjs-routes/SKILL.md)
 
 ```text
-Use when wiring @nexload-sdk/healthcheck-next into Next.js App Router liveness, readiness, startup, diagnostics, or metrics route modules, including a server-only manager singleton, GET/HEAD behavior, scope and status policy, no-store route constants, response formats, and fail-closed route protection. Do not use for non-Next servers.
+Use when wiring @nexload-sdk/healthcheck-next into Next.js App Router liveness, readiness, startup, diagnostics, or metrics route modules, including a server-only manager singleton, GET/HEAD behavior, scope and status policy, request time with cacheComponents, response formats, and fail-closed route protection. Do not use for non-Next servers.
 ```
 
 ```bash
@@ -488,7 +500,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/logger/SKILL.md)
 
 ```text
-MUST be loaded before writing, changing or reviewing ANY log call, console.* call, catch block, error handling, job/worker, outbound HTTP/provider call, route handler or observability code in a project that uses @nexload-sdk/logger. Decides whether a log is needed, its level, event name and fields, and what must never be logged. Do not use for metrics/health endpoints (use healthcheck skills).
+MUST load before writing, changing or reviewing any log call, console.* call, catch block, job/worker, outbound HTTP call, route handler or observability code in a project using @nexload-sdk/logger. Decides if a log is needed, its level, event name and fields, and what never to log. Not for health or metrics endpoints.
 ```
 
 ```bash
@@ -509,6 +521,10 @@ Before adding, changing or reviewing any log call, console call, catch block, jo
 
 ```text
 Correlate a request with its log events. Use @nexload-sdk/logger and logger. Inspect the installed version and show a minimal typed example for my project.
+```
+
+```text
+Upgrade @nexload-sdk/logger from v5 to v6 in this project. Read references/migration-v5-v6.md of the logger skill, list the changes that apply here, and delete the workarounds that v6 no longer needs.
 ```
 
 ```text
@@ -533,7 +549,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-editor/core/SKILL.md)
 
 ```text
-Use when integrating, changing, or reviewing the @nexload-sdk/payload-editor public interface, semantic feature definitions, merge and error contracts, Payload version compatibility, ESM packaging, or package-wide validation. Use the preset or extensions sibling when that is the primary task.
+Use when integrating, changing, or reviewing the @nexload-sdk/payload-editor public interface, semantic feature definitions, translations and Lexical configuration, merge and error contracts, Payload version compatibility, ESM packaging, or package-wide validation. Use the preset or extensions sibling when that is the primary task.
 ```
 
 ```bash
@@ -626,7 +642,7 @@ npx skills add gecut/nexload-sdk --skill payload-fields-slug
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-fields/jalali-date/SKILL.md)
 
 ```text
-Use when adding, migrating, debugging, or reviewing @nexload-sdk/payload-fields Jalali date behavior, including native ISO persistence, Persian presentation, display timezone boundaries, dayOnly/dayAndTime/timeOnly/monthOnly picker modes, canonical local noon, Jalali month normalization, null/clear behavior, virtual Jalali timestamps, Admin UI limitations, or date-focused tests.
+Use when adding, migrating, debugging or reviewing @nexload-sdk/payload-fields Jalali dates: ISO storage at noon in timeZone, picker modes, min/max bounds, date text from an API, null and clear behavior, the Jalali list filter, jalaliDates/withJalaliDates for existing dates and timestamps, virtual timestamps, Admin UI, or date tests.
 ```
 
 ```bash
@@ -695,7 +711,7 @@ Use the hooks skill for after-commit side effects and standalone audit logging, 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-hooks/SKILL.md)
 
 ```text
-Use when adding, reviewing, or debugging transaction-safe side effects or audit logging in Payload CMS with @nexload-sdk/payload-hooks: afterCommitPlugin, runAfterCommit(req, key, fn), isAfterCommitInstalled, or standalone auditPlugin. Decides where a side effect (SMS, email, queue job, webhook, cache call) may run relative to the database commit, how to pick callback keys, what happens on rollback, and how audit entries relate to transactions. Do not use for the composed preset options (use payload-preset), cache revalidation rules (use payload-revalidate), log event naming and levels (use logger), or custom operation endpoints (use payload-operations).
+Use when adding, reviewing or debugging transaction-safe side effects or audit logging with @nexload-sdk/payload-hooks: runAfterCommit, background callbacks, flushAfterCommit, transactionValue, withTransaction, auditPlugin. Decides where SMS, webhook or cache calls run relative to the DB commit, keys, and rollback. Preset options: payload-preset.
 ```
 
 ```bash
@@ -707,7 +723,7 @@ npx skills add gecut/nexload-sdk --skill payload-hooks
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload config with @nexload-sdk/payload-preset: Persian admin defaults, logger bridge, the afterCommit option, field hooks, or audit logging. Decides preset versus standalone plugins, validates options and plugin order, or migrates from logOperation. Field schemas: payload-schema-use; one field: payload-fields.
 ```
 
 ```bash
@@ -764,7 +780,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-operations/core/SKILL.md)
 
 ```text
-Use for defining, reviewing, or diagnosing @nexload-sdk/payload-operations contracts, operation trees, Zod codec boundaries, Date handling via z.codec, declared errors, safe results, type inference, public subpaths, and package-wide compatibility. Use the client or server sibling when transport or Payload endpoints are the primary concern.
+Use for defining, reviewing, or diagnosing @nexload-sdk/payload-operations contracts, operation trees, Zod codec boundaries, async schemas, Date handling via z.codec, declared errors, safe and toResult, results of cached functions, type inference and public subpaths. Use the client or server sibling for transport or Payload endpoints.
 ```
 
 ```bash
@@ -776,7 +792,7 @@ npx skills add gecut/nexload-sdk --skill payload-operations-core
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-operations/client/SKILL.md)
 
 ```text
-Use for implementing, integrating, reviewing, or diagnosing the @nexload-sdk/payload-operations clients: createOperationsClient from ./client (pure RPC client), createCMSClient from ./cms (PayloadSDK integration), operation calls, base URL and path handling, request headers, transport plugins, timeoutPlugin from ./plugins/timeout, response decoding via z.decodeAsync, and browser-safe client packaging.
+Use for @nexload-sdk/payload-operations clients: createOperationsClient (./client), createCMSClient (./cms), operation calls, base URL and paths, headers, transport plugins, timeoutPlugin (./plugins/timeout), response decoding, HTTP status and error codes of failed calls, and browser-safe client packaging.
 ```
 
 ```bash
@@ -788,7 +804,7 @@ npx skills add gecut/nexload-sdk --skill payload-operations-client
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-operations/server/SKILL.md)
 
 ```text
-Use for implementing, integrating, reviewing, or diagnosing @nexload-sdk/payload-operations on Payload: createPayloadEndpoints, complete handler trees, required access.default, request body limits via maxBodyBytes, request parsing, CORS and OPTIONS, declared errors, output encoding via z.encodeAsync, request-scoped Local API use, and server-safe failures.
+Use for @nexload-sdk/payload-operations on Payload: createPayloadEndpoints, complete handler trees, required access.default, maxBodyBytes limits per operation, onSettled observer, request parsing, CORS and OPTIONS, declared errors, output encoding, request-scoped Local API use, and server-safe failures.
 ```
 
 ```bash
@@ -833,7 +849,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload config with @nexload-sdk/payload-preset: Persian admin defaults, logger bridge, the afterCommit option, field hooks, or audit logging. Decides preset versus standalone plugins, validates options and plugin order, or migrates from logOperation. Field schemas: payload-schema-use; one field: payload-fields.
 ```
 
 ```bash
@@ -878,7 +894,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-revalidate/SKILL.md)
 
 ```text
-Use when wiring, reviewing, or testing Payload CMS to Next.js cache revalidation with @nexload-sdk/payload-revalidate, configuring createRevalidator, composing hooks() or globalHooks(), designing tag/path rules, handling bulk skipRevalidate + send() jobs, or mounting createRevalidateHandler. Decides signed vs allowUnsigned receiver security, locale-scoped tags, custom isPublic predicates, flush() boundaries, and createTestRevalidator setup. Do not use for top-level Payload preset or collection audit logging (use payload-preset or payload-hooks/auditPlugin), general logging (use logger), Persian normalization/search keys (use persian), or standalone Next.js ISR without Payload.
+Use when wiring, reviewing, testing or debugging Payload CMS to Next.js cache revalidation with @nexload-sdk/payload-revalidate: createRevalidator, hooks(), globalHooks(), enqueue(), send(), flush(), tag, path and expire rules, removed pages that stay visible, createRevalidateHandler, signed vs allowUnsigned, isPublic, createTestRevalidator.
 ```
 
 ```bash
@@ -905,6 +921,10 @@ Wire @nexload-sdk/payload-revalidate for my products collection and Next.js /api
 Review my @nexload-sdk/payload-revalidate integration against the optimization page. Identify the relevant source for each finding and one test using createTestRevalidator.
 ```
 
+```text
+Upgrade @nexload-sdk/payload-revalidate from version 1 to 2 using payload-revalidate. Check the rules for shared tags that hold a bare ID or slug, pages with generateStaticParams, runAfterCommit callbacks that call send(), and own fakes of Revalidator.
+```
+
 ---
 
 # payload-schema — Agent usage
@@ -923,7 +943,7 @@ Use payload-schema-use in consumer projects. Install payload-schema-develop only
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-schema/use/SKILL.md)
 
 ```text
-Use for consumer-side work with @nexload-sdk/payload-schema: defining entities, choosing built-in factories versus field.native, deriving canonical input schemas, compiling fields via payloadFields from @nexload-sdk/payload-schema/payload, integrating compiled fields into collections, handling null semantics and Date objects, or diagnosing normalization and schema-availability failures. Do not use for package internals or generic Payload work.
+Use for consumer-side work with @nexload-sdk/payload-schema: defining entities, choosing built-in factories versus field.native, deriving canonical input schemas, compiling fields via payloadFields from @nexload-sdk/payload-schema/payload, integrating compiled fields into collections, handling null, empty, draft and Date semantics, or diagnosing normalization, validation and schema-availability failures. Do not use for package internals or generic Payload work.
 ```
 
 ```bash
@@ -935,7 +955,7 @@ npx skills add gecut/nexload-sdk --skill payload-schema-use
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-schema/develop/SKILL.md)
 
 ```text
-Use for internal development or review of @nexload-sdk/payload-schema itself: factories, private field seeds and compilation under /payload, canonical beforeValidate adapter, null semantics, Date normalization, blocks containers, cloning, structured errors, public type inference, package fixtures, packed distribution, browser-safe root verification, compatibility evidence, or release-impact analysis. Do not use for consumer entity migration or generic Payload/Zod work.
+Use for internal development or review of @nexload-sdk/payload-schema itself: factories, private field seeds and compilation under /payload, the normalizing hook, the composed validate and the beforeChange guard, null semantics, Date normalization, blocks containers, cloning, structured errors, public type inference, package fixtures, packed distribution, browser-safe root verification, compatibility evidence, or release-impact analysis. Do not use for consumer entity migration or generic Payload/Zod work.
 ```
 
 ```bash
@@ -1145,14 +1165,14 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/seo/SKILL.md)
 
 ```text
-Use when adding or reviewing SEO in a Payload CMS + Next.js App Router project with @nexload-sdk/seo: page metadata, canonical URLs, Open Graph, JSON-LD (Product, Article, Organization, BreadcrumbList), sitemap.ts, robots.ts, AI crawler rules (GPTBot, ClaudeBot, OAI-SearchBot, PerplexityBot), noindex vs robots.txt, Persian or percent-encoded slugs, IRT/IRR prices in schema, a seo-settings admin screen, publishedAt/contentUpdatedAt freshness, or automatic redirects when a slug changes. Also use when a sitemap is empty because one source failed, a title template applies twice, or old URLs 404 after a rename. Do not use for cache revalidation (use payload-revalidate), Persian text normalization (use persian), or logging (use logger).
+Use when adding or reviewing SEO in Payload CMS + Next.js App Router with @nexload-sdk/seo: metadata, canonical URLs, Open Graph, JSON-LD, sitemap.ts, robots.ts and AI crawler rules, Persian slugs, IRT/IRR prices, the seo-settings global, freshness dates, slug-change redirects, an empty sitemap or a doubled title template.
 ```
 
 ```bash
 npx skills add gecut/nexload-sdk --skill seo
 ```
 
-The `seo` skill covers the three-entry split (`.`, `./next`, `./payload`), CMS endpoints ownership (`overrideAccess: false` and published filters), `resolveSeo` metadata and JSON-LD rules, `createSitemap` fault isolation and pagination, `createRobots` AI crawler presets, `proxy.ts` 308 redirects with `toRedirectKey`, indexing vs crawling, Persian URL handling, v1 startup errors, and HTTP verification checks.
+The `seo` skill covers the three-entry split (`.`, `./next`, `./payload`), CMS endpoints ownership (`overrideAccess: false` and published filters), `resolveMetadata` and `resolveJsonLd`, `createSitemap` and what a failed source does, `createRobots` AI crawler presets, `proxy.ts` 308 redirects with `toRedirectKey`, routes that work with `cacheComponents`, indexing vs crawling, Persian URL handling, startup errors, the migration from version 1 to 2, and HTTP verification checks.
 
 ## Project AGENTS.md
 
@@ -1171,7 +1191,11 @@ Wire @nexload-sdk/seo for my posts collection, Payload /api/seo/* endpoints, and
 ```
 
 ```text
-Review my @nexload-sdk/seo setup for Persian URLs, noindex vs robots.txt, and sitemap fault isolation. Check against the v1 startup errors and limits.
+Upgrade @nexload-sdk/seo from version 1 to 2 with the migration reference of the seo skill. Include the migration of the redirects table, the script for publishedAt and the script for older redirects.
+```
+
+```text
+Review my @nexload-sdk/seo setup for Persian URLs, noindex vs robots.txt, and what a failed sitemap source does. Check against the startup errors and limits.
 ```
 
 ---
@@ -1223,7 +1247,7 @@ Use when writing or testing a provider adapter for @nexload-sdk/sms: defineSmsAd
 npx skills add gecut/nexload-sdk --skill sms-adapter
 ```
 
-The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, the shared templates module, `enqueueSms` on the request, sensitive OTP templates, `sendNow` and its errors, the leased worker, and the adapter contract (failed versus thrown).
+The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, the shared templates module, `enqueueSms` on the request, sensitive OTP templates, `sendNow` and its errors, the leased worker and its shutdown, idempotency keys, retention, and the adapter contract (failed versus thrown).
 
 ## Project AGENTS.md
 
@@ -1242,7 +1266,7 @@ Add @nexload-sdk/sms to my Payload project with Kavenegar: a shared templates mo
 ```
 
 ```text
-Build the SMS API service with the sms-api skill: operations client, createSmsServer, the worker with graceful stop and an OTP route that calls sendNow.
+Build the SMS API service with the sms-api skill: operations client, createSmsServer, one worker with a graceful stop and flush, and an OTP route that calls sendNow.
 ```
 
 ```text

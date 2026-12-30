@@ -7,14 +7,26 @@ Configure a coding agent for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/agents/
 ## Install matching skills
 
-Use the shared healthcheck skill for check design. There is no dedicated Bun skill.
+Install the skills whose triggers match the task.
+
+### healthcheck-bun
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/bun/SKILL.md)
+
+```text
+Use when wiring @nexload-sdk/healthcheck into a Bun service with @nexload-sdk/healthcheck-bun: bunRuntimeAdapter, bunRuntimeInfoCheck, bunServerMetricsCheck, createHealthRoute in Bun.serve, scope choice, shutdown, and what the Bun adapter knows of memory limits. Not for Node containers (healthcheck-container-resources) or Next.js routes.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill healthcheck-bun
+```
 
 ### healthcheck-core
 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash
@@ -24,7 +36,7 @@ npx skills add gecut/nexload-sdk --skill healthcheck-core
 ## Project AGENTS.md
 
 ```markdown
-For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+For @nexload-sdk/healthcheck-bun, load healthcheck-bun when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
 ```
 
 ## Package context
@@ -34,7 +46,7 @@ For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches
 ## Prompts
 
 ```text
-Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-core. Inspect the installed version and show a minimal typed example for my project.
+Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-bun. Inspect the installed version and show a minimal typed example for my project.
 ```
 
 ```text
@@ -64,7 +76,7 @@ bunRuntimeAdapter() => RuntimeAdapter
 
 Public function exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L54)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L44)
 
 ### `bunRuntimeInfoCheck`
 
@@ -76,7 +88,7 @@ bunRuntimeInfoCheck(options?: { scopes?: readonly HealthScope[]; }) => HealthChe
 
 Public function exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L74)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L64)
 
 ### `bunServerMetricsCheck`
 
@@ -88,7 +100,32 @@ bunServerMetricsCheck(server: BunServerLike, options?: { scopes?: readonly Healt
 
 Public function exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L91)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L81)
+
+### `createHealthRoute`
+
+```ts
+createHealthRoute(manager: HealthRouteManager, options: HealthRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Serves the report of a scope. The handler reads the headers of the request before it does anything else, so
+Next.js serves the route at request time, with `cacheComponents` too, and no segment config is needed.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L139)
+
+### `createMetricsRoute`
+
+```ts
+createMetricsRoute(manager: HealthRouteManager, options: MetricsRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Serves a report for a monitoring system. The status is `200` for every report: `x-health-status` tells its state.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L186)
 
 ## Interfaces
 
@@ -106,7 +143,116 @@ interface BunServerLike {
 
 Public interface exported by @nexload-sdk/healthcheck-bun.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/bun/src/index.ts#L24)
+
+### `HealthRoute`
+
+```ts
+interface HealthRoute {
+  GET: (request: Request) => Promise<Response>
+  /** The status and headers of `GET` without a body. */
+  HEAD: (request: Request) => Promise<Response>
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Web-standard handlers. They fit a Next.js route file and the `routes` of `Bun.serve`.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L16)
+
+### `HealthRouteOptions`
+
+```ts
+interface HealthRouteOptions {
+  scope: HealthScope
+  format?: "json" | "summary"
+  httpStatus?: HealthHttpStatusPolicy
+  /** For the `json` format. */
+  includeDetails?: boolean | ((request: Request) => boolean)
+  protect?: HealthRouteProtection
+  /** Added to the answer. `cache-control` is always `no-store`. */
+  headers?: HeadersInit | ((report: HealthReport) => HeadersInit)
+  cache?: "no-store"
+  /**
+   * The longest time the run may take. Checks that are still pending are reported as `CHECK_TIMEOUT`.
+   * Keep it below the time limit of the probe that calls the route.
+   */
+  budgetMs?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Public interface exported by @nexload-sdk/healthcheck-bun.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L24)
+
+### `HealthRouteProtection`
+
+```ts
+interface HealthRouteProtection {
+  /** Expected as `Authorization: Bearer <token>`. White space around the configured token is ignored. */
+  bearerToken?: string | undefined
+  /**
+   * What an unset or empty `bearerToken` does. `"throw"`, the default, refuses it when the route is created.
+   * `"unavailable"` answers each request with `503` and runs no check, for a build without the secrets of the runtime.
+   * Needs the key `bearerToken`, also when its value is `undefined`.
+   */
+  onMissingToken?: "throw" | "unavailable"
+  basicAuth?: {
+    username: string
+    password: string
+  }
+  /** IPv4 ranges such as `10.0.0.0/8`. Needs `trustProxy`. */
+  allowCidrs?: readonly string[]
+  /** IPv4 addresses. Needs `trustProxy`. */
+  allowIps?: readonly string[]
+  trustProxy?: boolean
+  proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
+  trustedProxyHops?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Who may read a route. A request must pass every policy that is set.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/protection.ts#L5)
+
+### `MetricsRouteOptions`
+
+```ts
+interface MetricsRouteOptions {
+  contentType: string
+  serialize: (report: HealthReport) => string
+  /** `"all"` by default. */
+  scope?: HealthRunScope
+  protect?: HealthRouteProtection
+  /** The longest time the run may take. */
+  budgetMs?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Public interface exported by @nexload-sdk/healthcheck-bun.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L41)
+
+## Types
+
+### `HealthRouteManager`
+
+```ts
+type HealthRouteManager = Pick<HealthManager, "run">;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-bun`
+
+Public type exported by @nexload-sdk/healthcheck-bun.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L22)
 
 ***
 
@@ -128,6 +274,48 @@ Monitoring Bun.serve() HTTP servers, tracking active WebSocket connections, and 
 **Topic:** guides
 **Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/guides/
+## Protected Diagnostics and Metrics
+
+The routes take a bearer token, basic authentication or an IPv4 allowlist. The caller sends `Authorization: Bearer <token>`:
+
+```ts
+import { createHealthRoute, createMetricsRoute } from "@nexload-sdk/healthcheck-bun";
+import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
+
+export const routes = {
+  "/diagnostics": createHealthRoute(health, {
+    scope: "diagnostics",
+    includeDetails: true,
+    protect: { bearerToken: process.env.HEALTH_DIAGNOSTICS_TOKEN },
+  }),
+  "/metrics": createMetricsRoute(health, {
+    contentType: "text/plain; version=0.0.4; charset=utf-8",
+    serialize: (report) => toPrometheusText(report),
+    protect: { bearerToken: process.env.METRICS_TOKEN },
+  }),
+};
+```
+
+An unset token throws when the route is created. Pass `routes` to `Bun.serve({ routes })`, or call `GET(request)` and `HEAD(request)` of a route in your `fetch` handler.
+
+***
+
+## Shutdown
+
+The Bun adapter tracks no signals, and `shutdownSignals` throws with it. Mark the manager in your own listener, and stop the server later:
+
+```ts
+process.on("SIGTERM", () => {
+  health.setShutdownState(true, "SIGTERM");
+  // Longer than the interval of the readiness probe times its failure threshold.
+  setTimeout(() => void server.stop(), 10_000);
+});
+```
+
+With `shutdownCheck()` registered, readiness answers `503` while the server still serves the open requests. A process with workers stops them together with the server: see [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
+
+***
+
 ## Monitoring `Bun.serve()` Servers
 
 Pass your `Bun.serve()` server instance into `bunServerMetricsCheck`:
@@ -136,13 +324,10 @@ Pass your `Bun.serve()` server instance into `bunServerMetricsCheck`:
 import { bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
 
 const server = Bun.serve({
-  fetch(req) { /* ... */ },
-  websocket: { /* ... */ },
+  fetch: () => new Response("ok"),
 });
 
-const serverCheck = bunServerMetricsCheck(server, {
-  scopes: ["diagnostics"],
-});
+health.register(bunServerMetricsCheck(server));
 ```
 
 The check always reports `ok`. It records `pendingRequests` and `pendingWebSockets` from the server as metrics, so you can alert on them in your monitoring system. It has no thresholds of its own.
@@ -153,7 +338,7 @@ The check always reports `ok`. It records `pendingRequests` and `pendingWebSocke
 
 ### 1. `bunServerMetricsCheck` Requires a Valid Server Instance
 
-Ensure you pass the return value of `Bun.serve()` into `bunServerMetricsCheck`. If called before the server starts, wrap the manager creation in a factory function or attach the check after server initialization.
+Ensure you pass the return value of `Bun.serve()` into `bunServerMetricsCheck`. Create the manager first, use it in the routes, and call `health.register(bunServerMetricsCheck(server))` when the server exists.
 
 ### 2. Runtime Name Output
 
@@ -184,29 +369,35 @@ Bun runtime adapter and Bun server metrics for @nexload-sdk/healthcheck.
 
 ```ts
 import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
-import { bunRuntimeAdapter, bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
-
-const server = Bun.serve({
-  fetch: (req) => {
-    if (new URL(req.url).pathname === "/health") {
-      return health.run("readiness").then((r) => Response.json(r));
-    }
-    return new Response("OK");
-  },
-});
+import {
+  bunRuntimeAdapter,
+  bunServerMetricsCheck,
+  createHealthRoute,
+} from "@nexload-sdk/healthcheck-bun";
 
 export const health = createHealthManager({
   service: { name: "bun-service" },
   runtime: bunRuntimeAdapter(),
-  checks: [shutdownCheck(), bunServerMetricsCheck(server)],
+  checks: [shutdownCheck()],
 });
+
+const server = Bun.serve({
+  routes: {
+    "/livez": createHealthRoute(health, { scope: "liveness", format: "summary" }),
+    "/readyz": createHealthRoute(health, { scope: "readiness", format: "summary" }),
+  },
+  fetch: () => new Response("Not found", { status: 404 }),
+});
+
+health.register(bunServerMetricsCheck(server));
 ```
 
 ***
 
 ## What You Get
 
-* **Native Bun Runtime Adapter**: Queries JavaScriptCore heap statistics, Bun process uptime, and platform architecture.
+* **Native Bun Runtime Adapter**: Reads process memory and its limit, process uptime, version, revision and platform.
+* **Routes for `Bun.serve()`**: `createHealthRoute` and `createMetricsRoute` answer `GET` and `HEAD` with a status code, `no-store` and optional protection.
 * **`Bun.serve()` Server Metrics**: Observes pending requests and active WebSocket connections directly from the native Bun server handle.
 * **Zero Node Dependencies**: Implemented cleanly against Bun global APIs without unnecessary Node.js polyfills.
 
@@ -218,7 +409,7 @@ export const health = createHealthManager({
 pnpm add @nexload-sdk/healthcheck-bun @nexload-sdk/healthcheck
 ```
 
-Requires Bun `>=1.0.0`.
+Requires Bun `>=1.0.0`. The `routes` option of `Bun.serve()` needs Bun 1.2.3 or later.
 
 ***
 
@@ -244,7 +435,7 @@ Production choices for @nexload-sdk/healthcheck-bun.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/optimization/
 ## Interpret missing memory limits
 
-The Bun adapter reads process memory when available and returns null for container limits. The memory check reports degraded with this adapter.
+The Bun adapter compares the memory of its process with the limit that Bun reports. Without a limit the ratios are `null` and the memory check is `ok`. A limit that equals the memory of the host also counts as no limit.
 
 ## Restrict diagnostic routes
 
@@ -256,7 +447,7 @@ Protect endpoints that expose Bun runtime and server metrics.
 
 ## Use the Bun runtime
 
-This adapter is designed for Bun. It does not read Linux cgroups, so missing memory limits are not container limits.
+This adapter is designed for Bun. It reads no Linux cgroup files, so it knows no CPU limit and no usage of other processes in the container.
 
 ## Sources
 
@@ -280,7 +471,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash
@@ -366,7 +557,7 @@ autoRuntimeAdapter() => RuntimeAdapter
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/runtime.ts#L113)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/runtime.ts#L135)
 
 ### `createAbortSignal`
 
@@ -378,7 +569,7 @@ createAbortSignal(timeoutMs: number | undefined, parent?: AbortSignal) => { sign
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/timeout.ts#L1)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/timeout.ts#L7)
 
 ### `createHealthManager`
 
@@ -390,7 +581,32 @@ createHealthManager(options: HealthManagerOptions) => HealthManager
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/manager.ts#L95)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/manager.ts#L194)
+
+### `createHealthRoute`
+
+```ts
+createHealthRoute(manager: HealthRouteManager, options: HealthRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
+Serves the report of a scope. The handler reads the headers of the request before it does anything else, so
+Next.js serves the route at request time, with `cacheComponents` too, and no segment config is needed.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L139)
+
+### `createMetricsRoute`
+
+```ts
+createMetricsRoute(manager: HealthRouteManager, options: MetricsRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
+Serves a report for a monitoring system. The status is `200` for every report: `x-health-status` tells its state.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L186)
 
 ### `defineHealthCheck`
 
@@ -426,7 +642,7 @@ genericRuntimeAdapter() => RuntimeAdapter
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/runtime.ts#L101)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/runtime.ts#L123)
 
 ### `httpCheck`
 
@@ -438,7 +654,7 @@ httpCheck(name: string, url: string | URL, options?: HttpCheckOptions) => Health
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/http-check.ts#L31)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/http-check.ts#L96)
 
 ### `memoryCheck`
 
@@ -450,7 +666,19 @@ memoryCheck(options?: { scopes?: readonly HealthScope[]; availableRatio?: { degr
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/checks.ts#L127)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/checks.ts#L125)
+
+### `reportToHttpStatus`
+
+```ts
+reportToHttpStatus(report: Pick<HealthReport, "status" | "summary">, policy?: HealthHttpStatusPolicy) => number
+```
+
+**Exported from:** `@nexload-sdk/healthcheck`
+
+Maps a report, and tells a failed optional check from a degraded critical one.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L29)
 
 ### `runtimeInfoCheck`
 
@@ -498,7 +726,7 @@ sleep(ms: number, signal?: AbortSignal) => Promise<void>
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/timeout.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/timeout.ts#L45)
 
 ### `startupCheck`
 
@@ -510,7 +738,7 @@ startupCheck(options: { isStarted: () => boolean | Promise<boolean>; scopes?: re
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/checks.ts#L71)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/checks.ts#L69)
 
 ### `statusToHttpStatus`
 
@@ -520,9 +748,9 @@ statusToHttpStatus(status: HealthStatus, policy?: HealthHttpStatusPolicy) => num
 
 **Exported from:** `@nexload-sdk/healthcheck`
 
-Public function exported by @nexload-sdk/healthcheck.
+Maps a status alone. It cannot see which checks failed, so it does not use `nonCritical`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L22)
 
 ### `stringifyHealthJson`
 
@@ -534,7 +762,7 @@ stringifyHealthJson(report: HealthReport, options?: HealthJsonOptions) => string
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/serializers.ts#L124)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/serializers.ts#L337)
 
 ### `summarizeChecks`
 
@@ -558,7 +786,7 @@ timerLagCheck(options?: { scopes?: readonly HealthScope[]; sampleMs?: number; th
 
 Public function exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/checks.ts#L92)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/checks.ts#L90)
 
 ### `toHealthJson`
 
@@ -568,9 +796,17 @@ toHealthJson(report: HealthReport, options?: HealthJsonOptions) => HealthReport
 
 **Exported from:** `@nexload-sdk/healthcheck`
 
-Public function exported by @nexload-sdk/healthcheck.
+Makes the report that a client may read. The result is always accepted by `JSON.stringify`: a `Map` becomes an
+object, a `Set` a list, a `bigint` a string and an `Error` its name. `"[circular]"` and `"[unserializable]"` stand
+for values that cannot be written.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/serializers.ts#L89)
+Unless `redact` is false, values with a secret name are hidden in details and resources, and URLs in details,
+resources and error texts lose their credentials and what `redaction.redactUrls` names. Metrics are not redacted.
+
+A value that starts with a URL is read as one URL. Inside a sentence a URL ends at the first space, so what follows a
+space in its path or query stays. Credentials without `://` are only hidden under a secret name.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/serializers.ts#L296)
 
 ## Constants
 
@@ -584,12 +820,12 @@ DEFAULT_HTTP_STATUS_POLICY: HealthHttpStatusPolicy
 
 Public constant exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L6)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L7)
 
 ### `HEALTH_ERROR_CODES`
 
 ```ts
-HEALTH_ERROR_CODES: { readonly CHECK_THROWN: "CHECK_THROWN"; readonly CHECK_TIMEOUT: "CHECK_TIMEOUT"; readonly CHECK_ABORTED: "CHECK_ABORTED"; readonly HEALTHCHECK_TIMEOUT: "HEALTHCHECK_TIMEOUT"; readonly HEALTHCHECK_ABORTED: "HEALTHCHECK_ABORTED"; readonly HEALTHCHECK_DEPENDENCY_UNAVAILABLE: "HEALTHCHECK_DEPENDENCY_UNAVAILABLE"; readonly HEALTHCHECK_CONTAINER_LIMIT_UNAVAILABLE: "HEALTHCHECK_CONTAINER_LIMIT_UNAVAILABLE"; readonly HEALTHCHECK_ROUTE_UNAUTHORIZED: "HEALTHCHECK_ROUTE_UNAUTHORIZED"; readonly HEALTHCHECK_INVALID_CONFIG: "HEALTHCHECK_INVALID_CONFIG"; readonly HTTP_STATUS_MISMATCH: "HTTP_STATUS_MISMATCH"; readonly HTTP_BODY_MISMATCH: "HTTP_BODY_MISMATCH"; readonly TCP_CONNECT_FAILED: "TCP_CONNECT_FAILED"; readonly DNS_RESOLVE_FAILED: "DNS_RESOLVE_FAILED"; readonly DATABASE_PING_FAILED: "DATABASE_PING_FAILED"; readonly PAYLOAD_QUERY_FAILED: "PAYLOAD_QUERY_FAILED"; readonly RUNTIME_UNSUPPORTED: "RUNTIME_UNSUPPORTED"; readonly METRIC_UNAVAILABLE: "METRIC_UNAVAILABLE"; }
+HEALTH_ERROR_CODES: { readonly CHECK_THROWN: "CHECK_THROWN"; readonly CHECK_TIMEOUT: "CHECK_TIMEOUT"; readonly CHECK_ABORTED: "CHECK_ABORTED"; readonly HEALTHCHECK_TIMEOUT: "HEALTHCHECK_TIMEOUT"; readonly HEALTHCHECK_ABORTED: "HEALTHCHECK_ABORTED"; readonly HEALTHCHECK_DEPENDENCY_UNAVAILABLE: "HEALTHCHECK_DEPENDENCY_UNAVAILABLE"; readonly HEALTHCHECK_CONTAINER_LIMIT_UNAVAILABLE: "HEALTHCHECK_CONTAINER_LIMIT_UNAVAILABLE"; readonly HEALTHCHECK_ROUTE_UNAUTHORIZED: "HEALTHCHECK_ROUTE_UNAUTHORIZED"; readonly HEALTHCHECK_TOKEN_MISSING: "HEALTHCHECK_TOKEN_MISSING"; readonly HEALTHCHECK_INVALID_CONFIG: "HEALTHCHECK_INVALID_CONFIG"; readonly HTTP_STATUS_MISMATCH: "HTTP_STATUS_MISMATCH"; readonly HTTP_BODY_MISMATCH: "HTTP_BODY_MISMATCH"; readonly TCP_CONNECT_FAILED: "TCP_CONNECT_FAILED"; readonly DNS_RESOLVE_FAILED: "DNS_RESOLVE_FAILED"; readonly DATABASE_PING_FAILED: "DATABASE_PING_FAILED"; readonly PAYLOAD_QUERY_FAILED: "PAYLOAD_QUERY_FAILED"; readonly RUNTIME_UNSUPPORTED: "RUNTIME_UNSUPPORTED"; readonly METRIC_UNAVAILABLE: "METRIC_UNAVAILABLE"; }
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck`
@@ -606,9 +842,9 @@ STRICT_READINESS_HTTP_STATUS_POLICY: HealthHttpStatusPolicy
 
 **Exported from:** `@nexload-sdk/healthcheck`
 
-Public constant exported by @nexload-sdk/healthcheck.
+Refuses traffic when a critical check is not `ok`. A failed optional check keeps 200, see `reportToHttpStatus`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/http.ts#L14)
 
 ## Interfaces
 
@@ -633,9 +869,15 @@ Public interface exported by @nexload-sdk/healthcheck.
 ```ts
 interface HealthCheckDefinition<TName extends string = string> {
   kind?: "check"
+  /** Unique among the checks of a manager. */
   name: TName
   component?: string
   scopes: readonly HealthScope[]
+  /**
+   * An `unhealthy` critical check makes the report `unhealthy`, any other failed check makes it `degraded`.
+   * A scope without a value is critical for `readiness` and `startup`. In a run of `"all"` the check is
+   * critical when it is critical in one of its `scopes`.
+   */
   critical?: boolean | Partial<Record<HealthScope, boolean>>
   timeoutMs?: number
   retries?: RetryPolicy
@@ -648,7 +890,7 @@ interface HealthCheckDefinition<TName extends string = string> {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L181)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L195)
 
 ### `HealthCheckResult`
 
@@ -674,7 +916,7 @@ interface HealthCheckResult<TName extends string = string> {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L101)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L111)
 
 ### `HealthCheckRunResult`
 
@@ -691,7 +933,7 @@ interface HealthCheckRunResult {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L174)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L188)
 
 ### `HealthErrorInfo`
 
@@ -709,7 +951,7 @@ interface HealthErrorInfo {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L76)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L86)
 
 ### `HealthHttpStatusPolicy`
 
@@ -718,6 +960,8 @@ interface HealthHttpStatusPolicy {
   ok: number
   degraded: number
   unhealthy: number
+  /** For a degraded report in which every critical check is `ok`. Defaults to `degraded`. */
+  nonCritical?: number
 }
 ```
 
@@ -725,7 +969,7 @@ interface HealthHttpStatusPolicy {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L246)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L285)
 
 ### `HealthJsonOptions`
 
@@ -741,7 +985,7 @@ interface HealthJsonOptions {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/serializers.ts#L83)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/serializers.ts#L279)
 
 ### `HealthLinks`
 
@@ -757,14 +1001,17 @@ interface HealthLinks {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L126)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L136)
 
 ### `HealthManager`
 
 ```ts
 interface HealthManager {
+  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a check has this name. `unregister` frees it, and removes a collector of that name too. */
   register(check: HealthCheckDefinition): HealthManager
+  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a collector has this name. `unregister` frees it, and removes a check of that name too. */
   registerCollector(collector: MetricCollectorDefinition): HealthManager
+  /** Removes the check and the collector of this name. Returns false when there is neither. */
   unregister(name: string): boolean
   run(scope: HealthRunScope, options?: HealthRunOptions): Promise<HealthReport>
   setShutdownState(state: boolean, reason?: string): void
@@ -777,7 +1024,7 @@ interface HealthManager {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L236)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L272)
 
 ### `HealthManagerOptions`
 
@@ -788,6 +1035,7 @@ interface HealthManagerOptions {
   environment?: EnvironmentIdentity
   defaults?: {
     timeoutMs?: number
+    /** How many checks run at once, and how many collectors after them. A whole number of 1 or more, 8 by default. */
     concurrency?: number
     /** Defaults to true. Set false to report timed-out checks as degraded. */
     unhealthyOnTimeout?: boolean
@@ -800,6 +1048,14 @@ interface HealthManagerOptions {
   redaction?: Partial<RedactionPolicy>
   checks?: readonly HealthCheckDefinition[]
   collectors?: readonly MetricCollectorDefinition[]
+  /**
+   * Signals that mark the manager as shutting down, for example `["SIGTERM", "SIGINT"]`. None by default.
+   * Needs a runtime adapter with `onShutdown`, such as `nodeRuntimeAdapter()`. With that adapter a process
+   * without another listener for the signal still ends. An app with its own listener ends the process itself.
+   * The first arrival of a signal ends its tracking: the manager stays marked, and
+   * `setShutdownState(false)` does not start the tracking again.
+   */
+  shutdownSignals?: readonly string[]
 }
 ```
 
@@ -807,7 +1063,7 @@ interface HealthManagerOptions {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L207)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L228)
 
 ### `HealthMetric`
 
@@ -834,7 +1090,7 @@ interface HealthMetric {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L84)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L94)
 
 ### `HealthReport`
 
@@ -858,9 +1114,85 @@ interface HealthReport {
 
 **Exported from:** `@nexload-sdk/healthcheck`
 
+Runs at the same time share the calls of their checks and collectors. Each report has its own
+metrics, details, errors and resources. Objects nested inside those are shared: treat them as read-only.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L146)
+
+### `HealthRoute`
+
+```ts
+interface HealthRoute {
+  GET: (request: Request) => Promise<Response>
+  /** The status and headers of `GET` without a body. */
+  HEAD: (request: Request) => Promise<Response>
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
+Web-standard handlers. They fit a Next.js route file and the `routes` of `Bun.serve`.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L16)
+
+### `HealthRouteOptions`
+
+```ts
+interface HealthRouteOptions {
+  scope: HealthScope
+  format?: "json" | "summary"
+  httpStatus?: HealthHttpStatusPolicy
+  /** For the `json` format. */
+  includeDetails?: boolean | ((request: Request) => boolean)
+  protect?: HealthRouteProtection
+  /** Added to the answer. `cache-control` is always `no-store`. */
+  headers?: HeadersInit | ((report: HealthReport) => HeadersInit)
+  cache?: "no-store"
+  /**
+   * The longest time the run may take. Checks that are still pending are reported as `CHECK_TIMEOUT`.
+   * Keep it below the time limit of the probe that calls the route.
+   */
+  budgetMs?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L132)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L24)
+
+### `HealthRouteProtection`
+
+```ts
+interface HealthRouteProtection {
+  /** Expected as `Authorization: Bearer <token>`. White space around the configured token is ignored. */
+  bearerToken?: string | undefined
+  /**
+   * What an unset or empty `bearerToken` does. `"throw"`, the default, refuses it when the route is created.
+   * `"unavailable"` answers each request with `503` and runs no check, for a build without the secrets of the runtime.
+   * Needs the key `bearerToken`, also when its value is `undefined`.
+   */
+  onMissingToken?: "throw" | "unavailable"
+  basicAuth?: {
+    username: string
+    password: string
+  }
+  /** IPv4 ranges such as `10.0.0.0/8`. Needs `trustProxy`. */
+  allowCidrs?: readonly string[]
+  /** IPv4 addresses. Needs `trustProxy`. */
+  allowIps?: readonly string[]
+  trustProxy?: boolean
+  proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
+  trustedProxyHops?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
+Who may read a route. A request must pass every policy that is set.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/protection.ts#L5)
 
 ### `HealthRunContext`
 
@@ -881,7 +1213,7 @@ interface HealthRunContext {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L163)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L177)
 
 ### `HealthRunOptions`
 
@@ -892,7 +1224,13 @@ interface HealthRunOptions {
   /** @deprecated Select a profile and configure serializer detail options instead. */
   includeDiagnostics?: boolean
   includeStacks?: boolean
+  /** Time limit of each check and collector that has none of its own. */
   timeoutMs?: number
+  /**
+   * The longest time the whole run may take, retries included. Checks that are still pending are
+   * reported as `CHECK_TIMEOUT` and keep running for other callers.
+   */
+  budgetMs?: number
 }
 ```
 
@@ -900,7 +1238,7 @@ interface HealthRunOptions {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L227)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L257)
 
 ### `HealthSummary`
 
@@ -919,17 +1257,23 @@ interface HealthSummary {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L117)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L127)
 
 ### `HttpCheckOptions`
 
 ```ts
 interface HttpCheckOptions {
   scopes?: readonly HealthScope[]
+  /** Defaults to `{ readiness: true, diagnostics: false }`. */
+  critical?: boolean | Partial<Record<HealthScope, boolean>>
   method?: "GET" | "HEAD" | "POST"
   headers?: HeadersInit
   body?: BodyInit | null
+  /** Defaults to 200-399. */
   expectedStatus?: number | readonly number[] | { min: number, max: number }
+  /** Defaults to `"manual"` when `expectedStatus` accepts a redirect such as 302, else to `"follow"`. */
+  redirect?: RequestRedirect
+  /** Gets the whole body. `false` and an error both mean `HTTP_BODY_MISMATCH`. */
   validateBody?: (body: string, response: Response) => boolean | Promise<boolean>
   timeoutMs?: number
 }
@@ -939,7 +1283,7 @@ interface HttpCheckOptions {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/http-check.ts#L10)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/http-check.ts#L11)
 
 ### `MetricCollectionResult`
 
@@ -954,13 +1298,14 @@ interface MetricCollectionResult {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L193)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L213)
 
 ### `MetricCollectorDefinition`
 
 ```ts
 interface MetricCollectorDefinition<TName extends string = string> {
   kind?: "collector"
+  /** Unique among the collectors of a manager. */
   name: TName
   scopes?: readonly HealthScope[]
   defaultEnabled?: boolean
@@ -973,7 +1318,27 @@ interface MetricCollectorDefinition<TName extends string = string> {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L198)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L218)
+
+### `MetricsRouteOptions`
+
+```ts
+interface MetricsRouteOptions {
+  contentType: string
+  serialize: (report: HealthReport) => string
+  /** `"all"` by default. */
+  scope?: HealthRunScope
+  protect?: HealthRouteProtection
+  /** The longest time the run may take. */
+  budgetMs?: number
+}
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
+Public interface exported by @nexload-sdk/healthcheck.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L41)
 
 ### `RedactionPolicy`
 
@@ -991,7 +1356,7 @@ interface RedactionPolicy {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L155)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L169)
 
 ### `RetryPolicy`
 
@@ -1008,7 +1373,7 @@ interface RetryPolicy {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L148)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L162)
 
 ### `RuntimeAdapter`
 
@@ -1020,6 +1385,11 @@ interface RuntimeAdapter {
   getRuntimeInfo(): RuntimeIdentity
   getMemory?(): RuntimeMemorySnapshot | Promise<RuntimeMemorySnapshot>
   getCpu?(previous?: RuntimeCpuSnapshot): RuntimeCpuSnapshot | Promise<RuntimeCpuSnapshot>
+  /**
+   * Calls back when the process gets one of the signals. An adapter may end the tracking of a signal
+   * when it arrives, so that the process can end. Keep the returned function: it ends the
+   * tracking, and an adapter may drop a callback when nothing holds that function any more.
+   */
   onShutdown?(signals: readonly string[], callback: (signal: string) => void): () => void
 }
 ```
@@ -1028,7 +1398,7 @@ interface RuntimeAdapter {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L66)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L71)
 
 ### `RuntimeCpuSnapshot`
 
@@ -1044,7 +1414,7 @@ interface RuntimeCpuSnapshot {
 
 Public interface exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L65)
 
 ### `RuntimeIdentity`
 
@@ -1074,10 +1444,15 @@ interface RuntimeMemorySnapshot {
   heapUsedBytes: number | null
   externalBytes: number | null
   arrayBuffersBytes: number | null
+  /** The memory limit of the process or its container. `null` means that there is no limit, unless `limitUnknown` is set. */
   constrainedBytes: number | null
+  /** `true` when there can be a limit that the adapter was not allowed to read. */
+  limitUnknown?: boolean
   availableBytes: number | null
   totalBytes: number | null
+  /** Used part of the limit. `null` without a limit. */
   usedRatio: number | null
+  /** Free part of the limit. `null` without a limit. */
   availableRatio: number | null
   source: string
 }
@@ -1148,7 +1523,7 @@ type HealthErrorCode
 
 Public type exported by @nexload-sdk/healthcheck.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/errors.ts#L21)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/errors.ts#L22)
 
 ### `HealthMetricValue`
 
@@ -1173,6 +1548,18 @@ type HealthMetrics = Record<string, HealthMetricValue>;
 Public type exported by @nexload-sdk/healthcheck.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/core/types.ts#L20)
+
+### `HealthRouteManager`
+
+```ts
+type HealthRouteManager = Pick<HealthManager, "run">;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck/http`
+
+Public type exported by @nexload-sdk/healthcheck.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/core/src/route/route.ts#L22)
 
 ### `HealthRunScope`
 
@@ -1237,28 +1624,98 @@ Authoring custom checks, configuring timeouts and retries, status aggregation ru
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/guides/
 ## Authoring Custom Checks
 
-A check implements a simple async contract returning an object with `status` and optional `data`:
+A check implements a simple async contract returning an object with `status` and optional `metrics`, `details` and `error`:
 
 ```ts
 import type { HealthCheckDefinition } from "@nexload-sdk/healthcheck";
 
-export function postgresCheck(dbPool: any): HealthCheckDefinition {
+interface Queryable {
+  query(text: string): Promise<unknown>;
+}
+
+export function postgresCheck(dbPool: Queryable): HealthCheckDefinition {
   return {
-    name: "database.postgres",
+    name: "database.postgres",            // Unique in the manager
     scopes: ["readiness", "diagnostics"], // Excluded from liveness!
     critical: true,                       // Failure marks service unhealthy
-    timeoutMs: 3000,                      // Abort after 3 seconds
+    timeoutMs: 3000,                      // Reported as CHECK_TIMEOUT after 3 seconds
     run: async () => {
-      const client = await dbPool.connect();
-      try {
-        await client.query("SELECT 1");
-        return { status: "ok" };
-      } finally {
-        client.release();
-      }
+      await dbPool.query("SELECT 1");
+      return { status: "ok" };
     },
   };
 }
+```
+
+A thrown error is reported as `CHECK_THROWN`. A name that is taken throws `HEALTHCHECK_INVALID_CONFIG`; call `unregister(name)` first to replace a check. It also removes a collector of that name.
+
+***
+
+## How a Run Works
+
+* Runs of the same scope and profile that overlap share the running call of each check and collector. Many probes at once give one query.
+* A check or collector ends at its time limit, also when it ignores `ctx.signal`. The limit is its own `timeoutMs`, then the one of `run()`, then `defaults.timeoutMs`, then 1000 ms.
+* While a call has not settled, the next call of that check starts only when the old one is older than 30 seconds and older than 10 times its limit.
+* `budgetMs` limits the whole run, retries included. Checks that are still pending are reported as `CHECK_TIMEOUT`.
+* Each report has its own `metrics`, `details`, `error` and `resources`. Treat objects nested deeper as read-only, because overlapping runs share them.
+
+```ts
+const report = await health.run("readiness", { budgetMs: 800 });
+```
+
+***
+
+## Shutdown
+
+A manager listens to no signal by default. Name the signals to mark it as shutting down when one arrives:
+
+```ts
+import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
+import { nodeRuntimeAdapter } from "@nexload-sdk/healthcheck-node";
+
+export const health = createHealthManager({
+  service: { name: "api" },
+  runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
+  checks: [shutdownCheck()],
+});
+```
+
+`shutdownCheck()` then fails readiness, not liveness. The option does not end or delay the process on its own: without another listener the signal ends it as usual, and an app with its own listener owns the exit. The first arrival of a signal ends its tracking.
+
+With `"auto"` or the Bun adapter the option throws. Call `health.setShutdownState(true)` in your own listener instead.
+
+***
+
+## Serving Health Routes
+
+`@nexload-sdk/healthcheck/http` works on every server that speaks `Request` and `Response`. `healthcheck-bun` re-exports both factories. In Next.js use `createNextHealthRoute`, which is the same function, and `createNextMetricsRoute` of `healthcheck-next`.
+
+```ts
+import { createHealthRoute } from "@nexload-sdk/healthcheck/http";
+
+export const readiness = createHealthRoute(health, {
+  scope: "readiness",
+  format: "summary",
+  budgetMs: 800,
+});
+
+// readiness.GET(request) and readiness.HEAD(request) return a Response.
+```
+
+Every answer has `cache-control: no-store, max-age=0`. With `protect: { bearerToken }` the caller sends `Authorization: Bearer <token>`.
+
+### Probes That Call Each Other
+
+When the readiness of one service asks the route of another, the time limit of the outer check must be longer than the budget of the inner route: 1000 ms outside and `budgetMs: 800` inside. Otherwise one slow optional check of the inner service times out the outer one.
+
+```ts
+import { httpCheck } from "@nexload-sdk/healthcheck";
+
+const cms = httpCheck("cms.readiness", "https://cms.internal/readyz", {
+  method: "HEAD", // or a small endpoint: an unread large body costs its connection
+  timeoutMs: 1000,
+});
 ```
 
 ***
@@ -1273,10 +1730,17 @@ The health manager aggregates results across all executed checks according to st
 
 ```ts
 const report = await health.run("readiness");
-
-// Kubernetes readiness HTTP response pattern:
-const httpStatus = report.status === "ok" ? 200 : report.status === "degraded" ? 200 : 503;
 ```
+
+`reportToHttpStatus(report, policy)` maps a report to the status of an answer, and the routes use it:
+
+| Report | Default | `STRICT_READINESS_HTTP_STATUS_POLICY` |
+|---|---|---|
+| Only optional checks failed | 200 | 200 |
+| A critical check is `degraded` | 200 | 503 |
+| A critical check is `unhealthy` | 503 | 503 |
+
+A run of `"all"` takes a check as critical when it is critical in one of its scopes.
 
 ***
 
@@ -1287,7 +1751,7 @@ const httpStatus = report.status === "ok" ? 200 : report.status === "degraded" ?
 > If your database has an outage and your Postgres check is part of `liveness`, Kubernetes will kill and restart every single application container simultaneously. This creates a massive thundering herd that prevents the database from ever recovering.
 >
 > * Put database, cache, and third-party checks in **`readiness`**.
-> * Put only internal process deadlock, event-loop lag, and memory starvation checks in **`liveness`**.
+> * Put only checks of the process itself, such as timer lag, in **`liveness`**.
 
 ***
 
@@ -1295,13 +1759,22 @@ const httpStatus = report.status === "ok" ? 200 : report.status === "degraded" ?
 
 ### 1. Check Is Timing Out Intermittently
 
-Check timeouts use native `AbortSignal`. If your database or HTTP client does not accept an `AbortSignal`, the background query may continue running after the manager times out. Always pass `signal` to underlying network clients:
+At the time limit `ctx.signal` aborts and the check is reported, but a client that does not take the signal goes on with its query. Pass the signal where the client accepts one:
 
 ```ts
-run: async ({ signal }) => {
-  return await fetch("https://internal.service/health", { signal });
-}
+import { defineHealthCheck } from "@nexload-sdk/healthcheck";
+
+const search = defineHealthCheck({
+  name: "search",
+  scopes: ["readiness"],
+  run: async ({ signal }) => {
+    const response = await fetch("https://search.internal/health", { method: "HEAD", signal });
+    return { status: response.ok ? "ok" : "unhealthy" };
+  },
+});
 ```
+
+A `pg` pool takes no signal. Set `connectionTimeoutMillis` and `statement_timeout` in its options.
 
 ### 2. Service Restart Loop During Deployments
 
@@ -1309,7 +1782,7 @@ Ensure slow cold-start operations (e.g. database migrations) are assigned to the
 
 ### 3. Sensitive Credentials Leaking in Health Reports
 
-When returning error data from checks, `@nexload-sdk/healthcheck` automatically redacts standard authorization headers and connection strings. Do not manually format plain-text database URLs with passwords into the public `message` string.
+The JSON output leaves out messages, causes and details by default. When you turn them on for a protected route, values with a secret name are hidden and URLs lose their credentials, query and hash. Redaction cannot find a password in free text, and metrics are not redacted, so never write a secret into a message or a metric.
 
 ---
 
@@ -1344,7 +1817,7 @@ export const health = createHealthManager({
 
 // Run readiness probe for Kubernetes / Dokploy / Docker
 const report = await health.run("readiness");
-console.log(report.status); // "ok" | "degraded" | "unhealthy"
+report.status; // "ok" | "degraded" | "unhealthy"
 ```
 
 ***
@@ -1355,8 +1828,9 @@ console.log(report.status); // "ok" | "degraded" | "unhealthy"
 * **Checks vs. Collectors**:
   * **Check**: Can impact aggregate service status (e.g. database connectivity, Redis ping, shutdown signals).
   * **Collector**: Observational only; captures telemetry and measurements (e.g. CPU load, memory RSS) without triggering container restarts.
-* **Resilient Execution**: Enforces per-check timeouts, retry policies, and graceful degradation.
-* **Sensitive Data Redaction**: Automatic masking of database credentials, authorization tokens, and private hostnames in error outputs.
+* **Bounded Execution**: Every check and collector ends at its time limit, overlapping runs share one call per check, and `budgetMs` limits a whole run.
+* **Routes for any framework**: `createHealthRoute` and `createMetricsRoute` of `@nexload-sdk/healthcheck/http` turn a `Request` into a `Response`, with optional protection.
+* **Safe Output**: Error messages, causes and details are left out by default. In details and error texts, values with a secret name are hidden and URLs lose their credentials, query and hash.
 * **Runtime Neutrality**: Pure TypeScript core with zero Node-only assumptions; runs seamlessly on Node.js, Bun, and edge runtimes.
 
 ***
@@ -1385,8 +1859,8 @@ Requires Node `>=22.12.0` or Bun `>=1.0.0`. The package is ESM-only and side-eff
 
 | Scope | Probe Question | Failure Consequence | Recommended Checks |
 |---|---|---|---|
-| **`liveness`** | Is the process deadlocked or stuck in an unrecoverable state? | Container / process restart | Memory leak thresholds, shutdown signal, event loop freeze. **Never downstream databases!** |
-| **`readiness`** | Can this replica accept incoming client traffic? | Temporarily removed from load balancer pool | Database availability, Redis connection, cache warm status. |
+| **`liveness`** | Is the process deadlocked or stuck in an unrecoverable state? | Container / process restart | Timer lag, a frozen worker. **Never downstream databases, and not the shutdown state!** |
+| **`readiness`** | Can this replica accept incoming client traffic? | Temporarily removed from load balancer pool | Database availability, Redis connection, memory limit, shutdown state. |
 | **`startup`** | Has slow initialization or schema migration finished? | Delays liveness evaluation during boot | Database migrations, asset pre-compilation. |
 | **`diagnostics`** | What is the detailed operational health state? | Protected behind auth token | Detailed memory breakdown, active connections, queue depth. |
 
@@ -1423,6 +1897,10 @@ if (report.status === "unhealthy") {
 }
 ```
 
+`shutdownCheck()` reads the shutdown state of the manager. Set it with `health.setShutdownState(true)`, or let the Node adapter set it: see [Shutdown](./guides/#shutdown).
+
+`memoryCheck()` judges only a memory limit. Without one it is `ok` and the ratios are `null`.
+
 ***
 
 ## Next Steps
@@ -1449,7 +1927,7 @@ Production choices for @nexload-sdk/healthcheck.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/optimization/
 ## Reserve liveness for the process
 
-Keep database, cache and remote HTTP checks in readiness when dependency outages should stop traffic without restarting the process.
+Keep database, cache and remote HTTP checks in readiness when dependency outages should stop traffic without restarting the process. The same holds for `shutdownCheck()`, which runs in readiness by default.
 
 ## Protect diagnostics
 
@@ -1457,7 +1935,11 @@ Expose a minimal public probe. Restrict detailed reports and metrics to authoriz
 
 ## Bound probe execution
 
-The manager defaults to a 1,000 ms timeout per check and eight concurrent checks. Tune these limits for the dependencies being probed.
+The manager defaults to a 1,000 ms timeout per check and eight concurrent checks. Tune these limits for the dependencies being probed. Set `budgetMs` on a route below the time limit of the probe that calls it, so a slow optional check does not fail the probe.
+
+## Bound the query, not only the check
+
+Overlapping runs share one call per check, and a time limit ends the check. The query behind it can go on. Set `statement_timeout` and `connectionTimeoutMillis` on the database pool.
 
 ## Profiles do not filter output
 
@@ -1506,7 +1988,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/nextjs-routes/SKILL.md)
 
 ```text
-Use when wiring @nexload-sdk/healthcheck-next into Next.js App Router liveness, readiness, startup, diagnostics, or metrics route modules, including a server-only manager singleton, GET/HEAD behavior, scope and status policy, no-store route constants, response formats, and fail-closed route protection. Do not use for non-Next servers.
+Use when wiring @nexload-sdk/healthcheck-next into Next.js App Router liveness, readiness, startup, diagnostics, or metrics route modules, including a server-only manager singleton, GET/HEAD behavior, scope and status policy, request time with cacheComponents, response formats, and fail-closed route protection. Do not use for non-Next servers.
 ```
 
 ```bash
@@ -1558,74 +2040,34 @@ The complete public API symbol inventory is generated automatically from package
 
 ## Functions
 
-### `createNextHealthRoute`
-
-```ts
-createNextHealthRoute(manager: HealthManager, options: NextHealthRouteOptions) => { GET: (request: Request) => Promise<Response>; HEAD: (request: Request) => Promise<Response>; }
-```
-
-**Exported from:** `@nexload-sdk/healthcheck-next`
-
-Public function exported by @nexload-sdk/healthcheck-next.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L301)
-
 ### `createNextMetricsRoute`
 
 ```ts
-createNextMetricsRoute(manager: HealthManager, options: NextMetricsRouteOptions) => { GET: (request: Request) => Promise<Response>; }
+createNextMetricsRoute(manager: HealthRouteManager, options: NextMetricsRouteOptions) => HealthRoute
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-next`
 
-Public function exported by @nexload-sdk/healthcheck-next.
+Serves the report for a monitoring system, at request time like `createNextHealthRoute`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L355)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L71)
+
+## Constants
+
+### `createNextHealthRoute`
+
+```ts
+createNextHealthRoute(manager: HealthRouteManager, options: NextHealthRouteOptions) => HealthRoute
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-next`
+
+`createHealthRoute` of `@nexload-sdk/healthcheck/http`. It reads the request before it runs a check, so the route
+is served at request time, with `cacheComponents` too. It needs no `dynamic` or other segment config.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L39)
 
 ## Interfaces
-
-### `NextHealthRouteOptions`
-
-```ts
-interface NextHealthRouteOptions {
-  scope: HealthScope
-  format?: "json" | "summary"
-  httpStatus?: HealthHttpStatusPolicy
-  includeDetails?: boolean | ((request: Request) => boolean)
-  protect?: NextHealthRouteProtection
-  headers?: HeadersInit | ((report: HealthReport) => HeadersInit)
-  cache?: "no-store"
-}
-```
-
-**Exported from:** `@nexload-sdk/healthcheck-next`
-
-Public interface exported by @nexload-sdk/healthcheck-next.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L33)
-
-### `NextHealthRouteProtection`
-
-```ts
-interface NextHealthRouteProtection {
-  bearerToken?: string
-  basicAuth?: {
-    username: string
-    password: string
-  }
-  allowCidrs?: readonly string[]
-  allowIps?: readonly string[]
-  trustProxy?: boolean
-  proxyHeader?: "x-forwarded-for" | "x-real-ip" | string
-  trustedProxyHops?: number
-}
-```
-
-**Exported from:** `@nexload-sdk/healthcheck-next`
-
-Public interface exported by @nexload-sdk/healthcheck-next.
-
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L20)
 
 ### `NextMetricsRouteOptions`
 
@@ -1636,6 +2078,12 @@ interface NextMetricsRouteOptions {
   protect?: NextHealthRouteProtection
   prefix?: string
   defaultLabels?: Record<string, string>
+  /** Label names to write besides the built-in list of `@nexload-sdk/healthcheck-prometheus`. */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
+  includeDescriptions?: boolean
+  /** The longest time the run may take. */
+  budgetMs?: number
 }
 ```
 
@@ -1643,7 +2091,33 @@ interface NextMetricsRouteOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-next.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L43)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L21)
+
+## Types
+
+### `NextHealthRouteOptions`
+
+```ts
+type NextHealthRouteOptions = HealthRouteOptions;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-next`
+
+Public type exported by @nexload-sdk/healthcheck-next.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L19)
+
+### `NextHealthRouteProtection`
+
+```ts
+type NextHealthRouteProtection = HealthRouteProtection;
+```
+
+**Exported from:** `@nexload-sdk/healthcheck-next`
+
+Public type exported by @nexload-sdk/healthcheck-next.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/next/src/index.ts#L17)
 
 ***
 
@@ -1674,9 +2148,7 @@ In Kubernetes and container platforms, configure two separate route handlers:
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const dynamic = "force-dynamic";
-
-export const { GET } = createNextHealthRoute(health, {
+export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "liveness",
 });
 ```
@@ -1686,11 +2158,27 @@ export const { GET } = createNextHealthRoute(health, {
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-export const dynamic = "force-dynamic";
-
-export const { GET } = createNextHealthRoute(health, {
+export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "readiness",
+  budgetMs: 800, // below the time limit of the probe
 });
+```
+
+The files export the handlers and nothing else. At the end of `budgetMs` the checks that are still pending are reported as `CHECK_TIMEOUT`, so the route answers before the probe gives up.
+
+With `STRICT_READINESS_HTTP_STATUS_POLICY` as `httpStatus`, a critical check that is `degraded` gives 503. A failed optional check keeps 200.
+
+***
+
+## Keep Health Routes out of `proxy.ts`
+
+A login redirect or a locale prefix in `proxy.ts` answers the probe instead of the route. Exclude the health routes from its matcher:
+
+```ts
+// proxy.ts
+export const config = {
+  matcher: ["/((?!api/health|api/metrics|_next/static|_next/image).*)"],
+};
 ```
 
 ***
@@ -1704,23 +2192,32 @@ Detailed diagnostic reports must not be public. Pass `protect` with a bearer tok
 import { health } from "@/lib/health";
 import { createNextHealthRoute } from "@nexload-sdk/healthcheck-next";
 
-const token = process.env.HEALTH_DIAGNOSTICS_TOKEN;
-if (!token) throw new Error("HEALTH_DIAGNOSTICS_TOKEN is required");
-
-export const dynamic = "force-dynamic";
-
 export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "diagnostics",
   includeDetails: true,
-  protect: { bearerToken: token },
+  protect: { bearerToken: process.env.HEALTH_DIAGNOSTICS_TOKEN },
 });
 ```
 
-The caller sends `Authorization: Bearer <token>`. A failed check answers `401`. The route throws `HEALTHCHECK_INVALID_CONFIG` at construction when `protect` is empty, when the token is blank, or when `bearerToken` and `basicAuth` are both set.
+The caller sends `Authorization: Bearer <token>`; a token without the scheme is refused. A refused request gets `401` with a `WWW-Authenticate` header. The route throws `HEALTHCHECK_INVALID_CONFIG` when it is created and `protect` is empty, the token is unset or blank, or `bearerToken` and `basicAuth` are both set.
+
+### Builds Without the Secrets
+
+`next build` evaluates the route file, so an unset token stops the build. When the secrets exist only at runtime, let the route answer `503` until it has a token:
+
+```ts
+export const { GET, HEAD } = createNextHealthRoute(health, {
+  scope: "diagnostics",
+  protect: {
+    bearerToken: process.env.HEALTH_DIAGNOSTICS_TOKEN,
+    onMissingToken: "unavailable", // 503 with HEALTHCHECK_TOKEN_MISSING, no check runs
+  },
+});
+```
 
 ### IP Allowlists Behind Proxies
 
-`allowIps` and `allowCidrs` are IPv4 only and require `trustProxy: true`. The client address is read from the right end of the proxy header, because the entries to the left can be forged by the client. `trustedProxyHops` (integer >= 1, default `1`) is the number of proxies you run in front of the app:
+`allowIps` and `allowCidrs` are IPv4 only and require `trustProxy: true`. A range needs its prefix, such as `10.0.0.0/8`; a malformed one throws. The client address is read from the right end of the proxy header, because the entries to the left can be forged by the client. `trustedProxyHops` (integer >= 1, default `1`) is the number of proxies you run in front of the app:
 
 ```ts
 export const { GET, HEAD } = createNextHealthRoute(health, {
@@ -1739,17 +2236,13 @@ If the header has fewer entries than `trustedProxyHops`, the request is denied. 
 
 ## Troubleshooting & Common Pitfalls
 
-### 1. Next.js Static Compilation Stale Responses
+### 1. `Route segment config "dynamic" is not compatible with nextConfig.cacheComponents`
 
-If Next.js renders the route at build time, export `dynamic` from the route file. The response headers of `createNextHealthRoute` do not change how Next.js renders the route:
-
-```ts
-export const dynamic = "force-dynamic";
-```
+With `cacheComponents: true`, Next.js 16 refuses `dynamic`, `revalidate`, `fetchCache`, `runtime` and `dynamicParams` in a route file. Remove them. The routes read the request before they run a check, so Next.js serves them at request time anyway. An app without `cacheComponents` may keep `export const runtime = "nodejs"`, which is the default.
 
 ### 2. Edge Runtime Incompatibility with Node Checks
 
-If your Next.js route uses `export const runtime = 'edge'`, do not include Node-specific checks (like `containerResourceCheck` or `dnsCheck`) in your health manager. Use edge-safe core checks or run the health route on the standard Node runtime.
+`@nexload-sdk/healthcheck-node` does not run on the Edge runtime. A route with `runtime = "edge"` needs a manager with core checks only.
 
 ---
 
@@ -1768,7 +2261,7 @@ Next.js App Router route factories for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-next) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/next)
 
-`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It sends `Cache-Control: no-store, max-age=0` with every response, maps status codes to Kubernetes expectations, and provides token-based proxy protection.
+`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It sends `Cache-Control: no-store, max-age=0` with every response, maps the report to a status code, and protects a route with a token, basic authentication or an IPv4 allowlist.
 
 ***
 
@@ -1783,21 +2276,22 @@ const health = createHealthManager({
   service: { name: "web-storefront" },
 });
 
-export const dynamic = "force-dynamic";
-
-export const { GET } = createNextHealthRoute(health, {
+export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "readiness",
 });
 ```
+
+The route needs no segment config, with and without `cacheComponents`.
 
 ***
 
 ## What You Get
 
 * **Next.js App Router Handlers**: Export `GET` and `HEAD` handlers for the App Router of Next.js `>=16.4.5 <17.0.0`.
-* **No Caching**: Every response, a refused one too, has `Cache-Control: no-store, max-age=0`, so a CDN and a browser keep no copy. Do not replace this header through the `headers` option. Export `dynamic = "force-dynamic"` from the route file, because a header does not stop Next.js from rendering a route at build time.
-* **HTTP Status Code Mapping**: Returns `200 OK` for `"ok"` and `"degraded"`, and `503 Service Unavailable` for `"unhealthy"`.
-* **Diagnostics Authorization**: Protect operational details behind Bearer tokens or secret headers when exposing internal metrics.
+* **No Caching**: Every response, a refused one too, has `Cache-Control: no-store, max-age=0`, so a CDN and a browser keep no copy. The `headers` option cannot replace it.
+* **Request Time**: A handler reads the request before it runs a check, so Next.js runs no check in a build and stores no answer.
+* **HTTP Status Code Mapping**: Returns `200 OK` for `"ok"` and `"degraded"`, and `503 Service Unavailable` for `"unhealthy"`. With `STRICT_READINESS_HTTP_STATUS_POLICY` a degraded critical check gives 503 too.
+* **Diagnostics Authorization**: Protect diagnostics and metrics with a bearer token, basic authentication or an IPv4 allowlist.
 
 ***
 
@@ -1851,11 +2345,15 @@ Select bearer token or basic authentication per route. Both use the Authorizatio
 
 ## Keep responses uncached
 
-Responses use `cache-control: no-store, max-age=0`. Health route `includeDetails` defaults to `false`; enable details only for protected routes.
+Responses use `cache-control: no-store, max-age=0`, and the `headers` option cannot replace it. Health route `includeDetails` defaults to `false`; enable details only for protected routes.
 
-## Match the runtime to the manager
+## Export no segment config
 
-The route adapter supports Next.js Node.js and Edge runtimes. Use `runtime = "nodejs"` when the manager uses the Node adapter.
+The routes run at request time on their own. With `cacheComponents` Next.js refuses `dynamic`, `revalidate`, `fetchCache`, `runtime` and `dynamicParams` in a route file. A manager with the Node adapter needs the Node.js runtime, which is the default.
+
+## Answer before the probe gives up
+
+Set `budgetMs` below the time limit of the probe. Slow optional checks are then reported as timed out and the route still answers.
 
 ## Sources
 
@@ -1929,43 +2427,43 @@ containerMetricsCollector(options?: ContainerResourceOptions & { scopes?: readon
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L174)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L153)
 
 ### `containerResourceCheck`
 
 ```ts
-containerResourceCheck(options?: { scopes?: readonly HealthScope[]; memory?: { usageRatio?: { degraded: number; unhealthy: number; }; }; root?: string; critical?: boolean | Partial<Record<HealthScope, boolean>>; }) => HealthCheckDefinition<"container.resources">
+containerResourceCheck(options?: ContainerResourceOptions & { scopes?: readonly HealthScope[]; memory?: { usageRatio?: { degraded: number; unhealthy: number; }; }; critical?: boolean | Partial<Record<HealthScope, boolean>>; }) => HealthCheckDefinition<"container.resources">
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L107)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L86)
 
 ### `dnsCheck`
 
 ```ts
-dnsCheck(name: string, options: { hostname: string; recordType?: "A" | "AAAA" | "CNAME" | "TXT" | "MX"; scopes?: readonly HealthScope[]; timeoutMs?: number; }) => HealthCheckDefinition<string>
+dnsCheck(name: string, options: { hostname: string; recordType?: "A" | "AAAA" | "CNAME" | "TXT" | "MX"; scopes?: readonly HealthScope[]; critical?: boolean | Partial<Record<HealthScope, boolean>>; timeoutMs?: number; }) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L256)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/network.ts#L80)
 
 ### `nodeRuntimeAdapter`
 
 ```ts
-nodeRuntimeAdapter() => RuntimeAdapter
+nodeRuntimeAdapter(options?: ContainerResourceOptions) => RuntimeAdapter
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L59)
 
 ### `parseCpuList`
 
@@ -1977,7 +2475,7 @@ parseCpuList(value: string | null) => number | null
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L84)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L122)
 
 ### `processMetricsCollector`
 
@@ -1989,7 +2487,7 @@ processMetricsCollector(options?: { scopes?: readonly HealthScope[]; }) => Metri
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L149)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L128)
 
 ### `readContainerResourceSnapshot`
 
@@ -2001,19 +2499,19 @@ readContainerResourceSnapshot(options?: ContainerResourceOptions) => Promise<Con
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L313)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L418)
 
 ### `tcpCheck`
 
 ```ts
-tcpCheck(name: string, options: { host: string; port: number; scopes?: readonly HealthScope[]; timeoutMs?: number; }) => HealthCheckDefinition<string>
+tcpCheck(name: string, options: { host: string; port: number; scopes?: readonly HealthScope[]; critical?: boolean | Partial<Record<HealthScope, boolean>>; timeoutMs?: number; }) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-node`
 
 Public function exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/index.ts#L198)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/network.ts#L13)
 
 ## Interfaces
 
@@ -2037,18 +2535,26 @@ interface ContainerCpuSnapshot {
 
 Public interface exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L23)
 
 ### `ContainerMemorySnapshot`
 
 ```ts
 interface ContainerMemorySnapshot {
+  /** Usage of the group that the files describe, with its page cache. */
   currentBytes: number | null
+  /**
+   * Usage without the page cache that the kernel can free at once. With `source: "process"`
+   * it is the resident memory (RSS) of this process, not the usage of the group.
+   */
+  workingSetBytes: number | null
+  /** `null` without a limit, and for a limit above the memory of the host: that one never takes effect. */
   limitBytes: number | null
   highBytes: number | null
   swapCurrentBytes: number | null
   swapLimitBytes: number | null
   isLimited: boolean
+  /** `workingSetBytes / limitBytes`. `null` without a limit. */
   usageRatio: number | null
   source: string
 }
@@ -2066,6 +2572,11 @@ Public interface exported by @nexload-sdk/healthcheck-node.
 interface ContainerResourceOptions {
   root?: string
   platform?: string
+  /**
+   * Takes the limit of `process.constrainedMemory()` when the files give none, for example
+   * in a nested cgroup. Default: `true` only without `root`.
+   */
+  processLimit?: boolean
 }
 ```
 
@@ -2073,7 +2584,7 @@ interface ContainerResourceOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L39)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L47)
 
 ### `ContainerResourceSnapshot`
 
@@ -2095,7 +2606,7 @@ interface ContainerResourceSnapshot {
 
 Public interface exported by @nexload-sdk/healthcheck-node.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L27)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/node/src/cgroup.ts#L35)
 
 ***
 
@@ -2131,6 +2642,44 @@ const check = containerResourceCheck({
 });
 ```
 
+The ratio is the working set divided by the limit. The working set is the usage without the page cache that the kernel can free at once, so a container that reads many files does not look full.
+
+| State | `memoryCheck()` | `usageRatio` |
+|---|---|---|
+| A limit | by the ratios | a number |
+| No limit, or one above the memory of the host | `ok` | `null` |
+| A limit that the process may not read | `degraded`, `METRIC_UNAVAILABLE` | `null` |
+
+Use `runtime: nodeRuntimeAdapter()` for `memoryCheck()` in a container. `runtime: "auto"` sees only the memory of its own process.
+
+***
+
+## Shutdown Signals
+
+```ts
+import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
+import { nodeRuntimeAdapter } from "@nexload-sdk/healthcheck-node";
+
+export const health = createHealthManager({
+  service: { name: "api" },
+  runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM"],
+  checks: [shutdownCheck()],
+});
+
+// Your own listener owns the exit. Without one the signal ends the process at once, also a second one.
+process.on("SIGTERM", () => {
+  // Readiness answers 503 now. Close after the load balancer has seen it.
+  setTimeout(() => process.exit(0), 10_000);
+});
+```
+
+* A process with workers, callbacks or a database closes them in one order: see [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
+* The first arrival of a signal ends its tracking. `setShutdownState(false)` does not start it again.
+* When you call `nodeRuntimeAdapter().onShutdown()` yourself, keep the function that it returns: the callback is dropped when nothing holds it.
+* Do not use `prependOnceListener` for the signal after the manager exists. That listener is gone when the manager looks for others, and the process ends at once.
+* Node.js as process 1 of a container ignores a signal that has no listener. Use an init such as `docker run --init`, or your own listener.
+
 ***
 
 ## TCP & DNS Dependency Probes
@@ -2153,6 +2702,7 @@ const stripeDns = dnsCheck("dns.stripe", {
   hostname: "api.stripe.com",
   timeoutMs: 1500,
   scopes: ["readiness"],
+  critical: false, // optional: its failure degrades the report
 });
 ```
 
@@ -2162,11 +2712,11 @@ const stripeDns = dnsCheck("dns.stripe", {
 
 ### 1. `cgroup` Resource Check Reports "Degraded" on Non-Linux Hosts
 
-On macOS or Windows development machines, Linux cgroup controllers do not exist. `@nexload-sdk/healthcheck-node` safely falls back to host OS metrics and reports a low-confidence degraded flag in dev environments. In production Linux containers, full cgroup v1/v2 metrics are parsed automatically.
+On macOS or Windows development machines, Linux cgroup controllers do not exist. `containerResourceCheck` then has no limits to report and is `degraded` with low confidence. `memoryCheck()` is `ok`, because there is no limit.
 
 ### 2. TCP Probe Leaks Sockets
 
-`tcpCheck` immediately destroys the created socket once the TCP handshake completes or times out. Ensure external firewalls allow transient health check connection attempts.
+`tcpCheck` destroys its socket when the connection opens, fails or reaches the time limit, and `dnsCheck` cancels its query. `tcpCheck` with a host name uses the lookup of the system, which cannot be cancelled: a silent DNS server can hold the process until that lookup ends.
 
 ---
 
@@ -2202,20 +2752,23 @@ import {
 export const health = createHealthManager({
   service: { name: "node-service" },
   runtime: nodeRuntimeAdapter(),
+  shutdownSignals: ["SIGTERM", "SIGINT"],
   checks: [shutdownCheck(), memoryCheck(), containerResourceCheck()],
   collectors: [processMetricsCollector()],
 });
 
 const report = await health.run("readiness");
-console.log(report.status, report.runtime.name); // "ok", "node"
+report.status; // "ok"
+report.runtime.name; // "node"
 ```
 
 ***
 
 ## What You Get
 
-* **Node.js Runtime Adapter**: Exposes V8 heap memory stats, event loop delays, process uptime, and active handle counts.
-* **Linux Container & Cgroup Detection**: Autodetects Linux cgroup v1 and cgroup v2 memory limits and CPU quotas inside Docker, Kubernetes, or Dokploy containers.
+* **Node.js Runtime Adapter**: Exposes process and heap memory, CPU time, process uptime, and the memory limit of the container.
+* **Shutdown Signals**: Marks the manager as shutting down when a signal of `shutdownSignals` arrives, and leaves the exit to your app.
+* **Linux Container & Cgroup Detection**: Autodetects Linux cgroup v1 and cgroup v2 memory limits and CPU quotas inside Docker, Kubernetes, or Dokploy containers. The usage leaves out the page cache that the kernel can free.
 * **Network Dependency Probes**: Built-in non-blocking `tcpCheck()` and `dnsCheck()` to verify database reachability and DNS resolution.
 * **Process & Container Collectors**: Observational collectors that append telemetry without failing deployment health probes.
 
@@ -2267,7 +2820,11 @@ Use private or authenticated endpoints for process metrics and container resourc
 
 ## Check deployment platform
 
-Use container limits only where the platform supplies the required cgroup data.
+Set a memory limit on the container. Without one there is no ratio to judge, and `memoryCheck()` is always `ok`.
+
+## Track signals on request
+
+Set `shutdownSignals` only when `shutdownCheck()` needs them. The app keeps its own listener for the drain and the exit.
 
 ## Keep network probes in readiness
 
@@ -2359,9 +2916,10 @@ toOtelMetricRecords(report: HealthReport) => OtelMetricRecord[]
 
 **Exported from:** `@nexload-sdk/healthcheck-otel`
 
-Public function exported by @nexload-sdk/healthcheck-otel.
+The status of the report and of each check is only in the value: 1 for `ok`, 0.5 for `degraded` and 0 for
+`unhealthy`. So a new status updates the series and does not start another one.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L36)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L47)
 
 ### `toOtelResourceAttributes`
 
@@ -2373,7 +2931,7 @@ toOtelResourceAttributes(report: HealthReport) => Record<string, string | number
 
 Public function exported by @nexload-sdk/healthcheck-otel.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L23)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L30)
 
 ## Interfaces
 
@@ -2382,7 +2940,8 @@ Public function exported by @nexload-sdk/healthcheck-otel.
 ```ts
 interface OtelMetricRecord {
   name: string
-  value: HealthMetricValue
+  /** `true` is 1 and `false` is 0. A metric without a finite number has no record. */
+  value: number
   attributes: Record<string, string | number | boolean>
   unit?: string
   type?: HealthMetric["type"]
@@ -2443,7 +3002,7 @@ export async function recordHealth() {
 }
 ```
 
-Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`.
+Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`. `value` is always a number: `true` is `1` and `false` is `0`.
 
 ***
 
@@ -2468,7 +3027,9 @@ const attributes = toOtelResourceAttributes(report);
 | `health.run.duration_ms` | `milliseconds` | `report.durationMs` |
 | `health.check.status` | `state` | Status of each check (`1`, `0.5`, `0`) |
 | `health.check.duration_ms` | `milliseconds` | Duration of each check |
-| collector metrics | `metric.unit` | Every entry in `report.metrics` |
+| collector metrics | `metric.unit` | Every entry in `report.metrics` with a value |
+
+The status is only in the value. Alert on `health.check.status < 1`, grouped by `check`.
 
 ***
 
@@ -2480,7 +3041,7 @@ The package does not send data. If no metric arrives, check the OpenTelemetry SD
 
 ### 2. Collector Metrics Are Missing
 
-Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them.
+Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them. A metric with a text, `null`, `NaN` or infinite value has no record.
 
 ---
 
@@ -2525,7 +3086,8 @@ const records = toOtelMetricRecords(report);
 
 * **`toOtelResourceAttributes(report)`**: `service.name`, `service.version`, `deployment.environment.name`, `service.instance.id`, `process.runtime.name`, `process.runtime.version`, `host.arch` and `os.type`. A missing value becomes `"unknown"`.
 * **`toOtelMetricRecords(report)`**: `health.status`, `health.run.duration_ms`, `health.check.status`, `health.check.duration_ms`, plus every collector metric in `report.metrics`.
-* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`.
+* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`. The status is not an attribute, so each series keeps its attributes.
+* **Numbers only**: `value` is a number, and a metric without one has no record.
 * **No SDK dependency**: the functions return plain objects. The package does not create spans, meters or OTLP requests.
 
 ***
@@ -2664,14 +3226,14 @@ The complete public API symbol inventory is generated automatically from package
 ### `payloadHealthCheck`
 
 ```ts
-payloadHealthCheck(payload: PayloadLike, options: PayloadHealthCheckOptions) => HealthCheckDefinition<"payload">
+payloadHealthCheck(payload: PayloadLike, options: PayloadHealthCheckOptions) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-payload`
 
 Public function exported by @nexload-sdk/healthcheck-payload.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/payload/src/index.ts#L34)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/payload/src/index.ts#L39)
 
 ## Interfaces
 
@@ -2679,13 +3241,18 @@ Public function exported by @nexload-sdk/healthcheck-payload.
 
 ```ts
 interface PayloadHealthCheckOptions {
+  /** Defaults to `"payload"`. Give each check of a manager its own name. */
+  name?: string
   collection: string
   limit?: number
   timeoutMs?: number
   where?: Record<string, unknown>
   depth?: number
+  /** Without it, the query makes no count and `totalDocs` is `null`. */
   expectedMinDocuments?: number
   scopes?: readonly HealthScope[]
+  /** Defaults to `{ readiness: true, diagnostics: false }`. */
+  critical?: boolean | Partial<Record<HealthScope, boolean>>
 }
 ```
 
@@ -2730,7 +3297,26 @@ const check = payloadHealthCheck(payload, {
 });
 ```
 
-The check requests zero population depth (`depth: 0`) and limits results to 1 document, ensuring minimal memory and database CPU utilization.
+The check asks for one document with `depth: 0` and `pagination: false`, so the database makes no count and the metric `totalDocs` is `null`. With `expectedMinDocuments` the query counts the matching documents; use it only for a small collection.
+
+***
+
+## Several Checks in One Manager
+
+Names are unique, and the default name is `payload`. Give a second check its own, and make it optional when the app works without it:
+
+```ts
+import { payloadHealthCheck } from "@nexload-sdk/healthcheck-payload";
+
+const checks = [
+  payloadHealthCheck(payload, { collection: "users" }),
+  payloadHealthCheck(payload, {
+    name: "payload.settings",
+    collection: "settings",
+    critical: false,
+  }),
+];
+```
 
 ***
 
@@ -2738,7 +3324,7 @@ The check requests zero population depth (`depth: 0`) and limits results to 1 do
 
 ### 1. `PAYLOAD_QUERY_FAILED`
 
-Indicates that the underlying database connection timed out or rejected the query. Check database pool exhaustion, connection string validity, or network partitions.
+The query failed, or found fewer documents than `expectedMinDocuments`. Check database pool exhaustion, connection string validity, or network partitions. A query that is too slow gives `CHECK_TIMEOUT` and goes on in the database, because `payload.find()` takes no signal. Set `connectionTimeoutMillis` and `statement_timeout` in the pool options of your database adapter.
 
 ### 2. Readiness Probe Is Slow (>1 second)
 
@@ -2765,7 +3351,7 @@ Payload CMS health checks for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-payload) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/payload)
 
-`@nexload-sdk/healthcheck-payload` connects `@nexload-sdk/healthcheck` to Payload CMS 3 instance state, verifying database connectivity, adapter health, and collection availability.
+`@nexload-sdk/healthcheck-payload` connects `@nexload-sdk/healthcheck` to Payload CMS 3: a small query shows that Payload is initialized and its database answers.
 
 ***
 
@@ -2784,7 +3370,6 @@ export const health = createHealthManager({
   checks: [
     payloadHealthCheck(payload, {
       collection: "users",
-      expectedMinDocuments: 1,
     }),
   ],
 });
@@ -2794,8 +3379,8 @@ export const health = createHealthManager({
 
 ## What You Get
 
-* **Database Connectivity Verification**: Executes lightweight count queries via Payload Local API to confirm database accessibility.
-* **Boot Readiness Check**: Guarantees that Payload has finished compiling collections, globals, and plugins before Kubernetes directs traffic.
+* **Database Connectivity Verification**: Reads one document through the Payload Local API to confirm that the database answers. It counts nothing unless you set `expectedMinDocuments`.
+* **Readiness by Default**: A failed query fails readiness, so the instance gets no traffic, and leaves liveness alone.
 * **Zero Raw SQL/Mongo Dependency**: Interacts solely through the authoritative Payload Local API.
 
 ***
@@ -2836,11 +3421,11 @@ Choose a small collection, use depth zero and supply a narrow where clause for f
 
 ## Interpret probe failures
 
-The Payload query check is critical for readiness and noncritical for diagnostics. A failed query reports PAYLOAD\_QUERY\_FAILED.
+The Payload query check is critical for readiness and noncritical for diagnostics, unless you set `critical`. A failed query reports PAYLOAD\_QUERY\_FAILED.
 
 ## Keep the default query small
 
-The check defaults to `limit: 1`, `depth: 0`, and readiness. Frequent heavy queries can overload the database.
+The check defaults to `limit: 1`, `depth: 0`, and readiness. It makes no count without `expectedMinDocuments`. Frequent heavy queries can overload the database.
 
 ## Decide whether an empty collection is unhealthy
 
@@ -2928,9 +3513,9 @@ toOpenMetricsText(report: HealthReport, options?: OpenMetricsExportOptions) => s
 
 **Exported from:** `@nexload-sdk/healthcheck-prometheus`
 
-Public function exported by @nexload-sdk/healthcheck-prometheus.
+Writes a report in the OpenMetrics text format 1.0.0, up to and with `# EOF`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L262)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L344)
 
 ### `toPrometheusText`
 
@@ -2940,9 +3525,9 @@ toPrometheusText(report: HealthReport, options?: PrometheusExportOptions) => str
 
 **Exported from:** `@nexload-sdk/healthcheck-prometheus`
 
-Public function exported by @nexload-sdk/healthcheck-prometheus.
+Writes a report in the Prometheus text format 0.0.4: one group of lines per metric, with its `# TYPE`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L236)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L333)
 
 ## Interfaces
 
@@ -2950,8 +3535,16 @@ Public function exported by @nexload-sdk/healthcheck-prometheus.
 
 ```ts
 interface PrometheusExportOptions {
+  /** First part of every metric name, `"nexload"` by default. Characters a name cannot have become `_`. */
   prefix?: string
+  /** Labels of every sample. Only names of the built-in list and of `allowedLabels` are written. */
   defaultLabels?: Record<string, string>
+  /**
+   * Label names to write besides the built-in list. Every other label is dropped. Samples that are equal
+   * without it are written once, and `health_export_dropped_samples` counts the others.
+   */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
   includeDescriptions?: boolean
 }
 ```
@@ -2960,7 +3553,7 @@ interface PrometheusExportOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-prometheus.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L3)
 
 ## Types
 
@@ -2974,7 +3567,7 @@ type OpenMetricsExportOptions = PrometheusExportOptions;
 
 Public type exported by @nexload-sdk/healthcheck-prometheus.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L17)
 
 ***
 
@@ -2998,29 +3591,26 @@ Configuring Prometheus endpoints, metric labels, Grafana alerts, and troubleshoo
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/guides/
 ## Exposing the `/metrics` Endpoint
 
-In Next.js, use `createNextMetricsRoute` from `@nexload-sdk/healthcheck-next`. In any other framework, serialize the report yourself:
+In Next.js, use `createNextMetricsRoute` from `@nexload-sdk/healthcheck-next`. In any other framework that speaks `Request` and `Response`, use `createMetricsRoute` of the core:
 
 ```ts
+import { createMetricsRoute } from "@nexload-sdk/healthcheck/http";
 import { toPrometheusText } from "@nexload-sdk/healthcheck-prometheus";
 
 import { health } from "@/lib/health";
 
-export async function handleMetrics() {
-  const report = await health.run("all", { profile: "monitoring" });
-  const body = toPrometheusText(report, {
+export const { GET, HEAD } = createMetricsRoute(health, {
+  contentType: "text/plain; version=0.0.4; charset=utf-8",
+  serialize: (report) => toPrometheusText(report, {
     prefix: "shop_api",
     defaultLabels: { version: "1.2.0" },
     includeDescriptions: true,
-  });
-
-  return new Response(body, {
-    status: 200,
-    headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" },
-  });
-}
+  }),
+  protect: { bearerToken: process.env.METRICS_TOKEN },
+});
 ```
 
-For OpenMetrics, call `toOpenMetricsText` with the same options and answer with `Content-Type: application/openmetrics-text; version=1.0.0; charset=utf-8`.
+The route runs the scope `"all"` and answers with status 200 for every report, so the scraper keeps the series of a failing service. For OpenMetrics, call `toOpenMetricsText` with the same options and set `contentType` to `application/openmetrics-text; version=1.0.0; charset=utf-8`.
 
 ***
 
@@ -3028,8 +3618,9 @@ For OpenMetrics, call `toOpenMetricsText` with the same options and answer with 
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `prefix` | `string` | `"nexload"` | Metric name prefix. |
+| `prefix` | `string` | `"nexload"` | First part of every metric name. Characters that a name cannot have become `_`. |
 | `defaultLabels` | `Record<string, string>` | `{}` | Labels added to every series. Labels outside the allowlist are dropped. |
+| `allowedLabels` | `readonly string[]` | `[]` | Label names to write besides the built-in list. |
 | `includeDescriptions` | `boolean` | `false` | Emits `# HELP` lines. |
 
 ***
@@ -3042,7 +3633,21 @@ For OpenMetrics, call `toOpenMetricsText` with the same options and answer with 
 | `<prefix>_health_check_status` | `check`, `component`, `scope`, `service`, `status` | Same encoding, per check. |
 | `<prefix>_health_check_duration_milliseconds` | `check`, `component`, `scope`, `service` | Duration of each check. |
 | `<prefix>_health_run_duration_milliseconds` | `scope`, `service` | Duration of the whole run. |
-| `<prefix>_<collector_metric_name>` | from the collector | Every metric in `report.metrics`. |
+| `<prefix>_<collector_metric_name>` | from the collector | Every metric in `report.metrics` with a value. A text counts as `1`; `null`, `NaN` and infinite values are left out. |
+| `<prefix>_health_export_dropped_samples` | `scope`, `service` | Samples left out because another one has the same name and labels. Only present above 0. |
+
+***
+
+## Types
+
+Each metric has one `# TYPE` line above its samples:
+
+```text
+# TYPE nexload_process_cpu_user_seconds_total counter
+nexload_process_cpu_user_seconds_total{scope="all",service="api"} 1.5
+```
+
+A collector metric without a `type`, and a `histogram`, is `untyped` (`unknown` in OpenMetrics). OpenMetrics also asks for the name: a `counter` must end in `_total` and an `info` metric in `_info`, or they are written as `unknown`. Its `# TYPE` line then has the name without that ending.
 
 ***
 
@@ -3054,7 +3659,15 @@ Send the content type that matches the function you called: `text/plain; version
 
 ### 2. A Label Does Not Appear
 
-Only the allowlisted labels are emitted. Do not use user IDs or request IDs as labels; put static service data in `defaultLabels`.
+Only the allowlisted labels are emitted. Name your own in `allowedLabels`, as the collector writes them. Do not use user IDs or request IDs as labels; put static service data in `defaultLabels`.
+
+### 3. A Series Is Missing
+
+A dropped label can make two samples equal. The first one is written, and `health_export_dropped_samples` counts the others. Allow the label that tells them apart:
+
+```ts
+const body = toPrometheusText(report, { allowedLabels: ["queue"] });
+```
 
 ---
 
@@ -3101,7 +3714,8 @@ const body = toPrometheusText(report, { prefix: "shop_api" });
 * **`toPrometheusText(report, options?)`**: Prometheus text format `0.0.4`, with no dependency on `prom-client`.
 * **`toOpenMetricsText(report, options?)`**: OpenMetrics `1.0.0` text, ending with `# EOF`.
 * **Status and duration series**: aggregate status, per-check status, per-check duration, run duration, and every collector metric in `report.metrics`.
-* **Label allowlist**: only bounded labels are emitted (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`). Other labels are dropped.
+* **One group per metric**: the samples of a metric stand under one `# TYPE` line, and no two samples are equal.
+* **Label allowlist**: only bounded labels are emitted (`service`, `scope`, `check`, `component`, `dependency`, `runtime`, `status`, `error_code`, `collector`, `version`). Other labels are dropped unless you name them in `allowedLabels`.
 
 ***
 
@@ -3118,7 +3732,7 @@ Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 ## Next Steps
 
 * Explore [Production Guides & Scraping Setup](./guides/) for metric names, label conventions, and scraping routes.
-* Check the [API Reference & Signatures](./api/) for `prefix`, `defaultLabels` and `includeDescriptions`.
+* Check the [API Reference & Signatures](./api/) for `prefix`, `defaultLabels`, `allowedLabels` and `includeDescriptions`.
 
 ## Next steps
 
@@ -3139,7 +3753,7 @@ Production choices for @nexload-sdk/healthcheck-prometheus.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 
-Use low-cardinality labels from the exporter allowlist. Unsupported labels are dropped.
+Use low-cardinality labels from the exporter allowlist, or name your own in `allowedLabels`. Every other label is dropped.
 
 ## Export collector metrics
 
@@ -3151,7 +3765,7 @@ Use `toPrometheusText` for Prometheus text or `toOpenMetricsText` for OpenMetric
 
 ## Review dropped labels
 
-The allowlist also applies to `defaultLabels` and collector labels. Unsupported labels are silently dropped.
+The allowlist also applies to `defaultLabels` and collector labels. When a dropped label makes two samples equal, only the first one is written. Set an alert on `health_export_dropped_samples`, which counts the others.
 
 ## Sources
 

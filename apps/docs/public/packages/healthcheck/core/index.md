@@ -29,7 +29,7 @@ export const health = createHealthManager({
 
 // Run readiness probe for Kubernetes / Dokploy / Docker
 const report = await health.run("readiness");
-console.log(report.status); // "ok" | "degraded" | "unhealthy"
+report.status; // "ok" | "degraded" | "unhealthy"
 ```
 
 ***
@@ -40,8 +40,9 @@ console.log(report.status); // "ok" | "degraded" | "unhealthy"
 * **Checks vs. Collectors**:
   * **Check**: Can impact aggregate service status (e.g. database connectivity, Redis ping, shutdown signals).
   * **Collector**: Observational only; captures telemetry and measurements (e.g. CPU load, memory RSS) without triggering container restarts.
-* **Resilient Execution**: Enforces per-check timeouts, retry policies, and graceful degradation.
-* **Sensitive Data Redaction**: Automatic masking of database credentials, authorization tokens, and private hostnames in error outputs.
+* **Bounded Execution**: Every check and collector ends at its time limit, overlapping runs share one call per check, and `budgetMs` limits a whole run.
+* **Routes for any framework**: `createHealthRoute` and `createMetricsRoute` of `@nexload-sdk/healthcheck/http` turn a `Request` into a `Response`, with optional protection.
+* **Safe Output**: Error messages, causes and details are left out by default. In details and error texts, values with a secret name are hidden and URLs lose their credentials, query and hash.
 * **Runtime Neutrality**: Pure TypeScript core with zero Node-only assumptions; runs seamlessly on Node.js, Bun, and edge runtimes.
 
 ***
@@ -70,8 +71,8 @@ Requires Node `>=22.12.0` or Bun `>=1.0.0`. The package is ESM-only and side-eff
 
 | Scope | Probe Question | Failure Consequence | Recommended Checks |
 |---|---|---|---|
-| **`liveness`** | Is the process deadlocked or stuck in an unrecoverable state? | Container / process restart | Memory leak thresholds, shutdown signal, event loop freeze. **Never downstream databases!** |
-| **`readiness`** | Can this replica accept incoming client traffic? | Temporarily removed from load balancer pool | Database availability, Redis connection, cache warm status. |
+| **`liveness`** | Is the process deadlocked or stuck in an unrecoverable state? | Container / process restart | Timer lag, a frozen worker. **Never downstream databases, and not the shutdown state!** |
+| **`readiness`** | Can this replica accept incoming client traffic? | Temporarily removed from load balancer pool | Database availability, Redis connection, memory limit, shutdown state. |
 | **`startup`** | Has slow initialization or schema migration finished? | Delays liveness evaluation during boot | Database migrations, asset pre-compilation. |
 | **`diagnostics`** | What is the detailed operational health state? | Protected behind auth token | Detailed memory breakdown, active connections, queue depth. |
 
@@ -107,6 +108,10 @@ if (report.status === "unhealthy") {
   process.exitCode = 1;
 }
 ```
+
+`shutdownCheck()` reads the shutdown state of the manager. Set it with `health.setShutdownState(true)`, or let the Node adapter set it: see [Shutdown](./guides/#shutdown).
+
+`memoryCheck()` judges only a memory limit. Without one it is `ok` and the ratios are `null`.
 
 ***
 

@@ -18,10 +18,11 @@ Type a value in Persian, Arabic or Latin digits and pick a mode. Every result co
 | `national-code` | A 10-digit کد ملی | `validateNationalCode` from `@nexload-sdk/persian/identity` |
 | `card` | A 16-digit bank card, separators allowed | `validateCardNumber`, `formatCardNumber`, `detectBankByCard` from `@nexload-sdk/persian/bank` |
 | `sheba` | A Sheba (IBAN) starting with `IR` | `validateSheba`, `formatSheba`, `detectBankBySheba` from `@nexload-sdk/persian/bank` |
-| `jalali` | An ISO date-time with an offset | `formatJalali` from `@nexload-sdk/persian/date`, time zone `Asia/Tehran` |
+| `jalali` | An ISO date or date-time; `1404/07/02` is refused | `formatJalali` from `@nexload-sdk/persian/date`, time zone `Asia/Tehran` |
 
 ## Read the result
 
+* Try `۱۲۵،۰۰۰` in `IRR`: the Persian comma groups digits. `125,5` is refused, because a comma is no decimal point and the last group is not finished.
 * Fractional prices are invalid. When a rial amount cannot convert exactly to tomans, the formatter keeps rials: `12501` in `IRT` shows `۱۲٬۵۰۱ ریال`.
 * Invalid identifiers show the SDK's reason code, for example `invalid_checksum`. Use the same codes in your own error messages.
 * Try `۰۹۱۲۳۴۵۶۷۸۹` in `mobile`, `۰۰۸۴۵۷۵۹۴۸` in `national-code` and `IR820540102680020817909002` in `sheba`.

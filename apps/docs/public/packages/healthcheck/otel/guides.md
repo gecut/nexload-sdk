@@ -32,7 +32,7 @@ export async function recordHealth() {
 }
 ```
 
-Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`.
+Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`. `value` is always a number: `true` is `1` and `false` is `0`.
 
 ***
 
@@ -57,7 +57,9 @@ const attributes = toOtelResourceAttributes(report);
 | `health.run.duration_ms` | `milliseconds` | `report.durationMs` |
 | `health.check.status` | `state` | Status of each check (`1`, `0.5`, `0`) |
 | `health.check.duration_ms` | `milliseconds` | Duration of each check |
-| collector metrics | `metric.unit` | Every entry in `report.metrics` |
+| collector metrics | `metric.unit` | Every entry in `report.metrics` with a value |
+
+The status is only in the value. Alert on `health.check.status < 1`, grouped by `check`.
 
 ***
 
@@ -69,4 +71,4 @@ The package does not send data. If no metric arrives, check the OpenTelemetry SD
 
 ### 2. Collector Metrics Are Missing
 
-Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them.
+Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them. A metric with a text, `null`, `NaN` or infinite value has no record.

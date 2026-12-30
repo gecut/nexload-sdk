@@ -13,7 +13,7 @@ Payload CMS health checks for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-payload) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/payload)
 
-`@nexload-sdk/healthcheck-payload` connects `@nexload-sdk/healthcheck` to Payload CMS 3 instance state, verifying database connectivity, adapter health, and collection availability.
+`@nexload-sdk/healthcheck-payload` connects `@nexload-sdk/healthcheck` to Payload CMS 3: a small query shows that Payload is initialized and its database answers.
 
 ***
 
@@ -32,7 +32,6 @@ export const health = createHealthManager({
   checks: [
     payloadHealthCheck(payload, {
       collection: "users",
-      expectedMinDocuments: 1,
     }),
   ],
 });
@@ -42,8 +41,8 @@ export const health = createHealthManager({
 
 ## What You Get
 
-* **Database Connectivity Verification**: Executes lightweight count queries via Payload Local API to confirm database accessibility.
-* **Boot Readiness Check**: Guarantees that Payload has finished compiling collections, globals, and plugins before Kubernetes directs traffic.
+* **Database Connectivity Verification**: Reads one document through the Payload Local API to confirm that the database answers. It counts nothing unless you set `expectedMinDocuments`.
+* **Readiness by Default**: A failed query fails readiness, so the instance gets no traffic, and leaves liveness alone.
 * **Zero Raw SQL/Mongo Dependency**: Interacts solely through the authoritative Payload Local API.
 
 ***

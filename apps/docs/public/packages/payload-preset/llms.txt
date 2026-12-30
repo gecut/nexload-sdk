@@ -14,7 +14,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-preset/SKILL.md)
 
 ```text
-Use when configuring or reviewing Payload CMS configuration with @nexload-sdk/payload-preset, composing Persian admin defaults, logger bridge, after-commit callbacks (afterCommit option), field hooks, or collection audit logging with auditPlugin. Decides between preset and standalone plugins, validates options and defaults, verifies plugin order and non-interference with collection fields, or migrates from deprecated logOperation. Do not use for field schema definitions (use payload-schema) or single field customizations (use payload-fields).
+Use when configuring or reviewing Payload config with @nexload-sdk/payload-preset: Persian admin defaults, logger bridge, the afterCommit option, field hooks, or audit logging. Decides preset versus standalone plugins, validates options and plugin order, or migrates from logOperation. Field schemas: payload-schema-use; one field: payload-fields.
 ```
 
 ```bash
@@ -64,7 +64,7 @@ nexloadPreset(options?: NexloadPresetOptions) => Plugin[]
 
 Public function exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L29)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L34)
 
 ### `payloadLoggerPlugin`
 
@@ -92,6 +92,18 @@ Public function exported by @nexload-sdk/payload-preset.
 
 ## Types
 
+### `AfterCommitPluginOptions`
+
+```ts
+type AfterCommitPluginOptions = { logger?: AfterCommitLogger };
+```
+
+**Exported from:** `@nexload-sdk/payload-preset`
+
+Public type exported by @nexload-sdk/payload-preset.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/after-commit.ts#L21)
+
 ### `AuditOperation`
 
 ```ts
@@ -102,7 +114,7 @@ type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-entries.ts#L1)
 
 ### `AuditPluginOptions`
 
@@ -110,7 +122,17 @@ Public type exported by @nexload-sdk/payload-preset.
 type AuditPluginOptions = {
   collections?: "all" | string[];
   exclude?: string[];
+  /** The globals whose updates are logged, when `operations` has `update`. Default: `"all"`. */
+  globals?: "all" | string[] | false;
   operations?: AuditOperation[];
+  /**
+   * Leaves out updates that save a draft over a draft, such as autosaves. Default: `false`.
+   *
+   * A new document, a publish, a draft over a published document, a restored version and a move into or out of the trash
+   * are still logged. An unpublish that follows draft saves is left out too, because Payload gives its hooks the same
+   * arguments. So is the first draft of a global that was never saved, which Payload reads as a draft.
+   */
+  skipDrafts?: boolean;
   logger?: Pick<Logger, "info">;
 };
 ```
@@ -119,7 +141,7 @@ type AuditPluginOptions = {
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-hooks/src/audit-plugin.ts#L33)
 
 ### `NexloadPresetOptions`
 
@@ -132,9 +154,10 @@ type NexloadPresetOptions = {
   /**
    * Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (default `true`).
    * It enables `runAfterCommit`, commit-exact revalidation batches and audit entries
-   * written after commit. Set to `false` to leave it out.
+   * written after commit. Give an object to pass options, such as `logger`, to the plugin.
+   * Set to `false` to leave it out.
    */
-  afterCommit?: boolean
+  afterCommit?: boolean | AfterCommitPluginOptions
 };
 ```
 
@@ -142,11 +165,11 @@ type NexloadPresetOptions = {
 
 Public type exported by @nexload-sdk/payload-preset.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-preset/src/index.ts#L20)
 
 ## Exported Factories Summary
 
-`nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. Options: `persian`, `logger`, `afterCommit`, `fields`, `audit`; each accepts `false` to leave that plugin out. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
+`nexloadPreset(options?: NexloadPresetOptions): Plugin[]` returns the enabled plugins. Options: `persian`, `logger`, `afterCommit`, `fields`, `audit`; each accepts `false` to leave that plugin out. `afterCommit`, `fields` and `audit` also accept the options of their plugin. `persianPlugin()` and `payloadLoggerPlugin()` are also available separately. The package re-exports `AfterCommitPluginOptions`, `AuditOperation` and `AuditPluginOptions`, and exports `NexloadPresetOptions`.
 
 Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields`, and `auditPlugin` and `afterCommitPlugin` from `@nexload-sdk/payload-hooks`. This package is ESM only and intended for Node.js Payload configuration.
 
@@ -173,7 +196,7 @@ Options, merge rules, ordering, and logging for the Payload preset.
 | --- | --- | --- |
 | `persian` | `true` | Persian admin defaults; set `false` to disable. |
 | `logger` | `true` | Bridge SDK options when `config.logger` is unset; set `false` to disable. |
-| `afterCommit` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`; set `false` to disable. |
+| `afterCommit` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`. Give an object to pass its options, such as `logger`; set `false` to disable. |
 | `fields` | `{}` | Options for `payloadFieldsPlugin`; set `false` to disable. |
 | `audit` | `{}` | Options for `auditPlugin`; set `false` to disable. |
 
@@ -191,15 +214,27 @@ Call `configureLogger()` before `buildConfig()`. When `config.logger` is unset, 
 
 With `afterCommit` enabled (the default), three things work on the exact commit of each database transaction:
 
-* `auditPlugin` writes `payload.document.created`, `payload.document.updated` and `payload.document.deleted` after the commit. A write that rolls back produces no entry.
+* `auditPlugin` writes `payload.document.created`, `payload.document.updated`, `payload.document.deleted` and `payload.global.updated` after the commit. A write that rolls back produces no entry.
 * [`@nexload-sdk/payload-revalidate`](/nexload-sdk/packages/payload-revalidate/) sends each batch on commit, with no polling and no 5-second cap.
 * Your own hooks can call `runAfterCommit(req, key, fn)` from `@nexload-sdk/payload-hooks`.
+
+The plugin installs when Payload creates its database adapter, so scripts and migrations that start Payload with `disableOnInit` have it too. The first-listed plugin gives the logger, so the one of the preset stays in use when a plugin listed later installs `afterCommitPlugin()` again. See [when a callback runs](/nexload-sdk/packages/payload-hooks/guides/#when-a-callback-runs).
+
+```ts
+import logger from "@nexload-sdk/logger";
+import { nexloadPreset } from "@nexload-sdk/payload-preset";
+
+const plugins = nexloadPreset({
+  afterCommit: { logger: logger.child({ module: "cms" }) }, // needs `error` and `warn`
+  audit: { skipDrafts: true }, // no entry for each autosave
+});
+```
 
 Set `afterCommit: false` to go back to immediate audit entries and the revalidate polling fallback. Callbacks live in process memory: an entry or a callback is lost if the process stops between the commit and the callback.
 
 ## Audit boundaries
 
-Audit reads are off by default; auth is on. The implicit default users collection is created after plugins run and is not audited: declare it explicitly. Read and auth entries are always written immediately. Write entries are written after commit unless `afterCommit` is `false`, in which case they are emitted before the commit and may describe rolled-back changes. See [Payload Hooks](/nexload-sdk/packages/payload-hooks/) for options and events.
+Audit reads are off by default; auth is on. Updates of globals are audited too; `audit: { globals: false }` turns that off. The implicit default users collection is created after plugins run and is not audited: declare it explicitly. Read and auth entries are always written immediately. Write entries are written after commit unless `afterCommit` is `false`, in which case they are emitted before the commit and may describe rolled-back changes. See [Payload Hooks](/nexload-sdk/packages/payload-hooks/) for options and events.
 
 The `getPayloadLoggerConfig()` bridge maps the SDK `success` threshold to Payload `warn`. Payload’s logger has no `success()` method.
 
@@ -218,7 +253,7 @@ Compose Payload configuration with Nexload defaults.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-preset) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-preset)
 
-`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, after-commit callbacks, field hooks, and collection audit logging. It is ESM only and runs in Node.js Payload configuration.
+`nexloadPreset()` composes Persian admin defaults, the SDK logger bridge, after-commit callbacks, field hooks, and audit logging of collections and globals. It is ESM only and runs in Node.js Payload configuration.
 
 ## Installation
 
@@ -269,7 +304,7 @@ Disable a preset option when the project registers the corresponding plugin itse
 
 ## Keep read auditing deliberate
 
-Audit read logging is off by default. The preset changes top-level configuration and does not mutate collection field definitions.
+Audit read logging is off by default. Set `audit: { skipDrafts: true }` when autosaves fill the log. The preset changes top-level configuration and does not mutate collection field definitions.
 
 ## Run in Payload configuration
 

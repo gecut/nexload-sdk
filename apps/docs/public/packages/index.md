@@ -29,7 +29,7 @@ Start with the runtime-neutral core, then add only the runtime, framework, CMS, 
 Choose semantic fields, explicit Lexical configuration, canonical Payload-and-Zod schemas, or contract-first custom operations.
 
 * [@nexload-sdk/payload-fields](/nexload-sdk/packages/payload-fields/) — Production-grade semantic field factories and Admin integrations for Payload CMS. (v4.3.0)
-* [@nexload-sdk/payload-hooks](/nexload-sdk/packages/payload-hooks/) — Effortless, type-safe logging for Payload CMS collection operations. (v3.2.0)
+* [@nexload-sdk/payload-hooks](/nexload-sdk/packages/payload-hooks/) — After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS. (v3.2.0)
 * [@nexload-sdk/payload-preset](/nexload-sdk/packages/payload-preset/) —  (v1.2.0)
 * [@nexload-sdk/payload-revalidate](/nexload-sdk/packages/payload-revalidate/) — Per-transaction Payload CMS cache revalidation hooks and Next.js route handler. (v1.1.0)
 * [@nexload-sdk/payload-editor](/nexload-sdk/packages/payload-editor/) — Semantic, deterministic Payload Lexical editor configuration. (v2.1.0)

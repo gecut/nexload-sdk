@@ -45,7 +45,7 @@ Use when writing or testing a provider adapter for @nexload-sdk/sms: defineSmsAd
 npx skills add gecut/nexload-sdk --skill sms-adapter
 ```
 
-The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, the shared templates module, `enqueueSms` on the request, sensitive OTP templates, `sendNow` and its errors, the leased worker, and the adapter contract (failed versus thrown).
+The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, the shared templates module, `enqueueSms` on the request, sensitive OTP templates, `sendNow` and its errors, the leased worker and its shutdown, idempotency keys, retention, and the adapter contract (failed versus thrown).
 
 ## Project AGENTS.md
 
@@ -64,7 +64,7 @@ Add @nexload-sdk/sms to my Payload project with Kavenegar: a shared templates mo
 ```
 
 ```text
-Build the SMS API service with the sms-api skill: operations client, createSmsServer, the worker with graceful stop and an OTP route that calls sendNow.
+Build the SMS API service with the sms-api skill: operations client, createSmsServer, one worker with a graceful stop and flush, and an OTP route that calls sendNow.
 ```
 
 ```text
@@ -148,7 +148,7 @@ createSmsServer<T extends AnySmsTemplates>(options: SmsServerOptions<T>) => SmsS
 The API side of the SMS package. It reaches CMS only through the `smsContract` operations client, opens sealed
 credentials in memory and talks to providers through the registered adapters.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L64)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L98)
 
 ### `defineSmsAdapter`
 
@@ -190,7 +190,7 @@ descriptor here, so a typo fails at startup. Import descriptors only, never adap
 ### `enqueueSms`
 
 ```ts
-enqueueSms<T extends AnySmsTemplates = Readonly<{ descriptors: readonly AnySmsAdapterDescriptor[]; definitions: any; names: readonly string[]; get(name: string): ResolvedSmsTemplate | undefined; unmappedFor(type: string): string[]; }>>(req: PayloadRequest, input: SmsMessageInput<T>) => Promise<EnqueueSmsResult>
+enqueueSms<T extends AnySmsTemplates = Readonly<{ descriptors: readonly AnySmsAdapterDescriptor[]; definitions: any; names: readonly string[]; get(name: string): ResolvedSmsTemplate | undefined; unmappedFor(type: string): string[]; }>>(req: PayloadRequest, input: SmsMessageInput<T>, options?: EnqueueSmsOptions) => Promise<EnqueueSmsResult>
 ```
 
 **Exported from:** `@nexload-sdk/sms/payload`
@@ -199,7 +199,13 @@ Queues an SMS on `req`'s transaction, like payment's `queueTask`: when the surro
 exists, so no SMS goes out for it. API's worker sends it. Throws `TEMPLATE_UNKNOWN` / `INVALID_TOKENS`; a receptor
 that is not an Iranian mobile number is returned as `{ queued: false }`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/enqueue.ts#L16)
+With `idempotencyKey` a repeated call returns `{ queued: false, reason: "duplicate", id }` and the transaction stays usable. On
+Postgres it waits for another open transaction that queued the key: when that one rolls back, this call queues the message.
+Such a message is written by the database directly, without the hooks, field defaults and validation of Payload. So a field that
+a host added to `sms-messages` stays empty unless the database has a default for it. When that field is required, the insert
+fails, which on Postgres also ends the transaction of `req`.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/enqueue.ts#L52)
 
 ### `isHeldRetryCode`
 
@@ -223,7 +229,7 @@ isSmsError(value: unknown) => value is SmsError
 
 Public function exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L82)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L86)
 
 ### `isSmsErrorCode`
 
@@ -235,7 +241,7 @@ isSmsErrorCode(value: unknown) => value is SmsErrorCode
 
 True for a string that is one of the package's error codes (a provider's own failure code is not).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L87)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L91)
 
 ### `maskReceptor`
 
@@ -272,6 +278,24 @@ normalizeReceptor(input: unknown) => string | null
 The receptor as `09XXXXXXXXX`, or `null` when the input is not an Iranian mobile number. Only strings are accepted.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/receptor.ts#L4)
+
+### `purgeSmsMessages`
+
+```ts
+purgeSmsMessages(req: PayloadRequest, options?: PurgeSmsMessagesOptions) => Promise<PurgeSmsMessagesResult>
+```
+
+**Exported from:** `@nexload-sdk/sms/payload`
+
+Deletes `sent` and `failed` messages older than `retention` of `smsPlugin`, the oldest first, counted from their last change.
+Nothing calls it: run it from a job of the host, and again while `more` is true. Throws a `TypeError` without `retention`.
+
+Call it outside a transaction: each batch is then stored on its own, and an error keeps the batches before it. The hooks of
+`sms-messages` do not run. A deleted message frees its idempotency key. A relationship of the host to a deleted message
+becomes empty. When that field is required, the database refuses to delete the message and the call throws, without the count
+of the batches before it. Every later call throws too and no newer message is deleted, until that host row is gone.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/purge.ts#L49)
 
 ### `redactTokens`
 
@@ -345,14 +369,14 @@ class SmsError
 
 Public classe exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L63)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/errors.ts#L66)
 
 ## Constants
 
 ### `ClaimedMessageSchema`
 
 ```ts
-ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>
+ClaimedMessageSchema: z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; expiresInMs: z.ZodOptional<z.ZodNumber>; }, z.core.$strip>
 ```
 
 **Exported from:** `@nexload-sdk/sms`
@@ -383,7 +407,7 @@ ImmediateResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLite
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L30)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L39)
 
 ### `KAVENEGAR_TOKEN_NAMES`
 
@@ -436,14 +460,14 @@ The active provider as API needs it. `sealedCredentials` is the JWE token, never
 ### `ReportResultSchema`
 
 ```ts
-ReportResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>], "outcome">
+ReportResultSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"released">; }, z.core.$strip>], "outcome">
 ```
 
 **Exported from:** `@nexload-sdk/sms`
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L28)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/schemas.ts#L37)
 
 ### `SMS_SEAL_PURPOSE`
 
@@ -480,7 +504,7 @@ kavenegarAdapter: import("@nexload-sdk/sms").SmsAdapter<import("zod").ZodObject<
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L72)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/adapters/kavenegar.ts#L78)
 
 ### `kavenegarDescriptor`
 
@@ -533,14 +557,14 @@ Descriptor of the in-memory `mock` adapter: one API key, one template name per m
 ### `smsContract`
 
 ```ts
-smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; }, z.core.$strip>>; }, z.core.$strip>, Readonly<Record<string, Readonly<{ data?: z.ZodType<unknown, unknown, z.core.$ZodTypeInternals<unknown, unknown>> | undefined; message: string; status: number; }>>>>; readonly reportMessage: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: "failed"; sent: "sent"; queued: "queued"; claimed: "claimed"; }>; }, z.core.$strip>, { MESSAGE_NOT_FOUND: ErrorDefinition; }>; readonly getActiveProvider: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, { NO_ACTIVE_PROVIDER: ErrorDefinition; }>; readonly recordImmediate: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, { INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>; }; }
+smsContract: { readonly sms: { readonly claimMessages: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ limit: z.ZodNumber; leaseMs: z.ZodNumber; }, z.core.$strip>, z.ZodObject<{ provider: z.ZodNullable<z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>>; messages: z.ZodArray<z.ZodObject<{ messageId: z.ZodString; template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; claimedAt: z.ZodISODateTime; expiresInMs: z.ZodOptional<z.ZodNumber>; }, z.core.$strip>>; }, z.core.$strip>, NoInfer<Readonly<Record<string, never>>>>; readonly reportMessage: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ messageId: z.ZodString; claimedAt: z.ZodISODateTime; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"retry">; code: z.ZodString; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"released">; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ status: z.ZodEnum<{ failed: "failed"; sent: "sent"; queued: "queued"; claimed: "claimed"; }>; }, z.core.$strip>, NoInfer<{ MESSAGE_NOT_FOUND: ErrorDefinition; }>>; readonly getActiveProvider: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{}, z.core.$strip>, z.ZodObject<{ providerId: z.ZodString; providerType: z.ZodString; sender: z.ZodOptional<z.ZodString>; sealedCredentials: z.ZodNullable<z.ZodString>; }, z.core.$strip>, NoInfer<{ NO_ACTIVE_PROVIDER: ErrorDefinition; }>>; readonly recordImmediate: import("@nexload-sdk/payload-operations").CMSOperation<z.ZodObject<{ template: z.ZodString; receptor: z.ZodString; tokens: z.ZodRecord<z.ZodString, z.ZodString>; providerId: z.ZodString; providerType: z.ZodString; result: z.ZodDiscriminatedUnion<[z.ZodObject<{ outcome: z.ZodLiteral<"sent">; providerMessageId: z.ZodOptional<z.ZodString>; providerData: z.ZodOptional<z.ZodUnknown>; }, z.core.$strip>, z.ZodObject<{ outcome: z.ZodLiteral<"failed">; code: z.ZodString; }, z.core.$strip>], "outcome">; }, z.core.$strip>, z.ZodObject<{ messageId: z.ZodString; }, z.core.$strip>, NoInfer<{ INVALID_RECEPTOR: ErrorDefinition; TEMPLATE_UNKNOWN: ErrorDefinition; }>>; }; }
 ```
 
 **Exported from:** `@nexload-sdk/sms`
 
 Public constant exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L40)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/contract/index.ts#L20)
 
 ### `smsErrorMessagesFa`
 
@@ -595,17 +619,35 @@ Public type exported by @nexload-sdk/sms.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/core/templates.ts#L38)
 
-### `EnqueueSmsResult`
+### `EnqueueSmsOptions`
 
 ```ts
-type EnqueueSmsResult = { queued: true; id: string } | { queued: false; reason: "invalid-receptor" };
+type EnqueueSmsOptions = {
+  /**
+   * 1 to 200 characters. A second call with the same key queues nothing. A key is taken as long as its message exists, also
+   * when that message failed, and the content of the two messages is not compared. Administrators can read it, so put no secret in it.
+   */
+  idempotencyKey?: string;
+};
 ```
 
 **Exported from:** `@nexload-sdk/sms/payload`
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/enqueue.ts#L9)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/enqueue.ts#L10)
+
+### `EnqueueSmsResult`
+
+```ts
+type EnqueueSmsResult = { queued: true; id: string } | { queued: false; reason: "invalid-receptor" } | { queued: false; reason: "duplicate"; id: string };
+```
+
+**Exported from:** `@nexload-sdk/sms/payload`
+
+`duplicate`: the message `id` already has the idempotency key.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/enqueue.ts#L19)
 
 ### `MockSentSms`
 
@@ -659,6 +701,35 @@ type PrivateKeyInput = string | { pem: string; kid: string };
 A PKCS#8 PEM private key, or one pinned to its expected `kid` (RFC 7638 thumbprint).
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/open/opener.ts#L10)
+
+### `PurgeSmsMessagesOptions`
+
+```ts
+type PurgeSmsMessagesOptions = {
+  /** Messages that one statement deletes at most. Default 500, at most 5000. */
+  batchSize?: number;
+  /** Statements that one call runs at most. Default 20. */
+  maxBatches?: number;
+};
+```
+
+**Exported from:** `@nexload-sdk/sms/payload`
+
+Public type exported by @nexload-sdk/sms.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/purge.ts#L6)
+
+### `PurgeSmsMessagesResult`
+
+```ts
+type PurgeSmsMessagesResult = { deleted: number; more: boolean };
+```
+
+**Exported from:** `@nexload-sdk/sms/payload`
+
+`more`: messages past their time are left, because the call reached its bound.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/messages/purge.ts#L14)
 
 ### `RegisteredSmsTemplates`
 
@@ -726,7 +797,7 @@ type SendNowResult = { messageId?: string };
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L45)
 
 ### `SendResult`
 
@@ -916,6 +987,16 @@ type SmsPluginOptions = {
    * mapping) is held instead: it does not spend a try and waits with the same backoff, capped at `maxHeldDelayMs` (default 10 min).
    */
   retry?: { maxTries?: number; baseDelayMs?: number; maxDelayMs?: number; maxHeldDelayMs?: number };
+  /**
+   * How long `sent` and `failed` messages stay after their last change, in milliseconds. `purgeSmsMessages` deletes older ones
+   * when the host calls it. There is no default: without a time a message is kept. Keep at least the time in which an
+   * idempotency key can come again, and the window of any count that the host makes over `sms-messages`.
+   */
+  retention?: SmsRetention;
+  /** Called once for each call of an operation, also for a refused one, as `onSettled` of `createPayloadEndpoints`. */
+  onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void;
+  /** `false` keeps unexpected failures of an operation out of Payload's log; it needs `onSettled`. As `logFailures` of `createPayloadEndpoints`. */
+  logFailures?: boolean;
   logger?: Logger;
 };
 ```
@@ -924,15 +1005,25 @@ type SmsPluginOptions = {
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/options.ts#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/payload/options.ts#L14)
 
 ### `SmsServer`
 
 ```ts
 type SmsServer<T extends AnySmsTemplates = AnySmsTemplates> = {
+  /**
+   * Creates a new queue worker. Keep one for the whole process, also when a scheduler calls `tick()`, and call `stop()` before
+   * the process ends. The worker holds the results that CMS did not take, so a new one does not know them: their messages may
+   * be sent again.
+   */
   worker(options?: SmsWorkerOptions): SmsWorker;
   /** Sends now (OTP) and records the result. Throws `SmsError` when the message was not sent. */
   sendNow(input: SmsMessageInput<T>): Promise<SendNowResult>;
+  /**
+   * Resolves when every record that `sendNow` left behind (see `recordWaitMs`) is stored or has failed, after `cmsTimeoutMs` at
+   * the latest. Never rejects. Call it at shutdown, once the running `sendNow` calls have answered.
+   */
+  flush(): Promise<void>;
 };
 ```
 
@@ -940,7 +1031,7 @@ type SmsServer<T extends AnySmsTemplates = AnySmsTemplates> = {
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L35)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L47)
 
 ### `SmsServerOptions`
 
@@ -960,6 +1051,16 @@ type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
   adapterTimeoutMs?: number;
   /** How long `sendNow` reuses the active provider it read. Default 10 s; switching provider takes effect after it. */
   providerCacheMs?: number;
+  /**
+   * Deadline for one call to CMS. Default 10 s. A call past it is aborted and rejects with an error named `TimeoutError`; CMS
+   * may still have done its part.
+   */
+  cmsTimeoutMs?: number;
+  /**
+   * How long `sendNow` waits until CMS stored the record of the send. Default 1 s. A slower write goes on in the background:
+   * call `flush()` before the process ends. `0` does not wait, `Infinity` waits until the write ends.
+   */
+  recordWaitMs?: number;
 };
 ```
 
@@ -967,7 +1068,7 @@ type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/create-server.ts#L18)
 
 ### `SmsTemplateDefinition`
 
@@ -1044,12 +1145,22 @@ Public type exported by @nexload-sdk/sms.
 
 ```ts
 type SmsWorker = {
-  /** Schedules a pass every `intervalMs`. Calling it twice does nothing. */
+  /** Schedules a pass every `intervalMs`. Calling it twice, or after `stop()`, does nothing. */
   start(): void;
-  /** Runs one pass now (after any running pass). For tests and cron-style hosts. */
+  /**
+   * Runs one pass now. During a running pass it waits for one more pass, which all calls made in that time share. Does nothing
+   * after `stop()`. For tests and cron-style hosts. Such a host calls `tick()` on one worker each time, not on a new one, and
+   * calls `stop()` before the process ends: the results that CMS did not take live in the worker.
+   */
   tick(): Promise<void>;
-  /** Stops scheduling and waits for the running pass. */
-  stop(): Promise<void>;
+  /**
+   * Stops scheduling and waits for the running pass, which ends after the send in flight and gives its unsent messages back.
+   * Then it reports once more the results that CMS did not take, until three of these reports failed. A result that is still
+   * open is logged with its message id: that message may be sent again, unless it is sensitive.
+   */
+  stop(options?: SmsWorkerStopOptions): Promise<void>;
+  /** A copy of the current state, for a health check. */
+  status(): SmsWorkerStatus;
 };
 ```
 
@@ -1057,19 +1168,68 @@ type SmsWorker = {
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L38)
 
 ### `SmsWorkerOptions`
 
 ```ts
-type SmsWorkerOptions = { intervalMs?: number; leaseMs?: number };
+type SmsWorkerOptions = {
+  /** Time between the end of one pass and the start of the next, in milliseconds. Default 10 s. A full batch is followed at once. */
+  intervalMs?: number;
+  /** How long CMS holds a claimed message for this worker, in milliseconds. Default 60 s. More than `adapterTimeoutMs`. */
+  leaseMs?: number;
+  /**
+   * Wraps every pass, scheduled or from `tick()`, for a host that keeps a request context of its own. Await `pass()` once.
+   * `getLogContext().traceId` is already the trace id of the pass.
+   */
+  runPass?: (pass: () => Promise<void>) => Promise<void>;
+};
 ```
 
 **Exported from:** `@nexload-sdk/sms/server`
 
 Public type exported by @nexload-sdk/sms.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L6)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L7)
+
+### `SmsWorkerStatus`
+
+```ts
+type SmsWorkerStatus = {
+  /** `idle` until `start()`, also for a host that only calls `tick()`. `stopping` while a pass still runs after `stop()`. */
+  state: "idle" | "started" | "stopping" | "stopped";
+  /** ISO start of the running pass; an old one means that the pass hangs. */
+  runningSince: string | null;
+  /**
+   * `failure`: CMS did not take a result, or the pass threw. `more`: the pass succeeded with a full batch, and the next one
+   * follows at once.
+   */
+  lastPass: { startedAt: string; durationMs: number; outcome: "success" | "failure"; more: boolean } | null;
+};
+```
+
+**Exported from:** `@nexload-sdk/sms/server`
+
+Public type exported by @nexload-sdk/sms.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L26)
+
+### `SmsWorkerStopOptions`
+
+```ts
+type SmsWorkerStopOptions = {
+  /** Longest wait in milliseconds, for the running pass and the last reports together. 0 does not wait. Default: no limit. */
+  timeoutMs?: number;
+  /** Ends the wait when it aborts. */
+  signal?: AbortSignal;
+};
+```
+
+**Exported from:** `@nexload-sdk/sms/server`
+
+Public type exported by @nexload-sdk/sms.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/sms/src/server/worker.ts#L19)
 
 ## Entrypoints and Runtime Constraints
 
@@ -1079,7 +1239,7 @@ Public type exported by @nexload-sdk/sms.
 * **`@nexload-sdk/sms/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
 * **Database:** SQL adapters only. MongoDB is not supported.
 * **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:sms`, exported as `SMS_SEAL_PURPOSE`).
-* **Errors:** `SmsError` with `code` and Persian `messageFa`. `isSmsError(error)` and `error instanceof SmsError` both work across entry points.
+* **Errors:** `SmsError` with `code` and Persian `messageFa`. `isSmsError(error)` and `error instanceof SmsError` also hold for an error of a second installed copy. `instanceof` a subclass of your own holds only for errors of that subclass. A CMS call that failed or took too long is not an `SmsError`; use `isTimeoutError` of `@nexload-sdk/payload-operations/plugins/timeout`.
 
 ## Error Codes Hosts Usually Map
 
@@ -1089,29 +1249,66 @@ Public type exported by @nexload-sdk/sms.
 | `INVALID_TOKENS` | `enqueueSms`, `sendNow` | Missing or unknown token names for the template. |
 | `TEMPLATE_UNKNOWN` | `enqueueSms`, `sendNow` | The template is not in the shared module. |
 | `NO_ACTIVE_PROVIDER` | `sendNow` | No provider is active in CMS. |
-| `PROVIDER_UNMAPPED` | activation | Some template has no mapping for the provider type. |
+| `PROVIDER_UNMAPPED` | activation | Some template has no mapping for the provider type. In an `APIError` (409), with the `SmsError` as `cause`. |
+| `INVALID_CREDENTIALS` | activation | The provider would be active without credentials, or the credentials do not fit its type. In an `APIError` (422), with the `SmsError` as `cause`. |
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
 | `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
-| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message, an expired message or an immediate send). |
+| `INVALID_TRANSITION` | retry, activation | The message cannot be retried (for example a sensitive message, an expired message or an immediate send), or one update call would activate one of several providers. |
+| `CLAIM_LIMIT` | stored as `lastError` | The worker claimed the message too often without a report, a sensitive one once. It may have been delivered. Never thrown. |
 | `EXPIRED` | stored as `lastError` | The message passed its `expiresAt` (template `ttlMs`, 10 minutes for sensitive templates) and was not sent. Never thrown. |
 
-## Logging Events Worth Alerting On
+## Logging Events
 
-Structured logs use `@nexload-sdk/logger` (children `sms.payload` on CMS and `sms.server` on API). Receptors appear only masked; tokens, credentials and provider payloads are never logged.
+Structured logs use `@nexload-sdk/logger`. Receptors appear only masked; tokens, credentials, idempotency keys and provider payloads are never logged. Alert on the events of level `error`, on `sms.message.held` and on `sms.service_token.rejected`.
+
+API, child `sms.server`:
 
 | Event | Level | Meaning |
 | --- | --- | --- |
-| `sms.service_token.rejected` | `warn` | An operations call arrived with a wrong service token. |
-| `sms.message.report_failed` | `error` | The worker could not report a result to CMS. |
-| `sms.immediate.record_failed` | `warn` | `sendNow` could not record its result; the SMS itself was sent. |
-| `sms.delivery.crashed` | `error` | Unexpected error while delivering a message. |
+| `sms.worker.started`, `sms.worker.stopped` | `info` | Start and end of the schedule. |
+| `sms.messages.completed` | `info`; `debug` when nothing was claimed; `warn` when messages were given back because the lease was too short | One line for each pass: `claimed`, `sent`, `failed`, `retry`, `skipped`, `durationMs`, `outcome`. It counts what CMS stored. |
+| `sms.messages.failed` | `error` | The pass failed, for example because CMS did not answer the claim. |
+| `sms.message.report_failed` | `error` | CMS did not take a result. The worker keeps it. |
+| `sms.report.repeat_failed` | `warn` | Kept results still fail; `pending` says how many. |
+| `sms.report.dropped` | `error` | More than 100 results were kept; the message of the oldest may be sent again. |
+| `sms.worker.reports_lost` | `error` | The worker stopped with results that CMS did not take. `messageIds` may be sent again. |
+| `sms.messages.release_failed` | `warn` | CMS did not take unsent messages back; `messageIds` names all that wait for their lease. A sensitive one then ends as `CLAIM_LIMIT`. |
+| `sms.message.report_retried` | `warn` | CMS refused the provider data; the result is reported without it. |
+| `sms.message.report_gone` | `debug` | The message was deleted before its report. |
+| `sms.worker.pass_slow` | `warn` | A pass runs longer than `leaseMs`. |
+| `sms.worker.pass_failed` | `error` | `runPass` of the host threw. |
+| `sms.worker.stop_timed_out` | `warn` | `stop()` gave up waiting for the pass. |
+| `sms.immediate.record_failed` | `error` | The record of a `sendNow` is missing. The SMS itself is not affected. |
+| `sms.provider.sent` | `debug` | The provider accepted a message. |
+| `sms.provider.refused`, `sms.provider.send_failed`, `sms.provider.redact_failed` | `warn` | A permanent rejection, a failed send that is retried, an answer that is not stored. |
+| `sms.delivery.crashed` | `error` | An unexpected error while a message was sent. |
+| `sms.mock.recorded` | `debug` | The mock adapter recorded a message. |
+
+CMS, child `sms.payload`:
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `sms.message.queued`, `sms.message.duplicate_skipped`, `sms.message.receptor_rejected` | `debug` | What `enqueueSms` did. |
+| `sms.message.sent` | `info` | A result was stored. |
+| `sms.message.failed` | `warn` | The message failed for good; `code` says why. |
+| `sms.message.held` | `warn` | The provider setup needs an admin. |
+| `sms.message.retry_scheduled`, `sms.message.released`, `sms.message.report_ignored` | `debug` | Queued for another try, given back unsent, or reported under an old lease. |
+| `sms.message.expired`, `sms.message.claim_limit_reached` | `warn` | The message ended without a send in time, or without a report. |
+| `sms.messages.end_failed` | `error` | Messages could not be ended, for example because a hook of the host threw. |
+| `sms.messages.purged` | `info`; `debug` when nothing was deleted | `deleted`, `more`, `durationMs`. |
+| `sms.message.retried` | `info` | An admin queued a failed message again. |
+| `sms.message.retry_refused`, `sms.message.retry_forbidden` | `warn` | An admin retry was refused, or the caller is no SMS admin. |
+| `sms.provider.activated` | `info` | Another provider became active. |
+| `sms.service_token.rejected` | `warn` | An operation was called with a missing or wrong service token. |
+
+Payload logs a refused provider write itself, at `error`. `loggingLevels: { APIError: "info" }` in the Payload config lowers it, for every `APIError`.
 
 ---
 
 # Production Guides & Recipes
 
-Templates, CMS plugin, API server and worker, providers, sensitive OTP templates, testing adapters and errors.
+Templates, CMS plugin, API server and worker, shutdown, delivery promises, providers, sensitive OTP templates, retention, migrations, testing adapters and errors.
 
 **Topic:** guides
 **Package:** `@nexload-sdk/sms` v0.1.0
@@ -1189,10 +1386,13 @@ export default buildConfig({
 | `retry.maxTries` | no | 3 | Tries before a message fails for good. Whole number from 1 to 20. |
 | `retry.baseDelayMs` | no | 30 000 | Delay before the second try; doubles per try (30 s, 60 s). |
 | `retry.maxDelayMs` | no | 600 000 | Longest wait between normal retries, so a large `maxTries` never schedules a retry days away. At least `baseDelayMs`. |
-| `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see the worker). At least `baseDelayMs`. |
+| `retry.maxHeldDelayMs` | no | 600 000 | Longest wait between held retries (a provider setup problem, see [Queue worker](#queue-worker)). At least `baseDelayMs`. |
+| `retention.sentMs`, `retention.failedMs` | no | off | How long `sent` and `failed` messages stay after their last change, for `purgeSmsMessages`. See [Retention](#retention). |
+| `onSettled` | no | none | Called once for each call of an SMS operation, also for a refused one, with `{ operation, status, durationMs, code?, error?, req }`. Passed on to `createPayloadEndpoints` of `@nexload-sdk/payload-operations`. |
+| `logFailures` | no | `true` | `false` keeps unexpected failures of an operation out of Payload's log. It needs `onSettled`. |
 | `logger` | no | `@nexload-sdk/logger` root logger | Logger, child `sms.payload`. |
 
-The plugin adds the collections `sms-providers` and `sms-messages`, the `smsContract` operations under `/api/operations` and the admin retry action `POST /api/sms-messages/:id/retry`. Run `payload generate:importmap` so the admin panel finds `@nexload-sdk/sms/payload/client#...`. Postgres hosts that use migrations generate one when first installing the plugin.
+The plugin adds the collections `sms-providers` and `sms-messages`, the `smsContract` operations under `/api/operations` and the admin retry action `POST /api/sms-messages/:id/retry`. Run `payload generate:importmap` so the admin panel finds `@nexload-sdk/sms/payload/client#...`. Hosts that use migrations generate one when they install the plugin and after each upgrade, see [Database migrations](#database-migrations).
 
 Queue a message from any hook or endpoint with the request that holds the transaction:
 
@@ -1205,11 +1405,33 @@ const result = await enqueueSms(req, { template: "admin-new-order", to: "0912123
 
 `enqueueSms` writes on `req`'s transaction: when the surrounding write rolls back, the message never exists, so no SMS goes out for it. A receptor that is not an Iranian mobile number returns `{ queued: false, reason: "invalid-receptor" }`. An unknown template throws `TEMPLATE_UNKNOWN`; missing or unknown tokens throw `INVALID_TOKENS`.
 
+## Idempotency key
+
+A hook or a job that can run twice for one event gives a key. A second call with the same key queues nothing:
+
+```ts
+const message = { template: "admin-new-order", to: "09121234567", tokens: { token: "1042" } } as const;
+
+await enqueueSms(req, message, { idempotencyKey: "order:1042:created" }); // { queued: true, id: "7" }
+await enqueueSms(req, message, { idempotencyKey: "order:1042:created" }); // { queued: false, reason: "duplicate", id: "7" }
+```
+
+* The key has 1 to 200 characters, else `enqueueSms` throws a `TypeError`. It is unique for all templates, so put the event into it.
+* `duplicate` is not an error: `id` is the message that has the key, and the transaction of `req` stays usable.
+* A key is taken as long as its message exists, also when that message failed. The content of the two calls is not compared.
+* A message that rolls back frees its key. On Postgres, a call waits for another open transaction that queued the same key: it returns `duplicate` when that one commits, and queues the message when it rolls back.
+* The key says "queued once", not "delivered once". See [Delivery](#delivery).
+* Administrators can read the key in the panel, so put no secret and no phone number in it. The package does not log it.
+* With a key, the database writes the row directly: hooks that a host added to `sms-messages` do not run, and neither do Payload's field defaults and validation. A field that a host added stays empty unless the database has a default for it. When that field is required, the insert fails, which on Postgres also ends the transaction of `req`.
+
 ## API setup
+
+Install `@nexload-sdk/payload-operations` 3 in the API application. Version 2 refuses `smsContract` with `Invalid operation leaf`, and the package manager does not warn about it, so update it together with this package.
 
 ```ts
 import { logger } from "@nexload-sdk/logger";
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
+import { timeoutPlugin } from "@nexload-sdk/payload-operations/plugins/timeout";
 import { smsContract } from "@nexload-sdk/sms";
 import { createSmsServer } from "@nexload-sdk/sms/server";
 import { kavenegarAdapter, melipayamakAdapter } from "@nexload-sdk/sms/server/adapters";
@@ -1217,10 +1439,11 @@ import { kavenegarAdapter, melipayamakAdapter } from "@nexload-sdk/sms/server/ad
 import { templates } from "./sms-templates";
 
 const cms = createOperationsClient({
-  baseURL: process.env.CMS_URL!,
-  basePath: "/api/operations",
+  baseURL: `${process.env.CMS_URL}/api`, // with Payload's API route
+  basePath: "/operations",
   operations: smsContract,
   baseInit: { headers: { Authorization: `Bearer ${process.env.SMS_SERVICE_TOKEN}` } },
+  plugins: [timeoutPlugin({ timeout: 5_000 })],
 });
 
 export const sms = createSmsServer({
@@ -1231,7 +1454,7 @@ export const sms = createSmsServer({
   logger,
 });
 
-// One worker per deployment. Call `await worker.stop()` on shutdown.
+// One worker per deployment, one object for the whole process.
 export const worker = sms.worker({ intervalMs: 10_000 });
 worker.start();
 
@@ -1249,17 +1472,119 @@ await sms.sendNow({ template: "otp", to: "09121234567", tokens: { token: "4821" 
 | `fetch` | global `fetch` | Fetch handed to adapters. |
 | `credentialsTtlMs` | 60 s | How long opened credentials stay in memory. |
 | `adapterTimeoutMs` | 5 s | Deadline for one provider send. |
-| `providerCacheMs` | 10 s | How long `sendNow` reuses the active provider it read. Switching provider takes effect after it. |
+| `providerCacheMs` | 10 s | How long `sendNow` reuses the active provider it read. Switching provider takes effect after it. Sends that start during a read share it. |
+| `cmsTimeoutMs` | 10 s | Deadline for one call to CMS. The call is aborted and rejects with a `TimeoutError`; CMS may still have done its part. |
+| `recordWaitMs` | 1 s | How long `sendNow` waits until CMS stored the record of the send. `0` does not wait, `Infinity` waits until the write ends. |
 
-`sms.worker(options?)` returns `{ start(), tick(), stop() }`. `start` schedules a pass every `intervalMs` (default 10 s); `tick` runs one pass now (for tests and cron-style hosts); `stop` stops scheduling and waits for the running pass. `leaseMs` defaults to 60 s and must exceed `adapterTimeoutMs`.
+A time that a timer cannot hold (0, a negative number, `NaN`, more than 2147483647) for `adapterTimeoutMs`, `cmsTimeoutMs` or `recordWaitMs` throws a `TypeError` when the server is created; only `recordWaitMs` takes `0` and `Infinity`.
 
-A pass claims up to `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 with the defaults; the extra second per message is the allowance for its report), sends them one at a time and reports each result. `stop()` waits for the send in flight and starts no new provider call: messages the pass had claimed but not started stay claimed and go out again once their lease runs out. A permanent rejection (the provider's own `TEMPLATE_UNKNOWN`, invalid receptor or invalid tokens) fails the message. A thrown adapter error and a timeout are retried: they back off `baseDelayMs x 2^(tries - 1)` (never more than `maxDelayMs`) and stop after `maxTries`. A provider setup problem is held instead: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED` and `TEMPLATE_NOT_DEPLOYED` (CMS queued a template this API does not know yet: a deploy-order gap, so the message waits for the API to catch up). A held retry does not spend a try (it counts in `heldTries`), backs off the same way up to `maxHeldDelayMs`, and waits until an admin fixes the setup or switches provider. The worker's pass summary counts each message by the status CMS stored. A message whose reports never reach CMS is not re-sent forever: every claim counts in `claims`, a report resets it, and a message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`. A provider answer that CMS refuses (for example data that cannot be serialized) is reported once more without `providerData`, and an adapter `redact` that throws drops the answer instead of retrying a message the provider already accepted.
+`cmsTimeoutMs` works with every client. The `timeoutPlugin` above sets a shorter limit for the client itself, and the shorter one wins. `isTimeoutError(error)` of `@nexload-sdk/payload-operations/plugins/timeout` recognizes both errors. Neither is an `SmsError`.
 
-`sendNow(input)` sends immediately, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. A failed record call is logged and never fails the send. An immediate send is not retried.
+## Queue worker
+
+`sms.worker({ intervalMs?, leaseMs?, runPass? })` returns:
+
+| Member | Meaning |
+| --- | --- |
+| `start()` | Schedules a pass every `intervalMs` (default 10 s). |
+| `tick()` | Runs one pass now, for tests and cron-style hosts. All calls during a running pass share one following pass. Does nothing after `stop()`. |
+| `stop({ timeoutMs?, signal? })` | Ends the schedule and waits for the running pass, then reports once more what CMS did not take. See [Shutdown](#shutdown). |
+| `status()` | `{ state, runningSince, lastPass }` for a health check. `state` is `idle`, `started`, `stopping` or `stopped`; an old `runningSince` means that the pass hangs; `lastPass` is `{ startedAt, durationMs, outcome, more }` or `null`. |
+
+`leaseMs` (default 60 s) is how long CMS holds a claimed message for this worker. It must be more than `adapterTimeoutMs`; use several times that value. `intervalMs` and `leaseMs` are whole numbers above 0 (`TypeError`) and at most 2147483647 (`RangeError`), checked when the worker is created. `runPass(pass)` wraps every pass, for a host with a request context of its own: await `pass()` once in it. Each scheduled pass has a trace id of its own; a `tick()` inside `withLogContext` keeps the one of the caller.
+
+Keep **one worker object for the whole process**, also when a scheduler calls `tick()`, and call `stop()` before the process ends. The results that CMS did not take live in that object. A new worker does not know them, so their messages may be sent again.
+
+A pass runs in this order:
+
+1. It reports the results that CMS did not take before. While CMS still refuses them, the pass ends here: nothing new is claimed whose result could be lost too. A result that failed 5 times no longer holds up new messages. At most 100 results are kept, ids and results only.
+2. It claims up to `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 with the defaults), in the order of `nextAttemptAt`. In the same call CMS first ends messages that expired or were lost, at most 100 for each call.
+3. It sends them one at a time and reports each result. Before each send it checks the lease and the expiry. A message that has too little time left is given back to the queue, due at once and with no try spent.
+
+After a full batch that made progress the next pass follows at once, so a backlog does not wait for the interval.
+
+What happens to a message:
+
+| Result | Stored as |
+| --- | --- |
+| Accepted | `sent` |
+| Permanent rejection: the provider's own `TEMPLATE_UNKNOWN`, an invalid receptor or invalid tokens | `failed` |
+| Thrown adapter error, or no answer within `adapterTimeoutMs` | `queued` again after `baseDelayMs x 2^(tries - 1)`, at most `maxDelayMs`; `failed` after `maxTries` |
+| Provider setup problem: `PROVIDER_ACCOUNT` (no credit, wrong API key or username), `INVALID_CREDENTIALS`, `SEAL_INVALID`, `SEAL_KEY_UNKNOWN`, `PROVIDER_UNMAPPED`, `TEMPLATE_NOT_DEPLOYED` (CMS queued a template that this API does not know yet) | held: `queued` again with the same backoff up to `maxHeldDelayMs`, no try spent (it counts in `heldTries`), until an admin fixes the setup or switches provider |
+| No report before the lease ran out | claimed again, and `failed` with `CLAIM_LIMIT` after `maxTries + 5` claims without a report. A **sensitive** message is `failed` with `CLAIM_LIMIT` after its first |
+
+A provider answer that CMS refuses (for example data that cannot be serialized) is reported once more without `providerData`; a report that gets no answer (a timeout, a lost connection) is kept and repeated in the next pass. An adapter `redact` that throws drops the answer instead of retrying a message the provider already accepted.
+
+## Immediate sends
+
+`sendNow(input)` sends at once, records the result with `recordImmediate` and returns `{ messageId? }` (the provider's id). It throws `SmsError` when the message was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the permanent code the provider gave. When CMS does not answer the read of the active provider, it rejects with the error of that call (see `cmsTimeoutMs`), and nothing was sent. An immediate send is not retried.
+
+The SMS is out when the record is written, so `sendNow` waits for it at most `recordWaitMs`. A slower write goes on in the background, at most 100 of them; then a call waits for its own write again. A write that fails is logged (`sms.immediate.record_failed`) and never fails the send. `await sms.flush()` waits for the writes left behind, at most `cmsTimeoutMs`, and never rejects. Code that reads the row right after `sendNow` calls `flush()` first or sets `recordWaitMs: Infinity`.
+
+## Shutdown
+
+Stop everything that takes work at the same time, then flush. The waits then do not add up:
+
+```ts
+// The container is killed 30 s after SIGTERM and 5 s go to the load balancer, so every worker gets the same 15 s, at the same time.
+// `server` is the HTTP server, `smsWorker` and `paymentWorker` are the results of `worker()`.
+await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })]);
+await sms.flush(); // records that `sendNow` left behind; at most 5 s with the `timeoutPlugin` above
+```
+
+`stop()` starts no new provider call. It waits for the send in flight, gives the unsent messages back to the queue, one after another, and then reports once more the results that CMS did not take, until three of these reports failed. Giving back ends after three failures too, or after `leaseMs`; the other messages wait for their lease. `timeoutMs` covers all of it; without it the wait has no limit. At the limit the worker logs `sms.worker.stop_timed_out`. It logs the message ids of results that are still open as `sms.worker.reports_lost`: those messages may be sent again, unless they are sensitive.
+
+The whole order, with the wait for the load balancer, the limits and the CMS side, is in [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
+
+## Delivery
+
+No queue can promise "exactly once" to a provider that has no idempotency key. The package makes these promises:
+
+| Message | Promise |
+| --- | --- |
+| Queued, not sensitive | **At least once.** It goes out again when nobody reported it before its lease ran out. |
+| Queued, sensitive | **At most once for each claim.** It goes out again only after the worker reported a failed send. Without a report it ends as `failed` with `CLAIM_LIMIT`, and its tokens are cleared. |
+| `sendNow` | One provider call for each `sendNow`, never repeated by the package. |
+
+A second SMS can still arrive in these cases:
+
+* The API process crashes, or stops without `stop()`, after the provider accepted a message and before CMS stored the result. A message that is not sensitive goes out again after its lease.
+* A send hits `adapterTimeoutMs`, but the provider accepted it. The message counts as not sent and is tried again, also a sensitive one, and also when the caller of `sendNow` tries again.
+* A worker reports so late that its lease ran out, and a second worker has claimed the message in between.
+
+While CMS is down and the API process with its one worker keeps running, nothing is sent twice: the worker keeps the results and reports them when CMS is back. When CMS handed the message out again in the meantime, the worker reports the result under the new claim and does not send it.
+
+`CLAIM_LIMIT` on a sensitive message means "nobody knows": **it may have been delivered.** Do not count it as "not received", and let the user ask for a new code. A graceful `stop()` gives unsent messages back, so such a message is lost only when the process crashes, when the answer of a claim does not arrive, or when CMS does not take it back before the process ends (`sms.messages.release_failed`).
+
+Only the report of the current lease holder counts. A message that another worker queued again between the read and the claim of a pass can go out one backoff early.
 
 ## Providers
 
-An admin creates providers in `sms-providers` with a type, a title, an optional `sender` line and the sealed credentials. Exactly one provider is active: activating one deactivates the others in the same transaction. Activation is refused with `PROVIDER_UNMAPPED` when some template has no mapping for the provider's type. Two concurrent activations can leave two active rows; the most recently updated one is used.
+An admin creates providers in `sms-providers` with a type, a title, an optional `sender` line and the sealed credentials. Exactly one provider is active: activating one deactivates the others in the same transaction.
+
+A provider without its own credentials, or without a mapping for each template, never takes the place of the working one. These writes are refused, in the panel, over REST and in the Local API, and the active provider stays active:
+
+| Write | Refusal |
+| --- | --- |
+| Activate a provider, or change the type of the active one, without credentials for it. Give `credentialsInput` in the same write or before. | 422 `INVALID_CREDENTIALS`, `reason: "missing"` |
+| Activate a type that some template has no mapping for. | 409 `PROVIDER_UNMAPPED`, with the template names |
+| One update call that reaches several providers and would activate one of them. | 409 `INVALID_TRANSITION`, `reason: "one-active-provider"` |
+| Credentials that do not fit the type. | 422 `INVALID_CREDENTIALS`, with the paths of the wrong fields, never their values |
+
+A copy of a provider has no credentials, so the panel offers no "Duplicate"; a host that allows it again gets an inactive copy. An active provider can be edited without typing its credentials again.
+
+A refusal is a Payload `APIError` with a Persian message for the admin and `data: { code, ... }`. The `SmsError` is its `cause`:
+
+```ts
+try {
+  await payload.update({ collection: "sms-providers", id, data: { isActive: true } });
+} catch (error) {
+  if (error instanceof Error && isSmsError(error.cause)) return error.cause.code;
+  throw error;
+}
+```
+
+Two separate requests that activate two providers at the same moment can leave two active rows on Postgres; the most recently updated one is used. On SQLite without adapter transactions they can leave none, so check the list afterwards.
 
 | Adapter | Credentials | Mapping per template | Notes |
 | --- | --- | --- | --- |
@@ -1280,8 +1605,9 @@ Account problems and transient errors are both retried, so after an admin switch
 
 A template with `sensitive: true` keeps its tokens out of reach:
 
-* the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued;
-* tokens are set to `null` once the message is `sent` or `failed`;
+* the `tokens` field is hidden from every Payload read (admin, REST, GraphQL, MCP) while the message is queued, whatever `select` asks for. Only a message that says `sensitive: false` shows its tokens, so an answer with `select` also holds `sensitive`, and `select: { sensitive: false }` hides the tokens of every message;
+* tokens are set to `null` once the message is `sent` or `failed`, before anything else of that write can fail;
+* it is not sent again after a lost report, see [Delivery](#delivery);
 * an immediate send stores `"[redacted]"` instead of the values;
 * it expires after 10 minutes unless `ttlMs` says otherwise (see [Message expiry](#message-expiry));
 * such a message cannot be retried from the admin (`INVALID_TRANSITION`), and neither can an immediate send (`sendNow`): its caller is gone, so queuing it again would send an SMS nobody waits for;
@@ -1301,11 +1627,83 @@ export const templates = defineSmsTemplates([kavenegarDescriptor], {
 ```
 
 * `enqueueSms` stores `expiresAt` (`now + ttl`, `null` for none) on the message. `sendNow` is unaffected: it sends at once.
-* `claimMessages` fails a due message whose `expiresAt` has passed with `lastError: "EXPIRED"` instead of returning it, so it never reaches the worker. For a sensitive message the same write clears its tokens.
+* `claimMessages` fails a message whose `expiresAt` has passed with `lastError: "EXPIRED"` instead of returning it, also when no provider is active. For a sensitive message its tokens are cleared.
+* The worker checks the expiry again before each send. CMS tells it how long a message is still worth sending, not until when, so the clocks of the two services may differ.
+* **Expiry needs a worker that polls.** Nothing else ends a message: without a worker it stays `queued`, with its tokens.
 * A retry (held or not) whose next attempt would fall after `expiresAt` fails with `EXPIRED` right away, tokens cleared for a sensitive message.
 * An admin cannot retry an expired message (`INVALID_TRANSITION`), sensitive or not: the time window is gone.
 * `EXPIRED` is only stored as `lastError` and logged (`sms.message.expired`); no operation throws it. Its HTTP status in the contract is 409.
-* Postgres hosts that use migrations need one for the new `expiresAt` date column (indexed) before upgrading.
+
+## Retention
+
+Messages are kept until somebody deletes them: **retention is off by default**, and the package never deletes a row by itself. Set how long finished messages stay, and call `purgeSmsMessages` from a job of the host:
+
+```ts
+import type { TaskConfig } from "payload";
+import { purgeSmsMessages } from "@nexload-sdk/sms/payload";
+
+// smsPlugin({ ..., retention: { sentMs: 30 * 86_400_000, failedMs: 90 * 86_400_000 } })
+
+export const purgeSms: TaskConfig = {
+  slug: "purge-sms",
+  schedule: [{ cron: "20 3 * * *", queue: "nightly" }],
+  handler: async ({ req }) => {
+    let result;
+
+    do result = await purgeSmsMessages(req);
+    while (result.more);
+
+    return { output: {} };
+  },
+};
+```
+
+* Only `sent` and `failed` messages go, counted from their last change (`updatedAt`), the oldest first. A status without a time is kept. A `retention` without any time, or with a time that is not a whole number above 0, throws when the plugin is created.
+* `purgeSmsMessages(req, { batchSize?, maxBatches? })` deletes at most `batchSize` rows with one statement (default 500, at most 5000) and runs at most `maxBatches` of them (default 20). It returns `{ deleted, more }`; `more` says that old messages are left. Without the `retention` option it throws a `TypeError`.
+* Call it outside a transaction. Each batch is then stored on its own.
+* A deleted message frees its idempotency key. Keep at least the time in which the same key can come again.
+* A host that counts rows of `sms-messages`, for example for a daily limit, keeps at least the window of that count.
+* Collection hooks do not run. A relationship of the host to a deleted message becomes empty. When that field is required, the database refuses the delete and the call throws. Batches before it stay deleted, but their count is lost. Until that host row is gone, every call throws and no newer message is deleted.
+
+## Database migrations
+
+Payload generates the statements (`payload migrate:create`); this list says what to expect.
+
+| Migration | Change | Existing rows |
+| --- | --- | --- |
+| Install | The tables of `sms-providers` and `sms-messages`, and `payload_locked_documents_rels.sms_providers_id`. | None. |
+| Upgrade from 0.1.0 | `sms_messages.idempotency_key`, nullable, with a unique index. `payload_locked_documents_rels.sms_messages_id` goes away with its index and foreign key. | `null`: no key. The locks of open messages are lost, which changes nothing. |
+
+`template` is a text column, so a new template needs no migration. A new provider type does: `type` of `sms-providers` is an enum on Postgres.
+
+**Upgrade from 0.1.0.** `payload migrate:create` writes both changes into one migration. Do not run it as it is while an old CMS process runs: the old code reads the lock column, and without it a save in its panel fails for the documents of every collection. Choose one way:
+
+* **Stop the old CMS**, run the generated migration unchanged, start the new CMS.
+* **Without a stop**, split the migration in two:
+  1. Take the statements for `sms_messages_id`, its index and its foreign key out of `up` and `down` of the generated migration. Run what is left, then deploy the new CMS. The new code works while the old column is still there.
+  2. When no old CMS process runs any more, create an empty migration (`payload migrate:create drop_sms_lock`; confirm the question about a blank file). Put these statements into its `up` and `down` and run it. Do not add this file earlier: `payload migrate` and `prodMigrations` run every migration that is still open.
+
+On Postgres, with the default schema, the two parts of `up` are:
+
+```sql
+-- first migration, before the new CMS code starts
+ALTER TABLE "sms_messages" ADD COLUMN "idempotency_key" varchar;
+CREATE UNIQUE INDEX "sms_messages_idempotency_key_idx" ON "sms_messages" USING btree ("idempotency_key");
+
+-- second migration, when no old CMS process runs any more
+ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_sms_messages_fk";
+DROP INDEX "payload_locked_documents_rels_sms_messages_id_idx";
+ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "sms_messages_id";
+```
+
+After the rollout run these once. Nothing breaks without them:
+
+```sql
+-- the claim query then leaves out the messages that 0.1.0 finished
+UPDATE sms_messages SET next_attempt_at = NULL WHERE status IN ('sent', 'failed');
+-- a process that 0.1.0 lost between two writes can have left the tokens of a sensitive message
+UPDATE sms_messages SET tokens = NULL WHERE sensitive = true AND mode = 'queued' AND status IN ('sent', 'failed');
+```
 
 ## Testing adapters
 
@@ -1330,11 +1728,13 @@ runSmsAdapterContract(test, {
 });
 ```
 
+A send that does not settle within 5 s fails its fixture, also one with `expectError`.
+
 The runner checks the descriptor, that the credentials and mapping schemas accept the fixtures, that `redact` leaks no credential value, and replays each fixture's recorded HTTP calls. A call that is not in the fixture fails the test. `failed` results must carry a `failureCode`; `expectError` passes only when `send` throws an `SmsError` of that code.
 
 ## Errors
 
-`SmsError` carries `code`, `messageFa` (Persian, from `smsErrorMessagesFa`) and optional `details`. `instanceof` works across entry points. Over the operations contract, codes map to HTTP statuses:
+`SmsError` carries `code`, `messageFa` (Persian, from `smsErrorMessagesFa`) and optional `details`. `isSmsError(error)` and `error instanceof SmsError` also hold for an error of a second installed copy of this version or later. `instanceof` a subclass of your own holds only for errors of that subclass. A call to CMS that failed or took too long is not an `SmsError`. Over the operations contract, codes map to HTTP statuses:
 
 | Code | Status |
 | --- | --- |
@@ -1370,7 +1770,7 @@ Templates and their token names live in code, in one module imported by both ser
 | Entry | Runtime | Purpose |
 | --- | --- | --- |
 | `@nexload-sdk/sms` | Universal, never imports `payload` | `defineSmsTemplates`, adapter definitions, descriptors, `smsContract`, `SmsError`, receptor helpers, `SMS_SEAL_PURPOSE` |
-| `@nexload-sdk/sms/payload` | Payload server | `smsPlugin`, `enqueueSms` |
+| `@nexload-sdk/sms/payload` | Payload server | `smsPlugin`, `enqueueSms`, `purgeSmsMessages` |
 | `@nexload-sdk/sms/payload/client` | Payload admin panel only | Admin components the plugin's collections reference |
 | `@nexload-sdk/sms/server` | Node, never imports `payload` | `createSmsServer`, server types |
 | `@nexload-sdk/sms/server/adapters` | Node | `kavenegarAdapter`, `melipayamakAdapter`, `mockSmsAdapter` |
@@ -1419,22 +1819,24 @@ smsPlugin({
 });
 ```
 
-Run `payload generate:importmap`, then create and activate a provider in the `sms-providers` collection.
+Run `payload generate:importmap`, then create a provider in the `sms-providers` collection, enter its credentials and activate it. A provider without credentials cannot become active.
 
 ### 4. API service
 
 ```ts
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
+import { timeoutPlugin } from "@nexload-sdk/payload-operations/plugins/timeout";
 import { logger } from "@nexload-sdk/logger";
 import { smsContract } from "@nexload-sdk/sms";
 import { createSmsServer } from "@nexload-sdk/sms/server";
 import { kavenegarAdapter, melipayamakAdapter } from "@nexload-sdk/sms/server/adapters";
 
 const cms = createOperationsClient({
-  baseURL: process.env.CMS_URL!,
-  basePath: "/api/operations",
+  baseURL: `${process.env.CMS_URL}/api`, // with Payload's API route
+  basePath: "/operations",
   operations: smsContract,
   baseInit: { headers: { Authorization: `Bearer ${process.env.SMS_SERVICE_TOKEN}` } },
+  plugins: [timeoutPlugin({ timeout: 5_000 })],
 });
 
 export const sms = createSmsServer({
@@ -1446,16 +1848,35 @@ export const sms = createSmsServer({
 });
 
 export const worker = sms.worker();
-worker.start(); // one per deployment
+worker.start(); // one per deployment, one object for the whole process
+
+process.on("SIGTERM", async () => {
+  await worker.stop({ timeoutMs: 15_000 }); // with an HTTP server or more workers: one `Promise.all`
+  await sms.flush();
+  process.exit(0);
+});
 ```
 
 Queue from CMS with `enqueueSms(req, { template, to, tokens })` on the request that holds the transaction, and send an OTP from API with `sms.sendNow({ template: "otp", to, tokens: { token: code } })`.
 
+## What is sent once
+
+* A queued message is sent **at least once**. A second SMS can arrive when the API process crashes before CMS stored the result, or when the provider accepts a send after its timeout.
+* A **sensitive** message (OTP) is sent at most once for each claim. Without a report it ends as `failed` with `CLAIM_LIMIT`, although it may have been delivered.
+* `enqueueSms` takes an `idempotencyKey`, so that a hook or a job that runs twice queues one message.
+
+[Delivery](./guides/#delivery) lists the cases.
+
 ## What it does not do
 
+* **No deletion by default:** messages stay until the host sets `retention` and calls `purgeSmsMessages`.
+
 * **No OTP logic:** the project generates, stores and checks codes; the package only sends them.
+
 * **No free-text, bulk or marketing SMS, inbound SMS or delivery reports.**
+
 * **No automatic failover:** an admin switches the active provider.
+
 * **No MongoDB:** SQL adapters only.
 
 ## Next steps
@@ -1479,27 +1900,39 @@ Production choices for @nexload-sdk/sms.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 
-`sms.worker().start()` claims due messages every `intervalMs` (10 s) and sends them one at a time. Run one per deployment. A second worker is safe because claims are leased, but delivery is at-least-once: a lease that runs out can let two workers send the same message.
+`sms.worker().start()` claims due messages every `intervalMs` (10 s) and sends them one at a time. After a full batch that made progress the next pass follows at once, so a backlog does not need a shorter interval. Run one per deployment. A second worker is safe because claims are leased.
+
+Keep one worker object for the whole process, also when a scheduler calls `tick()`: it holds the results that CMS did not take. `stop()` reports them once more.
 
 ## Lease, timeout and batch size
 
-The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch ends inside one lease even if every send times out. `stop()` starts no new provider call: messages claimed but not started wait for their lease to run out.
+The lease (`leaseMs`, 60 s) must exceed the adapter deadline (`adapterTimeoutMs`, 5 s). A pass claims `min(20, floor(leaseMs / (adapterTimeoutMs + 1 s)) - 1)` messages (9 by default; the extra second per message is the allowance for its report), so a batch normally ends inside one lease. When reports are slow, the worker gives the rest of the batch back instead of sending with a lease that is about to end, and logs the pass as `warn`. Then raise `leaseMs`. `stop()` starts no new provider call and gives unsent messages back at once.
 
 ## Retries
 
-A thrown adapter error, a timeout, a missing adapter or mapping and credentials that do not open are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once. A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever.
+A thrown adapter error and a timeout are retried with a backoff of `30 s x 2^(tries - 1)`, at most 3 tries (`retry.maxTries`, up to 20) and never more than `retry.maxDelayMs` (10 min) apart. Permanent rejections fail the message at once.
+
+A problem of the provider setup spends no try: an account problem, a missing adapter or mapping, credentials that do not open, or a template that the API does not know yet. The message is held and tried again with the same backoff, at most `retry.maxHeldDelayMs` (10 min) apart, until an admin fixes the setup or the message expires. So watch for the log event `sms.message.held`: these messages do not end as `failed` after three tries.
+
+A message whose reports never reach CMS fails with `CLAIM_LIMIT` after `maxTries + 5` claims instead of being re-sent forever; a sensitive one after its first claim.
 
 ## OTP latency
 
-Send OTP with `sendNow`, not the queue: it reads the active provider (cached for `providerCacheMs`, 10 s), sends and records the result without waiting for a worker tick. Switching provider in the panel takes effect after the cache expires.
+Send OTP with `sendNow`, not the queue: it reads the active provider (cached for `providerCacheMs`, 10 s), sends and records the result without waiting for a worker tick. Sends that start together share one read of the provider. Switching provider in the panel takes effect after the cache expires.
+
+A slow CMS does not hold the answer: `sendNow` waits at most `recordWaitMs` (1 s) for its log row, and the write goes on in the background. Call `flush()` at shutdown.
 
 ## Credentials cache
 
 Opened credentials stay in API memory for `credentialsTtlMs` (60 s). A re-sealed value is a new token, so new credentials are never served from a stale entry.
 
+## Table size
+
+Messages stay until the host deletes them. Set `retention` and call `purgeSmsMessages` from a nightly job ([Retention](../guides/#retention)). The claim query stays fast without it, because finished messages have no `nextAttemptAt`; rows that an older version finished need the update of the changelog once.
+
 ## Postgres in production
 
-Generate a migration on first install and after each upgrade. `template` is stored as text, so adding a template needs none. The `expiresAt` column of message expiry needs one on upgrade (a nullable indexed date).
+Generate a migration on first install and after each upgrade. The one for the upgrade from 0.1.0 holds two changes that belong to different moments of a rollout: see [Database migrations](../guides/#database-migrations). `template` is stored as text, so adding a template needs none.
 
 ## Sources
 

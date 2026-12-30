@@ -14,7 +14,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-operations/core/SKILL.md)
 
 ```text
-Use for defining, reviewing, or diagnosing @nexload-sdk/payload-operations contracts, operation trees, Zod codec boundaries, Date handling via z.codec, declared errors, safe results, type inference, public subpaths, and package-wide compatibility. Use the client or server sibling when transport or Payload endpoints are the primary concern.
+Use for defining, reviewing, or diagnosing @nexload-sdk/payload-operations contracts, operation trees, Zod codec boundaries, async schemas, Date handling via z.codec, declared errors, safe and toResult, results of cached functions, type inference and public subpaths. Use the client or server sibling for transport or Payload endpoints.
 ```
 
 ```bash
@@ -26,7 +26,7 @@ npx skills add gecut/nexload-sdk --skill payload-operations-core
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-operations/client/SKILL.md)
 
 ```text
-Use for implementing, integrating, reviewing, or diagnosing the @nexload-sdk/payload-operations clients: createOperationsClient from ./client (pure RPC client), createCMSClient from ./cms (PayloadSDK integration), operation calls, base URL and path handling, request headers, transport plugins, timeoutPlugin from ./plugins/timeout, response decoding via z.decodeAsync, and browser-safe client packaging.
+Use for @nexload-sdk/payload-operations clients: createOperationsClient (./client), createCMSClient (./cms), operation calls, base URL and paths, headers, transport plugins, timeoutPlugin (./plugins/timeout), response decoding, HTTP status and error codes of failed calls, and browser-safe client packaging.
 ```
 
 ```bash
@@ -38,7 +38,7 @@ npx skills add gecut/nexload-sdk --skill payload-operations-client
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/payload-operations/server/SKILL.md)
 
 ```text
-Use for implementing, integrating, reviewing, or diagnosing @nexload-sdk/payload-operations on Payload: createPayloadEndpoints, complete handler trees, required access.default, request body limits via maxBodyBytes, request parsing, CORS and OPTIONS, declared errors, output encoding via z.encodeAsync, request-scoped Local API use, and server-safe failures.
+Use for @nexload-sdk/payload-operations on Payload: createPayloadEndpoints, complete handler trees, required access.default, maxBodyBytes limits per operation, onSettled observer, request parsing, CORS and OPTIONS, declared errors, output encoding, request-scoped Local API use, and server-safe failures.
 ```
 
 ```bash

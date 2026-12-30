@@ -74,9 +74,10 @@ toOtelMetricRecords(report: HealthReport) => OtelMetricRecord[]
 
 **Exported from:** `@nexload-sdk/healthcheck-otel`
 
-Public function exported by @nexload-sdk/healthcheck-otel.
+The status of the report and of each check is only in the value: 1 for `ok`, 0.5 for `degraded` and 0 for
+`unhealthy`. So a new status updates the series and does not start another one.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L36)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L47)
 
 ### `toOtelResourceAttributes`
 
@@ -88,7 +89,7 @@ toOtelResourceAttributes(report: HealthReport) => Record<string, string | number
 
 Public function exported by @nexload-sdk/healthcheck-otel.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L23)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/otel/src/index.ts#L30)
 
 ## Interfaces
 
@@ -97,7 +98,8 @@ Public function exported by @nexload-sdk/healthcheck-otel.
 ```ts
 interface OtelMetricRecord {
   name: string
-  value: HealthMetricValue
+  /** `true` is 1 and `false` is 0. A metric without a finite number has no record. */
+  value: number
   attributes: Record<string, string | number | boolean>
   unit?: string
   type?: HealthMetric["type"]
@@ -158,7 +160,7 @@ export async function recordHealth() {
 }
 ```
 
-Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`.
+Each `OtelMetricRecord` has `name`, `value`, `attributes`, `observedAt`, and optional `unit` and `type`. `value` is always a number: `true` is `1` and `false` is `0`.
 
 ***
 
@@ -183,7 +185,9 @@ const attributes = toOtelResourceAttributes(report);
 | `health.run.duration_ms` | `milliseconds` | `report.durationMs` |
 | `health.check.status` | `state` | Status of each check (`1`, `0.5`, `0`) |
 | `health.check.duration_ms` | `milliseconds` | Duration of each check |
-| collector metrics | `metric.unit` | Every entry in `report.metrics` |
+| collector metrics | `metric.unit` | Every entry in `report.metrics` with a value |
+
+The status is only in the value. Alert on `health.check.status < 1`, grouped by `check`.
 
 ***
 
@@ -195,7 +199,7 @@ The package does not send data. If no metric arrives, check the OpenTelemetry SD
 
 ### 2. Collector Metrics Are Missing
 
-Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them.
+Collector metrics come from `report.metrics`. Register collectors on the manager, and run a scope and profile that include them. A metric with a text, `null`, `NaN` or infinite value has no record.
 
 ---
 
@@ -240,7 +244,8 @@ const records = toOtelMetricRecords(report);
 
 * **`toOtelResourceAttributes(report)`**: `service.name`, `service.version`, `deployment.environment.name`, `service.instance.id`, `process.runtime.name`, `process.runtime.version`, `host.arch` and `os.type`. A missing value becomes `"unknown"`.
 * **`toOtelMetricRecords(report)`**: `health.status`, `health.run.duration_ms`, `health.check.status`, `health.check.duration_ms`, plus every collector metric in `report.metrics`.
-* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`.
+* **Numeric status encoding**: `ok` is `1`, `degraded` is `0.5`, `unhealthy` is `0`. The status is not an attribute, so each series keeps its attributes.
+* **Numbers only**: `value` is a number, and a metric without one has no record.
 * **No SDK dependency**: the functions return plain objects. The package does not create spans, meters or OTLP requests.
 
 ***

@@ -12,26 +12,33 @@ The inventory is generated from the package source exports across `.`, `./next`,
 ### `createRobots`
 
 ```ts
-createRobots(options: { site: SeoSite; disallow?: string[]; }) => MetadataRoute.Robots
+createRobots(options: { site: SeoSite; disallow?: string[]; sitemaps?: string[]; }) => MetadataRoute.Robots
 ```
 
 **Exported from:** `@nexload-sdk/seo/next`
 
 Generate Next.js `robots.txt` rules with AI crawler presets and baseline disallows.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/robots.ts#L56)
+A crawler with a group of its own ignores the group `*`. Therefore the baseline and the custom
+rules for `*` go into every group that no preset blocks.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/robots.ts#L119)
 
 ### `createSitemap`
 
 ```ts
-createSitemap(options: { site: SeoSite; sources: Record<string, SeoSitemapSource>; logger?: Logger; }) => () => Promise<MetadataRoute.Sitemap>
+createSitemap(options: { site: SeoSite; sources: Record<string, SeoSitemapSource>; logger?: Logger; onSourceError?: "throw" | "skip"; }) => () => Promise<MetadataRoute.Sitemap>
 ```
 
 **Exported from:** `@nexload-sdk/seo/next`
 
-Create a Next.js sitemap collector with fault isolation, pagination, and deduplication.
+Create a Next.js sitemap collector with pagination and deduplication. The sources are read at the
+same time and merged in the order of `sources`; of two entries with one URL the first one stays.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L132)
+An error that Next.js uses to steer a render, such as the one of `notFound()`, always reaches
+Next.js.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L154)
 
 ### `nexloadSeo`
 
@@ -43,7 +50,31 @@ nexloadSeo(options: NexloadSeoOptions) => Plugin
 
 Payload CMS plugin that installs SEO meta fields, `seo-settings` global, and Persian labels.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/plugin.ts#L10)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/plugin.ts#L16)
+
+### `resolveJsonLd`
+
+```ts
+resolveJsonLd(doc: SeoDocument, site: SeoSite, options?: { logger?: Logger; }) => string | null
+```
+
+**Exported from:** `@nexload-sdk/seo/next`
+
+Build an escaped JSON-LD `@graph` string for indexable, self-canonical pages.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/graph.ts#L197)
+
+### `resolveMetadata`
+
+```ts
+resolveMetadata(doc: SeoDocument, site: SeoSite) => Metadata
+```
+
+**Exported from:** `@nexload-sdk/seo/next`
+
+Resolve Next.js `Metadata` for a document and site, without the work of the JSON-LD.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/metadata.ts#L165)
 
 ### `resolveSeo`
 
@@ -55,7 +86,7 @@ resolveSeo(doc: SeoDocument, site: SeoSite, options?: { logger?: Logger; }) => {
 
 Resolve Next.js `Metadata` and JSON-LD script payload for a document and site.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/resolve.ts#L165)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/resolve.ts#L11)
 
 ### `toRedirectKey`
 
@@ -66,8 +97,10 @@ toRedirectKey(path: string) => string
 **Exported from:** `@nexload-sdk/seo`
 
 Normalize a path into a canonical redirect lookup key with decoded segments and preserved separators.
+What would read as syntax stays encoded: `%`, `/`, `?`, `#` and whitespace at the end. So a key is the key of itself,
+and a stored key can be normalized again.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/url.ts#L128)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/url.ts#L148)
 
 ### `toSeoDocument`
 
@@ -84,7 +117,7 @@ Project a Payload collection document into a normalized `SeoDocument` contract.
 ### `toSeoSite`
 
 ```ts
-toSeoSite(settings: SeoSettingsDoc | null | undefined, options: { url: string; }) => SeoSite
+toSeoSite(settings: SeoSettingsDoc | null | undefined, options: { url: string; locale?: string; }) => SeoSite
 ```
 
 **Exported from:** `@nexload-sdk/seo`
@@ -99,6 +132,7 @@ Project a Payload `seo-settings` global document into a normalized `SeoSite` con
 
 ```ts
 type NexloadSeoCollectionOptions = {
+  /** Top-level fields whose change moves `contentUpdatedAt`. Payload does not start if one is not stored. */
   freshness?: string[];
   path?: (doc: { slug?: string | null } & Record<string, unknown>) => string;
 };
@@ -130,7 +164,7 @@ type NexloadSeoOptions = {
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/options.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/payload/options.ts#L13)
 
 ### `SeoAiCrawlerPolicy`
 
@@ -142,7 +176,7 @@ type SeoAiCrawlerPolicy = "allow-all" | "search-only" | "block-all-ai";
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L53)
 
 ### `SeoDocument`
 
@@ -171,21 +205,21 @@ type SeoDocument = {
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L9)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L29)
 
 ### `SeoEntity`
 
 ```ts
 type SeoEntity =
   | { kind: "article"; author: { id: string; name: string } }
-  | { kind: "product"; sku: string; images: string[]; price?: Money; inStock: boolean };
+  | SeoProductEntity;
 ```
 
 **Exported from:** `@nexload-sdk/seo`
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L5)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L25)
 
 ### `SeoImage`
 
@@ -198,6 +232,36 @@ type SeoImage = { url: string; alt: string; width?: number; height?: number };
 Public type exported by @nexload-sdk/seo.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L3)
+
+### `SeoProductEntity`
+
+```ts
+type SeoProductEntity = {
+  kind: "product";
+  sku: string;
+  images: string[];
+  price?: Money;
+  inStock: boolean;
+  brand?: { name: string };
+  /** The barcode number, with its leading zeros. */
+  gtin?: string;
+  /** The part number of the manufacturer. */
+  mpn?: string;
+  color?: string | string[];
+  material?: string | string[];
+  size?: string | string[];
+  /** Attributes that have no field of their own. */
+  additionalProperty?: Array<{ name: string; value: string }>;
+  /** `value` is between 1 and `best`, which is 5 if you leave it out. `count` is the number of ratings. */
+  aggregateRating?: { value: number; count: number; best?: number };
+};
+```
+
+**Exported from:** `@nexload-sdk/seo`
+
+Public type exported by @nexload-sdk/seo.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L5)
 
 ### `SeoRoute`
 
@@ -212,7 +276,7 @@ type SeoRoute =
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L28)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L48)
 
 ### `SeoSettingsDoc`
 
@@ -255,7 +319,7 @@ type SeoSettingsDoc = {
 
 JSON of the `seo-settings` global (Payload REST, depth=1). Every field optional.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L82)
 
 ### `SeoSite`
 
@@ -263,6 +327,8 @@ JSON of the `seo-settings` global (Payload REST, depth=1). Every field optional.
 type SeoSite = {
   url: string;
   name: string;
+  /** The language of the pages, such as `fa_IR` or `fa-IR`. */
+  locale?: string;
   titleTemplate: string;
   defaultImage?: SeoImage;
   organization: { name: string; logoUrl?: string; sameAs: string[] };
@@ -281,7 +347,7 @@ type SeoSite = {
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L35)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L55)
 
 ### `SeoSitemapSource`
 
@@ -295,7 +361,7 @@ type SeoSitemapSource = (
 
 Public type exported by @nexload-sdk/seo.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/next/sitemap.ts#L16)
 
 ### `SeoSourceDoc`
 
@@ -321,7 +387,7 @@ type SeoSourceDoc = {
 
 A collection document as Payload REST returns it (depth=1).
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L94)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L116)
 
 ### `SeoUploadValue`
 
@@ -338,7 +404,7 @@ type SeoUploadValue =
 
 Upload value as Payload REST returns it at depth=1, or an unpopulated id.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L52)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seo/src/types.ts#L74)
 
 ## Entrypoints and Runtime Constraints
 
@@ -348,14 +414,33 @@ Upload value as Payload REST returns it at depth=1, or an unpopulated id.
 * **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`, `@payloadcms/plugin-seo >=3.95.0 <4.0.0`). Never imports `next`.
 * **`@nexload-sdk/seo/payload/admin.css`:** Payload Admin UI stylesheet for bidirectional/RTL search preview rules (`.nexload-seo-meta`).
 
+## Behavior of the main exports
+
+| Export | Option or input | What it does |
+| --- | --- | --- |
+| `resolveMetadata(doc, site)` | – | Next.js `Metadata`: absolute title, canonical, robots, Open Graph, Twitter, verification |
+| `resolveJsonLd(doc, site, options?)` | `logger` | escaped JSON-LD, or `null` for a page that is `noIndex` or has its canonical elsewhere |
+| `resolveSeo(doc, site, options?)` | `logger` | both, as `{ metadata, jsonLd }` |
+| `createSitemap(options)` | `onSourceError: "throw"` (default) | a failed source fails the sitemap with `Sitemap sources failed: <names>` |
+| | `onSourceError: "skip"` | logs the source and returns the others; throws only if every source fails |
+| `createRobots(options)` | `sitemaps` | paths or URLs of the sitemap files; default `/sitemap.xml`; `[]` names none |
+| `toSeoSite(settings, options)` | `locale` | `openGraph.locale` and `inLanguage`, such as `fa_IR` or `fa-IR` |
+| `toSeoDocument(doc, options)` | `entity` with `kind: "product"` | `brand`, `gtin`, `mpn`, `color`, `material`, `size`, `additionalProperty`, `aggregateRating`, all optional |
+| `nexloadSeo(options)` | `freshness` | names of stored top-level fields; Payload does not start if one does not exist |
+| | `redirects: true` | adds the hidden field `seoAutomatic` to the `redirects` collection |
+
+An error that Next.js uses to steer a render, such as the one of `connection()`, `notFound()` or `redirect()`, always leaves `createSitemap` unchanged.
+
 ## Logging Events
 
 Structured logs use `@nexload-sdk/logger` child loggers (`{ module: "seo-next" }` in `@nexload-sdk/seo/next`, `{ module: "payload-seo" }` in `@nexload-sdk/seo/payload`):
 
 | Event | Level | Where | Meaning |
 | --- | --- | --- | --- |
-| `seo.sitemap.source_failed` | `warn` | `createSitemap` | One sitemap source threw or exceeded `1,000` pages; remaining sources still emit |
-| `seo.sitemap.size_warning` | `warn` | `createSitemap` | Total sitemap entries reached `45,000` |
-| `seo.schema.offer_skipped` | `warn` | `resolveSeo` | Product `Offer` omitted from JSON-LD due to invalid or negative price |
-| `seo.redirect.written` | `info` | `nexloadSeo` | Automatic reference redirect row created on published path change |
-| `seo.redirect.preserved` | `info` | `nexloadSeo` | Existing redirect row kept untouched on published path change |
+| `seo.sitemap.source_failed` | `warn` | `createSitemap` | Only with `onSourceError: "skip"`: a source failed or has more than 1,000 pages, and its entries are missing |
+| `seo.sitemap.size_warning` | `warn` | `createSitemap` | The sitemap has 45,000 entries or more. The text says if it is over the limit of 50,000 |
+| `seo.schema.offer_skipped` | `warn` | `resolveJsonLd`, `resolveSeo` | The `Offer` is left out: invalid or negative price |
+| `seo.schema.rating_skipped` | `warn` | `resolveJsonLd`, `resolveSeo` | The rating is left out: invalid value or count |
+| `seo.redirect.written` | `info` | `nexloadSeo` | A rename wrote a redirect |
+| `seo.redirect.replaced` | `info` | `nexloadSeo` | A rename replaced the redirect of the old path. `reason` is `target-missing` or `path-reused` |
+| `seo.redirect.preserved` | `info`, `warn` | `nexloadSeo` | A rename kept the redirect of the old path. `warn` with `reason: "other-document"`: the old path leads to another page |

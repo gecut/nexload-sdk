@@ -19,7 +19,7 @@ createCMSClient<TPayloadConfig extends PayloadTypesShape = UntypedPayloadTypes, 
 
 Public function exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/cms/create-cms-client.ts#L20)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/cms/create-cms-client.ts#L21)
 
 ### `createOperationsClient`
 
@@ -43,7 +43,7 @@ createPayloadEndpoints<const TOperations extends CMSOperationsTree>(options: Cre
 
 Public function exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/create-payload-endpoints.ts#L24)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/create-payload-endpoints.ts#L31)
 
 ### `createPayloadFetchAdapter`
 
@@ -55,7 +55,7 @@ createPayloadFetchAdapter(transport: CMSClientTransport) => typeof fetch
 
 Public function exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/cms/create-cms-client.ts#L50)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/cms/create-cms-client.ts#L81)
 
 ### `defineCMSOperations`
 
@@ -89,9 +89,9 @@ isCMSOperationError(error: unknown) => error is CMSOperationError
 
 **Exported from:** `@nexload-sdk/payload-operations/errors`
 
-Public function exported by @nexload-sdk/payload-operations.
+Never throws, also for a value that throws when it is read.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/cms-operation-error.ts#L46)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/cms-operation-error.ts#L47)
 
 ### `isDefinedError`
 
@@ -122,7 +122,7 @@ Public function exported by @nexload-sdk/payload-operations.
 ### `operation`
 
 ```ts
-operation<const TInput extends z.ZodType, const TOutput extends z.ZodType, const TErrors extends CMSOperationErrorDefinitions = Readonly<Record<string, never>>>(definition: { errors?: TErrors; input: TInput; output: TOutput; }) => CMSOperation<TInput, TOutput, TErrors>
+operation<const TInput extends z.ZodType, const TOutput extends z.ZodType, const TErrors extends CMSOperationErrorDefinitions = Readonly<Record<string, never>>>(definition: { async?: boolean; errors?: TErrors; input: TInput; output: TOutput; }) => CMSOperation<TInput, TOutput, NoInfer<TErrors>>
 ```
 
 **Exported from:** `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-operations/contract`
@@ -134,14 +134,15 @@ Public function exported by @nexload-sdk/payload-operations.
 ### `safe`
 
 ```ts
-safe<const TPromise extends PromiseLike<unknown>>(promise: TPromise) => Promise<CMSSafeResult<AwaitedData<TPromise>, DefinedError<TPromise>>>
+safe<const TPromise extends PromiseLike<unknown>>(promise: TPromise) => Promise<CMSSafeResult<AwaitedData<TPromise>, DefinedErrorOf<TPromise>>>
 ```
 
 **Exported from:** `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-operations/errors`
 
-Public function exported by @nexload-sdk/payload-operations.
+Resolves to `[null, data, false]`, `[definedError, undefined, true]` or `[error, undefined, false]`.
+Rejects only with an error that Next.js throws to steer a render, such as that of `redirect()`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/safe.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/safe.ts#L10)
 
 ### `timeoutPlugin`
 
@@ -153,7 +154,23 @@ timeoutPlugin(options: TimeoutPluginOptions) => { readonly name: "timeout"; read
 
 Public function exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/plugins/timeout/timeout-plugin.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/plugins/timeout/timeout-plugin.ts#L16)
+
+### `toResult`
+
+```ts
+toResult<const TPromise extends PromiseLike<unknown>>(promise: TPromise) => Promise<CMSOperationResult<AwaitedData<TPromise>, RejectedErrorOf<TPromise>>>
+```
+
+**Exported from:** `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-operations/errors`
+
+Turns a call into plain data that survives serialization, for example the return value of a
+`"use cache"` function. Only a defined error becomes a result. Every other error is thrown as it
+is, so a cache never stores a timeout or an outage.
+
+The return type is spelled out with exported types, so that a caller can emit declarations.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/to-result.ts#L12)
 
 ## Classes
 
@@ -235,13 +252,19 @@ interface CMSClientPlugin {
 
 Public interface exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/transport/types.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/transport/types.ts#L21)
 
 ### `CMSClientTransportRequest`
 
 ```ts
 interface CMSClientTransportRequest {
   readonly init: RequestInit
+  /**
+   * Set when `source` is `"operation"`. Runs `callback` once when the call has ended, its body
+   * included, or at once when it has ended already. A callback that throws fails a call
+   * that succeeded; a call that failed keeps its own error.
+   */
+  readonly onSettled?: (callback: () => void) => void
   readonly operation?: {
     readonly name: string
     readonly path: string
@@ -266,6 +289,8 @@ interface CMSOperation<
   TErrors extends CMSOperationErrorDefinitions = CMSOperationErrorDefinitions
 > {
   readonly [CMS_OPERATION_SYMBOL]: true
+  /** `true` when the schemas of the operation run asynchronously. */
+  readonly async: boolean
   readonly errors: TErrors
   readonly input: TInputSchema
   readonly output: TOutputSchema
@@ -295,6 +320,24 @@ Public interface exported by @nexload-sdk/payload-operations.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L22)
 
+### `CMSOperationBodyLimits`
+
+```ts
+interface CMSOperationBodyLimits<
+  TOperations extends CMSOperationsTree
+> {
+  /** The limit of every operation without an override. `DEFAULT_MAX_BODY_BYTES` when it is missing. */
+  default?: number
+  overrides?: CMSOperationBodyLimitOverrides<TOperations>
+}
+```
+
+**Exported from:** `@nexload-sdk/payload-operations/server`
+
+Public interface exported by @nexload-sdk/payload-operations.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L82)
+
 ### `CMSOperationErrorJSON`
 
 ```ts
@@ -311,7 +354,7 @@ interface CMSOperationErrorJSON {
 
 Public interface exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L9)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L10)
 
 ### `CMSOperationHandlerContext`
 
@@ -350,6 +393,33 @@ Public interface exported by @nexload-sdk/payload-operations.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L14)
 
+### `CMSOperationSettledEvent`
+
+```ts
+interface CMSOperationSettledEvent {
+  /** The error code of the response. Missing on success. */
+  readonly code?: string
+  /** Milliseconds from the start of the access check to the finished response. */
+  readonly durationMs: number
+  /**
+   * Missing on success. For the code `INTERNAL_SERVER_ERROR` it is what the failure log gets: the original failure, or
+   * for an operation error that the caller must not see an `Error` with it as `cause`. For another code it is the
+   * `CMSOperationError` of the response, with its `data`.
+   */
+  readonly error?: unknown
+  readonly operation: CMSOperationMetadata
+  readonly req: PayloadRequest
+  /** The HTTP status of the response. */
+  readonly status: number
+}
+```
+
+**Exported from:** `@nexload-sdk/payload-operations/server`
+
+How one call of an operation ended.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L91)
+
 ### `CMSPayloadClientOptions`
 
 ```ts
@@ -382,7 +452,7 @@ interface CMSValidationErrorData {
 
 Public interface exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L17)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L18)
 
 ### `CreatePayloadEndpointsOptions`
 
@@ -396,7 +466,18 @@ interface CreatePayloadEndpointsOptions<
   }
   basePath?: string
   handlers: CMSOperationHandlers<TOperations>
-  maxBodyBytes?: number
+  /**
+   * Log each failure that the caller sees as `INTERNAL_SERVER_ERROR` through Payload's logger. `true` by default;
+   * `false` needs `onSettled`. A failure of the observer is always logged.
+   */
+  logFailures?: boolean
+  /** The largest request body in bytes: one number for the whole set, or a default with overrides. */
+  maxBodyBytes?: CMSOperationBodyLimits<TOperations> | number
+  /**
+   * Called once for each call of an operation, also for a refused one. The response does not wait for a promise that it
+   * returns, and a failure of the observer is logged and does not change the response.
+   */
+  onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void
   operations: TOperations
 }
 ```
@@ -405,7 +486,7 @@ interface CreatePayloadEndpointsOptions<
 
 Public interface exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L70)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L108)
 
 ### `OperationsClientOptions`
 
@@ -432,7 +513,8 @@ Public interface exported by @nexload-sdk/payload-operations.
 
 ```ts
 interface TimeoutPluginOptions {
-  timeout: number
+  /** Milliseconds for the whole call, its body included. A function chooses them for each request. */
+  timeout: number | ((request: CMSClientTransportRequest) => number)
 }
 ```
 
@@ -440,7 +522,7 @@ interface TimeoutPluginOptions {
 
 Public interface exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/plugins/timeout/timeout-plugin.ts#L4)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/plugins/timeout/timeout-plugin.ts#L11)
 
 ## Types
 
@@ -456,7 +538,7 @@ type CMSClientTransport = (
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/transport/types.ts#L11)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/transport/types.ts#L17)
 
 ### `CMSDefinedErrorFactories`
 
@@ -473,7 +555,7 @@ type CMSDefinedErrorFactories<
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L53)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L54)
 
 ### `CMSDefinedOperationError`
 
@@ -492,7 +574,7 @@ type CMSDefinedOperationError<
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L32)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L33)
 
 ### `CMSOperationAccess`
 
@@ -531,6 +613,27 @@ Public type exported by @nexload-sdk/payload-operations.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L59)
 
+### `CMSOperationBodyLimitOverrides`
+
+```ts
+type CMSOperationBodyLimitOverrides<
+  TOperations extends CMSOperationsTree
+> = {
+  readonly [TKey in keyof TOperations]?:
+  TOperations[TKey] extends CMSOperationContract
+    ? number
+    : TOperations[TKey] extends CMSOperationsTree
+      ? CMSOperationBodyLimitOverrides<TOperations[TKey]>
+      : never;
+};
+```
+
+**Exported from:** `@nexload-sdk/payload-operations/server`
+
+A tree of numbers in the shape of the operations. An operation may be left out, but `undefined` is refused.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L71)
+
 ### `CMSOperationCallOptions`
 
 ```ts
@@ -541,7 +644,7 @@ type CMSOperationCallOptions = Omit<RequestInit, "body" | "method">;
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L35)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L37)
 
 ### `CMSOperationContract`
 
@@ -553,7 +656,7 @@ type CMSOperationContract = CMSOperation;
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L31)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L33)
 
 ### `CMSOperationErrorDefinition`
 
@@ -622,6 +725,32 @@ Public type exported by @nexload-sdk/payload-operations.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L50)
 
+### `CMSOperationPromise`
+
+```ts
+type CMSOperationPromise<TData, TError> = Promise<TData> & { readonly [CMS_OPERATION_PROMISE_ERROR_SYMBOL]?: TError };
+```
+
+**Exported from:** `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-operations/contract`
+
+What a call returns: a promise that names the declared errors of its operation in its type.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L40)
+
+### `CMSOperationResult`
+
+```ts
+type CMSOperationResult<TData, TDefinedError = CMSOperationError>
+  = | { readonly data: TData, readonly ok: true }
+    | { readonly error: CMSSerializedError<TDefinedError>, readonly ok: false };
+```
+
+**Exported from:** `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-operations/errors`
+
+Public type exported by @nexload-sdk/payload-operations.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L97)
+
 ### `CMSOperationsTree`
 
 ```ts
@@ -632,7 +761,7 @@ type CMSOperationsTree = Readonly<{ [key: string]: CMSOperationContract | CMSOpe
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L33)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L35)
 
 ### `CMSSafeResult`
 
@@ -651,7 +780,27 @@ type CMSSafeResult<TData, TDefinedError>
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L60)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L61)
+
+### `CMSSerializedError`
+
+```ts
+type CMSSerializedError<TDefinedError = CMSOperationError>
+  = TDefinedError extends CMSOperationError<infer TCode, infer TData>
+    ? {
+      readonly code: TCode
+      readonly data: TData
+      readonly message: string
+      readonly status: number
+    }
+    : never;
+```
+
+**Exported from:** `@nexload-sdk/payload-operations`, `@nexload-sdk/payload-operations/errors`
+
+A defined error as plain data. A union of errors gives a union that `code` narrows.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/errors/types.ts#L87)
 
 ### `CreateOperationsClientOptions`
 
@@ -678,7 +827,7 @@ type InferHandlerOutput<TOperation extends CMSOperationContract>
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L49)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L52)
 
 ### `InferOperationInput`
 
@@ -691,7 +840,7 @@ type InferOperationInput<TOperation extends CMSOperationContract>
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L39)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L42)
 
 ### `InferOperationOutput`
 
@@ -704,7 +853,7 @@ type InferOperationOutput<TOperation extends CMSOperationContract>
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L46)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L49)
 
 ### `InferOperationsClient`
 
@@ -737,7 +886,7 @@ type InferParsedOperationInput<
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L42)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/contract/types.ts#L45)
 
 ### `PayloadOperationEndpoints`
 
@@ -749,7 +898,7 @@ type PayloadOperationEndpoints = readonly Endpoint[];
 
 Public type exported by @nexload-sdk/payload-operations.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L83)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-operations/src/server/types.ts#L132)
 
 ***
 
@@ -759,13 +908,13 @@ To preserve clean bundle boundaries and prevent leaking Payload server code into
 
 | Subpath | Target Environment | Description |
 |---|---|---|
-| `@nexload-sdk/payload-operations` | Universal (Browser/Node) | Root entrypoint exporting `operation`, `defineCMSOperations`, `safe`, `isDefinedError`, `isTimeoutError`, and types. Pure, depends only on `zod` (no client, no payload, no `@payloadcms/sdk`). |
+| `@nexload-sdk/payload-operations` | Universal (Browser/Node) | Root entrypoint exporting `operation`, `defineCMSOperations`, `safe`, `toResult`, `isDefinedError`, `isTimeoutError`, and types. Pure, depends only on `zod` (no client, no payload, no `@payloadcms/sdk`). |
 | `@nexload-sdk/payload-operations/contract` | Universal (Browser/Node) | Pure contract modeling: `defineCMSOperations`, `operation`, and type inference helpers (`InferOperationInput`, `InferOperationOutput`, etc.). |
-| `@nexload-sdk/payload-operations/errors` | Universal (Browser/Node) | Error boundaries and pattern matching: `safe`, `isDefinedError`, `CMSOperationError`, `isCMSOperationError`, and types. |
+| `@nexload-sdk/payload-operations/errors` | Universal (Browser/Node) | Error boundaries and pattern matching: `safe`, `toResult`, `isDefinedError`, `CMSOperationError`, `isCMSOperationError`, and types. |
 | `@nexload-sdk/payload-operations/client` | Universal (Browser/Node) | Pure operations client: `createOperationsClient`, `defineClientPlugin`, `InferOperationsClient`, and transport types. Zero `@payloadcms/sdk` dependency. |
 | `@nexload-sdk/payload-operations/cms` | Universal (Browser/Node) | Integrated CMS client: `createCMSClient`, `createPayloadFetchAdapter`, and types. Requires `@payloadcms/sdk` (optional peer). |
 | `@nexload-sdk/payload-operations/plugins/timeout` | Universal (Browser/Node) | Timeout plugin: `timeoutPlugin`, `isTimeoutError`, and `TimeoutPluginOptions`. |
-| `@nexload-sdk/payload-operations/server` | **Node.js / Payload Server Only** | Server endpoint generator: `createPayloadEndpoints`, `CMSOperationError`, `DEFAULT_MAX_BODY_BYTES`, and server types. Never import in client bundles! |
+| `@nexload-sdk/payload-operations/server` | **Node.js / Payload Server Only** | Server endpoint generator: `createPayloadEndpoints`, `CMSOperationError`, `DEFAULT_MAX_BODY_BYTES`, and server types such as `CMSOperationSettledEvent` and `CMSOperationBodyLimits`. Never import in client bundles! |
 
 ***
 

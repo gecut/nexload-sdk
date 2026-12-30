@@ -17,6 +17,10 @@ Relational preset features default to a maximum depth of one. Account for this w
 
 Use matching versions of `payload` and all `@payloadcms/*` packages. The supported Payload and Lexical peer range is `>=3.95.0 <4.0.0`.
 
+## Create every editor in one place
+
+All editors of a config share their `translations`. One function of your own that calls `createEditor` keeps the value the same in each of them.
+
 ## Configure on the server
 
 The package is ESM-only and intended for Node.js Payload configuration. Add a native Payload Block via `extendFeatures` when block-level code highlighting is needed.

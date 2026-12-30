@@ -136,9 +136,9 @@ discriminator's schema and seals it in the browser; the Local API may pass an ob
 validated and sealed here. The hooks live on the fields, so spreading `fields` into a collection is
 the whole wiring: only the input field's `beforeChange` writes the sealed and flag fields, and the
 sealed field's `afterRead` hides its value on every Payload read. Read the token server-side
-through the database adapter (`req.payload.db`).
+through the database adapter (`req.payload.db`). `versions.drafts` is not supported: a write then fails.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L256)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L296)
 
 ## Classes
 
@@ -169,6 +169,23 @@ Public constant exported by @nexload-sdk/seal.
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/core/errors.ts#L1)
 
 ## Types
+
+### `CredentialsChange`
+
+```ts
+type CredentialsChange = {
+  data: Record<string, unknown> | undefined;
+  operation: string;
+  /** The stored document. Ignored on `create`, where a duplicate passes its source: a copy never holds credentials. */
+  originalDoc?: Record<string, unknown> | undefined;
+};
+```
+
+**Exported from:** `@nexload-sdk/seal/payload`
+
+A write, as a collection's `beforeChange` hook sees it before the field hooks run.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L55)
 
 ### `CredentialsInputRejection`
 
@@ -283,8 +300,13 @@ Public type exported by @nexload-sdk/seal.
 
 ```ts
 type SealedCredentialsField = {
-  /** Spread into the collection's top-level `fields`. */
+  /** Spread into the collection's top-level `fields`. With `versions.drafts` every write is refused. */
   fields: Field[];
+  /**
+   * Whether the document has credentials once this write is stored. Call it from the collection's
+   * `beforeChange` hook. It does not check the input itself: the field refuses the write when that is not valid.
+   */
+  willHoldCredentials(change: CredentialsChange): boolean;
 };
 ```
 
@@ -292,7 +314,7 @@ type SealedCredentialsField = {
 
 Public type exported by @nexload-sdk/seal.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L52)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L62)
 
 ### `SealedCredentialsFieldOptions`
 
@@ -409,7 +431,7 @@ Public type exported by @nexload-sdk/seal.
 | `SEAL_KEY_UNKNOWN` | No configured key has the token's `kid`. |
 | `SEAL_PURPOSE_MISMATCH` | The token was sealed for another purpose. |
 
-Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points.
+Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points. `instanceof` a subclass of your own holds only for errors of that subclass.
 
 ---
 
@@ -459,7 +481,7 @@ await sealer.keyId(); // RFC 7638 thumbprint of the public key
 
 ```ts
 import { createOpener } from "@nexload-sdk/seal/open";
-import { z } from "zod";
+import * as z from "zod";
 
 const opener = createOpener({
   privateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
@@ -472,7 +494,7 @@ const credentials = z.object({ apiKey: z.string() }).parse(await opener.open(tok
 
 `open` checks the header, refuses another purpose before decrypting (`SEAL_PURPOSE_MISMATCH`), picks the key by `kid` (`SEAL_KEY_UNKNOWN` when none matches) and decrypts (`SEAL_INVALID` when the token was tampered with). The header is authenticated: changing `purpose` or `kid` makes decryption fail.
 
-Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry; old entries age out. Each call returns a fresh value.
+Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry. Each entry leaves memory `cacheTtlMs` after it was opened, also when nobody calls `open` again; the timer for that does not keep the process alive. Each call returns a fresh value.
 
 ## Key rotation
 
@@ -485,12 +507,12 @@ To pin a key to the id you expect, pass `{ pem, kid }` instead of a string; a mi
 
 ## Payload sealed-credentials field
 
-`sealedCredentialsField(options)` returns fields for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
+`sealedCredentialsField(options)` returns `{ fields, willHoldCredentials }` for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
 
 ```ts
 import type { CollectionConfig } from "payload";
 import { sealedCredentialsField } from "@nexload-sdk/seal/payload";
-import { z } from "zod";
+import * as z from "zod";
 
 const credentials = sealedCredentialsField({
   publicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
@@ -527,6 +549,28 @@ What the field hooks do. They sit on the fields, so spreading `credentials.field
 * The admin component rebuilds the schema in the browser (`z.fromJSONSchema`), shows one input per property, seals in the browser and submits only the token.
 
 Put the fields at the document's top level, with the input field before the sealed and flag fields (the returned order). Do not add the hooks to the collection. The input and flag show only when the discriminator value has a schema.
+
+Drafts are not supported. In a collection or global with `versions.drafts`, every write fails with a 500 that names it, also a write without credentials. `versions` without drafts works. Publish or copy the pending drafts before you turn drafts off: their changes are only in the versions table. When you restore a version, the document keeps its current credentials, or loses them when the version has another discriminator value.
+
+`willHoldCredentials({ data, operation, originalDoc })` says whether the document has credentials once a write is stored, by the same rules as the field: an input replaces them, a changed discriminator clears them, a new document or a copy starts without any. Call it from the collection's `beforeChange` hook to refuse a state that needs credentials:
+
+```ts
+hooks: {
+  beforeChange: [
+    ({ data, operation, originalDoc }) => {
+      const isActive = data.isActive ?? originalDoc?.isActive;
+
+      if (isActive && !credentials.willHoldCredentials({ data, operation, originalDoc })) {
+        throw new APIError("Enter the credentials before you activate this provider.", 422, undefined, true);
+      }
+
+      return data;
+    },
+  ],
+},
+```
+
+It does not check the input: the field refuses the write when that is not valid. A copy matters here. Payload passes the source as `originalDoc` when a document is duplicated, so `originalDoc.hasCredentials` is true although the copy holds none.
 
 ## Reading the token server-side
 
@@ -633,7 +677,7 @@ Production choices for @nexload-sdk/seal.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
-`createOpener` keeps opened values in API memory per token for `cacheTtlMs` (default 5 minutes), so a hot path does not run X25519 and AES-GCM on every call. A re-sealed value is a new token, so new credentials are never served from a stale entry. Set `cacheTtlMs: 0` when plaintext must not stay in memory.
+`createOpener` keeps opened values in API memory per token for `cacheTtlMs` (default 5 minutes), so a hot path does not run X25519 and AES-GCM on every call. A re-sealed value is a new token, so new credentials are never served from a stale entry. Each entry leaves memory when its time is over, also when nobody calls `open` again. Set `cacheTtlMs: 0` when plaintext must not stay in memory.
 
 ## Create factories once
 
@@ -646,6 +690,10 @@ Put the new private key first and keep the old one in `privateKeys` until every 
 ## Browser support
 
 The admin panel seals in the browser with WebCrypto X25519 (Chrome 133+, Firefox 130+, Safari 17+). An older browser shows a sealing error and saves nothing; the Local API path seals on the server instead.
+
+## Size of the admin entry
+
+The browser entry is about 52 kB (minified and gzipped, without React and `@payloadcms/ui`), most of it Zod and `jose`. Import Zod in your own admin code as `import * as z from "zod"`: then a bundler leaves out the parts that nobody uses. `import { z }` keeps all of them.
 
 ## Sources
 

@@ -1,6 +1,6 @@
 # Overview & Quick Start
 
-Audit Payload collection operations with structured log events.
+Run side effects after the commit and audit Payload operations with structured log events.
 
 **Topic:** overview
 **Package:** `@nexload-sdk/payload-hooks` v3.2.0
@@ -9,11 +9,11 @@ Audit Payload collection operations with structured log events.
 
 **Workspace version:** `3.2.0`
 
-Effortless, type-safe logging for Payload CMS collection operations.
+After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-hooks) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-hooks)
 
-`auditPlugin` attaches log-only collection hooks. It stores no audit records and does not change collection fields.
+`runAfterCommit` runs a side effect, such as an SMS, a webhook or a cache call, only for data that the database kept. `withTransaction` saves several writes together or none of them. `auditPlugin` attaches log-only hooks to collections and globals. It stores no audit records and does not change fields.
 
 ## Installation
 
@@ -24,12 +24,19 @@ pnpm add @nexload-sdk/payload-hooks payload
 ## Quick Start
 
 ```ts
-import { auditPlugin } from "@nexload-sdk/payload-hooks";
+import { afterCommitPlugin, auditPlugin, runAfterCommit } from "@nexload-sdk/payload-hooks";
 
-const plugins = [auditPlugin({ operations: ["create", "update", "delete", "read", "auth"] })];
+const plugins = [afterCommitPlugin(), auditPlugin()];
+
+// Inside a collection hook:
+afterChange: [
+  ({ doc, req }) => {
+    runAfterCommit(req, `sms:order:${doc.id}`, () => sms.enqueue(orderShipped(doc)));
+  },
+];
 ```
 
-Reads are off by default; auth is on for auth collections. See [guides](./guides/) for event names, options, and transaction caveats. Payload `>=3.95.0 <4.0.0` is a peer dependency; the hooks run in Node.js Payload configuration.
+Audit entries of reads are off by default; auth is on for auth collections. See [guides](./guides/) for the table of outcomes, background callbacks, event names and options. Payload `>=3.95.0 <4.0.0` is a peer dependency; the hooks run in Node.js Payload configuration.
 
 ## Next steps
 

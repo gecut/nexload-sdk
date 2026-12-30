@@ -17,9 +17,9 @@ toOpenMetricsText(report: HealthReport, options?: OpenMetricsExportOptions) => s
 
 **Exported from:** `@nexload-sdk/healthcheck-prometheus`
 
-Public function exported by @nexload-sdk/healthcheck-prometheus.
+Writes a report in the OpenMetrics text format 1.0.0, up to and with `# EOF`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L262)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L344)
 
 ### `toPrometheusText`
 
@@ -29,9 +29,9 @@ toPrometheusText(report: HealthReport, options?: PrometheusExportOptions) => str
 
 **Exported from:** `@nexload-sdk/healthcheck-prometheus`
 
-Public function exported by @nexload-sdk/healthcheck-prometheus.
+Writes a report in the Prometheus text format 0.0.4: one group of lines per metric, with its `# TYPE`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L236)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L333)
 
 ## Interfaces
 
@@ -39,8 +39,16 @@ Public function exported by @nexload-sdk/healthcheck-prometheus.
 
 ```ts
 interface PrometheusExportOptions {
+  /** First part of every metric name, `"nexload"` by default. Characters a name cannot have become `_`. */
   prefix?: string
+  /** Labels of every sample. Only names of the built-in list and of `allowedLabels` are written. */
   defaultLabels?: Record<string, string>
+  /**
+   * Label names to write besides the built-in list. Every other label is dropped. Samples that are equal
+   * without it are written once, and `health_export_dropped_samples` counts the others.
+   */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
   includeDescriptions?: boolean
 }
 ```
@@ -49,7 +57,7 @@ interface PrometheusExportOptions {
 
 Public interface exported by @nexload-sdk/healthcheck-prometheus.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L8)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L3)
 
 ## Types
 
@@ -63,7 +71,7 @@ type OpenMetricsExportOptions = PrometheusExportOptions;
 
 Public type exported by @nexload-sdk/healthcheck-prometheus.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L14)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/prometheus/src/index.ts#L17)
 
 ***
 

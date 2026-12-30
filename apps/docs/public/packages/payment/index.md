@@ -22,7 +22,7 @@ This release ships the core, the Payload plugin, the API server and worker, the 
 | Entry | Runtime | Purpose |
 | --- | --- | --- |
 | `@nexload-sdk/payment` | Universal, never imports `payload` | `paymentContract`, adapter definitions, `mockDescriptor`, `buildRedirectForm`, `PaymentError`, money and refund helpers, `PAYMENT_SEAL_PURPOSE` |
-| `@nexload-sdk/payment/payload` | Payload server | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered` |
+| `@nexload-sdk/payment/payload` | Payload server | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered`, the slugs of the two jobs |
 | `@nexload-sdk/payment/payload/client` | Payload admin panel only | Admin components the plugin's collections reference |
 | `@nexload-sdk/payment/server` | Node, never imports `payload` | `createPaymentServer`, server types |
 | `@nexload-sdk/payment/server/adapters` | Node | `mockAdapter` |
@@ -34,7 +34,7 @@ This release ships the core, the Payload plugin, the API server and worker, the 
 pnpm add @nexload-sdk/payment zod
 ```
 
-ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported.
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported. The adapter must have transactions, or Payload does not start ([database](./guides/#database)).
 
 ## Quick Start
 
@@ -82,7 +82,7 @@ Create the invoice inside the transaction that creates the order:
 import { money } from "@nexload-sdk/persian";
 import { createInvoice } from "@nexload-sdk/payment/payload";
 
-await createInvoice(req, { ref: { type: "order", id: String(order.id) }, owner: String(order.customer), amount: money(250_000, "IRT") });
+await createInvoice(req, { ref: { type: "order", id: String(order.id) }, owner: order.customer, amount: money(250_000, "IRT") });
 ```
 
 ### 3. API service
@@ -95,8 +95,8 @@ import { createPaymentServer } from "@nexload-sdk/payment/server";
 import { mockAdapter } from "@nexload-sdk/payment/server/adapters";
 
 const cms = createOperationsClient({
-  baseURL: process.env.CMS_URL!,
-  basePath: "/api/operations",
+  baseURL: "https://cms.example/api",
+  basePath: "/operations",
   operations: paymentContract,
   baseInit: { headers: { Authorization: `Bearer ${process.env.PAYMENT_SERVICE_TOKEN}` } },
 });
@@ -110,17 +110,17 @@ export const payment = createPaymentServer({
   logger,
 });
 
-export const worker = payment.worker(); // one per deployment
-worker.start(); // nothing runs before this
+export const paymentWorker = payment.worker(); // one per deployment
+paymentWorker.start(); // nothing runs before this
 ```
 
-Mount your own routes that call `payment.listMethods`, `payment.start` and `payment.handleCallback` (GET and POST), with `ownerId` taken from the authenticated session.
+Mount your own routes that call `payment.listMethods`, `payment.start` and `payment.handleCallback` (GET and POST), with `ownerId` taken from the authenticated session. Give the start and callback routes an idle timeout above 60 s ([why](./guides/#idle-timeout-of-the-host)), and stop the worker with the server ([shutdown](./guides/#health-and-shutdown)).
 
 ## What it does not do
 
 * **No HTTP routes on the API side:** you mount `listMethods`, `start`, the callback and card-to-card routes in your own framework.
 * **No receipt upload route:** card-to-card receipts go to your own upload collection; bind each upload to the uploading session.
-* **No job scheduling:** the plugin registers `payment-redispatch-events` and `payment-card-review-overdue`; the host schedules them.
+* **No jobs by itself:** the plugin registers `payment-redispatch-events` and `payment-card-review-overdue`. Set `schedules`, or queue them yourself, and run the queue.
 * **No real gateway adapters yet:** write one with `defineAdapterDescriptor` and `defineAdapter`.
 * **No MongoDB:** SQL adapters only.
 

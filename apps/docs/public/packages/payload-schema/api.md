@@ -19,7 +19,7 @@ defineEntity<const TName extends string, const TFields extends EntityFieldMap, T
 
 Public function exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/entity/define-entity.ts#L353)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/entity/define-entity.ts#L379)
 
 ### `isPayloadSchemaError`
 
@@ -32,18 +32,18 @@ isPayloadSchemaError<TCode extends PayloadSchemaErrorCode>(error: unknown, code:
 
 Public function exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L114)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L131)
 
 ### `payloadFields`
 
 ```ts
-payloadFields<TFields extends EntityFieldMap>(entity: EntityDefinition<string, TFields, AnyCanonicalSchema>) => EntityPayloadFacade<TFields>
+payloadFields<TFields extends EntityFieldMap>(entity: Omit<EntityDefinition<string, TFields, AnyCanonicalSchema>, "schema">) => EntityPayloadFacade<TFields>
 ```
 
 **Exported from:** `@nexload-sdk/payload-schema/payload`
 
 Compiles an entity created by `defineEntity()` into Payload field configs.
-Node / Payload config only: the compiled fields carry hooks that throw Payload's `ValidationError`.
+Node / Payload config only: the compiled fields carry a `validate` and hooks that need Payload at run time.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/payload/payload-fields.ts#L18)
 
@@ -59,7 +59,7 @@ class PayloadSchemaError
 
 Public classe exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L76)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L85)
 
 ## Constants
 
@@ -78,16 +78,34 @@ Public constant exported by @nexload-sdk/payload-schema.
 ### `field`
 
 ```ts
-field: Readonly<{ text: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: TextFieldOptions<TNullable, TRequired>) => FieldDefinition<"text", NullableSchema<string, TNullable>, TextField, TRequired>; textarea: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: TextareaFieldOptions<TNullable, TRequired>) => FieldDefinition<"textarea", NullableSchema<string, TNullable>, TextareaField, TRequired>; slug: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: TextFieldOptions<TNullable, TRequired>) => FieldDefinition<"slug", NullableSchema<string, TNullable>, TextField, TRequired>; number: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: NumberFieldOptions<TNullable, TRequired>) => FieldDefinition<"number", NullableSchema<number, TNullable>, NumberField, TRequired>; money: <TNullable extends boolean = false, const TRequired extends boolean = false>(options: MoneyFieldOptions<TNullable, TRequired>) => FieldDefinition<"money", NullableSchema<number, TNullable>, NumberField, TRequired>; boolean: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: BooleanFieldOptions<TNullable, TRequired>) => FieldDefinition<"boolean", NullableSchema<boolean, TNullable>, CheckboxField, TRequired>; date: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: DateFieldOptions<TNullable, TRequired>) => FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired>; select: <const TValues extends readonly string[], THasMany extends boolean = false, TNullable extends boolean = false, const TRequired extends boolean = false>(options: SelectFieldOptions<TValues, THasMany, TNullable, TRequired>) => FieldDefinition<"select", NullableSchema<THasMany extends true ? TValues[number][] : TValues[number], TNullable>, SelectField, TRequired>; relationship: <const TRelationTo extends string | readonly string[], THasMany extends boolean = false, TNullable extends boolean = false, TIdSchema extends AnyCanonicalSchema | undefined = undefined, const TRequired extends boolean = false>(options: RelationshipFieldOptions<TRelationTo, THasMany, TNullable, TIdSchema, TRequired>) => RelationshipFieldDefinition<"relationship", TRelationTo, THasMany, TNullable, TIdSchema, RelationshipField, TRequired>; upload: <const TRelationTo extends string | readonly string[], THasMany extends boolean = false, TNullable extends boolean = false, TIdSchema extends AnyCanonicalSchema | undefined = undefined, const TRequired extends boolean = false>(options: UploadFieldOptions<TRelationTo, THasMany, TNullable, TIdSchema, TRequired>) => RelationshipFieldDefinition<"upload", TRelationTo, THasMany, TNullable, TIdSchema, UploadField, TRequired>; group: <const TFields extends EntityFieldMap, TNullable extends boolean = false, const TRequired extends boolean = false>(options: GroupFieldOptions<TFields, TNullable, TRequired>) => FieldDefinition<"group", GroupCanonicalSchema<TFields, TNullable>, NamedGroupField, TRequired>; array: <const TFields extends EntityFieldMap, TNullable extends boolean = false, const TRequired extends boolean = false>(options: ArrayFieldOptions<TFields, TNullable, TRequired>) => FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, TRequired>; blocks: <const TBlocks extends Record<string, BlockDefinitionOptions>, TNullable extends boolean = false, const TRequired extends boolean = false>(options: BlocksFieldOptions<TBlocks, TNullable, TRequired>) => FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired>; richText: <TSchema extends AnyCanonicalSchema, TNullable extends boolean = false, const TRequired extends boolean = false>(options: RichTextFieldOptions<TSchema, TNullable, TRequired>) => FieldDefinition<"richText", TNullable extends true ? z.ZodNullable<TSchema> : TSchema, RichTextField, TRequired>; native: <const TPayloadField extends NativePayloadInput | PayloadDataField, TSchema extends AnyCanonicalSchema | undefined = undefined>(options: NativeFieldOptions<TPayloadField, TSchema>) => FieldDefinition<"native", TSchema, TPayloadField extends PayloadDataField ? TPayloadField : Extract<PayloadDataField, { type: TPayloadField["type"]; }>, TPayloadField extends { required: true; } ? true : false>; }>
+field: Readonly<{ text: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: TextFieldOptions<TNullable, TRequired>) => FieldDefinition<"text", NullableSchema<string, TNullable>, TextField, TRequired>; textarea: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: TextareaFieldOptions<TNullable, TRequired>) => FieldDefinition<"textarea", NullableSchema<string, TNullable>, TextareaField, TRequired>; slug: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: TextFieldOptions<TNullable, TRequired>) => FieldDefinition<"slug", NullableSchema<string, TNullable>, TextField, TRequired>; number: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: NumberFieldOptions<TNullable, TRequired>) => FieldDefinition<"number", NullableSchema<number, TNullable>, NumberField, TRequired>; money: <TNullable extends boolean = false, const TRequired extends boolean = false>(options: MoneyFieldOptions<TNullable, TRequired>) => FieldDefinition<"money", NullableSchema<number, TNullable>, NumberField, TRequired>; boolean: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: BooleanFieldOptions<TNullable, TRequired>) => FieldDefinition<"boolean", NullableSchema<boolean, TNullable>, CheckboxField, TRequired>; date: <TNullable extends boolean = false, const TRequired extends boolean = false>(options?: DateFieldOptions<TNullable, TRequired>) => FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired>; select: <const TValues extends readonly string[], THasMany extends boolean = false, TNullable extends boolean = false, const TRequired extends boolean = false>(options: SelectFieldOptions<TValues, THasMany, TNullable, TRequired>) => FieldDefinition<"select", NullableSchema<THasMany extends true ? TValues[number][] : TValues[number], TNullable>, SelectField, TRequired>; relationship: <const TRelationTo extends string | readonly string[], THasMany extends boolean = false, TNullable extends boolean = false, TIdSchema extends AnyCanonicalSchema | undefined = undefined, const TRequired extends boolean = false>(options: RelationshipFieldOptions<TRelationTo, THasMany, TNullable, TIdSchema, TRequired>) => RelationshipFieldDefinition<"relationship", TRelationTo, THasMany, TNullable, TIdSchema, RelationshipField, TRequired>; upload: <const TRelationTo extends string | readonly string[], THasMany extends boolean = false, TNullable extends boolean = false, TIdSchema extends AnyCanonicalSchema | undefined = undefined, const TRequired extends boolean = false>(options: UploadFieldOptions<TRelationTo, THasMany, TNullable, TIdSchema, TRequired>) => RelationshipFieldDefinition<"upload", TRelationTo, THasMany, TNullable, TIdSchema, UploadField, TRequired>; group: <const TFields extends EntityFieldMap, TNullable extends boolean = false, const TRequired extends boolean = false>(options: GroupFieldOptions<TFields, TNullable, TRequired>) => GroupFieldDefinition<TFields, TNullable, TRequired>; array: <const TFields extends EntityFieldMap, TNullable extends boolean = false, const TRequired extends boolean = false>(options: ArrayFieldOptions<TFields, TNullable, TRequired>) => ArrayFieldDefinition<TFields, TNullable, TRequired>; blocks: <const TBlocks extends Record<string, BlockDefinitionOptions>, TNullable extends boolean = false, const TRequired extends boolean = false>(options: BlocksFieldOptions<TBlocks, TNullable, TRequired>) => BlocksFieldDefinition<TBlocks, TNullable, TRequired>; richText: <TSchema extends AnyCanonicalSchema, TNullable extends boolean = false, const TRequired extends boolean = false>(options: RichTextFieldOptions<TSchema, TNullable, TRequired>) => FieldDefinition<"richText", TNullable extends true ? z.ZodNullable<TSchema> : TSchema, RichTextField, TRequired>; native: <const TPayloadField extends NativePayloadInput | PayloadDataField, TSchema extends AnyCanonicalSchema | undefined = undefined>(options: NativeFieldOptions<TPayloadField, TSchema>) => FieldDefinition<"native", TSchema, TPayloadField extends PayloadDataField ? TPayloadField : Extract<PayloadDataField, { type: TPayloadField["type"]; }>, TPayloadField extends { required: true; } ? true : false>; }>
 ```
 
 **Exported from:** `@nexload-sdk/payload-schema`
 
 Public constant exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/fields/index.ts#L994)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/fields/index.ts#L916)
 
 ## Interfaces
+
+### `ArrayFieldDefinition`
+
+```ts
+interface ArrayFieldDefinition<
+  TFields extends EntityFieldMap,
+  TNullable extends boolean,
+  TRequired extends boolean = boolean
+> extends FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, TRequired> {
+  readonly "~container"?: { fields: TFields, nullable: TNullable }
+}
+```
+
+**Exported from:** `@nexload-sdk/payload-schema`
+
+Public interface exported by @nexload-sdk/payload-schema.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L292)
 
 ### `ArrayFieldOptions`
 
@@ -112,7 +130,7 @@ interface ArrayFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L262)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L388)
 
 ### `BlockDefinitionOptions`
 
@@ -127,7 +145,25 @@ interface BlockDefinitionOptions<TFields extends EntityFieldMap = EntityFieldMap
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L277)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L403)
+
+### `BlocksFieldDefinition`
+
+```ts
+interface BlocksFieldDefinition<
+  TBlocks extends Record<string, BlockDefinitionOptions>,
+  TNullable extends boolean,
+  TRequired extends boolean = boolean
+> extends FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired> {
+  readonly "~container"?: { blocks: TBlocks, nullable: TNullable }
+}
+```
+
+**Exported from:** `@nexload-sdk/payload-schema`
+
+Public interface exported by @nexload-sdk/payload-schema.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L300)
 
 ### `BlocksFieldOptions`
 
@@ -144,7 +180,7 @@ interface BlocksFieldOptions<
   maxRows?: number
   defaultValue?: unknown
   dynamicDefaultValue?: DynamicDefaultValue<unknown>
-  payload?: NativePayloadExtras<BlocksField, "blocks" | "maxRows" | "minRows">
+  payload?: NativePayloadExtras<BlocksField, "blockReferences" | "blocks" | "maxRows" | "minRows">
 }
 ```
 
@@ -152,7 +188,7 @@ interface BlocksFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L282)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L408)
 
 ### `DefineEntityOptions`
 
@@ -174,7 +210,7 @@ interface DefineEntityOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L458)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L585)
 
 ### `EntityDefinition`
 
@@ -196,7 +232,7 @@ interface EntityDefinition<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L446)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L573)
 
 ### `EntityInspection`
 
@@ -208,7 +244,7 @@ interface EntityInspection { name: string, fields: EntityInspectionFieldMap }
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L358)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L486)
 
 ### `EntityPayloadFacade`
 
@@ -224,7 +260,7 @@ interface EntityPayloadFacade<TFields extends EntityFieldMap> {
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L440)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L567)
 
 ### `EntitySchemaContext`
 
@@ -232,7 +268,6 @@ Public interface exported by @nexload-sdk/payload-schema.
 interface EntitySchemaContext<TFields extends EntityFieldMap> {
   readonly fields: CanonicalSchemaMap<TFields>
   readonly pick: EntitySchemaPicker<TFields>
-  readonly z: typeof import("zod").z
 }
 ```
 
@@ -240,7 +275,7 @@ interface EntitySchemaContext<TFields extends EntityFieldMap> {
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L434)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L562)
 
 ### `EntitySchemaPicker`
 
@@ -261,7 +296,7 @@ interface EntitySchemaPicker<TFields extends EntityFieldMap> {
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L423)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L551)
 
 ### `FieldDefinition`
 
@@ -283,7 +318,25 @@ interface FieldDefinition<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L26)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L28)
+
+### `GroupFieldDefinition`
+
+```ts
+interface GroupFieldDefinition<
+  TFields extends EntityFieldMap,
+  TNullable extends boolean,
+  TRequired extends boolean = boolean
+> extends FieldDefinition<"group", GroupCanonicalSchema<TFields, TNullable>, NamedGroupField, TRequired> {
+  readonly "~container"?: { fields: TFields, nullable: TNullable }
+}
+```
+
+**Exported from:** `@nexload-sdk/payload-schema`
+
+Public interface exported by @nexload-sdk/payload-schema.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L284)
 
 ### `GroupFieldOptions`
 
@@ -306,7 +359,7 @@ interface GroupFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L249)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L375)
 
 ### `NativeFieldOptions`
 
@@ -328,7 +381,7 @@ interface NativeFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L332)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L458)
 
 ### `PayloadSchemaErrorDataMap`
 
@@ -395,7 +448,7 @@ interface PayloadSchemaErrorDataMap {
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L7)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L9)
 
 ### `RelationshipFieldOptions`
 
@@ -425,7 +478,7 @@ interface RelationshipFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L156)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L158)
 
 ### `RichTextFieldOptions`
 
@@ -448,7 +501,7 @@ interface RichTextFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L297)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L423)
 
 ### `SelectFieldOptions`
 
@@ -476,7 +529,7 @@ interface SelectFieldOptions<
 
 Public interface exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L138)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L140)
 
 ## Types
 
@@ -498,7 +551,7 @@ type BooleanFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L118)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L120)
 
 ### `DateFieldOptions`
 
@@ -518,7 +571,7 @@ type DateFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L128)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L130)
 
 ### `DefaultIdSchema`
 
@@ -542,7 +595,7 @@ type EntityFieldMap = Readonly<Record<string, AnyFieldDefinition>>;
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L39)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L41)
 
 ### `InferEntityField`
 
@@ -555,12 +608,14 @@ type InferEntityField<TField extends FieldDefinition<string, AnyCanonicalSchema,
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L470)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L597)
 
 ### `InferEntityFields`
 
 ```ts
-type InferEntityFields<TEntity extends EntityDefinition<string, EntityFieldMap, AnyCanonicalSchema>> = {
+type InferEntityFields<
+  TEntity extends Omit<EntityDefinition<string, EntityFieldMap, AnyCanonicalSchema>, "schema">
+> = {
   [TKey in keyof TEntity["fields"]]: TEntity["fields"][TKey]["schema"] extends AnyCanonicalSchema
     ? z.infer<TEntity["fields"][TKey]["schema"]>
     : never
@@ -571,7 +626,7 @@ type InferEntityFields<TEntity extends EntityDefinition<string, EntityFieldMap, 
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L473)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L601)
 
 ### `MoneyFieldOptions`
 
@@ -589,7 +644,7 @@ type MoneyFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L110)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L112)
 
 ### `NumberFieldOptions`
 
@@ -615,7 +670,7 @@ type NumberFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L94)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L96)
 
 ### `PayloadSchemaErrorCode`
 
@@ -627,7 +682,7 @@ type PayloadSchemaErrorCode = keyof PayloadSchemaErrorDataMap;
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L64)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L66)
 
 ### `PayloadSchemaErrorPhase`
 
@@ -639,7 +694,48 @@ type PayloadSchemaErrorPhase = "definition" | "internal" | "payload-compilation"
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L66)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L68)
+
+### `RelationshipFieldDefinition`
+
+```ts
+type RelationshipFieldDefinition<
+  TKind extends "relationship" | "upload",
+  TRelationTo extends string | readonly string[],
+  THasMany extends boolean,
+  TNullable extends boolean,
+  TIdSchema extends AnyCanonicalSchema | undefined,
+  TPayloadField extends PayloadDataField,
+  TRequired extends boolean = boolean,
+  TEntityIdSchema extends AnyCanonicalSchema = DefaultIdSchema
+> = FieldDefinition<
+  TKind,
+  RelationshipCanonicalSchema<
+    TRelationTo,
+    THasMany,
+    TNullable,
+    TIdSchema extends AnyCanonicalSchema ? TIdSchema : TEntityIdSchema
+  >,
+  TPayloadField,
+  TRequired
+> & {
+  /** Exists only in the type, like `~container`. A string key, so that the types of two installed copies fit. */
+  readonly "~relationship"?: {
+    relationTo: TRelationTo
+    hasMany: THasMany
+    nullable: TNullable
+    idSchema: TIdSchema
+    entityIdSchema: TEntityIdSchema
+  }
+};
+```
+
+**Exported from:** `@nexload-sdk/payload-schema`
+
+`TIdSchema` is the `idSchema` option of the field, or `undefined`. `TEntityIdSchema` is the ID schema that the
+entity gave to a field without its own. They stay apart, because a later entity may replace only the second one.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L200)
 
 ### `SerializedPayloadSchemaError`
 
@@ -657,7 +753,7 @@ type SerializedPayloadSchemaError<TCode extends PayloadSchemaErrorCode = Payload
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L68)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/errors.ts#L70)
 
 ### `TextFieldOptions`
 
@@ -684,7 +780,7 @@ type TextFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L67)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L69)
 
 ### `TextareaFieldOptions`
 
@@ -704,7 +800,7 @@ type TextareaFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L84)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L86)
 
 ### `UploadFieldOptions`
 
@@ -722,7 +818,32 @@ type UploadFieldOptions<
 
 Public type exported by @nexload-sdk/payload-schema.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L241)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L367)
+
+### `ZodObjectForPickedFields`
+
+```ts
+type ZodObjectForPickedFields<
+  TFields extends EntityFieldMap,
+  TKeys extends readonly (keyof CanonicalSchemaMap<TFields>)[],
+  TOptional = undefined,
+  TRequired = undefined
+> = z.ZodObject<{
+  [TKey in SelectedKey<TKeys>]: PickerSchema<
+    Extract<CanonicalSchemaMap<TFields>[TKey], AnyCanonicalSchema>,
+    TKey,
+    TOptional,
+    TRequired,
+    TFields[TKey]
+  >
+}>;
+```
+
+**Exported from:** `@nexload-sdk/payload-schema`
+
+Public type exported by @nexload-sdk/payload-schema.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/payload-schema/src/core/types.ts#L526)
 
 ***
 
@@ -752,12 +873,12 @@ An entity created by `defineEntity()` has:
 * `name: string`: The entity name.
 * `idSchema: AnyCanonicalSchema`: Canonical ID schema (defaults to `defaultIdSchema`).
 * `fields: BoundFields`: Frozen map of defined field definitions.
-* `schema(factory)`: Derives custom Zod schemas with access to `{ fields, pick, z }`.
-* `inspect()`: Returns structured entity and field inspection metadata.
+* `schema(factory)`: Derives custom Zod schemas with access to `{ fields, pick }`. Import Zod yourself with `import * as z from "zod"`.
+* `inspect()`: Returns structured entity and field inspection metadata. A container has its fields in `nested`, and a blocks field has them in `blocks`, by block slug.
 
 ### Payload Compilation Entry: `@nexload-sdk/payload-schema/payload`
 
-This entry is Node/Payload configuration only. It imports Payload's `ValidationError` to construct canonical validation hooks.
+This entry is Node/Payload configuration only. It imports `ValidationError` and the default validations of Payload.
 
 ```ts
 import { payloadFields } from "@nexload-sdk/payload-schema/payload";
@@ -768,7 +889,8 @@ facade.field("title"); // Returns a single compiled Payload Field config
 facade.pick(["title"]); // Returns picked Payload Field[] configs
 ```
 
-* **Safety Check:** Calling `payloadFields()` with anything other than an entity instance produced by `defineEntity()` throws a `PayloadSchemaError` with code `INVALID_ENTITY` (phase: `"payload-compilation"`).
+* **Safety Check:** Calling `payloadFields()` with anything other than an entity instance produced by `defineEntity()` throws a `PayloadSchemaError` with code `INVALID_ENTITY` (phase: `"payload-compilation"`). An entity of a second installed copy of the same major version is accepted.
+* **Compiled field:** Besides the Payload options, a field with a canonical schema has a `validate`, a last `beforeValidate` hook that normalizes, and a last `beforeChange` hook. A `validate` in the `payload` option of the factory runs inside the compiled one, in place of the one of Payload, `required` included.
 * **Fresh Containers:** Each compilation call produces fresh field configuration objects so mutations in Payload config do not pollute entity seeds.
 
 ***
@@ -783,13 +905,13 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 | `field.number()` | `required`, `integer`, `safe`, `minimum`, `maximum`, `multipleOf` | Static & Dynamic | `NumberField` |
 | `field.money()` | `currency`, `minimum`, `maximum` (Always safe integer minor units) | Static & Dynamic | `NumberField` |
 | `field.boolean()` | `required` (Payload checkbox) | Static & Dynamic | `CheckboxField` |
-| `field.date()` | `required`, `minimum`, `maximum` (ISO string with timezone offset; hook accepts JS `Date`) | Static & Dynamic | `DateField` |
+| `field.date()` | `required`, `minimum`, `maximum` (ISO string with seconds and timezone offset; hook accepts JS `Date`) | Static & Dynamic | `DateField` |
 | `field.select()` | `values`, `labels`, `hasMany` (Validated unique non-empty enums) | Static & Dynamic | `SelectField` |
 | `field.relationship()` | `relationTo`, `hasMany`, `idSchema` (Single or polymorphic) | Static & Dynamic | `RelationshipField` |
 | `field.upload()` | `relationTo`, `hasMany`, `idSchema` | Static & Dynamic | `UploadField` |
 | `field.group()` | `fields` (Nested `EntityFieldMap`), `required`, `nullable` (Non-required children are optional and nullable) | Static & Dynamic | `NamedGroupField` |
-| `field.array()` | `fields`, `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable) | Static & Dynamic | `ArrayField` |
-| `field.blocks()` | `blocks` (Map of block definitions), `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable; child names `id`, `blockName`, `blockType` are reserved) | Static & Dynamic | `BlocksField` |
+| `field.array()` | `fields`, `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable; `[]` passes `minRows` without `required: true`; a row refuses the `id` of a [stored row](../guides/#5-stored-array-rows)) | Static & Dynamic | `ArrayField` |
+| `field.blocks()` | `blocks` (Map of block definitions), `minRows`, `maxRows`, `required`, `nullable` (Non-required children are optional and nullable; child names `id`, `blockName`, `blockType` are reserved; `[]` passes `minRows` without `required: true`; no `blockReferences`) | Static & Dynamic | `BlocksField` |
 | `field.richText()` | `schema` (Explicit AST Zod schema validator required) | Static & Dynamic | `RichTextField` |
 | `field.native()` | `payload`, `schema` (Escape hatch for custom/unsupported types) | Dynamic (Static requires schema) | Any Payload data field |
 
@@ -801,6 +923,6 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 |---|---|---|
 | **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
 | **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
-| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.7 (requires codecs support) |
+| **Zod** (`zod`) | `>=4.6.0 <5.0.0` | Tested on Zod 4.6.0 and 4.6.7 |
 | **Module Format** | ESM only | Root entry is browser-safe; `/payload` is Node/Payload-config only |
 | **Side Effects** | `false` | Fully tree-shakeable |

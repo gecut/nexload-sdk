@@ -57,14 +57,14 @@ The complete public API symbol inventory is generated automatically from package
 ### `payloadHealthCheck`
 
 ```ts
-payloadHealthCheck(payload: PayloadLike, options: PayloadHealthCheckOptions) => HealthCheckDefinition<"payload">
+payloadHealthCheck(payload: PayloadLike, options: PayloadHealthCheckOptions) => HealthCheckDefinition<string>
 ```
 
 **Exported from:** `@nexload-sdk/healthcheck-payload`
 
 Public function exported by @nexload-sdk/healthcheck-payload.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/payload/src/index.ts#L34)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/healthcheck/payload/src/index.ts#L39)
 
 ## Interfaces
 
@@ -72,13 +72,18 @@ Public function exported by @nexload-sdk/healthcheck-payload.
 
 ```ts
 interface PayloadHealthCheckOptions {
+  /** Defaults to `"payload"`. Give each check of a manager its own name. */
+  name?: string
   collection: string
   limit?: number
   timeoutMs?: number
   where?: Record<string, unknown>
   depth?: number
+  /** Without it, the query makes no count and `totalDocs` is `null`. */
   expectedMinDocuments?: number
   scopes?: readonly HealthScope[]
+  /** Defaults to `{ readiness: true, diagnostics: false }`. */
+  critical?: boolean | Partial<Record<HealthScope, boolean>>
 }
 ```
 
@@ -123,7 +128,26 @@ const check = payloadHealthCheck(payload, {
 });
 ```
 
-The check requests zero population depth (`depth: 0`) and limits results to 1 document, ensuring minimal memory and database CPU utilization.
+The check asks for one document with `depth: 0` and `pagination: false`, so the database makes no count and the metric `totalDocs` is `null`. With `expectedMinDocuments` the query counts the matching documents; use it only for a small collection.
+
+***
+
+## Several Checks in One Manager
+
+Names are unique, and the default name is `payload`. Give a second check its own, and make it optional when the app works without it:
+
+```ts
+import { payloadHealthCheck } from "@nexload-sdk/healthcheck-payload";
+
+const checks = [
+  payloadHealthCheck(payload, { collection: "users" }),
+  payloadHealthCheck(payload, {
+    name: "payload.settings",
+    collection: "settings",
+    critical: false,
+  }),
+];
+```
 
 ***
 
@@ -131,7 +155,7 @@ The check requests zero population depth (`depth: 0`) and limits results to 1 do
 
 ### 1. `PAYLOAD_QUERY_FAILED`
 
-Indicates that the underlying database connection timed out or rejected the query. Check database pool exhaustion, connection string validity, or network partitions.
+The query failed, or found fewer documents than `expectedMinDocuments`. Check database pool exhaustion, connection string validity, or network partitions. A query that is too slow gives `CHECK_TIMEOUT` and goes on in the database, because `payload.find()` takes no signal. Set `connectionTimeoutMillis` and `statement_timeout` in the pool options of your database adapter.
 
 ### 2. Readiness Probe Is Slow (>1 second)
 
@@ -158,7 +182,7 @@ Payload CMS health checks for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-payload) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/payload)
 
-`@nexload-sdk/healthcheck-payload` connects `@nexload-sdk/healthcheck` to Payload CMS 3 instance state, verifying database connectivity, adapter health, and collection availability.
+`@nexload-sdk/healthcheck-payload` connects `@nexload-sdk/healthcheck` to Payload CMS 3: a small query shows that Payload is initialized and its database answers.
 
 ***
 
@@ -177,7 +201,6 @@ export const health = createHealthManager({
   checks: [
     payloadHealthCheck(payload, {
       collection: "users",
-      expectedMinDocuments: 1,
     }),
   ],
 });
@@ -187,8 +210,8 @@ export const health = createHealthManager({
 
 ## What You Get
 
-* **Database Connectivity Verification**: Executes lightweight count queries via Payload Local API to confirm database accessibility.
-* **Boot Readiness Check**: Guarantees that Payload has finished compiling collections, globals, and plugins before Kubernetes directs traffic.
+* **Database Connectivity Verification**: Reads one document through the Payload Local API to confirm that the database answers. It counts nothing unless you set `expectedMinDocuments`.
+* **Readiness by Default**: A failed query fails readiness, so the instance gets no traffic, and leaves liveness alone.
 * **Zero Raw SQL/Mongo Dependency**: Interacts solely through the authoritative Payload Local API.
 
 ***
@@ -229,11 +252,11 @@ Choose a small collection, use depth zero and supply a narrow where clause for f
 
 ## Interpret probe failures
 
-The Payload query check is critical for readiness and noncritical for diagnostics. A failed query reports PAYLOAD\_QUERY\_FAILED.
+The Payload query check is critical for readiness and noncritical for diagnostics, unless you set `critical`. A failed query reports PAYLOAD\_QUERY\_FAILED.
 
 ## Keep the default query small
 
-The check defaults to `limit: 1`, `depth: 0`, and readiness. Frequent heavy queries can overload the database.
+The check defaults to `limit: 1`, `depth: 0`, and readiness. It makes no count without `expectedMinDocuments`. Frequent heavy queries can overload the database.
 
 ## Decide whether an empty collection is unhealthy
 

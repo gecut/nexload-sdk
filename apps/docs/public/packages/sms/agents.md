@@ -45,7 +45,7 @@ Use when writing or testing a provider adapter for @nexload-sdk/sms: defineSmsAd
 npx skills add gecut/nexload-sdk --skill sms-adapter
 ```
 
-The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, the shared templates module, `enqueueSms` on the request, sensitive OTP templates, `sendNow` and its errors, the leased worker, and the adapter contract (failed versus thrown).
+The three skills cover the CMS/API service split, why CMS never calls a provider, sealed credentials, the shared templates module, `enqueueSms` on the request, sensitive OTP templates, `sendNow` and its errors, the leased worker and its shutdown, idempotency keys, retention, and the adapter contract (failed versus thrown).
 
 ## Project AGENTS.md
 
@@ -64,7 +64,7 @@ Add @nexload-sdk/sms to my Payload project with Kavenegar: a shared templates mo
 ```
 
 ```text
-Build the SMS API service with the sms-api skill: operations client, createSmsServer, the worker with graceful stop and an OTP route that calls sendNow.
+Build the SMS API service with the sms-api skill: operations client, createSmsServer, one worker with a graceful stop and flush, and an OTP route that calls sendNow.
 ```
 
 ```text

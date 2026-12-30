@@ -13,7 +13,7 @@ Next.js App Router route factories for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-next) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/next)
 
-`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It sends `Cache-Control: no-store, max-age=0` with every response, maps status codes to Kubernetes expectations, and provides token-based proxy protection.
+`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It sends `Cache-Control: no-store, max-age=0` with every response, maps the report to a status code, and protects a route with a token, basic authentication or an IPv4 allowlist.
 
 ***
 
@@ -28,21 +28,22 @@ const health = createHealthManager({
   service: { name: "web-storefront" },
 });
 
-export const dynamic = "force-dynamic";
-
-export const { GET } = createNextHealthRoute(health, {
+export const { GET, HEAD } = createNextHealthRoute(health, {
   scope: "readiness",
 });
 ```
+
+The route needs no segment config, with and without `cacheComponents`.
 
 ***
 
 ## What You Get
 
 * **Next.js App Router Handlers**: Export `GET` and `HEAD` handlers for the App Router of Next.js `>=16.4.5 <17.0.0`.
-* **No Caching**: Every response, a refused one too, has `Cache-Control: no-store, max-age=0`, so a CDN and a browser keep no copy. Do not replace this header through the `headers` option. Export `dynamic = "force-dynamic"` from the route file, because a header does not stop Next.js from rendering a route at build time.
-* **HTTP Status Code Mapping**: Returns `200 OK` for `"ok"` and `"degraded"`, and `503 Service Unavailable` for `"unhealthy"`.
-* **Diagnostics Authorization**: Protect operational details behind Bearer tokens or secret headers when exposing internal metrics.
+* **No Caching**: Every response, a refused one too, has `Cache-Control: no-store, max-age=0`, so a CDN and a browser keep no copy. The `headers` option cannot replace it.
+* **Request Time**: A handler reads the request before it runs a check, so Next.js runs no check in a build and stores no answer.
+* **HTTP Status Code Mapping**: Returns `200 OK` for `"ok"` and `"degraded"`, and `503 Service Unavailable` for `"unhealthy"`. With `STRICT_READINESS_HTTP_STATUS_POLICY` a degraded critical check gives 503 too.
+* **Diagnostics Authorization**: Protect diagnostics and metrics with a bearer token, basic authentication or an IPv4 allowlist.
 
 ***
 

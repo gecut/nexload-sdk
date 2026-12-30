@@ -9,6 +9,18 @@ The inventory below is generated from the source entry points. The reference tha
 
 ## Functions
 
+### `captureLogs`
+
+```ts
+captureLogs(options?: Partial<Omit<LoggerOptions, "destination" | "force" | "pretty">>) => LogCapture
+```
+
+**Exported from:** `@nexload-sdk/logger/testing`
+
+Captures the lines of the shared `logger` and its children, in every copy of this package, until `restore`.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/testing.ts#L44)
+
 ### `configureLogger`
 
 ```ts
@@ -19,7 +31,7 @@ configureLogger(options: LoggerOptions) => Logger
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L101)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L222)
 
 ### `createTestLogger`
 
@@ -29,9 +41,9 @@ createTestLogger(options?: Partial<LoggerOptions>) => { logger: Logger; entries:
 
 **Exported from:** `@nexload-sdk/logger/testing`
 
-Public function exported by @nexload-sdk/logger.
+Creates a logger of its own. It does not see the lines of the shared `logger`.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/testing.ts#L5)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/testing.ts#L33)
 
 ### `getLogContext`
 
@@ -43,7 +55,19 @@ getLogContext() => LogBindings
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/context.node.ts#L19)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/context.node.ts#L26)
+
+### `getLoggerService`
+
+```ts
+getLoggerService() => string
+```
+
+**Exported from:** `@nexload-sdk/logger`
+
+The service of the active configuration. It copies nothing, so it is cheap enough for every line.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L256)
 
 ### `getPayloadLoggerConfig`
 
@@ -55,7 +79,7 @@ getPayloadLoggerConfig() => PayloadLoggerConfig
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L131)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L260)
 
 ### `resolveTraceId`
 
@@ -67,7 +91,7 @@ resolveTraceId(headers: Headers | HeaderRecord) => string
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/trace.ts#L12)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/trace.ts#L13)
 
 ### `traceHeaders`
 
@@ -79,7 +103,7 @@ traceHeaders() => Record<string, string>
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/trace.ts#L18)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/trace.ts#L19)
 
 ### `withLogContext`
 
@@ -91,7 +115,7 @@ withLogContext<T>(bindings: LogBindings, fn: () => T) => T
 
 Public function exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/context.node.ts#L15)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/context.node.ts#L22)
 
 ## Constants
 
@@ -105,7 +129,7 @@ DEFAULT_REDACT_PATHS: readonly string[]
 
 Public constant exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/redact.ts#L3)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/redact.ts#L21)
 
 ### `TRACE_HEADER`
 
@@ -117,7 +141,7 @@ TRACE_HEADER: "x-trace-id"
 
 Public constant exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/trace.ts#L3)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/trace.ts#L4)
 
 ### `logger`
 
@@ -192,6 +216,27 @@ Public type exported by @nexload-sdk/logger.
 
 [Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/types.ts#L10)
 
+### `LogCapture`
+
+```ts
+type LogCapture = {
+  /** The parsed lines, always the same array. */
+  entries: LogEntry[];
+  /** Empties `entries`. */
+  clear(): void;
+  /** Puts back the configuration from before the capture. A second call changes nothing. */
+  restore(): void;
+  /** The same as `restore`. */
+  [Symbol.dispose](): void;
+};
+```
+
+**Exported from:** `@nexload-sdk/logger/testing`
+
+Public type exported by @nexload-sdk/logger.
+
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/testing.ts#L5)
+
 ### `LogEntry`
 
 ```ts
@@ -242,7 +287,7 @@ type PayloadLoggerConfig = {
 
 Public type exported by @nexload-sdk/logger.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L16)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/logger/src/config.ts#L21)
 
 ***
 
@@ -254,14 +299,15 @@ Import the following from `@nexload-sdk/logger`. The testing helper has its own 
 |---|---|---|
 | `logger` | `const logger: Logger` | `import { logger } from "@nexload-sdk/logger"`. The lazy proxy resolves the current configuration on each call. |
 | Default export | `export default logger` | `import logger from "@nexload-sdk/logger"`. The default and named exports share the same proxy. |
-| `getPayloadLoggerConfig` | `getPayloadLoggerConfig(): { options: pino.LoggerOptions; destination?: { write(line: string): void } }` | Node.js Payload configuration bridge. Call `configureLogger()` before `buildConfig()`; rebuild Payload configuration after forced reconfiguration. |
+| `getLoggerService` | `getLoggerService(): string` | `getLoggerService()` returns the `service` of the active configuration. Before `configureLogger` it returns `SERVICE_NAME`, or `"unknown"`. |
+| `getPayloadLoggerConfig` | `getPayloadLoggerConfig(): { options: pino.LoggerOptions; destination?: { write(line: string): void } }` | Node.js Payload configuration bridge. Pass the options on as a whole: `hooks`, `onChild` and `formatters` hold the default redaction, and `redact.paths` holds only your own paths. Call `configureLogger()` before `buildConfig()`; rebuild Payload configuration after forced reconfiguration. |
 | `configureLogger` | `configureLogger(options: LoggerOptions): Logger` | `configureLogger({ service: "shop-api" })` configures the runtime. |
 | `withLogContext` | `withLogContext<T>(bindings: LogBindings, fn: () => T): T` | `withLogContext({ requestId: "req-123" }, handleRequest)` runs the handler with request bindings where async context is supported. |
 | `getLogContext` | `getLogContext(): LogBindings` | `const { requestId } = getLogContext()` reads the current bindings. |
 | `TRACE_HEADER` | `const TRACE_HEADER: "x-trace-id"` | `response.headers.set(TRACE_HEADER, traceId)` sends the trace ID in the response. |
 | `resolveTraceId` | `resolveTraceId(headers: Headers \| Record<string, string \| undefined>): string` | `resolveTraceId(request.headers)` reuses an incoming ID matching `/^[A-Za-z0-9-]{8,64}$/` or generates a UUID. |
 | `traceHeaders` | `traceHeaders(): Record<string, string>` | `const outbound = new Headers(traceHeaders())` copies the active trace header. With no active trace ID it returns an empty record. |
-| `DEFAULT_REDACT_PATHS` | `const DEFAULT_REDACT_PATHS: readonly string[]` | `const paths = [...DEFAULT_REDACT_PATHS, "customer.nationalCode"]` copies the defaults for inspection or reuse. |
+| `DEFAULT_REDACT_PATHS` | `const DEFAULT_REDACT_PATHS: readonly string[]` | The default redaction as a list of paths, for reading. The package applies these paths itself, so do not pass them to `redact.paths`. |
 
 ### Public Types
 
@@ -273,7 +319,7 @@ Import the following from `@nexload-sdk/logger`. The testing helper has its own 
 | `LoggerOptions` | See configuration signature below. | `const options: LoggerOptions = { service: "shop-api", level: "info" }` |
 | `LogEntry` | `{ level: LogLevel; time: string; service: string; msg?: string; [key: string]: unknown }` | `const first: LogEntry \| undefined = entries[0]` |
 
-All level methods use the same signature.
+All level methods use the same signature. They never throw, and a call at a disabled level reads no field.
 
 ```ts
 interface Logger {
@@ -316,6 +362,15 @@ function createTestLogger(options?: Partial<LoggerOptions>): {
   entries: LogEntry[];
   clear(): void;
 };
+
+function captureLogs(options?: Partial<Omit<LoggerOptions, "destination" | "force" | "pretty">>): LogCapture;
+
+type LogCapture = {
+  entries: LogEntry[];
+  clear(): void;
+  restore(): void;
+  [Symbol.dispose](): void;
+};
 ```
 
 ```ts
@@ -330,11 +385,13 @@ clear();
 
 The test logger captures parsed entries independently of global configuration. `clear()` empties the existing entries array.
 
+`captureLogs` captures the shared `logger` and its children instead. `restore()` puts back the configuration from before the capture, and a second call changes nothing. Captures can be nested and can end in any order. A Payload logger that was built during a capture still writes to `entries` after `restore()`. TypeScript needs `@types/node`, the `ESNext.Disposable` lib, or `skipLibCheck` for `Symbol.dispose`. See [Testing](../guides/#testing) for an example.
+
 ***
 
 Root export conditions `browser`, `edge-light`, and `worker` select the browser bundle; every other import gets the Node build. The `./testing` subpath is for Node.js only.
 
-Default redaction covers the ten sensitive keys listed in the [guide](../guides/) at the top level and one level below, plus the explicit header and body paths. It does not recursively redact deeper keys. The censor defaults to `[REDACTED]`. Error serialization includes type, a 500-character message, a matching uppercase code, at most two nested causes, and a stack outside production.
+Default redaction covers the ten sensitive keys listed in the [guide](../guides/) at the top level and one level below, plus the explicit header and body paths. It does not recursively redact deeper keys. The censor defaults to `[REDACTED]`. Error serialization includes the type, a message of at most 500 characters without query parameters, a `code` that matches `/^(?:[A-Z][A-Z0-9_]{1,99}|[0-9A-Z]{5})$/`, at most two nested causes, the first three errors of an `AggregateError`, and a stack outside production.
 
 ## Runtime Compatibility Matrix
 
