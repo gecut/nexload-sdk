@@ -49,6 +49,15 @@ test("a check and a collector may have the same name", async () => {
   assert.equal(report.metrics.length, 1);
 });
 
+test("the refusal of a name tells that unregister removes the check and the collector", () => {
+  const health = manager(check(() => ({ status: "ok" }), { name: "queue" }));
+
+  assert.throws(
+    () => health.register(check(() => ({ status: "ok" }), { name: "queue" })),
+    /unregister\("queue"\) first, which removes the check and the collector of that name/,
+  );
+});
+
 test("a name is free again after unregister", async () => {
   const health = manager(check(ok, { name: "queue" }), { collectors: [collector("queue")] });
 

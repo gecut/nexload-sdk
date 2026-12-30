@@ -270,9 +270,9 @@ export interface HealthRunOptions {
 }
 
 export interface HealthManager {
-  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a check has this name. Call `unregister` first to replace it. */
+  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a check has this name. `unregister` frees it, and removes a collector of that name too. */
   register(check: HealthCheckDefinition): HealthManager
-  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a collector has this name. Call `unregister` first to replace it. */
+  /** Throws `HEALTHCHECK_INVALID_CONFIG` when a collector has this name. `unregister` frees it, and removes a check of that name too. */
   registerCollector(collector: MetricCollectorDefinition): HealthManager
   /** Removes the check and the collector of this name. Returns false when there is neither. */
   unregister(name: string): boolean

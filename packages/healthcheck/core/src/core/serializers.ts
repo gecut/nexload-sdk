@@ -20,7 +20,7 @@ const DSN_KEY_PATTERN = /[Dd]sn|DSN/;
 /** A value that starts with a URL is one URL up to its end, because a path or query can hold an unescaped space. */
 const STARTS_WITH_URL_PATTERN = /^\s*[\w+.:-]*:\/\//;
 /** The path of a stack frame. It has no host, so an "@" in it is a package scope or version, not the end of a password. */
-const FILE_PATH_PATTERN = /^(?:file|webpack-internal):\/\/\/(?!.*:\/\/)/s;
+const FILE_PATH_PATTERN = /^(?:file|turbopack|webpack-internal):\/\/\/(?!.*:\/\/)/s;
 /** The query, the hash, or parameters as in `jdbc:sqlserver://host;user=name`, with all that follows. */
 const PARAMETERS_PATTERN = /(?:[#?]|;[^;=]*=).*$/s;
 const REDACTED_URL = "[redacted-url]";
@@ -44,6 +44,15 @@ function splitAuthority (text: string): [authority: string, tail: string] {
     ];
 }
 
+/** A host written as properties, as in `mysql://(host=a,password=b)/db`. Any of them can be a secret. */
+function hasProperties (authority: string): boolean {
+  const open = authority.indexOf("(");
+
+  return open !== -1 && authority.includes(
+    "=", open
+  );
+}
+
 function redactUrl (
   url: string, mode: RedactionPolicy["redactUrls"]
 ): string {
@@ -60,6 +69,8 @@ function redactUrl (
       rest.lastIndexOf("@"), 0
     )
   );
+
+  if (hasProperties(authority)) return REDACTED_URL;
 
   // A password can hold "/", "?", "#", ";" or a space unescaped. Then nobody can tell where the host starts.
   if (!FILE_PATH_PATTERN.test(url) && (

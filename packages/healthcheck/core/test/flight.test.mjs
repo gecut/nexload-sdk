@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { defineMetricCollector } from "../dist/index.js";
+import { defineMetricCollector, stringifyHealthJson } from "../dist/index.js";
 import { check, countedController, deferred, delay, fakeRuntime, hang, manager, until } from "./support/helpers.mjs";
 
 const LIMIT = { timeout: 2_000 };
@@ -222,6 +222,24 @@ test("callers that share a check can edit their own report", LIMIT, async () => 
   assert.deepEqual(second.checks[0].metrics, { size: 1 });
   assert.deepEqual(second.checks[0].details, { queue: "mail" });
   assert.deepEqual(second.checks[0].error, { code: "QUEUE_FULL", message: "The queue is full." });
+});
+
+test("details that a copy would run or lose reach the report as they are", LIMIT, async () => {
+  let reads = 0;
+  const lazy = { ok: 1, get broken() { reads += 1; throw new Error("boom"); } };
+  const health = manager([
+    check(() => ({ status: "ok", details: lazy }), { name: "getter" }),
+    check(() => ({ status: "ok", details: new Map([["rows", 1]]) }), { name: "map" }),
+  ]);
+  const report = await health.run("readiness");
+
+  assert.equal(report.status, "ok");
+  assert.equal(reads, 0);
+  assert.notEqual(report.checks[0].details, lazy);
+  assert.deepEqual(
+    JSON.parse(stringifyHealthJson(report, { includeDetails: true })).checks.map((item) => item.details),
+    [{ ok: 1, broken: "[unserializable]" }, { rows: 1 }],
+  );
 });
 
 test("an Error given as the error of a result keeps its message", LIMIT, async () => {

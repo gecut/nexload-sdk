@@ -69,12 +69,23 @@ function isCritical (
   return critical?.[scope] ?? (scope === "readiness" || scope === "startup");
 }
 
+/** Not a spread: it would run getters, which may throw, and would empty a `Map` or a class instance. Those stay shared. */
+function copyObject<T extends object> (value: T): T {
+  const prototype: unknown = Object.getPrototypeOf(value);
+
+  return prototype === Object.prototype || prototype === null
+    ? Object.create(
+      prototype, Object.getOwnPropertyDescriptors(value)
+    ) as T
+    : value;
+}
+
 /** Callers that share a call each get their own copy, so one can edit its report without changing the others. */
 function copyValue ({ status, metrics, details, error, }: CheckValue): CheckValue {
   return {
     status,
-    metrics: { ...metrics, },
-    details: details && { ...details, },
+    metrics: copyObject(metrics),
+    details: details && copyObject(details),
     // The message of an `Error` is not enumerable, so a spread alone would lose it.
     error: error && { ...error, code: error.code, message: error.message, },
   };
@@ -152,7 +163,7 @@ function assertNameIsFree (
   kind: "check" | "collector", name: string, taken: ReadonlyMap<string, unknown>
 ): void {
   if (taken.has(name)) {
-    throw invalidConfig(`A ${kind} named "${name}" is already registered. Give it another name, or call unregister("${name}") first.`);
+    throw invalidConfig(`A ${kind} named "${name}" is already registered. Give it another name, or call unregister("${name}") first, which removes the check and the collector of that name.`);
   }
 }
 
@@ -389,14 +400,15 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
             collector, async (signal) => {
               const collection = await collector.collect(makeContext(signal));
 
-              return { metrics: [...collection.metrics], resources: collection.resources, };
+              // Read here, so a resource that cannot be read is an error of this collector and not of the run.
+              return { metrics: [...collection.metrics], resources: { ...collection.resources, }, };
             }
           );
 
           if (outcome.kind === "value") {
             metrics.push(...outcome.value.metrics.map((metric) => ({ ...metric, })));
             Object.assign(
-              resources, outcome.value.resources ?? {}
+              resources, outcome.value.resources
             );
 
             return;

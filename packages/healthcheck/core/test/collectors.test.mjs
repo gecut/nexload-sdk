@@ -23,6 +23,16 @@ test("a collector that hangs ends at its timeout", LIMIT, async () => {
   assert.equal(metric(await byRun.run("diagnostics", { timeoutMs: 20 }), "collector.stuck.up").value, 0);
 });
 
+test("a collector whose resources cannot be read counts as one that threw", LIMIT, async () => {
+  const health = manager([], {
+    collectors: [collector("broken", () => ({ metrics: [], resources: { get queue() { throw new Error("boom"); } } }))],
+  });
+  const report = await health.run("diagnostics");
+
+  assert.equal(metric(report, "collector.broken.up").value, 0);
+  assert.equal(report.resources, undefined);
+});
+
 test("a collector that throws gives up 0 and the others still report", LIMIT, async () => {
   const health = manager([], {
     collectors: [

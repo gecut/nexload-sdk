@@ -129,6 +129,16 @@ test("parameters after a semicolon are removed", () => {
   }
 });
 
+test("a host written as a list of properties is hidden", () => {
+  for (const mode of ["query", "origin", "full"]) {
+    assert.equal(target("jdbc:mysql://(host=a,user=u,password=p)/db", mode), "jdbc:[redacted-url]");
+    assert.equal(target("mysql://address=(host=a)(password=p/q)/db", mode), "[redacted-url]");
+    assert.equal(target("cannot reach mysql://(host=a,password=p)/db now", mode), "cannot reach [redacted-url] now");
+  }
+
+  assert.equal(target("https://h.test/a(b=c)"), "https://h.test/a(b=c)");
+});
+
 test("origin, full and none", () => {
   assert.equal(target("https://h.test/a?b", "origin"), "https://h.test");
   assert.equal(target("redis://:p@cache:6379/0", "origin"), "redis://cache:6379");
@@ -146,7 +156,7 @@ test("text that is no URL stays", () => {
 });
 
 test("long text is cleaned in linear time", () => {
-  const texts = ["a".repeat(500_000), `${"a".repeat(500_000)}!://`, `a://${":".repeat(500_000)}`, "a://b ".repeat(80_000), "see a://b ".repeat(50_000), `a://${";b".repeat(200_000)}`];
+  const texts = ["a".repeat(500_000), `${"a".repeat(500_000)}!://`, `a://${":".repeat(500_000)}`, "a://b ".repeat(80_000), "see a://b ".repeat(50_000), `a://${";b".repeat(200_000)}`, `a://${"(".repeat(500_000)}`];
   const start = performance.now();
 
   for (const text of texts) assert.equal(target(text), text);
@@ -323,6 +333,7 @@ test("the frames of a stack keep file and line", () => {
     "    at A (file:///app/node_modules/.pnpm/@nexload-sdk+healthcheck@3.0.0/node_modules/@nexload-sdk/healthcheck/dist/index.js:10:5)",
     "    at async file:///C:/app/node_modules/@scope/a.js:3:4",
     "    at B (webpack-internal:///(rsc)/./node_modules/.pnpm/@scope+a@1.0.0/node_modules/@scope/a.js:3:4)",
+    "    at D (turbopack:///[project]/node_modules/.pnpm/@scope+a@1.0/a.js:1:2)",
     "    at C (/app/node_modules/.pnpm/@scope+a@1.0.0/a.js:3:4)",
     "    at node:internal/process/task_queues:105:5",
   ].join("\n");

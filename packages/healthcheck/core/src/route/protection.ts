@@ -8,6 +8,7 @@ export interface HealthRouteProtection {
   /**
    * What an unset or empty `bearerToken` does. `"throw"`, the default, refuses it when the route is created.
    * `"unavailable"` answers each request with `503` and runs no check, for a build without the secrets of the runtime.
+   * Needs the key `bearerToken`, also when its value is `undefined`.
    */
   onMissingToken?: "throw" | "unavailable"
   basicAuth?: {
@@ -129,6 +130,11 @@ function assertProtection (
 
   if (!hasBearer && !basicAuth && !hasAddresses) {
     throw invalidConfig("Route protection must configure at least one access policy.");
+  }
+
+  // Without the key the token was forgotten, for example in a conditional spread. The route would ask for none.
+  if (!hasBearer && protection.onMissingToken !== undefined) {
+    throw invalidConfig("onMissingToken needs bearerToken. Pass the key also when the token is not set.");
   }
 
   if (hasBearer && token === "" && protection.onMissingToken !== "unavailable") {

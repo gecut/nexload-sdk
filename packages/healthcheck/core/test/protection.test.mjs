@@ -87,6 +87,17 @@ test("onMissingToken alone is no protection", () => {
   refuses({}, /at least one/);
 });
 
+test("onMissingToken without a bearerToken key is refused next to another policy", async () => {
+  const addresses = { allowIps: ["10.0.0.1"], trustProxy: true };
+
+  for (const onMissingToken of ["unavailable", "throw"]) {
+    refuses({ onMissingToken, ...addresses }, /onMissingToken needs bearerToken/);
+  }
+
+  const unset = guarded({ bearerToken: undefined, onMissingToken: "unavailable", ...addresses });
+  assert.equal(await unset.status({ "x-forwarded-for": "10.0.0.1" }), 503);
+});
+
 test("basic auth", async () => {
   const route = guarded({ basicAuth: { username: "ops", password: "a:b" } });
   const status = (value) => route.status({ authorization: value });
