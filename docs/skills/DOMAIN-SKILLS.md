@@ -58,7 +58,7 @@ All skills comply with the **Agent Skills Specification v1.0**, featuring progre
 - [`payload-hooks`](../../skills/payload-hooks/SKILL.md) covers transaction-safe side effects with `afterCommitPlugin`, `runAfterCommit` and `isAfterCommitInstalled`, callback keys, rollback behaviour, and standalone `auditPlugin` including when audit entries are written.
 
 ### L. SEO Skill (`skills/seo`)
-- [`seo`](../../skills/seo/SKILL.md) covers Payload CMS + Next.js App Router SEO publishing with `@nexload-sdk/seo`: `nexloadSeo` plugin (`meta` fields, `seo-settings` global, `publishedAt`/`contentUpdatedAt` freshness, automatic redirects), `resolveSeo` metadata and JSON-LD, `createSitemap`, `createRobots` AI crawler presets, and `toRedirectKey` 308 redirect lookup.
+- [`seo`](../../skills/seo/SKILL.md) covers Payload CMS + Next.js App Router SEO publishing with `@nexload-sdk/seo`: `nexloadSeo` plugin (`meta` fields, `seo-settings` global, `publishedAt`/`contentUpdatedAt` freshness, automatic redirects), `resolveMetadata` and `resolveJsonLd`, `createSitemap` and what a failed source does, `createRobots` AI crawler presets, `toRedirectKey` 308 redirect lookup, routes that work with `cacheComponents`, and the migration from version 1 to 2.
 
 ---
 

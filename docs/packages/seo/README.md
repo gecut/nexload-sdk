@@ -6,7 +6,7 @@ End-to-end walkthrough of connecting Payload CMS and Next.js App Router using `@
 
 1. **Payload CMS (`@nexload-sdk/seo/payload`)** stores `meta` fields, `publishedAt`/`contentUpdatedAt` timestamps, the `seo-settings` global, and automatic `redirects` rows.
 2. **CMS HTTP endpoints** (owned by your app) expose route lookup (`/api/seo/route`), global settings (`/api/seo/settings`), and paginated sitemap sources (`/api/seo/sitemap/:source`) using `toSeoDocument` and `toRedirectKey` from `@nexload-sdk/seo`.
-3. **Next.js App Router (`@nexload-sdk/seo/next`)** maps `seo-settings` with `toSeoSite` and renders `Metadata` + JSON-LD (`resolveSeo`), `sitemap.xml` (`createSitemap`), `robots.txt` (`createRobots`), and `308` redirects in `proxy.ts`.
+3. **Next.js App Router (`@nexload-sdk/seo/next`)** maps `seo-settings` with `toSeoSite` and renders `Metadata` (`resolveMetadata`) and JSON-LD (`resolveJsonLd`), `sitemap.xml` (`createSitemap`), `robots.txt` (`createRobots`), and `308` redirects and `404` answers in `proxy.ts`.
 
 ## 1. Payload CMS configuration
 
@@ -111,9 +111,9 @@ export default buildConfig({
 
 Import `@nexload-sdk/seo/payload/admin.css` in your Payload admin stylesheet for bidirectional search preview styling. Slugs are stored decoded so the route lookup and sitemap agree.
 
-## CMS endpoints (you own these)
+## 2. CMS endpoints (you own these)
 
-This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON (for example from `src/modules/seo/seo.endpoint.ts`). Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Denied reads in the route endpoint pass `disableErrors: true` so a null or empty result returns `{ kind: "missing" }`. In the sitemap endpoint, keep errors enabled because a failing source is isolated by `createSitemap`. Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`. Run `payload generate:types` for typed documents.
+This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON (for example from `src/modules/seo/seo.endpoint.ts`). Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Denied reads in the route endpoint pass `disableErrors: true` so a null or empty result returns `{ kind: "missing" }`. In the sitemap endpoint, keep errors enabled: a failed source must fail the sitemap, because an empty answer would look like a site without pages. Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`. Run `payload generate:types` for typed documents.
 
 ```ts
 // src/modules/seo/seo.endpoint.ts
@@ -195,6 +195,10 @@ export const seoEndpoints: Endpoint[] = [
         }
       }
 
+      if (row?.to?.type === "custom" && row.to.url) {
+        return Response.json({ kind: "redirect", location: row.to.url });
+      }
+
       return Response.json({ kind: "missing" });
     },
   },
@@ -242,11 +246,23 @@ export const seoEndpoints: Endpoint[] = [
 
 ## 3. Next.js App Router wiring
 
-Always check `res.ok` and throw before parsing instead of passing an error body to `toSeoSite`, because failing open would re-enable indexing.
+Copy the recipes of ["Web setup" in the package README](../../../packages/seo/README.md#web-setup). They work with Next.js 16 with and without `cacheComponents: true`.
 
-- **`proxy.ts`**: query `/api/seo/route?path=...` with `{ cache: "no-store" }`, and scope `export const config = { matcher: ["/blog/:path*"] };` to CMS-backed routes only. When `route.kind === "redirect"`, return `NextResponse.redirect(new URL(route.location, request.url), 308)` with `Cache-Control: no-store`.
-- **`app/[...path]/page.tsx`**: call `getSeoRoute(path)` (fetching `/api/seo/route?path=...`) and `getSeoSettings()` (fetching `/api/seo/settings`) in `generateMetadata` and the page component. If `route.kind !== "page"`, return `{}` in `generateMetadata` and call `notFound()` in the page. Otherwise call `resolveSeo(route.page, toSeoSite(settings, { url }))` to produce `metadata` and `jsonLd`.
-- **`app/sitemap.ts`**: export `export const dynamic = "force-dynamic";`, fetch `/api/seo/settings` and `/api/seo/sitemap/posts?page=...` with `cache: "no-store"`, and call `createSitemap({ site, sources: { posts: ... } })`. Consumers that cache must revalidate sitemap/robots on publish, unpublish and settings changes.
-- **`app/robots.ts`**: export `export const dynamic = "force-dynamic";`, fetch `/api/seo/settings` with `cache: "no-store"`, and call `createRobots({ site })`.
+- **`lib/seo.ts`**: reads the CMS with `"use cache"`, `cacheTag` and `cacheLife`. It checks `res.ok` and throws, so a failed read is never stored and an error body never reaches `toSeoSite`, where it would turn indexing on again. It reads `SITE_URL` in a function without `"use cache"`.
+- **`app/blog/[slug]/page.tsx`**: `await connection()`, then `resolveMetadata` in `generateMetadata` and `resolveJsonLd` in a component inside `<Suspense>`.
+- **`app/sitemap.ts` and `app/robots.ts`**: `await connection()`, then `createSitemap` and `createRobots`. Do not export `dynamic`: `next build` refuses it with `cacheComponents: true`.
+- **`proxy.ts`**: asks `/api/seo/route?path=...` without a cache. A redirect answers 308 with `Cache-Control: no-store`, and an unknown address gets the not-found page with the status 404. If the lookup fails, it logs one `warn` and lets the page answer. The matcher holds only the addresses that the CMS answers, such as `/blog/:slug`.
 
-See [`packages/seo/test/fixtures`](../../../packages/seo/test/fixtures) for the runnable CMS server and Next.js fixture used in HTTP integration tests.
+`connection()` moves the read to the request. So `next build` needs neither `CMS_URL` nor `SITE_URL`, and an image that is built once serves the site URL of the server that runs it.
+
+A sitemap source that fails makes the whole sitemap fail, so that Next.js never stores a partial one. `onSourceError: "skip"` returns the other sources instead; use it only for a sitemap that is not cached.
+
+After a change in the CMS, revalidate the tags of ["Cache ownership"](../../../packages/seo/README.md#cache-ownership).
+
+## 4. Documents and redirects that are older than the plugin
+
+- Published documents from before the plugin have no `publishedAt` until their next public save. The [script in "Public dates"](../../../packages/seo/README.md#documents-older-than-the-plugin) fills it.
+- `redirects: true` adds the field `seoAutomatic` to the `redirects` collection. On SQL, create and run a migration before you start the new CMS.
+- To upgrade from version 1, follow the [migration](../../../skills/seo/references/migration-v1-v2.md).
+
+See [`packages/seo/test/fixtures`](../../../packages/seo/test/fixtures) for the CMS server and the Next.js app of the HTTP tests.

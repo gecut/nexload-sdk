@@ -16,13 +16,15 @@ Install the optional peer dependencies required by the entry points you use:
 
 The package is ESM-only and needs Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 
+To upgrade from version 1, follow the [migration](https://github.com/gecut/nexload-sdk/blob/main/skills/seo/references/migration-v1-v2.md): some defaults changed, and automatic redirects add a database column.
+
 ## Entries
 
 | Entry | Runtime | Peers | Purpose |
 | --- | --- | --- | --- |
 | `@nexload-sdk/seo` | Universal (Node / Browser) | None | Portable JSON contracts (`SeoSite`, `SeoDocument`, `SeoRoute`) and pure mappers (`toSeoSite`, `toSeoDocument`, `toRedirectKey`) |
-| `@nexload-sdk/seo/next` | Next.js App Router | `next` | `resolveSeo`, `createSitemap`, `createRobots` |
-| `@nexload-sdk/seo/payload` | Node.js / Payload CMS | `payload`, `@payloadcms/plugin-seo` | `nexloadSeo` plugin (`meta` fields, `seo-settings` global, Persian labels, `publishedAt`/`contentUpdatedAt`, automatic redirects) |
+| `@nexload-sdk/seo/next` | Next.js App Router | `next` | `resolveMetadata`, `resolveJsonLd`, `resolveSeo` (both in one call), `createSitemap`, `createRobots` |
+| `@nexload-sdk/seo/payload` | Node.js / Payload CMS | `payload`, `@payloadcms/plugin-seo` | `nexloadSeo` plugin (`meta` fields, `seo-settings` global, Persian labels, `publishedAt`/`contentUpdatedAt`, automatic redirects, the page URL in the search preview) |
 | `@nexload-sdk/seo/payload/admin.css` | Payload Admin UI | `payload` | Bidirectional/RTL search preview rules (`.nexload-seo-meta`) |
 
 ## CMS setup
@@ -136,9 +138,13 @@ Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/p
 
 Slugs are stored decoded so the route lookup and sitemap agree.
 
+`path` also gives the search preview its page URL. A collection without `path`, or a form whose `path` throws because the slug is still empty, shows no URL.
+
+`freshness` holds names of top-level fields: a field, a field in a row or an unnamed tab, a named tab, or `meta`. Payload does not start if a name does not exist.
+
 ## CMS endpoints (you own these)
 
-This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON (for example from `src/modules/seo/seo.endpoint.ts`). Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Denied reads in the route endpoint pass `disableErrors: true` so a null or empty result returns `{ kind: "missing" }`. In the sitemap endpoint, keep errors enabled because a failing source is isolated by `createSitemap`. Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`. Run `payload generate:types` for typed documents.
+This package ships no HTTP endpoints; your Payload CMS must expose `/api/seo/route`, `/api/seo/settings`, and `/api/seo/sitemap/:source` as public JSON (for example from `src/modules/seo/seo.endpoint.ts`). Payload's Local API defaults to `overrideAccess: true`, which would leak restricted documents, so every content read below passes `overrideAccess: false` with no user and filters draft collections to published documents (`draft: false` and `_status: { equals: "published" }`). Denied reads in the route endpoint pass `disableErrors: true` so a null or empty result returns `{ kind: "missing" }`. In the sitemap endpoint, keep errors enabled: a failed source must fail the sitemap, because an empty answer would look like a site without pages. Redirect rows may be read with `overrideAccess: true`, provided the redirect target is re-read with `overrideAccess: false` and verified published (otherwise return `{ kind: "missing" }`). Mapping happens on the CMS side so the endpoint owns the `path` rule and the Next.js app never calls `getPayload`. Run `payload generate:types` for typed documents.
 
 ```ts
 // src/modules/seo/seo.endpoint.ts
@@ -220,6 +226,10 @@ export const seoEndpoints: Endpoint[] = [
         }
       }
 
+      if (row?.to?.type === "custom" && row.to.url) {
+        return Response.json({ kind: "redirect", location: row.to.url });
+      }
+
       return Response.json({ kind: "missing" });
     },
   },
@@ -264,6 +274,46 @@ export const seoEndpoints: Endpoint[] = [
   },
 ];
 ```
+
+## Page data
+
+`toSeoDocument(doc, { path, entity, breadcrumbs })` takes the data of the page type. For a product:
+
+```ts
+toSeoDocument(product, {
+  path: `/shop/${product.slug}`,
+  entity: {
+    kind: "product",
+    sku: product.sku,
+    images: product.images,
+    inStock: product.stock > 0,
+    price: { amount: product.price, unit: "IRT" },
+    // All of these are optional.
+    brand: { name: product.brand },
+    gtin: "04006381333931",
+    mpn: "X-1",
+    color: ["black", "white"],
+    material: "leather",
+    size: ["42", "43"],
+    additionalProperty: [{ name: "season", value: "winter" }],
+    aggregateRating: { value: 4.5, count: 12 },
+  },
+});
+```
+
+- `Product.name` is the title of the document. The meta title is for search results only.
+- `price` becomes an `Offer` in IRR. An invalid or negative price leaves the `Offer` out and logs `seo.schema.offer_skipped`.
+- `aggregateRating.value` is between 1 and `best`, which is 5 if you leave it out. A `count` of 0 gives no rating. Any other invalid rating is left out and logs `seo.schema.rating_skipped`.
+- Empty texts and empty lists are left out.
+- One product has one `Offer`. A `ProductGroup` with a price for each variant is not supported.
+
+`toSeoSite(settings, { url, locale: "fa_IR" })` sets the language of the pages: `openGraph.locale` (`fa_IR`) and `inLanguage` in the JSON-LD (`fa-IR`). Both spellings are accepted. Without `locale`, neither is written.
+
+Without a site name in the settings, the JSON-LD uses the name of the organization, then the host name.
+
+`resolveMetadata(doc, site)` and `resolveJsonLd(doc, site, { logger? })` do one half each, so `generateMetadata` does not build JSON-LD and does not log a bad price a second time. `resolveSeo` returns `{ metadata, jsonLd }`.
+
+URLs are encoded once. `: @ , ; = + $ &` stay as they are in a path, an absolute URL stays as you wrote it, and an image that starts with `//` keeps its host. `canonicalUrl: "/a/"` on the page `/a` is the page itself.
 
 ## Web setup
 
@@ -403,10 +453,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 }
 ```
 
-- A source that fails makes the whole sitemap fail, so that Next.js never stores a partial one.
+- `createSitemap` reads all pages of each source. The sources run at the same time, and their order decides the order of the entries. Of two entries with one URL, the first one stays.
+- A source that fails makes the whole sitemap fail with `Sitemap sources failed: <names>` and the error as `cause`, so that Next.js never stores a partial one.
+- `onSourceError: "skip"` logs `seo.sitemap.source_failed` and returns the entries of the other sources. It throws only if every source fails. Use it only for a sitemap that is not cached.
 - Without `connection()`, Next.js can run the sitemap during `next build`. An unreachable CMS then fails the build. This is on purpose.
 - To cache the whole sitemap, call `createSitemap` inside a function with `"use cache"` that takes the site as an argument, so that a new `SITE_URL` makes a new entry. Keep the default `onSourceError`. `"skip"` would store the partial list for the whole lifetime of the entry.
 - `connection()`, `notFound()` and `redirect()` also work inside a source: their signal reaches Next.js.
+
+One file can hold 50,000 URLs. For more, write one route for each part, such as `app/sitemap.ts` and `app/products/sitemap.ts`, each with its own sources, and name them all in `robots.txt`:
+
+```ts
+createRobots({ site, sitemaps: ["/sitemap.xml", "/products/sitemap.xml"] });
+```
 
 ### Robots (`app/robots.ts`)
 
@@ -486,8 +544,8 @@ When the lookup fails or takes longer than 3 seconds, `proxy.ts` writes one `war
 
 ## Indexing vs crawling
 
-- **`seo-settings.general.indexing`** (default `true`): controls search engine indexing. When `false`, `resolveSeo` emits `robots: { index: false, ... }` and returns `jsonLd: null`, `createSitemap` returns `[]`, and `createRobots` omits the `sitemap` URL.
-- **Document `meta.noIndex` / `meta.noFollow` / `meta.noSnippet`**: per-page overrides. `resolveSeo` sets `max-image-preview: "large"` by default and `nosnippet: true` when `meta.noSnippet` is enabled. Non-indexable or non-self-canonical documents are excluded from the sitemap and JSON-LD.
+- **`seo-settings.general.indexing`** (default `true`): controls search engine indexing. When `false`, the metadata has `robots: { index: false, ... }`, the JSON-LD is `null`, `createSitemap` returns `[]`, and `createRobots` omits the `sitemap` URL.
+- **Document `meta.noIndex` / `meta.noFollow` / `meta.noSnippet`**: per-page overrides. The metadata sets `max-image-preview: "large"` by default and `nosnippet: true` when `meta.noSnippet` is enabled. Non-indexable or non-self-canonical documents are excluded from the sitemap and JSON-LD.
 - **`seo-settings.robots`**: controls `robots.txt` crawler rules independently of `indexing`.
 
 ## AI crawler presets
@@ -499,6 +557,83 @@ When the lookup fails or takes longer than 3 seconds, `proxy.ts` writes one `war
 | `block-all-ai` | Disallowed (`Disallow: /`) | Disallowed (`Disallow: /`) |
 
 Custom `robots.rules` entries cannot re-open an agent blocked by the active preset.
+
+A crawler that has a group of its own ignores the group `*`. So a custom rule for `*`, and each common `disallow`, goes into every group that no preset blocks. A shared `allow` is left out of a group whose own `disallow` covers it. If `*` closes the whole site and one crawler may still read it, add the path `/` to `allow` in the rule of that crawler.
+
+## Public dates
+
+`publishedAt` is the time when a document became public for the first time. `contentUpdatedAt` is the time of the last public change of a `freshness` field. The sitemap, Open Graph and the JSON-LD use both.
+
+| Write | `publishedAt` | `contentUpdatedAt` |
+| --- | --- | --- |
+| First publish | the date given with this save or with the draft, else the current time | the given date, else `publishedAt` |
+| Publish after an unpublish | stays | the current time |
+| Public save of a document that is older than the plugin | the given date, else its `createdAt` | the given date, else empty until a `freshness` field changes |
+| Public save with a changed `freshness` field | stays | the current time |
+| Other public save | stays | stays |
+| Draft save | stays | stays |
+
+Only a call with `overrideAccess: true`, the default of the Local API, can give a date, for example in an import. A stored date is never replaced by a given one. A copy of a document counts as a new document and does not take the dates of the original.
+
+### Documents older than the plugin
+
+These documents have no `publishedAt` until their next public save. This script fills it for all published posts:
+
+```ts
+// Or the date of your old system. It must return a date for every post, or the loop does not end.
+const originalDate = (post: { createdAt: string }) => post.createdAt;
+
+for (;;) {
+  const { docs } = await payload.find({
+    collection: "posts",
+    where: { and: [{ publishedAt: { exists: false } }, { _status: { equals: "published" } }] },
+    depth: 0,
+    limit: 100,
+    overrideAccess: true,
+  });
+  if (docs.length === 0) break;
+  for (const post of docs) {
+    await payload.db.updateOne({
+      collection: "posts",
+      id: post.id,
+      // `updatedAt: null` keeps the stored value. Without it, the database sets the current time.
+      data: { publishedAt: originalDate(post), updatedAt: null },
+      returning: false,
+    });
+  }
+}
+```
+
+- Do not use `payload.update` here. It starts from the newest version, so it would publish a pending draft.
+- For a collection without drafts, leave out the `_status` filter.
+- No hook runs, so revalidate the cached pages afterwards. The admin shows the date after the next save of the document.
+- `updatedAt: null` is tested on Postgres and SQLite, not on MongoDB.
+
+The script does not select these documents:
+
+- Documents with a wrong stored date, for example the time of an import. `payload.update` never replaces a stored date. Use the same `payload.db.updateOne` call with a filter of your own, and put `publishedAt` and `contentUpdatedAt` in `data`.
+- Documents that were unpublished before the plugin came. Their next publish sets the current time. To keep the old date, write both dates in the same way.
+- Documents in the trash. Add `trash: true` to `payload.find`.
+
+## Redirects
+
+With `redirects: true`, a rename of a public document writes a redirect from the old path in the same transaction. Drafts and autosaves write none. The row points to the document, not to a path, so two renames never make a chain.
+
+What happens if the old path already has a redirect:
+
+| Row for the old path | Result | Event |
+| --- | --- | --- |
+| Points to a custom URL or to this document | kept | `seo.redirect.preserved` (`info`) |
+| Its target is gone | replaced | `seo.redirect.replaced`, `reason: "target-missing"` |
+| The plugin wrote it for another document | replaced | `seo.redirect.replaced`, `reason: "path-reused"` |
+| A person wrote or saved it, and it points to another document | kept | `seo.redirect.preserved` (`warn`), `reason: "other-document"` |
+
+The hidden checkbox `seoAutomatic` of the `redirects` collection marks the rows of the plugin. It becomes `false` as soon as somebody saves the row. On SQL it is the column `seo_automatic`, so create and run a migration before you start the new CMS.
+
+- `from` is stored as `toRedirectKey` writes it: `/old/`, `/%D8%B3` and `https://example.com/old?a=1` become `/old`, `/س` and `/old`. The query is dropped, so a redirect from `/search?q=x` answers for `/search`. A URL of another site stays as it is.
+- If the collection requires `type` and has no default, the plugin writes `"308"`, or `"301"` if `"308"` is not offered. The proxy above always answers 308.
+- A further required field without a default in the `redirects` collection refuses the rename with a `ValidationError`.
+- The plugin asks for a transaction only if it sees the new path before the field hooks run. A slug that a field hook changes is saved without this check, also on a database without transactions.
 
 ## Cache ownership
 
@@ -520,12 +655,12 @@ By default, `"use cache"` keeps its entries in the memory of each server, so one
 ## Limits
 
 - **Transactions & redirects:** Automatic redirects require database transactions: without them, a public write that changes the document path is rejected (other edits still save); `@payloadcms/plugin-redirects` must be configured before `nexloadSeo` and its `collections` must include every SEO collection.
-- **Not supported in v1 (startup error):** Payload content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, an existing top-level `meta`, `publishedAt` or `contentUpdatedAt` field.
+- **Not supported (startup error):** Payload content localization (`config.localization`), `experimental.localizeStatus`, auth collections, an existing `seo-settings` global, an existing top-level `meta`, `publishedAt` or `contentUpdatedAt` field, an existing `seoAutomatic` field in `redirects`, a `freshness` name that is not a top-level field.
 - **Known limitations:**
   - Two concurrent renames of the same document can record only one redirect (no row locking).
   - Local API `payload.restoreVersion({ draft: true })` in Payload 3.97 drops the draft flag and publishes.
   - Unpublish then republish at a new path needs a manual redirect.
-  - Single sitemap file (sitemaps allow at most `50,000` URLs; `createSitemap` warns at `45,000`, does not split, and stops any source after `1,000` pages). Split larger sites into several sitemap routes/sources yourself.
+  - `createSitemap` does not split. It warns at 45,000 URLs, and a source with more than 1,000 pages fails. See [Sitemap](#sitemap-appsitemapts) for several files.
   - Next.js 16 writes sitemap URLs into XML unescaped, so the package escapes them (`&`, `<`, `>`, `"`, `'`).
 - **Admin CSS:** Import `@nexload-sdk/seo/payload/admin.css` from the Payload admin stylesheet.
 
@@ -535,11 +670,13 @@ Structured logs use `@nexload-sdk/logger` child loggers (`module: "seo-next"` in
 
 | Event | Level | Where | Meaning |
 | --- | --- | --- | --- |
-| `seo.sitemap.source_failed` | `warn` | `createSitemap` | One sitemap source threw or exceeded 1,000 pages; remaining sources still emit |
-| `seo.sitemap.size_warning` | `warn` | `createSitemap` | Total sitemap entries reached `45,000` |
-| `seo.schema.offer_skipped` | `warn` | `resolveSeo` | Product `Offer` omitted from JSON-LD due to invalid or negative price |
-| `seo.redirect.written` | `info` | `nexloadSeo` | Automatic reference redirect row created on published path change |
-| `seo.redirect.preserved` | `info` | `nexloadSeo` | Existing redirect row kept untouched on published path change |
+| `seo.sitemap.source_failed` | `warn` | `createSitemap` | Only with `onSourceError: "skip"`: a source failed or has more than 1,000 pages, and its entries are missing |
+| `seo.sitemap.size_warning` | `warn` | `createSitemap` | The sitemap has 45,000 entries or more. The text says if it is over the limit of 50,000 |
+| `seo.schema.offer_skipped` | `warn` | `resolveJsonLd`, `resolveSeo` | The `Offer` is left out: invalid or negative price |
+| `seo.schema.rating_skipped` | `warn` | `resolveJsonLd`, `resolveSeo` | The rating is left out: invalid value or count |
+| `seo.redirect.written` | `info` | `nexloadSeo` | A rename wrote a redirect |
+| `seo.redirect.replaced` | `info` | `nexloadSeo` | A rename replaced the redirect of the old path. `reason` is `target-missing` or `path-reused` |
+| `seo.redirect.preserved` | `info`, `warn` | `nexloadSeo` | A rename kept the redirect of the old path. `warn` with `reason: "other-document"`: the old path leads to another page |
 
 ## Agent skills
 
