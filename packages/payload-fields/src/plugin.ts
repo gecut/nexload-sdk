@@ -1,123 +1,23 @@
-import type { Field, PayloadRequest, Plugin } from "payload";
+import type { Config, PayloadRequest, Plugin } from "payload";
 
-import { parseNumber } from "@nexload-sdk/persian/digits";
-
+import { createDateWalker, declareTimestamps, type JalaliDatesOptions, TIMESTAMPS } from "./date/jalali-dates.js";
 import { t } from "./i18n/messages.js";
+import { type BlockMap, normalizeMoneyFields } from "./internal/normalize-money.js";
 import { formatSlug } from "./slug/format-slug.js";
 
 export type SlugGeneratorInput = { sourceValue: string, currentSlug?: string };
 export type SlugGeneratorContext = { req: PayloadRequest };
 export type SlugGenerator = (input: SlugGeneratorInput, context: SlugGeneratorContext) => Promise<string>;
 export type SlugGenerationAccess = (context: SlugGeneratorContext) => boolean | Promise<boolean>;
-export type PayloadFieldsPluginOptions = { slugGenerators?: Record<string, SlugGenerator>, generateSlugAccess?: SlugGenerationAccess };
-
-type BlockMap = Map<string, { fields: Field[] }>;
-
-function isPlainObject (value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== "object") return false;
-  const proto = Object.getPrototypeOf(value);
-
-  return proto === Object.prototype || proto === null;
-}
-
-function normalizeMoneyValue (val: string): unknown {
-  const trimmed = val.trim();
-
-  if (trimmed === "") return null;
-  const parsed = parseNumber(trimmed);
-
-  return parsed !== null && Number.isSafeInteger(parsed) ? parsed : val;
-}
-
-/**
- * Copy-on-write normalization: never mutates `data`; returns the same reference
- * when nothing changed, otherwise shallow copies only the containers along changed paths.
- */
-function normalizeDataMoneyFields (fields: Field[], data: unknown, blocks: BlockMap): unknown {
-  if (Array.isArray(data)) {
-    let out: unknown[] = data;
-
-    data.forEach((item, index) => {
-      const next = normalizeDataMoneyFields(fields, item, blocks);
-
-      if (next !== item) {
-        if (out === data) out = [...data];
-        out[index] = next;
-      }
-    });
-
-    return out;
-  }
-  if (!isPlainObject(data)) return data;
-
-  let out: Record<string, unknown> = data;
-  const assign = (key: string, value: unknown) => {
-    if (out === data) out = { ...data, };
-    out[key] = value;
-  };
-  const nested = (key: string, nestedFields: Field[]) => {
-    const current = out[key];
-    const next = normalizeDataMoneyFields(nestedFields, current, blocks);
-
-    if (next !== current) assign(key, next);
-  };
-
-  for (const field of fields) {
-    if (field.type === "number" && (field.custom as { nexload?: { money?: unknown } } | undefined)?.nexload?.money && "name" in field) {
-      const val = out[field.name];
-
-      if (typeof val === "string") {
-        const next = normalizeMoneyValue(val);
-
-        if (next !== val) assign(field.name, next);
-      }
-    } else if (field.type === "group" && "fields" in field && "name" in field) {
-      nested(field.name, field.fields);
-    } else if ((field.type === "row" || field.type === "collapsible") && "fields" in field) {
-      out = normalizeDataMoneyFields(field.fields, out, blocks) as Record<string, unknown>;
-    } else if (field.type === "tabs" && "tabs" in field) {
-      for (const tab of field.tabs) {
-        if ("name" in tab && tab.name) {
-          nested(tab.name, tab.fields);
-        } else {
-          out = normalizeDataMoneyFields(tab.fields, out, blocks) as Record<string, unknown>;
-        }
-      }
-    } else if (field.type === "array" && "fields" in field && "name" in field) {
-      nested(field.name, field.fields);
-    } else if (field.type === "blocks" && "name" in field) {
-      const rows = out[field.name];
-
-      if (Array.isArray(rows)) {
-        const candidates: Array<{ slug: string, fields: Field[] }> = [];
-
-        for (const block of field.blocks ?? []) candidates.push(block);
-        for (const ref of field.blockReferences ?? []) {
-          const resolved = typeof ref === "string" ? blocks.get(ref) : ref;
-
-          if (resolved) candidates.push({ slug: typeof ref === "string" ? ref : ref.slug, fields: resolved.fields, });
-        }
-        let nextRows: unknown[] = rows;
-
-        rows.forEach((block, index) => {
-          if (!isPlainObject(block)) return;
-          const def = candidates.find((b) => b.slug === block.blockType);
-
-          if (!def) return;
-          const next = normalizeDataMoneyFields(def.fields, block, blocks);
-
-          if (next !== block) {
-            if (nextRows === rows) nextRows = [...rows];
-            nextRows[index] = next;
-          }
-        });
-        if (nextRows !== rows) assign(field.name, nextRows);
-      }
-    }
-  }
-
-  return out;
-}
+export type PayloadFieldsPluginOptions = {
+  slugGenerators?: Record<string, SlugGenerator>
+  generateSlugAccess?: SlugGenerationAccess
+  /**
+   * Gives every date of the config the Jalali input, cell and list filter: collections with their timestamps, globals and
+   * shared blocks, also those of other plugins. Adds no field, column or index.
+   */
+  jalaliDates?: boolean | JalaliDatesOptions
+};
 
 function failure (
   code: string, message: string, status: number
@@ -127,10 +27,26 @@ function failure (
   );
 }
 
+function attachJalaliDates (config: Config, options: JalaliDatesOptions): Config {
+  const walk = createDateWalker(options);
+
+  return {
+    ...config,
+    ...(config.blocks ? { blocks: config.blocks.map(walk.block), } : {}),
+    collections: (config.collections ?? []).map((collection) => ({
+      ...collection,
+      fields: collection.timestamps === false ? walk.fields(collection.fields) : walk.fields(declareTimestamps(collection), TIMESTAMPS),
+    })),
+    ...(config.globals ? { globals: config.globals.map((global) => ({ ...global, fields: walk.fields(global.fields, TIMESTAMPS), })), } : {}),
+  };
+}
+
 export const PAYLOAD_FIELDS_PLUGIN_ORDER = 900;
 
 export function payloadFieldsPlugin (options: PayloadFieldsPluginOptions = {}): Plugin {
-  const plugin: Plugin = (config) => {
+  const { jalaliDates, } = options;
+  const plugin: Plugin = (incoming) => {
+    const config = jalaliDates ? attachJalaliDates(incoming, jalaliDates === true ? {} : jalaliDates) : incoming;
     const blockMap: BlockMap = new Map((config.blocks ?? []).map((block) => [block.slug, block]));
 
     return {
@@ -143,7 +59,7 @@ export function payloadFieldsPlugin (options: PayloadFieldsPluginOptions = {}): 
           ...(collection.hooks?.beforeOperation ?? []),
           ({ args, collection: colConfig }) => {
             if (args && "data" in args && args.data && colConfig?.fields) {
-              const data = normalizeDataMoneyFields(colConfig.fields, args.data, blockMap);
+              const data = normalizeMoneyFields(colConfig.fields, args.data, blockMap);
 
               return data === args.data ? args : { ...args, data, };
             }
@@ -161,7 +77,7 @@ export function payloadFieldsPlugin (options: PayloadFieldsPluginOptions = {}): 
           ...(global.hooks?.beforeOperation ?? []),
           ({ args, global: globConfig }) => {
             if (args && "data" in args && args.data && globConfig?.fields) {
-              const data = normalizeDataMoneyFields(globConfig.fields, args.data, blockMap);
+              const data = normalizeMoneyFields(globConfig.fields, args.data, blockMap);
 
               return data === args.data ? args : { ...args, data, };
             }
@@ -222,7 +138,12 @@ export function payloadFieldsPlugin (options: PayloadFieldsPluginOptions = {}): 
               { sourceValue: input.sourceValue, currentSlug: input.currentSlug, }, { req, }
             );
 
-            return Response.json({ slug: formatSlug(result), });
+            const slug = formatSlug(result);
+
+            // An empty slug is as useless as none, and the text itself does not belong in a log.
+            if (!slug) throw new Error("The slug generator returned a text without a letter or digit.");
+
+            return Response.json({ slug, });
           } catch (err) {
             // This endpoint handles the failure by responding 500, so it logs it once here.
             req.payload.logger.error(

@@ -1,27 +1,16 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
+import { getLogContext, withLogContext } from "@nexload-sdk/logger";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
-import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
 import { createRevalidator } from "../dist/index.js";
+import { createRevalidatorWith } from "../dist/revalidator.js";
 import { createTestRevalidator } from "../dist/testing.js";
-
-function makeReq(overrides = {}) {
-  return {
-    transactionID: undefined,
-    context: {},
-    payload: {
-      config: { localization: false },
-      db: {
-        findOne: async () => null,
-        findGlobal: async () => null,
-      },
-    },
-    ...overrides,
-  };
-}
+import { advance } from "./clock.mjs";
+import { makeCommitAwarePayload, makeReq } from "./fake-request.mjs";
 
 test("no transaction flushes on microtask", async () => {
   const { logger } = createTestLogger();
@@ -176,7 +165,24 @@ test("two reqs produce two separate batches", async () => {
   ]);
 });
 
-test("wait cap drops batch after ~5000ms when transaction stays open", async () => {
+/** Runs `flush()` on the mock clock, checks that it still waits after 4,999 ms, and gives the time it took. */
+async function timeFlush(t, revalidator) {
+  const start = Date.now();
+  let elapsed;
+
+  void revalidator.flush().then(() => {
+    elapsed = Date.now() - start;
+  });
+  await advance(t, 4999);
+  assert.equal(elapsed, undefined);
+  await advance(t, 1);
+  assert.equal(elapsed, 5000);
+
+  return elapsed;
+}
+
+test("wait cap drops batch after ~5000ms when transaction stays open", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { logger, entries } = createTestLogger();
   const { revalidator, calls } = createTestRevalidator({ logger });
   const { afterChange } = revalidator.hooks("products", {
@@ -192,15 +198,20 @@ test("wait cap drops batch after ~5000ms when transaction stays open", async () 
     collection: { slug: "products" },
   });
 
-  const start = Date.now();
-  await revalidator.flush();
-  const elapsed = Date.now() - start;
+  const elapsed = await timeFlush(t, revalidator);
 
   assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
   assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
   assert.equal(calls.length, 0);
   assert.ok(entries.some((e) => e.event === "revalidate.flush.timeout"));
   assert.ok(!entries.some((e) => e.event === "revalidate.batch.dropped"));
+
+  await advance(t, 10);
+  assert.equal(
+    entries.filter((e) => e.event === "revalidate.batch.dropped").length,
+    1,
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("promise transactionID then resolved id merges into one entry", async () => {
@@ -258,6 +269,39 @@ test("skipRevalidate and slug mismatch are no-ops without invoking rules", async
   await revalidator.flush();
   assert.equal(ruleCalls, 0);
   assert.equal(calls.length, 0);
+});
+
+test("skipRevalidate and slug mismatch also hold for deletes and globals", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterDelete } = revalidator.hooks("products", { tags: ["products"] });
+  const { afterChange } = revalidator.globalHooks("settings", {
+    tags: ["settings"],
+  });
+  const doc = { id: 1 };
+  const skipped = () => makeReq({ context: { skipRevalidate: true } });
+
+  for (const [req, slug] of [
+    [skipped(), undefined],
+    [makeReq(), "other"],
+  ]) {
+    const deleted = await afterDelete[0]({
+      doc,
+      req,
+      collection: { slug: slug ?? "products" },
+    });
+    const changed = await afterChange[0]({
+      doc,
+      previousDoc: {},
+      req,
+      global: { slug: slug ?? "settings" },
+    });
+
+    assert.equal(deleted, doc);
+    assert.equal(changed, doc);
+  }
+
+  await revalidator.flush();
+  assert.deepEqual(calls, []);
 });
 
 test("rules throwing returns doc without throwing and logs error", async () => {
@@ -327,7 +371,11 @@ test("rename sends both new and old tags", async () => {
 
   await revalidator.flush();
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0], { tags: ["p:b", "p:a"], paths: [] });
+  assert.deepEqual(calls[0], {
+    tags: ["p:b", "p:a"],
+    paths: [],
+    expire: ["p:a"],
+  });
 });
 
 test("locales passed to rules reflect localization config and req.locale", async () => {
@@ -482,41 +530,24 @@ test("F1: replacing req.transactionID starts a new batch without merging", async
   assert.deepEqual(calls[1], { tags: ["p:b"], paths: [] });
 });
 
-test("F2: flush() bounds unawaited send() by the 5000ms wait cap", async () => {
-  const server = http.createServer(() => {
-    // Intentionally never respond.
-  });
-
-  await new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const { port } = server.address();
+test("F2: flush() bounds unawaited send() by the 5000ms wait cap", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { logger, entries } = createTestLogger();
-  const revalidator = createRevalidator({
-    url: `http://127.0.0.1:${port}`,
-    timeoutMs: 20000,
-    retries: 0,
-    logger,
-  });
+  const revalidator = createRevalidatorWith(
+    { url: "http://test.invalid", logger },
+    () => new Promise(() => {}),
+  );
 
-  try {
-    void revalidator.send({ tags: ["products"] }).catch(() => {});
+  void revalidator.send({ tags: ["products"] }).catch(() => {});
 
-    const start = Date.now();
-    await revalidator.flush();
-    const elapsed = Date.now() - start;
+  const elapsed = await timeFlush(t, revalidator);
 
-    assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
-    assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
-    assert.ok(
-      entries.some((entry) => entry.level === "warn"),
-      "Expected a warn log entry on flush timeout",
-    );
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((resolve) => server.close(resolve));
-  }
+  assert.ok(elapsed >= 4900, `Expected elapsed >= 4900ms, got ${elapsed}ms`);
+  assert.ok(elapsed < 7000, `Expected elapsed < 7000ms, got ${elapsed}ms`);
+  assert.deepEqual(
+    entries.filter(({ level }) => level === "warn").map(({ event }) => event),
+    ["revalidate.flush.timeout"],
+  );
 });
 
 test("K1: hook batch logs failed chunk and flushes remaining chunks", async () => {
@@ -697,22 +728,6 @@ test("M1: merging collection hook and global hook drops collection, global, and 
   assert.equal("id" in flushed, false);
 });
 
-async function makeCommitAwarePayload() {
-  const payload = {
-    config: { localization: false },
-    db: {
-      findOne: async () => null,
-      findGlobal: async () => null,
-      commitTransaction: async () => {},
-      rollbackTransaction: async () => {},
-    },
-  };
-
-  await afterCommitPlugin()({}).onInit(payload);
-
-  return payload;
-}
-
 async function setupCommitAware() {
   const payload = await makeCommitAwarePayload();
   const { logger, entries } = createTestLogger();
@@ -802,4 +817,269 @@ test("with afterCommitPlugin a rejected transaction id promise still sends once"
   await new Promise((resolve) => setTimeout(resolve, 50));
   await revalidator.flush();
   assert.deepEqual(calls, [{ tags: ["p:a"], paths: [] }]);
+});
+
+test("a hook warns about a document without _status only when the collection has drafts", async () => {
+  for (const [drafts, expected] of [
+    [{ autosave: false }, [["_status"], ["_status"]]],
+    [false, []],
+  ]) {
+    const { logger, entries } = createTestLogger();
+    const { revalidator } = createTestRevalidator({ logger });
+    const { afterChange, afterDelete } = revalidator.hooks("products", {
+      tags: ({ doc }) => ["p:" + doc.slug],
+    });
+    const write = {
+      doc: { id: 1, slug: "a" },
+      previousDoc: { id: 1, slug: "a" },
+      operation: "update",
+      req: makeReq(),
+      collection: { slug: "products", versions: { drafts, maxPerDoc: 0 } },
+    };
+
+    await afterChange[0](write);
+    await afterDelete[0](write);
+    await revalidator.flush();
+    assert.deepEqual(
+      entries
+        .filter((e) => e.event === "revalidate.document.stripped")
+        .map(({ missing }) => missing),
+      expected,
+    );
+  }
+});
+
+test("a hook warns about a document without the key slug, and not about one whose locale has no slug", async () => {
+  for (const [doc, expected] of [
+    [{ id: 1 }, [["slug"]]],
+    [{ id: 1, slug: undefined }, []],
+  ]) {
+    const { logger, entries } = createTestLogger();
+    const { revalidator } = createTestRevalidator({ logger });
+
+    await revalidator.hooks("products", { tags: ["products"] }).afterChange[0]({
+      doc,
+      previousDoc: { id: 1, slug: "a" },
+      operation: "update",
+      req: makeReq(),
+      collection: { slug: "products" },
+    });
+    await revalidator.flush();
+    assert.deepEqual(
+      entries
+        .filter((e) => e.event === "revalidate.document.stripped")
+        .map(({ missing }) => missing),
+      expected,
+    );
+  }
+});
+
+test("only the previous document of a restored version is flattened to the locale of the request", async () => {
+  const restore = async (overrides, context = { isRestoringVersion: true }) => {
+    const { revalidator, calls } = createTestRevalidator();
+    const req = makeReq({ context, ...overrides });
+    req.payload.config = {
+      localization: { localeCodes: ["fa", "en"], defaultLocale: "fa" },
+    };
+    const tag = ({ slug }) =>
+      typeof slug === "string" ? `p:${slug}` : `p:${Object.keys(slug).join("-")}`;
+    const { afterChange } = revalidator.hooks("products", {
+      tags: ({ doc }) => [tag(doc)],
+    });
+
+    await afterChange[0]({
+      doc: { id: 1, slug: "new" },
+      previousDoc: { id: 1, slug: { fa: "a", en: "b" } },
+      operation: "update",
+      req,
+      collection: {
+        slug: "products",
+        flattenedFields: [{ name: "slug", type: "text", localized: true }],
+      },
+    });
+    await revalidator.flush();
+
+    return calls[0].tags;
+  };
+
+  assert.deepEqual(await restore({ locale: "en" }), ["p:new", "p:b"]);
+  assert.deepEqual(await restore({}), ["p:new", "p:a"]);
+  assert.deepEqual(await restore({ locale: "all" }), ["p:new", "p:fa-en"]);
+  assert.deepEqual(await restore({ locale: "en" }, {}), ["p:new", "p:fa-en"]);
+});
+
+test("the document of a restored global is read from the version row, unless the global has a field `version`", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.globalHooks("app", {
+    tags: ({ doc }) => [doc.version ? "own-field" : `row:${doc.major}`],
+  });
+  const doc = { version: { major: 2 } };
+
+  for (const flattenedFields of [[{ name: "version" }], [{ name: "major" }]]) {
+    const result = await afterChange[0]({
+      doc,
+      previousDoc: {},
+      req: makeReq({ context: { isRestoringVersion: true } }),
+      global: { slug: "app", flattenedFields },
+    });
+
+    assert.equal(result, doc);
+    await revalidator.flush();
+  }
+
+  assert.deepEqual(
+    calls.map(({ tags }) => tags),
+    [["own-field"], ["row:2"]],
+  );
+});
+
+test("a hanging web app holds up neither the commit nor the next save", async () => {
+  let requests = 0;
+  // Accepts connections and never answers.
+  const server = http.createServer(() => {
+    requests += 1;
+  });
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const payload = await makeCommitAwarePayload();
+  const { logger, entries } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: `http://127.0.0.1:${server.address().port}`,
+    timeoutMs: 60_000,
+    retries: 0,
+    retryForMs: 0,
+    logger,
+  });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  try {
+    for (let i = 0; i < 10; i += 1) {
+      await afterChange[0]({
+        doc: { id: i, slug: `s${i}` },
+        previousDoc: {},
+        operation: "create",
+        req: makeReq({ transactionID: `tx-${i}`, payload }),
+        collection: { slug: "products" },
+      });
+      // Would not resolve if the commit waited for the web app.
+      await payload.db.commitTransaction(`tx-${i}`);
+    }
+    if (requests === 0) {
+      await once(server, "request");
+    }
+
+    assert.equal(await revalidator.flush({ timeoutMs: 50 }), false);
+    assert.equal(requests, 1);
+    assert.deepEqual(
+      entries.map(({ event }) => event),
+      ["revalidate.flush.timeout"],
+    );
+  } finally {
+    const closed = new Promise((resolve) => server.close(resolve));
+
+    // Ends the open request, so the lane gives up and stops.
+    server.closeAllConnections();
+    await revalidator.flush();
+    await closed;
+  }
+});
+
+test("flush gives true when all is delivered and false when a batch was given up meanwhile", async () => {
+  let outcome = { status: "sent" };
+  const { logger } = createTestLogger();
+  const revalidator = createRevalidatorWith(
+    { url: "http://test.invalid", logger },
+    async () => outcome,
+  );
+
+  assert.equal(await revalidator.flush(), true);
+
+  revalidator.enqueue(makeReq(), { tags: ["a"] });
+  assert.equal(await revalidator.flush(), true);
+
+  outcome = { status: "failed", error: new Error("refused") };
+  revalidator.enqueue(makeReq(), { tags: ["a"] });
+  assert.equal(await revalidator.flush(), false);
+  // It tells what happened during the call, and not before it.
+  assert.equal(await revalidator.flush(), true);
+
+  void revalidator.send({ tags: ["a"] }).catch(() => {});
+  assert.equal(await revalidator.flush(), false);
+
+  assert.equal(
+    await createRevalidator({ url: undefined, enabled: false }).flush(),
+    true,
+  );
+});
+
+test("flush gives false when a batch is dropped at the wait cap meanwhile", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const results = [];
+
+  revalidator.enqueue(makeReq({ transactionID: "tx-stuck" }), { tags: ["a"] });
+  void revalidator
+    .flush({ timeoutMs: 20_000 })
+    .then((result) => results.push(result));
+  await advance(t, 5100);
+
+  assert.deepEqual(results, [false]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    entries.map(({ event, reason }) => [event, reason]),
+    [["revalidate.batch.dropped", "transaction_open"]],
+  );
+});
+
+test("a batch keeps the trace ID of the save, also after a wait for the transaction", async () => {
+  const { logger, entries } = createTestLogger();
+  const contexts = [];
+  const revalidator = createRevalidatorWith(
+    { url: "http://test.invalid", logger },
+    async () => {
+      contexts.push(getLogContext());
+
+      return { status: "sent" };
+    },
+  );
+  const payload = await makeCommitAwarePayload();
+  const polled = makeReq({ transactionID: "tx-1" });
+  const committed = makeReq({ transactionID: "tx-2", payload });
+
+  withLogContext({ traceId: "trace-polled", userId: "u1" }, () =>
+    revalidator.enqueue(polled, { tags: ["a"] }),
+  );
+  delete polled.transactionID;
+  await revalidator.flush();
+
+  for (const traceId of ["trace-first", "trace-second"]) {
+    withLogContext({ traceId }, () =>
+      revalidator.enqueue(committed, { tags: [traceId] }),
+    );
+  }
+  await withLogContext({ traceId: "trace-of-the-commit" }, () =>
+    payload.db.commitTransaction("tx-2"),
+  );
+  await revalidator.flush();
+
+  assert.deepEqual(contexts, [
+    { traceId: "trace-polled" },
+    { traceId: "trace-first" },
+  ]);
+  assert.deepEqual(
+    entries.map(({ event, traceId, traceIds }) => [event, traceId, traceIds]),
+    [
+      ["revalidate.batch.flushed", "trace-polled", undefined],
+      [
+        "revalidate.batch.flushed",
+        "trace-first",
+        ["trace-first", "trace-second"],
+      ],
+    ],
+  );
 });

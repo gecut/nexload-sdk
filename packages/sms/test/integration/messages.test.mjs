@@ -145,6 +145,61 @@ test("failed is final and clears sensitive tokens", async () => {
   assert.equal(row.tokens, null);
 });
 
+test("released: queued at once, no try spent", async () => {
+  const id = await notice();
+  const first = await h.claim();
+
+  await report(first.messages.find((m) => m.messageId === id), first.provider, { outcome: "retry", code: "PROVIDER_ERROR" });
+  await h.setColumns("sms-messages", id, { heldTries: 2 });
+  await due(id);
+
+  const { provider, messages } = await h.claim();
+
+  assert.deepEqual(await report(messages.find((m) => m.messageId === id), provider, { outcome: "released" }), { status: "queued" });
+
+  const row = await h.message(id);
+
+  assert.deepEqual([row.status, row.tries, row.heldTries, row.lastError, row.claims, row.claimedAt], ["queued", 1, 2, "PROVIDER_ERROR", 0, null]);
+  assert.ok(Date.parse(row.nextAttemptAt) <= Date.now());
+  assert.ok(await claimed(id), "the next claim returns it");
+});
+
+test("released: a sensitive message is handed out again with its tokens", async () => {
+  const id = await otp();
+  const { provider, messages } = await h.claim();
+
+  await report(messages.find((m) => m.messageId === id), provider, { outcome: "released" });
+  assert.deepEqual((await claimed(id)).tokens, { token: "4821" });
+});
+
+test("released: an expired message ends and loses its tokens", async () => {
+  const id = await otp();
+  const { provider, messages } = await h.claim();
+
+  await h.setColumns("sms-messages", id, { expiresAt: new Date(Date.now() - 1000).toISOString() });
+  assert.deepEqual(await report(messages.find((m) => m.messageId === id), provider, { outcome: "released" }), { status: "failed" });
+
+  const row = await h.message(id);
+
+  assert.deepEqual([row.lastError, row.tries, row.tokens], ["EXPIRED", 0, null]);
+});
+
+test("released under an old lease changes nothing", async () => {
+  const id = await notice();
+  const first = await claimed(id);
+
+  await h.setColumns("sms-messages", id, { claimedAt: new Date(Date.now() - 120_000).toISOString() });
+
+  const { provider, messages } = await h.claim();
+  const second = messages.find((m) => m.messageId === id);
+
+  assert.deepEqual(await report(first, provider, { outcome: "released" }), { status: "claimed" });
+
+  const row = await h.message(id);
+
+  assert.deepEqual([row.status, row.claims, row.claimedAt], ["claimed", 2, second.claimedAt]);
+});
+
 test("a report from a lease that ran out is ignored", async () => {
   const id = await notice();
   const first = await claimed(id);

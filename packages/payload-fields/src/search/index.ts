@@ -6,17 +6,22 @@ export type SearchKeyFieldOptions = {
   name: string;
   sources: string[];
   localized?: boolean;
+  /**
+   * Whether the column gets an index. Default: `true`. A Postgres B-tree row holds 2,704 bytes,
+   * so the save of a key over some 1,300 Persian characters can fail. Set `false` for long sources.
+   */
+  index?: boolean;
 };
 
 /**
- * Hidden, read-only, indexed text field that maintains a normalized Persian search key
+ * Hidden, read-only text field, indexed by default, that maintains a normalized Persian search key
  * from the given source fields on every create/update.
  */
 export function searchKeyField(o: SearchKeyFieldOptions): TextField {
   return {
     name: o.name,
     type: "text",
-    index: true,
+    index: o.index ?? true,
     localized: o.localized,
     admin: {
       hidden: true,

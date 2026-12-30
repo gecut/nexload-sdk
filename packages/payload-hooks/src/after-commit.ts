@@ -1,43 +1,34 @@
-import type { Payload, PayloadRequest, Plugin } from "payload";
-
-import type { Logger } from "@nexload-sdk/logger";
+import type { Config, Payload, PayloadRequest, Plugin } from "payload";
 
 import logger from "@nexload-sdk/logger";
 
-export type AfterCommitCallback = () => void | Promise<void>;
-export type AfterCommitPluginOptions = { logger?: Pick<Logger, "error"> };
+import type {
+  AfterCommitCallback,
+  AfterCommitInstance,
+  AfterCommitKey,
+  AfterCommitLogger,
+  RunAfterCommitOptions,
+} from "./registry.js";
 
-type AfterCommitLogger = Pick<Logger, "error">;
-type TransactionId = string | number;
+import { installAfterCommit } from "./instance.js";
+import { getInstance } from "./registry.js";
 
-type FlushingState = {
-  callbacks: Map<string, AfterCommitCallback>;
-  started: Set<string>;
-};
-
-type RegistryEntry = {
-  pending: Map<TransactionId, Map<string, AfterCommitCallback>>;
-  flushing: Map<TransactionId, FlushingState>;
-  logger: AfterCommitLogger;
+export type {
+  AfterCommitCallback,
+  AfterCommitKey,
+  RunAfterCommitOptions,
+} from "./registry.js";
+export type AfterCommitPluginOptions = { logger?: AfterCommitLogger };
+export type FlushAfterCommitOptions = {
+  /** How long to wait, in milliseconds. Default: `10_000`. */
+  timeoutMs?: number;
 };
 
 const MISSING_PLUGIN_ERROR =
   "[payload-hooks] runAfterCommit requires afterCommitPlugin()";
 
-const REGISTRY_SYMBOL = Symbol.for("@nexload-sdk/payload-hooks/after-commit");
-
-type GlobalWithRegistries = typeof globalThis & {
-  [REGISTRY_SYMBOL]?: WeakMap<Payload, RegistryEntry>;
-};
-
-function getRegistries(): WeakMap<Payload, RegistryEntry> {
-  const g = globalThis as GlobalWithRegistries;
-  g[REGISTRY_SYMBOL] ??= new WeakMap<Payload, RegistryEntry>();
-
-  return g[REGISTRY_SYMBOL];
-}
-
-const registries = getRegistries();
+/** The longest time that `setTimeout` holds. It turns a longer one into 1 ms. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 let defaultLogger: AfterCommitLogger | undefined;
 
@@ -47,181 +38,95 @@ function getDefaultLogger(): AfterCommitLogger {
   return defaultLogger;
 }
 
-async function runSafe(
-  log: AfterCommitLogger,
-  key: string,
-  fn: AfterCommitCallback,
-): Promise<void> {
-  try {
-    await fn();
-  } catch (err) {
-    try {
-      log.error(
-        { event: "payload-hooks.after_commit.callback_failed", key, err },
-        "After-commit callback failed",
-      );
-    } catch {
-      // Never let a failing logger reject the commit.
-    }
-  }
-}
-
-function scheduleImmediate(
-  log: AfterCommitLogger,
-  key: string,
-  fn: AfterCommitCallback,
-): void {
-  queueMicrotask(() => {
-    void runSafe(log, key, fn);
-  });
-}
-
-function isThenable(
-  value: unknown,
-): value is PromiseLike<TransactionId | null | undefined> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as PromiseLike<unknown>).then === "function"
-  );
-}
-
-function install(payload: Payload, log: AfterCommitLogger): void {
-  if (registries.has(payload)) {
-    return;
-  }
-
-  const entry: RegistryEntry = {
-    pending: new Map(),
-    flushing: new Map(),
-    logger: log,
-  };
-  registries.set(payload, entry);
-
-  const db = payload.db;
-  const originalCommit = db.commitTransaction.bind(db);
-  const originalRollback = db.rollbackTransaction.bind(db);
-
-  db.commitTransaction = async (id) => {
-    const txId = await id;
-
-    // Keep the pending queue reachable while the adapter commits, so
-    // registrations made during an in-flight COMMIT join it.
-    try {
-      await originalCommit(txId);
-    } catch (error) {
-      entry.pending.delete(txId);
-      throw error;
-    }
-
-    const callbacks = entry.pending.get(txId);
-    entry.pending.delete(txId);
-
-    if (callbacks) {
-      const flushState: FlushingState = {
-        callbacks,
-        started: new Set(),
-      };
-      entry.flushing.set(txId, flushState);
-      try {
-        for (const [key, fn] of callbacks) {
-          flushState.started.add(key);
-          await runSafe(entry.logger, key, fn);
-        }
-      } finally {
-        entry.flushing.delete(txId);
-      }
-    }
-  };
-
-  db.rollbackTransaction = async (id) => {
-    const txId = await id;
-    entry.pending.delete(txId);
-
-    return originalRollback(txId);
-  };
-
-  if (typeof db.destroy === "function") {
-    const originalDestroy = db.destroy.bind(db);
-    db.destroy = async () => {
-      entry.pending.clear();
-      for (const flushState of entry.flushing.values()) {
-        flushState.callbacks.clear();
-      }
-      entry.flushing.clear();
-
-      return originalDestroy();
-    };
-  }
-}
-
 export function afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin {
-  return (config) => ({
-    ...config,
-    onInit: async (payload) => {
-      install(payload, options?.logger ?? getDefaultLogger());
-      await config.onInit?.(payload);
-    },
-  });
+  return (config) => {
+    // A plugin listed later may still add the adapter.
+    const db = config.db as Config["db"] | undefined;
+    const getLogger = () => options?.logger ?? getDefaultLogger();
+
+    return {
+      ...config,
+      ...(db && {
+        db: {
+          ...db,
+          init: (args) => {
+            // The incoming init runs first, so the plugin listed first installs first.
+            const adapter = db.init(args);
+            installAfterCommit(args.payload, adapter, getLogger());
+
+            return adapter;
+          },
+        },
+      }),
+      onInit: async (payload) => {
+        // Installs only when a plugin listed later replaced `config.db` or the adapter.
+        installAfterCommit(payload, payload.db, getLogger());
+        await config.onInit?.(payload);
+      },
+    };
+  };
 }
 
 /**
- * Returns true once `afterCommitPlugin()` has run `onInit` for this Payload instance.
+ * Returns true from the moment Payload creates its database adapter with `afterCommitPlugin()` in the config, which is
+ * before it connects and before any `onInit`.
  */
 export function isAfterCommitInstalled(payload: Payload): boolean {
-  return registries.has(payload);
+  return getInstance(payload) !== undefined;
 }
 
-export function runAfterCommit(
-  req: PayloadRequest,
-  key: string,
-  fn: AfterCommitCallback,
-): void {
-  const entry = registries.get(req.payload);
+function requireInstance(payload: Payload): AfterCommitInstance {
+  const instance = getInstance(payload);
 
-  if (!entry) {
+  if (!instance) {
     throw new Error(MISSING_PLUGIN_ERROR);
   }
 
-  const store = (resolvedId: TransactionId | null | undefined): void => {
-    if (!resolvedId) {
-      scheduleImmediate(entry.logger, key, fn);
+  return instance;
+}
 
-      return;
-    }
+/**
+ * Runs `fn` after the transaction of `req` commits, and not at all when it does not. Without a transaction `fn` runs in
+ * the next microtask. A later registration with the same key in the same transaction replaces the earlier one.
+ */
+export function runAfterCommit(
+  req: PayloadRequest,
+  key: AfterCommitKey,
+  fn: AfterCommitCallback,
+  options?: RunAfterCommitOptions,
+): void {
+  requireInstance(req.payload).register(req, key, fn, options);
+}
 
-    const activeFlush = entry.flushing.get(resolvedId);
-
-    if (activeFlush) {
-      if (!activeFlush.started.has(key)) {
-        activeFlush.callbacks.set(key, fn);
-      }
-
-      return;
-    }
-
-    let txCallbacks = entry.pending.get(resolvedId);
-
-    if (!txCallbacks) {
-      txCallbacks = new Map();
-      entry.pending.set(resolvedId, txCallbacks);
-    }
-    txCallbacks.set(key, fn);
-  };
-
-  const txId = req.transactionID;
-
-  if (!txId) {
-    scheduleImmediate(entry.logger, key, fn);
-
-    return;
+/**
+ * Waits for the callbacks that have started and for those that they start. Gives true when all of them settled and false
+ * when some still run at the deadline. It does not wait for a transaction that has not committed, except that a callback
+ * whose request is still beginning its transaction counts until the transaction has its ID.
+ *
+ * Call it before `payload.destroy()`. A callback that calls it waits for itself until the deadline.
+ */
+export async function flushAfterCommit(
+  payload: Payload,
+  { timeoutMs = 10_000 }: FlushAfterCommitOptions = {},
+): Promise<boolean> {
+  if (!(timeoutMs > 0 && timeoutMs <= MAX_TIMER_MS)) {
+    throw new RangeError(
+      `[payload-hooks] timeoutMs must be a number of milliseconds between 0 and ${MAX_TIMER_MS}, 0 excluded; got ${String(timeoutMs)}`,
+    );
   }
 
-  if (isThenable(txId)) {
-    txId.then(store, () => {});
+  return getInstance(payload)?.flush(timeoutMs) ?? true;
+}
 
-    return;
-  }
-
-  store(txId);
+/**
+ * One value per key for as long as the transaction of `req` is open, for example a list that all documents of the
+ * transaction add to. `create` makes it on the first call. Undefined when there is no open transaction for what the
+ * caller wrote, which includes the time while its COMMIT is sent and its callbacks run.
+ */
+export function transactionValue<T extends object>(
+  req: PayloadRequest,
+  key: AfterCommitKey,
+  create: () => T,
+): T | undefined {
+  return requireInstance(req.payload).value(req, key, create);
 }

@@ -6,6 +6,8 @@
   { "query": "Use isAfterCommitInstalled to make my library work with and without afterCommitPlugin", "should_trigger": true },
   { "query": "Configure standalone auditPlugin to audit only orders and users and exclude media", "should_trigger": true },
   { "query": "Are auditPlugin entries written before or after the database transaction commits?", "should_trigger": true },
+  { "query": "Saving a product waits for our cache purge request in runAfterCommit, make it run in the background", "should_trigger": true },
+  { "query": "Create an order and close its cart in one transaction with withTransaction", "should_trigger": true },
   { "query": "Disable the Persian admin defaults in nexloadPreset but keep audit logging", "should_trigger": false },
   { "query": "Design cache tags and paths for createRevalidator collection hooks", "should_trigger": false },
   { "query": "Choose the log level and event name for a failed payment provider call", "should_trigger": false },

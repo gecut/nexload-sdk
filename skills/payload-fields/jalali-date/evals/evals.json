@@ -8,8 +8,8 @@
       "expected_output": "A native date-backed factory integration with explicit timezone/null semantics and focused formatter/timestamp/Admin tests.",
       "expectations": [
         "Persists ISO/null rather than a Jalali string.",
-        "Treats Asia/Tehran as display configuration only.",
-        "Tests day-only local noon and virtual timestamp behavior.",
+        "Sets the timezone through timeZone, whose default is Asia/Tehran, and not only through display.",
+        "Tests noon in the timezone of the field and virtual timestamp behavior.",
         "Treats schema migration requirements as consuming-app dependent."
       ]
     },
@@ -17,7 +17,7 @@
       "id": 2,
       "category": "edge_case",
       "prompt": "Fix monthOnly so selecting Jalali 1403-02-15 stores the first Jalali day at noon, including Nowruz boundary tests.",
-      "expected_output": "A Persian DateLib startOfMonth implementation with exact local-noon regression tests.",
+      "expected_output": "A Jalali start of the month with regression tests for noon in the timezone of the field.",
       "expectations": [
         "Uses Jalali-aware startOfMonth instead of native setDate(1).",
         "Asserts 1403-02-01 and exact 12:00:00.000.",
@@ -38,11 +38,11 @@
     {
       "id": 4,
       "category": "review_diagnosis",
-      "prompt": "Diagnose why dayAndTime loses edited time when a new day is selected and why timeOnly shows 00:00 but saves current minutes.",
-      "expected_output": "A source-grounded diagnosis of current DayPicker replacement and current-Date empty baseline behavior.",
+      "prompt": "Diagnose why dayAndTime loses the time when a new day is selected, and why an empty timeOnly field saves the current day.",
+      "expected_output": "A diagnosis from the source: the calendar keeps the time of the last readable value, and an empty timeOnly field takes the current day by design.",
       "expectations": [
-        "Traces chooseDay replacing the prior selected Date.",
-        "Traces empty timeOnly edits starting from new Date().",
+        "Checks the last readable value that supplies the day and the time.",
+        "States that an empty timeOnly field takes the current day in the field's timezone.",
         "Proposes deterministic component tests before changing the contract."
       ]
     },
@@ -55,6 +55,28 @@
         "Recognizes package-wide architecture as payload-fields-core work.",
         "Composes with core only for the Jalali Admin subpaths.",
         "Does not expand date behavior unnecessarily."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "happy_path",
+      "prompt": "Staff see Gregorian dates and a Gregorian filter for createdAt and for the dates of our payment plugin in the Payload Admin. Make all of them Jalali without a migration.",
+      "expected_output": "payloadFieldsPlugin with jalaliDates after the plugins that add dates, plus a new Import Map.",
+      "expectations": [
+        "Uses payloadFieldsPlugin({ jalaliDates: true }) instead of a walker with component paths.",
+        "Runs payload generate:importmap and states that no column or index changes.",
+        "Tells staff to filter timestamps with a range, and names the limit to top-level fields."
+      ]
+    },
+    {
+      "id": 7,
+      "category": "edge_case",
+      "prompt": "A dayOnly field must accept dates up to and including 2 Mehr 1404, and a partner sends 2025-09-24T23:30 without an offset from a server in UTC.",
+      "expected_output": "max as a day in Gregorian or Jalali text, and the text read in the time zone of the field.",
+      "expectations": [
+        "Sets max to 2025-09-24 or 1404/07/02, not to the next day.",
+        "States that text without an offset belongs to timeZone of the field, so the stored value is 2025-09-24T08:30:00.000Z.",
+        "Tests in a second process time zone."
       ]
     }
   ]

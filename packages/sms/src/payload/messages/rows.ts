@@ -28,6 +28,11 @@ export function isExpired(message: Pick<StoredMessage, "expiresAt">, now: Date):
   return typeof message.expiresAt === "string" && Date.parse(message.expiresAt) <= now.getTime();
 }
 
+/** What every write of `sent` or `failed` sets: no next attempt, which keeps finished rows out of the claim query, and no tokens of a sensitive message. */
+export function endedFields(message: Pick<StoredMessage, "sensitive">): Record<string, unknown> {
+  return { nextAttemptAt: null, ...(message.sensitive === true ? { tokens: null } : {}) };
+}
+
 export type ActiveProvider = { providerId: string; providerType: string; sender?: string; sealedCredentials: string | null };
 
 type StoredProvider = { id: string | number; type: string; sender?: string | null; sealedCredentials?: string | null };

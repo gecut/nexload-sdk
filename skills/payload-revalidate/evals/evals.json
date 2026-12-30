@@ -19,13 +19,13 @@
       "id": 2,
       "category": "edge_case",
       "prompt": "Configure revalidation hooks for a Payload collection that uses localizeStatus: true and another collection gated by an isActive boolean flag while retaining draft/publish version recovery.",
-      "expected_output": "Custom rules.isPublic predicates for both collections (handling both _status shapes on localizeStatus: true — string on normal single-locale requests and per-locale map on locale 'all'), statement that snapshot resolution and published-version recovery are not guaranteed to be correct for localizeStatus collections in v1 (and stable or id-based tags alone emit nothing when no snapshot is public), explicit invalidation of old targets via await revalidator.send({ tags, paths }) for unpublishing or publishing a renamed draft only after the owning transaction commits (never inside a hook or shared transaction), and guidance to avoid versions: { maxPerDoc: 1 }.",
+      "expected_output": "Custom rules.isPublic predicates for both collections (handling both _status shapes on localizeStatus: true — string on normal single-locale requests and per-locale map on locale 'all'), statement that it is not guaranteed that the hook finds the last public document of a localizeStatus collection (and stable or id-based tags alone emit nothing when no snapshot is public), explicit invalidation of old targets after unpublishing or publishing a renamed draft, with enqueue(req, ...) inside the transaction or await revalidator.send(...) only after it has committed, and guidance to keep versions.maxPerDoc above the number of drafts between two publishes.",
       "expectations": [
         "Explains that defaultIsPublic only checks doc.deletedAt == null && doc._status !== 'draft', whereas on localizeStatus: true collections _status reaches hooks as a string on normal single-locale requests (localized fields are flattened) and as a per-locale map when the request locale is 'all' (causing defaultIsPublic to fail on map-shaped _status).",
         "Provides a custom rules.isPublic predicate for the localizeStatus collection that handles both _status shapes (string: compare to 'published'; per-locale map: check the locale(s) you care about) and a custom rules.isPublic predicate for the isActive flag collection (including doc.deletedAt == null).",
-        "States that snapshot resolution and published-version recovery are not guaranteed to be correct for localizeStatus collections in v1, and that stable or id-based tags alone do not fix this because when no snapshot is public the hook emits no targets.",
-        "States that after unpublishing or publishing a renamed draft, old targets must be invalidated explicitly by calling await revalidator.send({ tags, paths }) only after the owning transaction commits (when a top-level Local API call without an open-transaction req returns, or after await commitTransaction(req) if you opened it with initTransaction), and never inside someone else's transaction (such as a hook or a job step sharing req), since send() posts before commit and throws on failure.",
-        "Warns against configuring versions: { maxPerDoc: 1 } so prior published snapshots remain recoverable when previousDoc is a draft."
+        "States that it is not guaranteed that the hook finds the last public document of a localizeStatus collection, and that stable or id-based tags alone do not fix this because when no snapshot is public the hook emits no targets.",
+        "States that after unpublishing or publishing a renamed draft, old targets must be invalidated explicitly: with revalidator.enqueue(req, { tags, expire }) inside the transaction, or with await revalidator.send(...) only after the owning transaction has committed, and never with send() inside an open transaction, since it posts before commit and throws on failure.",
+        "Advises versions.maxPerDoc well above the number of draft saves between two publishes, because the last published version is needed to find the old tags (warning revalidate.version.pruned)."
       ]
     },
     {
@@ -70,6 +70,33 @@
         "Imports createTestRevalidator from '@nexload-sdk/payload-revalidate/testing'.",
         "Destructures { revalidator, calls, clear } and passes revalidator into collection/global hook setup.",
         "Calls await revalidator.flush() after operations before asserting WireBatch entries in calls, and uses clear() between test cases."
+      ]
+    },
+    {
+      "id": 7,
+      "category": "removed_document",
+      "prompt": "I unpublished a product in Payload, but its page stays visible on the Next.js site (cacheComponents: true). The revalidate route answers 200. The product URL uses the field 'code', the tag is item:<code>, and the page has generateStaticParams and reads params inside <Suspense>.",
+      "expected_output": "Explains that only tags that name the id or slug of the removed document expire without a rule, so item:<code> goes out as 'max', and adds rules.expire for it. Then handles the prebuilt page: partialPrefetching: true without the typed pattern, or the typed pattern with the option unset.",
+      "expectations": [
+        "Explains that 'max' keeps the old entry of a document whose loader throws, and that { expire: 0 } is needed.",
+        "States that only tags that name the id or slug of the removed document between separators expire without a rule, so a tag from the field code does not.",
+        "Adds expire: ({ doc }) => [`item:${doc.code}`] (or an equivalent rule with ctx.removed) to the rules in place of a custom revalidateTag call.",
+        "Recognises that a page from generateStaticParams that reads params inside <Suspense> keeps its build content after an expiry while partialPrefetching is unset, and offers partialPrefetching: true or the typed pattern { path: '/…/[…]', type: 'page' }.",
+        "Warns not to combine the typed pattern with partialPrefetching: true, because a page that reads params at the top then answers HTTP 500.",
+        "Notes that 200 means accepted, and checks that both the CMS and the web app run version 2, because version 1 ignores expire."
+      ]
+    },
+    {
+      "id": 8,
+      "category": "raw_sql",
+      "prompt": "Our checkout decrements stock with raw SQL inside the Payload transaction and then calls runAfterCommit(req, `stock:${id}`, () => revalidator.send({ tags })). Checkout hangs when the web app is down. Fix it.",
+      "expected_output": "Replaces the callback with revalidator.enqueue(req, { tags }) after the SQL statement and explains that the commit waited for the request.",
+      "expectations": [
+        "Identifies that the commit waits for the runAfterCommit callback, which awaits send() with its retries.",
+        "Replaces it with revalidator.enqueue(req, { tags }) with the req of the transaction, and does not await it.",
+        "States that enqueue() joins the batch of the transaction, is discarded on a rollback with afterCommitPlugin(), never throws, and drops invalid targets with a warning.",
+        "Requires afterCommitPlugin(); without it a batch belongs to the request object, a rollback is sent too, and the limit is 5 seconds.",
+        "States that delivery is retried for retryForMs (60 s by default) in the background and that a script calls await revalidator.flush() and checks its boolean result."
       ]
     }
   ]

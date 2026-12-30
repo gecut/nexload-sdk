@@ -9,7 +9,12 @@
 - hooks and validation;
 - fixtures, jobs, and integrations.
 
-Only the Admin input and explicit `parseMoneyToMinorUnits(string, currency)` accept major-unit text. Never infer or auto-convert a numeric API value. The parser's runtime boundary is a string and calls `.trim()`; passing a number directly throws rather than rescaling it. Double scaling occurs only when a consumer first coerces an already-minor number to text and then misuses the parser.
+The Admin input and `parseMoneyToMinorUnits(string, currency)` read text in major units. Never infer or auto-convert a numeric API value. The parser takes a string only. Double scaling occurs when a consumer first turns an already-minor number into text and then uses the parser.
+
+Text in an API request is a number of minor units, and only `payloadFieldsPlugin()` can read it: Payload runs `parseFloat()` on number fields before the hooks of a field. Without the plugin `"125,000"` is stored as `125`. The plugin works in collections and globals, in groups, tabs, rows, arrays and blocks. Two places stay unsafe:
+
+- a row of a `blocks` field without `blockType`: it is read only when every block that has the name uses it as an amount;
+- money in the blocks of a rich text: send numbers there.
 
 ## Scaling
 
@@ -26,24 +31,31 @@ Built-in `IRR` and `IRT` both use zero fraction digits. Their storage scale fact
 
 ## Input syntax
 
-Parser behavior:
+| Text | `parseMoneyToMinorUnits(text, "IRT")` | Through the API with the plugin |
+| --- | --- | --- |
+| `125,000`, `125 000`, `۱۲۵٬۰۰۰`, `۱۲۵،۰۰۰` | `125000` | `125000` |
+| `-5`, `−۵` (U+2212), also after an invisible mark | `-5` | `-5`, with `allowNegative` |
+| `125,000.00` | `RangeError`, too many decimals for `IRT` | `125000` |
+| `1,250.50` | `RangeError` | `1250.5`, which the validation refuses |
+| `125,5`, `1,2,3`, `12,34`, `1234,567` | `TypeError` | refused |
+| `125,000 تومان`, `125هزار`, `125_000`, `1e5`, `+125`, `(125)`, `.5`, `12.` | `TypeError` | refused |
+| empty or only spaces | `TypeError` | `null` |
 
-- trims surrounding whitespace;
-- converts Persian and Arabic digits to Latin;
-- removes `٬`, comma, and whitespace grouping;
-- converts Arabic decimal `٫` to dot;
-- accepts an optional leading minus;
-- rejects plus, currency text, parentheses, leading-dot `.5`, trailing-dot `12.`, unsupported precision, and unsafe range.
+Pass the raw text. Code that strips separators first brings back the wrong amounts: `125,5` becomes `1255`.
 
-`parseMoneyToMinorUnits` is a syntax/precision helper. It does not know field `allowNegative`, min, or max policy.
+`parseMoneyToMinorUnits` is a syntax and precision helper. It does not know `allowNegative`, min or max of a field.
 
 ## Unreadable Admin input
 
 When the Admin input cannot parse the typed text, it puts `UNREADABLE_ENTRY` (`"ناخوانا"`, exported from the package root) into the form state, never the text itself. Payload runs `parseFloat()` on a number field before validation, so `125هزار` would be stored as `125`. The word holds no digit, so the server refuses it with `money.integer` and names the field. The typed text stays visible in the input. An empty input is `null`.
 
-The field shows `money.unreadable` in one `role="alert"` as soon as the text cannot be read, not only after a refused save. The input gets `aria-invalid`, the field gets the class `error`, and `FieldError` stays silent, so there is one message. No beginning of `125000`, `۱۲۵٬۰۰۰` or `125,000` is unreadable, so nothing flashes for them. A lone minus and an amount that ends with a decimal point show the message until the next digit.
+The field shows `money.unreadable` in one `role="alert"` between the label and the input. While the text can still become an amount (digits, separators, a minus), the message waits until the focus has left the field and the press has ended, so nothing moves under the pointer. Any other character brings it at once. The input gets `aria-invalid`, the field gets the class `error`, and `FieldError` stays silent, so there is one message.
 
-Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses `NaN` and infinite numbers itself, with Payload's `ValidationError` (400, full path such as `rows.1.price`). With `locale: "all"` a localized field holds an object such as `{ fa, en }`; the hook then checks the value of each locale. It stops at the first such field. Other rules (integer, bounds, sign) still depend on validation, so a draft can hold `1.5`.
+A digit typed into `1,000` moves the separators of the field out of place, and the field still reads it. The same is true when somebody deletes or types over digits: `000` in `125,000` replaced by `5` is `1255`, and the blur shows `1,255`. A separator that the person typed or pasted counts as it stands: `125,5` is unreadable. When the text has the form of the field again, for example after an undo, its separators are the own ones again.
+
+The Admin input and the list cell put the invisible mark U+200E in front of the minus of Latin digits, as the Persian text has it, so the minus stays in front in an RTL panel. `formatMoney` does not add it to Latin text.
+
+Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses `NaN` and infinite numbers itself, with Payload's `ValidationError` (400, full path such as `rows.1.price`). With `locale: "all"` a localized field holds an object such as `{ fa, en }`; the hook then checks the value of each locale. It stops at the first such field. Other rules (integer, bounds, sign) still depend on validation, so a draft can hold `1.5`. The answer of a refused save names one unreadable field at a time.
 
 Payload 3.90 and later itself refuses every update with `locale: "all"` in a collection that has a localized number field, also for readable amounts, for an untouched field and for a document without an amount. Write one locale at a time.
 

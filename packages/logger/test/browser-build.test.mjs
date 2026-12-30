@@ -1,0 +1,369 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
+
+import * as browser from "../dist/index.browser.js";
+import { payloadPino } from "./siblings.mjs";
+
+const { build } = createRequire(new URL("../../../tools/bundler/package.json", import.meta.url))("esbuild");
+const entry = fileURLToPath(new URL("../dist/index.browser.js", import.meta.url));
+const state = Symbol.for("@nexload-sdk/logger/state");
+const METHODS = ["trace", "debug", "info", "log", "warn", "error"];
+
+/**
+ * Bundles a client like an application does, and runs it in a realm that has only the given globals.
+ * Gives the lines of the console. The neutral platform keeps esbuild from its own replacement of `NODE_ENV`.
+ */
+async function runClient(source, { define, globals } = {}) {
+  const lines = [];
+  const record = (method) => [method, (...args) => { lines.push({ method, record: args[0] }); }];
+  const { outputFiles: [bundle] } = await build({
+    stdin: { contents: `import { logger, configureLogger } from ${JSON.stringify(entry)};\n${source}`, resolveDir: "." },
+    bundle: true, write: false, format: "iife", platform: "neutral", target: "es2022", logLevel: "silent", define,
+  });
+
+  runInContext(bundle.text, createContext({ console: Object.fromEntries(METHODS.map(record)), crypto, ...globals }));
+
+  return lines;
+}
+
+const client = `
+  logger.debug("debug line");
+  logger.info("info line");
+  logger.error({ err: new Error("outer", { cause: new Error("inner") }) }, "failed");
+`;
+
+test("a client bundled for production logs from info on and shows no stack", async () => {
+  const lines = await runClient(client, { define: { "process.env.NODE_ENV": '"production"' } });
+
+  assert.deepEqual(lines.map(({ record }) => record.msg), ["info line", "failed"]);
+
+  const { err } = lines[1].record;
+  assert.equal(err.message, "outer");
+  assert.equal(err.stack, undefined);
+  assert.equal(err.cause.message, "inner");
+  assert.equal(err.cause.stack, undefined);
+});
+
+test("a client without a replacement and without a process global logs like in development", async () => {
+  const lines = await runClient(client);
+
+  assert.deepEqual(lines.map(({ record }) => record.msg), ["debug line", "info line", "failed"]);
+  assert.equal(typeof lines[2].record.err.stack, "string");
+  assert.equal(typeof lines[2].record.err.cause.stack, "string");
+  assert.equal(lines[0].record.service, "unknown");
+});
+
+test("a client reads the environment of a process global", async () => {
+  const process = { env: { LOG_LEVEL: " ERROR ", SERVICE_NAME: "shop", RELEASE: "r1" } };
+  const lines = await runClient('logger.warn("warn line"); logger.error("error line");', { globals: { process } });
+
+  assert.deepEqual(lines.map(({ record: { msg, service, release } }) => [msg, service, release]), [["error line", "shop", "r1"]]);
+
+  const production = await runClient(client, { globals: { process: { env: { NODE_ENV: "production", LOG_LEVEL: "loud" } } } });
+  assert.deepEqual(production.map(({ record }) => record.msg), ["info line", "failed"]);
+});
+
+test("a process global without an environment does not break a log call", async () => {
+  const lines = await runClient(client, { globals: { process: {} } });
+
+  assert.deepEqual(lines.map(({ record }) => record.msg), ["debug line", "info line", "failed"]);
+});
+
+/** Records the console, and gives the browser build a configuration of its own for the time of a test. */
+function capture(t, options = {}) {
+  const lines = [];
+  const previous = globalThis[state];
+
+  for (const method of METHODS) t.mock.method(console, method, (record) => { lines.push({ method, record }); });
+  delete globalThis[state];
+  t.after(() => { globalThis[state] = previous; });
+  if (options) browser.configureLogger({ service: "web", level: "trace", ...options });
+
+  return { logger: browser.logger, lines, last: () => lines.at(-1).record };
+}
+
+test("each level reaches its console method with its label", (t) => {
+  const { logger, lines } = capture(t);
+
+  for (const level of ["trace", "debug", "info", "success", "warn", "error", "fatal"]) logger[level]({ event: "a.b.c" }, "m");
+
+  assert.deepEqual(lines.map(({ method, record: { level, msg, event } }) => [method, level, msg, event]), [
+    ["trace", "trace", "m", "a.b.c"],
+    ["debug", "debug", "m", "a.b.c"],
+    ["info", "info", "m", "a.b.c"],
+    ["log", "success", "m", "a.b.c"],
+    ["warn", "warn", "m", "a.b.c"],
+    ["error", "error", "m", "a.b.c"],
+    ["error", "fatal", "m", "a.b.c"],
+  ]);
+});
+
+test("a disabled level writes nothing and reads no field", (t) => {
+  const { logger, lines } = capture(t, { level: "warn" });
+  const fields = { get secret() { return assert.fail("The field was read"); } };
+
+  logger.info(fields, "m");
+  logger.child({ module: "x" }).success(fields, "m");
+
+  assert.deepEqual(lines, []);
+  assert.equal(logger.isLevelEnabled("success"), false);
+  assert.equal(logger.child({}).isLevelEnabled("warn"), true);
+});
+
+test("a frozen object is logged, and its error is serialized", (t) => {
+  const { logger, last } = capture(t);
+  const err = Object.freeze(new TypeError("x"));
+
+  logger.error(Object.freeze({ err }), "m");
+  assert.equal(last().msg, "m");
+  assert.deepEqual([last().err.type, last().err.message], ["TypeError", "x"]);
+
+  logger.child(Object.freeze({ err, module: "a" })).error("m");
+  assert.equal(last().msg, "m");
+  assert.deepEqual([last().err.type, last().err.message, last().module], ["TypeError", "x", "a"]);
+});
+
+test("the caller's object keeps its error", (t) => {
+  const { logger, last } = capture(t);
+  const err = new Error("x");
+  const fields = { err };
+
+  logger.error(fields);
+  assert.equal(last().err.message, "x");
+  assert.equal(fields.err, err);
+
+  const child = logger.child(fields);
+
+  for (const msg of ["first", "second"]) {
+    child.error(msg);
+    assert.deepEqual([last().err.type, last().err.message], ["Error", "x"]);
+  }
+  assert.equal(fields.err, err);
+});
+
+test("whatever is under err is serialized as on Node", (t) => {
+  const { logger, last } = capture(t);
+
+  logger.error(new Error("direct"));
+  assert.equal(last().err.message, "direct");
+  logger.error({ err: "text" }, "m");
+  assert.deepEqual(last().err, { type: "string", message: "text" });
+  logger.error({ err: null }, "m");
+  assert.deepEqual(last().err, { type: "object", message: "null" });
+  logger.error({ err: undefined }, "m");
+  assert.equal(last().err, undefined);
+  logger.child({ err: new Error("outer") }).error({ err: new Error("inner") }, "m");
+  assert.equal(last().err.message, "inner");
+  logger.error({ err: new AggregateError([new Error("a"), "b"], "all") }, "m");
+  assert.deepEqual(last().err.errors.map(({ message }) => message), ["a", "b"]);
+});
+
+test("the parameters of a failed query are not in the record", (t) => {
+  const { logger, last } = capture(t);
+  const cause = Object.assign(new Error("duplicate key"), { code: "23505", detail: "Key (phone)=(s3cret) exists" });
+  const err = new Error("Failed query: insert into t values ($1)\nparams: s3cret", { cause });
+
+  for (const fields of [{ err }, { error: err }, err]) {
+    logger.error(fields, "m");
+
+    const record = last();
+    const serialized = record.err ?? record.error;
+    assert.equal(serialized.message, "Failed query: insert into t values ($1)");
+    assert.equal(serialized.cause.code, "23505");
+    assert.doesNotMatch(JSON.stringify(record), /s3cret/);
+  }
+});
+
+test("a line that cannot be written is replaced by one that can", (t) => {
+  const { logger, lines } = capture(t);
+  const broken = () => Object.defineProperty({ event: "a.b.c" }, "bad", {
+    enumerable: true, get() { throw new Error("getter"); },
+  });
+  const summary = ({ method, record: { event, msg, err, module, bad } }) => [method, event, msg, err?.message, module, bad];
+
+  logger.warn(broken(), "original");
+  logger.child({ module: "x" }).error(broken());
+  logger.child({ module: "x" }).child(broken()).info("child line");
+
+  assert.deepEqual(lines.map(summary), [
+    ["warn", "logger.write.failed", "original", "getter", undefined, undefined],
+    ["error", "logger.write.failed", "Log record could not be written", "getter", "x", undefined],
+    ["info", "a.b.c", "child line", undefined, "x", "[unable to serialize]"],
+  ]);
+});
+
+test("a console that throws does not reach the caller", (t) => {
+  capture(t, null);
+  t.mock.method(console, "error", () => { throw new Error("console"); });
+  browser.configureLogger({ service: "web" });
+
+  assert.doesNotThrow(() => { browser.logger.error("m"); });
+  assert.doesNotThrow(() => { browser.logger.child({ module: "x" }).error({ a: 1 }, "m"); });
+});
+
+class Account {
+  id = 1;
+  phone = "s3cret";
+}
+
+const redactionCases = {
+  "a top-level key": [{ phone: "s3cret", id: 1 }, { phone: "[REDACTED]", id: 1 }],
+  "a key one level below": [{ user: { token: "s3cret", id: 1 } }, { user: { token: "[REDACTED]", id: 1 } }],
+  "the headers of a request": [
+    { req: { headers: { authorization: "s3cret", cookie: "s3cret", host: "h" }, body: "s3cret" } },
+    { req: { headers: { authorization: "[REDACTED]", cookie: "[REDACTED]", host: "h" }, body: "[REDACTED]" } },
+  ],
+  "headers without a request": [
+    { headers: { authorization: "s3cret", host: "h" }, body: "s3cret" },
+    { headers: { authorization: "[REDACTED]", host: "h" }, body: "[REDACTED]" },
+  ],
+  "a URL": [{ url: new URL("https://a.example/x") }, { url: "https://a.example/x" }],
+  "a class instance": [{ account: new Account() }, { account: { id: 1, phone: "[REDACTED]" } }],
+};
+
+const COMMON_KEYS = new Set(["time", "level", "service", "release", "pid", "msg"]);
+
+/** The fields of a record as plain values, without what each record has. */
+function plainFields(record) {
+  const fields = JSON.parse(JSON.stringify(record));
+
+  return Object.fromEntries(Object.entries(fields).filter(([key]) => !COMMON_KEYS.has(key)));
+}
+
+for (const [name, [fields, expected]] of Object.entries(redactionCases)) {
+  test(`${name} is censored in fields, bindings and the base`, (t) => {
+    const { logger, last } = capture(t);
+    const before = JSON.stringify(fields);
+
+    logger.info(fields, "m");
+    assert.deepEqual(plainFields(last()), expected);
+    logger.child(fields).info("m");
+    assert.deepEqual(plainFields(last()), expected);
+    browser.configureLogger({ service: "web", level: "info", base: fields, force: true });
+    logger.info("m");
+    assert.deepEqual(plainFields(last()), expected);
+    assert.equal(JSON.stringify(fields), before);
+  });
+}
+
+test("the redaction options work, and the record has nothing else", (t) => {
+  const { logger, last } = capture(t);
+  const fields = { phone: "p", user: { phone: "p", iban: "i" }, order: { lines: { code: "c" } } };
+  const print = (redact) => {
+    browser.configureLogger({ service: "web", level: "info", redact, force: true });
+    logger.child({ customer: { iban: "i" } }).info(fields, "m");
+
+    return last();
+  };
+  const customer = { iban: "i" };
+
+  assert.deepEqual(plainFields(print({ censor: "#" })), {
+    customer, phone: "#", user: { phone: "#", iban: "i" }, order: { lines: { code: "c" } },
+  });
+  assert.deepEqual(plainFields(print({ replaceDefaults: true })), { customer, ...fields });
+  assert.deepEqual(plainFields(print({ paths: ["*.iban", "order.lines.code"], censor: "#" })), {
+    customer: { iban: "#" }, phone: "#", user: { phone: "#", iban: "#" }, order: { lines: { code: "#" } },
+  });
+  assert.deepEqual(plainFields(print({ paths: ["user.iban"], replaceDefaults: true })), {
+    customer, phone: "p", user: { phone: "p", iban: "[REDACTED]" }, order: { lines: { code: "c" } },
+  });
+  assert.equal("restore" in print(undefined), false);
+  assert.equal("restore" in print({ replaceDefaults: true }), false);
+  assert.deepEqual(fields, { phone: "p", user: { phone: "p", iban: "i" }, order: { lines: { code: "c" } } });
+});
+
+test("a custom path reaches a serialized error, not the error of the caller", (t) => {
+  const { logger, last } = capture(t, { redact: { paths: ["err.message", "err.stack"] } });
+  const err = new Error("s3cret");
+
+  logger.error({ err }, "m");
+  assert.deepEqual([last().err.message, last().err.stack], ["[REDACTED]", "[REDACTED]"]);
+  assert.equal(err.message, "s3cret");
+});
+
+test("a second configuration is ignored with a warning, or replaces the first with force", (t) => {
+  const { logger, lines, last } = capture(t, { level: "error", service: "first" });
+
+  assert.equal(browser.configureLogger({ service: "second" }), browser.configureLogger({ service: "second" }));
+  assert.deepEqual(lines.map(({ method, record: { service, event } }) => [method, service, event]), [
+    ["warn", "first", "logger.reconfigure.ignored"],
+    ["warn", "first", "logger.reconfigure.ignored"],
+  ]);
+
+  const child = logger.child({ module: "x" });
+  child.error("m");
+  browser.configureLogger({ service: "second", force: true, base: { region: "r" }, instance: "i", environment: "e", release: "1" });
+  child.error("m");
+
+  const { service, region, instance, environment, release, module, time } = last();
+  assert.deepEqual({ service, region, instance, environment, release, module }, {
+    service: "second", region: "r", instance: "i", environment: "e", release: "1", module: "x",
+  });
+  assert.equal(new Date(time).toISOString(), time);
+});
+
+test("an error that cannot be read still gives a record", (t) => {
+  const { logger, last } = capture(t);
+  const throwing = { get() { throw new Error("getter"); } };
+  const unreadable = Object.defineProperties(new Error("x"), { message: throwing, name: throwing, stack: throwing, cause: throwing });
+
+  logger.error({ err: unreadable, event: "a.b.c" }, "m");
+  assert.deepEqual(last().err, { type: "Error", message: "" });
+  assert.equal(last().event, "a.b.c");
+
+  const all = Object.defineProperty(new AggregateError([], "all"), "errors", throwing);
+  logger.error({ err: all }, "m");
+  assert.equal(last().err.message, "all");
+
+  logger.error({ err: Object.create(null) }, "m");
+  assert.deepEqual(last().err, { type: "object", message: "[unserializable error]" });
+
+  const changed = new Error("Failed query: select 1\nparams: s3cret");
+  // The stack is text from its first read on, so it keeps the first message.
+  assert.match(changed.stack, /s3cret/);
+  changed.message = "changed";
+  logger.error({ err: changed }, "m");
+  assert.equal(last().err.message, "changed");
+  assert.match(last().err.stack, /Failed query: select 1\n {4}at /);
+  assert.doesNotMatch(last().err.stack, /s3cret/);
+});
+
+test("Payload writes JSON lines with the options of the browser build", (t) => {
+  capture(t, { service: "worker" });
+
+  const lines = [];
+  const log = payloadPino()(browser.getPayloadLoggerConfig().options, { write: (line) => { lines.push(JSON.parse(line)); } });
+
+  log.child({ phone: "s3cret" }).info({ event: "a.b.c" }, "m");
+  log.error({ get bad() { throw new Error("getter"); } }, "original");
+
+  const [{ level, service, phone, time }, failed] = lines;
+  assert.deepEqual({ level, service, phone }, { level: "info", service: "worker", phone: "[REDACTED]" });
+  assert.equal(new Date(time).toISOString(), time);
+  assert.deepEqual([failed.event, failed.msg, failed.err.message], ["logger.write.failed", "original", "getter"]);
+});
+
+test("the browser gives the options for Payload like Node", (t) => {
+  capture(t, null);
+  assert.equal(typeof browser.getPayloadLoggerConfig().options.base.service, "string");
+  browser.configureLogger({ service: "web", level: "success", redact: { paths: ["a.b"] } });
+
+  const { options } = browser.getPayloadLoggerConfig();
+  assert.equal(options.base.service, "web");
+  assert.equal(options.level, "warn");
+  assert.deepEqual(options.redact.paths, ["a.b"]);
+});
+
+test("a valid trace id is reused, and a new one is a UUID", () => {
+  const { resolveTraceId, TRACE_HEADER } = browser;
+
+  assert.equal(resolveTraceId({ [TRACE_HEADER]: "abcd1234-ef" }), "abcd1234-ef");
+  assert.equal(resolveTraceId(new Headers({ [TRACE_HEADER]: "abcd1234-ef" })), "abcd1234-ef");
+
+  for (const headers of [{}, new Headers(), { [TRACE_HEADER]: "short" }, { [TRACE_HEADER]: "not valid!" }]) {
+    assert.match(resolveTraceId(headers), /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
+  }
+});

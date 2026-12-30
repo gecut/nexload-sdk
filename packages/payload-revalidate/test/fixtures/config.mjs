@@ -7,6 +7,7 @@ export async function createFixtureConfig({
   url,
   downUrl = "http://127.0.0.1:1",
   logger,
+  plugins = [],
 }) {
   const revalidator = createRevalidator({
     url,
@@ -17,6 +18,7 @@ export async function createFixtureConfig({
   const downRevalidator = createRevalidator({
     url: downUrl,
     retries: 0,
+    retryForMs: 0,
     timeoutMs: 200,
     logger,
   });
@@ -38,14 +40,96 @@ export async function createFixtureConfig({
     }),
   };
 
+  // What the hooks before and after ours see of the request, the last ones of each.
+  const seenByHooks = {};
+  const recordRequest = (name) => ({ doc, req }) => {
+    seenByHooks[name] = {
+      context: req.context,
+      depth: req.query.depth,
+      fallbackLocale: req.fallbackLocale,
+      locale: req.locale,
+    };
+
+    return doc;
+  };
+
+  const articleHooks = revalidator.hooks("articles", {
+    tags: ({ doc }) => [`a:${doc.slug}`],
+  });
+
   const articles = {
     slug: "articles",
     versions: {
       drafts: true,
     },
     fields: [{ name: "slug", type: "text", localized: true }],
-    hooks: revalidator.hooks("articles", {
-      tags: ({ doc }) => [`a:${doc.slug}`],
+    hooks: {
+      ...articleHooks,
+      afterChange: [
+        recordRequest("before"),
+        ...articleHooks.afterChange,
+        recordRequest("after"),
+      ],
+    },
+  };
+
+  // The tags hold only the ID, as the README advises for a localized slug.
+  const guides = {
+    slug: "guides",
+    versions: { drafts: true },
+    fields: [
+      { name: "title", type: "text" },
+      { name: "slug", type: "text", localized: true },
+    ],
+    hooks: revalidator.hooks("guides", {
+      tags: ({ doc, locales }) => [
+        "guides",
+        ...locales.map((locale) => `g:${locale}:${doc.id}`),
+      ],
+    }),
+  };
+
+  const flags = {
+    slug: "flags",
+    versions: { drafts: true },
+    forceSelect: { _status: true, isActive: true, slug: true, updatedAt: true },
+    fields: [
+      { name: "title", type: "text" },
+      { name: "slug", type: "text" },
+      { name: "isActive", type: "checkbox" },
+    ],
+    hooks: revalidator.hooks("flags", {
+      isPublic: (doc) => doc.deletedAt == null && doc.isActive === true,
+      tags: ({ doc }) => [`f:${doc.slug}`],
+    }),
+  };
+
+  const few = {
+    slug: "few",
+    versions: { drafts: true, maxPerDoc: 3 },
+    fields: [{ name: "slug", type: "text" }],
+    hooks: revalidator.hooks("few", {
+      tags: ({ doc }) => [`few:${doc.slug}`],
+    }),
+  };
+
+  const cats = {
+    slug: "cats",
+    fields: [{ name: "title", type: "text" }],
+  };
+
+  const items = {
+    slug: "items",
+    fields: [
+      { name: "slug", type: "text" },
+      { name: "cat", type: "relationship", relationTo: "cats" },
+    ],
+    hooks: revalidator.hooks("items", {
+      // The new document has the category at the depth of the caller, the previous one has its ID.
+      tags: ({ doc: { slug, cat } }) => [
+        `item:${slug}`,
+        `cat:${typeof cat === "object" ? cat?.id : cat}`,
+      ],
     }),
   };
 
@@ -62,9 +146,12 @@ export async function createFixtureConfig({
     versions: {
       drafts: true,
     },
-    fields: [{ name: "title", type: "text" }],
+    fields: [
+      { name: "title", type: "text" },
+      { name: "home", type: "text", localized: true },
+    ],
     hooks: revalidator.globalHooks("settings", {
-      tags: () => ["settings"],
+      tags: ({ doc }) => ["settings", ...(doc.home ? [`home:${doc.home}`] : [])],
     }),
   };
 
@@ -73,9 +160,10 @@ export async function createFixtureConfig({
     typescript: { autoGenerate: false },
     db,
     localization: { locales: ["fa", "en"], defaultLocale: "fa" },
-    collections: [products, articles, pages],
+    collections: [products, articles, guides, flags, few, cats, items, pages],
     globals: [settings],
+    plugins,
   });
 
-  return { config, revalidator, downRevalidator };
+  return { config, revalidator, downRevalidator, seenByHooks };
 }

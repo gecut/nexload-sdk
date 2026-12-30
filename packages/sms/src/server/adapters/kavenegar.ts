@@ -38,7 +38,7 @@ const ACCOUNT = new Set([401, 403, 407, 416, 418, 426, 429, 501]);
 const MAX_TOKEN_LENGTH = 100;
 
 const MAX_SPACES: Readonly<Record<string, number>> = { token10: 5, token20: 8 };
-// Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) and `_` become spaces, as persianpartshop does.
+// Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) and `_` become spaces, which `sanitizeKavenegarToken` then removes or limits.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is replaced
 const CONTROL_OR_ZERO_WIDTH = /[\u0000-\u001F\u007F\u200B-\u200F\uFEFF_]+/g;
 
@@ -52,10 +52,16 @@ export function sanitizeKavenegarToken(name: string, value: string): string {
   return normalized.trim().split(/\s+/).filter(Boolean).slice(0, maxSpaces + 1).join(" ");
 }
 
-type KavenegarBody = {
-  return?: { status?: unknown; message?: unknown };
-  entries?: Array<{ messageid?: unknown; status?: unknown; statustext?: unknown; cost?: unknown }> | null;
-};
+type KavenegarEntry = { messageid?: unknown; status?: unknown; statustext?: unknown; cost?: unknown };
+
+type KavenegarBody = { return?: { status?: unknown; message?: unknown }; entries?: unknown };
+
+/** The entries as a list. An answer about one message can hold its entry as an object instead of a list. */
+function entriesOf(data: KavenegarBody): KavenegarEntry[] {
+  const entries: unknown[] = Array.isArray(data.entries) ? data.entries : [data.entries];
+
+  return entries.filter((entry): entry is KavenegarEntry => entry !== null && typeof entry === "object");
+}
 
 /** Keeps ids and statuses only: entries also hold the receptor and the message text (the OTP). */
 function redactKavenegar(raw: unknown): unknown {
@@ -65,7 +71,7 @@ function redactKavenegar(raw: unknown): unknown {
 
   return {
     return: { status: data.return?.status },
-    entries: Array.isArray(data.entries) ? data.entries.map((entry) => ({ messageid: entry.messageid, status: entry.status, statustext: entry.statustext, cost: entry.cost })) : [],
+    entries: entriesOf(data).map((entry) => ({ messageid: entry.messageid, status: entry.status, statustext: entry.statustext, cost: entry.cost })),
   };
 }
 
@@ -93,7 +99,7 @@ export const kavenegarAdapter = defineSmsAdapter(kavenegarDescriptor, {
 
     // Accepted only when Kavenegar says so itself: a 200 from a proxy or an answer in another shape is not a delivery.
     if (data?.return?.status === 200) {
-      const id = data.entries?.[0]?.messageid;
+      const id = entriesOf(data)[0]?.messageid;
 
       return { status: "sent", ...(id === undefined || id === null ? {} : { messageId: String(id) }), providerData: data };
     }

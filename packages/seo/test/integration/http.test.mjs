@@ -138,9 +138,14 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     NEXT_TELEMETRY_DISABLED: "1",
   };
 
+  // One build serves every environment: the CMS and the site URL are known only to the running server.
+  const buildEnv = { ...nextEnv };
+  delete buildEnv.CMS_URL;
+  delete buildEnv.SITE_URL;
+
   await runCommand(nextBin, ["build"], {
     cwd: nextAppDir,
-    env: nextEnv,
+    env: buildEnv,
     timeoutMs: BUILD_TIMEOUT_MS,
   });
 
@@ -266,11 +271,12 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     assert.equal(xml.includes("/blog/b"), false, "sitemap must not include /blog/b after unpublish");
   });
 
-  await t.test("6. robots.txt blocks GPTBot", async () => {
+  await t.test("6. robots.txt blocks GPTBot and names the sitemap of the running server", async () => {
     const res = await fetch(`${siteUrl}/robots.txt`, { redirect: "manual" });
     assert.equal(res.status, 200);
     const text = await res.text();
     assert.match(text, /User-agent:\s*GPTBot\r?\nDisallow:\s*\//i);
+    assert.ok(text.includes(`Sitemap: ${siteUrl}/sitemap.xml`), text);
   });
 
   await t.test("7. live Persian slug wins over stored redirect", async () => {
@@ -329,6 +335,26 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     const xml = await res.text();
     for (let i = 1; i <= 51; i += 1) {
       assert.ok(xml.includes(`/blog/p${i}</loc>`), `expected sitemap.xml to include /blog/p${i}`);
+    }
+  });
+
+  await t.test("9. custom redirects answer 308 with their own location and no-store", async () => {
+    const rows = [
+      ["/blog/custom-path/", "/shop", `${siteUrl}/shop`],
+      ["/blog/custom-url", "https://other.example/x", "https://other.example/x"],
+    ];
+
+    for (const [from, url, expected] of rows) {
+      const row = await cms.payload.create({
+        collection: "redirects",
+        data: { from, to: { type: "custom", url } },
+      });
+
+      const res = await fetch(`${siteUrl}${row.from}`, { redirect: "manual" });
+      assert.equal(res.status, 308, from);
+      // Next.js may write a location on its own host without the host.
+      assert.equal(new URL(res.headers.get("location") ?? "", siteUrl).href, expected);
+      assert.match(res.headers.get("cache-control") ?? "", /no-store/i);
     }
   });
 });

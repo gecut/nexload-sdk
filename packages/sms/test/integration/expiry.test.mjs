@@ -6,7 +6,6 @@ import { setup } from "./fixture.mjs";
 const h = await setup();
 
 test.after(() => h.destroy());
-test.before(() => h.provider());
 
 const PAST = () => new Date(Date.now() - 1000).toISOString();
 const report = (message, provider, result) =>
@@ -32,6 +31,23 @@ test("a non-sensitive template without ttlMs has no expiry", async () => {
   const { id } = await h.enqueue({ template: "notice", to: "09121234567", tokens: { token: "A" } });
 
   assert.equal((await h.message(id)).expiresAt, null);
+});
+
+test("an expired message ends without an active provider", async () => {
+  const { id } = await h.enqueue({ template: "otp", to: "09121234567", tokens: { token: "4821" } });
+
+  await h.setColumns("sms-messages", id, { expiresAt: PAST() });
+
+  const claim = await h.claim();
+
+  // For this test and the next ones, also when it fails.
+  await h.provider();
+  assert.deepEqual(claim, { provider: null, messages: [] });
+
+  const row = await h.message(id);
+
+  assert.deepEqual([row.status, row.lastError, row.tokens], ["failed", "EXPIRED", null]);
+  assert.equal(h.logs.filter((entry) => entry.event === "sms.message.expired" && entry.messageId === id).length, 1);
 });
 
 test("claim fails an expired message with EXPIRED and clears its tokens", async () => {
@@ -65,6 +81,16 @@ test("an unexpired message is still claimed", async () => {
   const { messages } = await h.claim();
 
   assert.ok(messages.some((m) => m.messageId === id));
+});
+
+test("a claimed message tells how long it is worth sending", async () => {
+  const timed = await h.enqueue({ template: "timed", to: "09121234567", tokens: { token: "A" } });
+  const notice = await h.enqueue({ template: "notice", to: "09121234567", tokens: { token: "A" } });
+  const { messages } = await h.claim();
+  const { expiresInMs } = messages.find((m) => m.messageId === timed.id);
+
+  assert.ok(expiresInMs > 0 && expiresInMs <= 120_000, String(expiresInMs));
+  assert.equal("expiresInMs" in messages.find((m) => m.messageId === notice.id), false);
 });
 
 test("a retry that would run past expiresAt fails with EXPIRED instead, tokens cleared in the same write", async () => {

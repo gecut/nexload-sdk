@@ -8,21 +8,31 @@ package: seo
 topic: optimization
 ---
 
-## Single sitemap file and 45,000-URL warning
+## Size of a sitemap
 
-`@nexload-sdk/seo` generates a single `sitemap.xml` file. One sitemap file may contain at most `50,000` URLs: `createSitemap` logs `seo.sitemap.size_warning` once total emitted entries reach `45,000` URLs and does not split, and stops any individual source after `1,000` pages (treating that source as failed with `seo.sitemap.source_failed`). Split larger sites into several sitemap routes/sources yourself. Fault isolation ensures a failing source does not empty the rest of the sitemap; `createSitemap` throws only when every configured source fails.
+One sitemap file may hold at most 50,000 URLs. `createSitemap` logs `seo.sitemap.size_warning` from 45,000 entries on and does not split. For more, write one route for each part, each with its own sources, and name all files with `createRobots({ site, sitemaps: [...] })`.
 
-## Page-size guidance for sitemap sources
+`createSitemap` reads its sources at the same time and the pages of one source one after the other. So two slow collections as two sources are faster than one source for both. The slowest source decides how long the sitemap takes, so give each read a timeout.
 
-In your `/api/seo/sitemap/:source` endpoint, choose a balanced `limit` (such as `limit: 100`) so a source fits comfortably within the `1,000`-page cap and `50,000`-URL sitemap limit without triggering oversized single-page Payload queries. Avoid small limits like `limit: 10` on large collections, and avoid `limit: 5000` single-shot queries that risk timeouts.
+## Page size of a sitemap source
 
-## Uncached reads vs. consumer revalidation
+A source with more than 1,000 pages fails, and by default a failed source fails the sitemap. In your `/api/seo/sitemap/:source` endpoint, `limit: 100` gives room for 100,000 documents. A limit of 10 makes many requests, and one query with `limit: 5000` can run into a timeout.
 
-The default examples export `export const dynamic = "force-dynamic"` and fetch with `{ cache: "no-store" }` so Next.js never prerenders stale SEO metadata, `sitemap.xml`, or `robots.txt`. If you cache CMS responses or pages for lower latency, revalidate the current document path, any historical redirect paths, `/sitemap.xml`, `/robots.txt`, and cached `seo-settings` reads on publish, unpublish, rename, and settings changes—pair with `@nexload-sdk/payload-revalidate`.
+## Cached reads
 
-## Deduplicate per-request route fetches
+The recipes read the CMS in functions with `"use cache"`, a tag and `cacheLife("hours")`. The routes themselves wait for a request with `connection()`. So `/sitemap.xml` and `/robots.txt` have the site URL of the running server, and a request costs no CMS read while the entries are fresh. Revalidate the tags after a change with `@nexload-sdk/payload-revalidate`; the [guides](./guides/#cache-ownership) list them.
 
-In `app/[...path]/page.tsx`, both `generateMetadata` and the page component call `/api/seo/route?path=...` and `/api/seo/settings`. Wrap `getSeoRoute` and `getSeoSettings` in React `cache()` when using uncached fetches so a single page render performs one route lookup and one settings read per request.
+If you put the whole sitemap in one `"use cache"` function, keep the default `onSourceError`. `"skip"` would store a partial list for the whole lifetime of the entry.
+
+## One lookup for each page
+
+`generateMetadata` and the page both need the route and the settings. With `cacheComponents`, the cached functions of the recipe share the entry. Without it, wrap them in `cache` from `react`, because a `fetch` with a `signal` is not deduplicated. Use `resolveMetadata` in `generateMetadata` and `resolveJsonLd` in the page, so that each half is built once.
+
+## Writes in the CMS
+
+- An autosave or another draft save reads five columns of the public row, not the whole document.
+- A public save reads the full row, because `path` and `freshness` can use any field. It writes a second time only if a `freshness` field changed.
+- List in `freshness` only fields that a reader sees. Each name costs a comparison and can move `lastModified` in the sitemap.
 
 ## Sources
 

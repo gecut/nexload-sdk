@@ -42,7 +42,7 @@ All other text gives `null`: `"125,5"`, `"0,125"`, `"1,2,3"`, `"1234,567"`, an u
 Version 1 kept the letters in the key. After the upgrade a query with one of them can miss a row whose key is old:
 
 1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
-2. Save or recompute every stored key in bounded batches that can restart, and rebuild an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
+2. Recompute every stored key in bounded batches that can restart, and rebuild an external search index. For a `searchKeyField` of `@nexload-sdk/payload-fields`, use the SQL statement in the README of that package. Do not save each document again to rebuild its key: in a collection with drafts, an empty update of a published document that has a newer draft writes the draft into the document and unpublishes it.
 3. Check that each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
 
 ## Identifiers and bank hints

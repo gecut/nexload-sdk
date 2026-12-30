@@ -2,19 +2,20 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { endLease, withTransaction } from "@nexload-sdk/payload-db";
+import { withTransaction } from "@nexload-sdk/payload-db";
 import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { isHeldRetryCode, SmsError } from "../../core/errors.js";
-import { MESSAGES_SLUG } from "../collections/messages.js";
-import { loadMessage, type MessageStatus, providerRef, type StoredMessage } from "../messages/rows.js";
+import { endClaim } from "../messages/end-claim.js";
+import { endedFields, loadMessage, type MessageStatus, providerRef, type StoredMessage } from "../messages/rows.js";
 
 const MAX_ERROR_LENGTH = 100;
 
 export type ReportResult =
   | { outcome: "sent"; providerMessageId?: string; providerData?: unknown }
   | { outcome: "failed"; code: string }
-  | { outcome: "retry"; code: string };
+  | { outcome: "retry"; code: string }
+  | { outcome: "released" };
 
 export type ReportMessageInput = { messageId: string; claimedAt: string; providerId: string; providerType: string; result: ReportResult };
 
@@ -38,32 +39,36 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
   const tries = message.tries + 1;
   const now = new Date();
   const provider = { provider: await providerRef(req, input.providerId), providerType: input.providerType };
-  const cleared = message.sensitive === true ? { tokens: null } : {};
+  const ended = endedFields(message);
   const fits = (at: number): boolean => message.expiresAt === null || message.expiresAt === undefined || at <= Date.parse(message.expiresAt);
+  const requeued = (at: number) => ({ claims: 0, claimedAt: null, nextAttemptAt: new Date(at).toISOString() });
   let data: { status: MessageStatus } & Record<string, unknown>;
 
   if (result.outcome === "sent") {
-    data = { status: "sent", tries, heldTries: 0, sentAt: now.toISOString(), lastError: null, providerMessageId: result.providerMessageId ?? null, providerData: result.providerData ?? null, ...provider, ...cleared };
+    data = { status: "sent", tries, heldTries: 0, sentAt: now.toISOString(), lastError: null, providerMessageId: result.providerMessageId ?? null, providerData: result.providerData ?? null, ...provider, ...ended };
+  } else if (result.outcome === "released") {
+    // The worker did not try to send it: only the claim is undone.
+    data = fits(now.getTime()) ? { status: "queued", ...requeued(now.getTime()) } : { status: "failed", lastError: "EXPIRED", ...ended };
   } else if (result.outcome === "retry" && isHeldRetryCode(result.code)) {
     // A setup problem, not this message's: wait and try again without spending a try.
     const heldTries = (message.heldTries ?? 0) + 1;
     const nextAt = now.getTime() + backoffMs(heldTries, options.baseDelayMs, options.maxHeldDelayMs);
 
     data = fits(nextAt)
-      ? { status: "queued", heldTries, claims: 0, claimedAt: null, nextAttemptAt: new Date(nextAt).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider }
-      : { status: "failed", lastError: "EXPIRED", ...provider, ...cleared };
+      ? { status: "queued", heldTries, ...requeued(nextAt), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider }
+      : { status: "failed", lastError: "EXPIRED", ...provider, ...ended };
   } else if (result.outcome === "retry" && tries < options.maxTries) {
     const nextAt = now.getTime() + backoffMs(tries, options.baseDelayMs, options.maxDelayMs);
 
     // The next attempt would land after the message is worth sending: fail it now instead of waiting to be failed at the claim.
     data = fits(nextAt)
-      ? { status: "queued", tries, claims: 0, claimedAt: null, nextAttemptAt: new Date(nextAt).toISOString(), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider }
-      : { status: "failed", tries, lastError: "EXPIRED", ...provider, ...cleared };
+      ? { status: "queued", tries, ...requeued(nextAt), lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider }
+      : { status: "failed", tries, lastError: "EXPIRED", ...provider, ...ended };
   } else {
-    data = { status: "failed", tries, lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider, ...cleared };
+    data = { status: "failed", tries, lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider, ...ended };
   }
 
-  const moved = await endLease<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, input.claimedAt, data);
+  const moved = await endClaim(req, message.id, input.claimedAt, data);
 
   if (!moved) return { status: (await loadMessage(req, input.messageId))?.status ?? message.status, applied: false };
 
@@ -72,8 +77,9 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
 
 /**
  * `sms.reportMessage`: the worker's result for a claimed message, in one transaction. `sent` and `failed` are final; `retry`
- * re-queues with backoff until `maxTries`, then fails. Only the current lease holder's report counts. The provider stored
- * is the one the worker reports (an admin may have switched or deleted it meanwhile).
+ * re-queues with backoff until `maxTries`, then fails; `released` re-queues at once and spends no try. Only the current
+ * lease holder's report counts. The provider stored is the one the worker reports (an admin may have switched or deleted it
+ * meanwhile).
  */
 export async function reportMessage(req: PayloadRequest, input: ReportMessageInput, options: ReportMessageOptions): Promise<{ status: MessageStatus }> {
   const reported = await withTransaction(req, () => apply(req, input, options));
@@ -85,9 +91,11 @@ export async function reportMessage(req: PayloadRequest, input: ReportMessageInp
   } else if (reported.status === "sent") {
     log.info({ event: "sms.message.sent", ...fields, outcome: "success" }, "SMS sent");
   } else if (reported.status === "failed") {
-    log.warn({ event: "sms.message.failed", ...fields, code: reported.message?.lastError ?? (input.result.outcome === "sent" ? undefined : input.result.code), outcome: "failure" }, "SMS failed for good");
+    log.warn({ event: "sms.message.failed", ...fields, code: reported.message?.lastError ?? ("code" in input.result ? input.result.code : undefined), outcome: "failure" }, "SMS failed for good");
   } else if (input.result.outcome === "retry" && isHeldRetryCode(input.result.code)) {
     log.warn({ event: "sms.message.held", ...fields, code: input.result.code, heldTries: reported.message?.heldTries, outcome: "retry" }, "SMS held: the provider setup needs an admin");
+  } else if (input.result.outcome === "released") {
+    log.debug({ event: "sms.message.released", ...fields }, "SMS queued again: the worker did not try to send it");
   } else {
     log.debug({ event: "sms.message.retry_scheduled", ...fields, outcome: "retry" }, "SMS queued for retry");
   }

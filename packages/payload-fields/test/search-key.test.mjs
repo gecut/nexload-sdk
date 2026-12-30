@@ -21,6 +21,14 @@ test("searchKeyField builds indexed, hidden, readOnly text field", () => {
   assert.equal(field.hooks?.beforeChange?.length, 1);
 });
 
+test("searchKeyField leaves out the index only when it is asked to", () => {
+  const options = { name: "searchKey", sources: ["title"] };
+
+  assert.equal(searchKeyField({ ...options, index: false }).index, false);
+  assert.equal(searchKeyField({ ...options, index: true }).index, true);
+  assert.equal(searchKeyField({ ...options, index: undefined }).index, true);
+});
+
 test("searchKeyField beforeChange hook merges data and originalDoc and ignores incoming value", async () => {
   const field = searchKeyField({
     name: "searchKey",

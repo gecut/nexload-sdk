@@ -1,5 +1,7 @@
 import { defineSmsTemplates, mockSmsDescriptor, type SmsMessageInput } from "../../src/index.js";
 
+import type { enqueueSms, EnqueueSmsOptions, EnqueueSmsResult } from "../../src/payload/index.js";
+
 import type { templates } from "./fixture.js";
 
 type Input = SmsMessageInput<typeof templates>;
@@ -21,3 +23,21 @@ defineSmsTemplates([mockSmsDescriptor], { a: { tokens: ["token"], providers: { k
 defineSmsTemplates([mockSmsDescriptor], { a: { tokens: ["token"], providers: { mock: { pattern: "a" } } } });
 /** Without a registered templates module, the input is loose. */
 export const loose: SmsMessageInput = { template: "anything", to: "x", tokens: { any: "value" } };
+
+export const keyed: Parameters<typeof enqueueSms>[2] = { idempotencyKey: "order-1" };
+export const withoutKey: EnqueueSmsOptions = {};
+// @ts-expect-error a key is a string
+export const numericKey: EnqueueSmsOptions = { idempotencyKey: 1 };
+
+/** A duplicate names the message that has the key; an invalid receptor has none. */
+export function messageIdOf(result: EnqueueSmsResult): string | null {
+  if (result.queued) return result.id;
+
+  switch (result.reason) {
+    case "duplicate":
+      return result.id;
+    case "invalid-receptor":
+      // @ts-expect-error nothing was queued
+      return result.id ?? null;
+  }
+}

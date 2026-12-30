@@ -24,10 +24,18 @@ Bounds must be safe integers and min <= max. Semantic bounds drive package valid
 
 `formatMoney(null | undefined)` returns null. Other values must be safe integers. Formatting divides by currency scale, uses grouping by default, enforces exact fraction digits, and appends the currency label unless `showCurrency` is false.
 
-Default locale is `fa-IR`. `digits: "latin"` selects `fa-IR-u-nu-latn` only when locale is not explicitly supplied; an explicit locale wins.
+The default locale of `moneyField` is `fa-IR`. `digits: "latin"` without a `locale` gives Latin digits. An explicit locale brings its own digits and wins, so set only one of the two.
+
+`formatMoney` keeps its last 50 number formats, so a cell does not build one for each row.
 
 ## Admin behavior
 
-Admin displays major units without currency text inside the input and renders the label separately. Valid input immediately becomes a minor-unit integer; blank becomes null. Invalid/partial text is temporarily passed as a string so the user can continue editing and server validation can reject submission.
+- The input shows major units without the currency; the label of the currency follows as `money-field__currency`. The text is there in the first render, on the server too.
+- The cursor stays while somebody types. When the focus leaves the input, the digits are grouped.
+- A readable text becomes a minor-unit integer at once, a blank one `null`, and any other `UNREADABLE_ENTRY`.
+- An amount that the config (`overrides.admin.readOnly`) or the permissions lock is text, `money-field__text`. While a form loads or saves, the input stays and is read-only.
+- An `IRR` field with `displayCurrency: "IRT"` shows and reads one decimal when the rials need it. The list cell rounds.
+- A locale whose numbers cannot be read back, such as `de-DE`, falls back to plain Persian or Latin digits in the input. The cell keeps the locale.
+- `className`, `style`, `width` and `placeholder` of `overrides.admin` work as in Payload's own fields.
 
 Keep the package-owned Admin component path and do not parse again in hooks.

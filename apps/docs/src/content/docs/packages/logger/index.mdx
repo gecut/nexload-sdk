@@ -48,7 +48,7 @@ log.success({ event: "order.lifecycle.placed", orderId: "123" }, "Order placed")
 
 ## When to Use Logger
 
-Use it for request summaries, outbound provider calls, job runs, process lifecycle events, and business milestones. Use the Healthcheck packages for probes and metrics. Use your platform's log collector for shipping stdout logs and a dedicated telemetry integration for distributed spans.
+Use it for request summaries, outbound provider calls, job runs, process lifecycle events, and business milestones. Use the Healthcheck packages for probes and metrics. A log call never throws, so it cannot break the work around it. Use your platform's log collector for shipping stdout logs and a dedicated telemetry integration for distributed spans.
 
 ---
 
@@ -66,7 +66,7 @@ configureLogger({ service: "shop-api", release: process.env.RELEASE });
 
 ## Next Steps
 
-- Explore [Production Guides & Recipes](./guides/) for Next.js startup, trace propagation, redaction, and migration.
+- Explore [Production Guides & Recipes](./guides/) for Next.js startup, `cacheComponents`, trace propagation, redaction, tests, and migration.
 - Check the [API Reference & Compatibility](./api/) for the root and testing exports.
 
 ## Next steps

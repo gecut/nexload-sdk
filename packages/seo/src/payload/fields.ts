@@ -4,29 +4,34 @@ import { seoPlugin } from "@payloadcms/plugin-seo";
 
 import type { NexloadSeoOptions } from "./options.js";
 
-import { validateCanonicalInput } from "../url.js";
+import { toAbsoluteUrl, validateCanonicalInput } from "../url.js";
 
 const META_GROUP_CLASS = "nexload-seo-meta";
 
+/**
+ * Only a caller with `overrideAccess` may give a date, for example an import. Payload drops the value of every other
+ * caller. A copy of a document starts without dates, because it was never public itself.
+ */
+function createPublicationField(name: "publishedAt" | "contentUpdatedAt"): Field {
+  return {
+    name,
+    type: "date",
+    access: {
+      create: () => false,
+      update: () => false,
+    },
+    admin: {
+      readOnly: true,
+      position: "sidebar",
+    },
+    hooks: {
+      beforeDuplicate: [() => null],
+    },
+  };
+}
+
 function createPublicationFields(): Field[] {
-  return [
-    {
-      name: "publishedAt",
-      type: "date",
-      admin: {
-        readOnly: true,
-        position: "sidebar",
-      },
-    },
-    {
-      name: "contentUpdatedAt",
-      type: "date",
-      admin: {
-        readOnly: true,
-        position: "sidebar",
-      },
-    },
-  ];
+  return [createPublicationField("publishedAt"), createPublicationField("contentUpdatedAt")];
 }
 
 function createExtraMetaFields(siteUrl: string): Field[] {
@@ -78,7 +83,53 @@ function createExtraMetaFields(siteUrl: string): Field[] {
   ];
 }
 
-function attachMetaGroupClassName(fields: Field[]): Field[] {
+/**
+ * The URL of a page for the search preview, or `""` when it is not known yet. The form can be unfinished, so a path
+ * callback that throws is an expected answer and not a failure.
+ */
+function previewUrlOf(options: NexloadSeoOptions, slug: string | undefined, doc: unknown): string {
+  const path = slug === undefined ? undefined : options.collections[slug]?.path;
+
+  if (typeof path !== "function") {
+    return "";
+  }
+
+  try {
+    return toAbsoluteUrl(options.siteUrl, path(doc as Parameters<typeof path>[0]));
+  } catch {
+    return "";
+  }
+}
+
+// The preview asks for the URL again at each change of the form until it gets one, so a collection without a path must
+// not ask at all.
+function stopPreviewRequests(field: Field): Field {
+  if (field.type !== "ui" || field.name !== "preview") {
+    return field;
+  }
+
+  const component = field.admin.components?.Field;
+
+  if (typeof component !== "object" || !("clientProps" in component)) {
+    return field;
+  }
+
+  return {
+    ...field,
+    admin: {
+      ...field.admin,
+      components: {
+        ...field.admin.components,
+        Field: {
+          ...component,
+          clientProps: { ...component.clientProps, hasGenerateURLFn: false },
+        },
+      },
+    },
+  };
+}
+
+function finishMetaGroup(fields: Field[], hasPath: boolean): Field[] {
   return fields.map((field) => {
     if (field.type !== "tabs") {
       return field;
@@ -101,6 +152,7 @@ function attachMetaGroupClassName(fields: Field[]): Field[] {
                   ...tabField.admin,
                   className: META_GROUP_CLASS,
                 },
+                fields: hasPath ? tabField.fields : tabField.fields.map(stopPreviewRequests),
               };
             }
 
@@ -132,7 +184,7 @@ export function addPublicationFields(config: Config, options: NexloadSeoOptions)
   };
 }
 
-/** Apply `@payloadcms/plugin-seo` with extra meta fields and attach `nexload-seo-meta`. */
+/** Apply `@payloadcms/plugin-seo` with extra meta fields and page URLs, and attach `nexload-seo-meta`. */
 export function applySeoPlugin(config: Config, options: NexloadSeoOptions): Config {
   const configuredSlugs = Object.keys(options.collections);
   const withPlugin = seoPlugin({
@@ -140,6 +192,8 @@ export function applySeoPlugin(config: Config, options: NexloadSeoOptions): Conf
     ...(options.uploadsCollection ? { uploadsCollection: options.uploadsCollection } : {}),
     tabbedUI: true,
     fields: ({ defaultFields }) => [...defaultFields, ...createExtraMetaFields(options.siteUrl)],
+    generateURL: ({ collectionConfig, doc }) =>
+      previewUrlOf(options, collectionConfig?.slug, doc),
   })(config);
 
   const configuredSet = new Set(configuredSlugs);
@@ -148,7 +202,13 @@ export function applySeoPlugin(config: Config, options: NexloadSeoOptions): Conf
     ...withPlugin,
     collections: (withPlugin.collections ?? []).map((collection) =>
       configuredSet.has(collection.slug)
-        ? { ...collection, fields: attachMetaGroupClassName(collection.fields) }
+        ? {
+            ...collection,
+            fields: finishMetaGroup(
+              collection.fields,
+              typeof options.collections[collection.slug]?.path === "function",
+            ),
+          }
         : collection,
     ),
   };

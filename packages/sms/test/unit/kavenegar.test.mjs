@@ -23,6 +23,12 @@ runSmsAdapterContract(test, {
       expect: { status: "sent", messageId: "8792343" },
     },
     {
+      name: "one entry as an object, not in a list",
+      http: [{ method: "POST", url: URL, response: { status: 200, body: { ...ok, entries: ok.entries[0] } } }],
+      expect: { status: "sent", messageId: "8792343" },
+    },
+    { name: "accepted without entries", http: [{ method: "POST", url: URL, response: { status: 200, body: { ...ok, entries: null } } }], expect: { status: "sent" } },
+    {
       name: "empty optional tokens are left out",
       ctx: { template: notice, tokens: { token: "A1", token10: "" } },
       http: [{ method: "POST", url: URL, body: "receptor=09120000000&template=otp&token=A1", response: { status: 200, body: ok } }],
@@ -83,6 +89,14 @@ test("sanitizeKavenegarToken", () => {
 test("redact keeps only ids and statuses", () => {
   assert.deepEqual(kavenegarAdapter.redact(ok), { return: { status: 200 }, entries: [{ messageid: 8792343, status: 5, statustext: "در صف ارسال", cost: 120 }] });
   assert.equal(kavenegarAdapter.redact("text"), null);
+});
+
+test("redact reads one entry as an object and drops anything else", () => {
+  const stored = [{ messageid: 8792343, status: 5, statustext: "در صف ارسال", cost: 120 }];
+
+  assert.deepEqual(kavenegarAdapter.redact({ ...ok, entries: ok.entries[0] }).entries, stored);
+  assert.deepEqual(kavenegarAdapter.redact({ ...ok, entries: [null, ok.entries[0], "x"] }).entries, stored);
+  for (const entries of [null, undefined, "x", 7, []]) assert.deepEqual(kavenegarAdapter.redact({ ...ok, entries }).entries, []);
 });
 
 test("templates must use Kavenegar token names and a required token", () => {

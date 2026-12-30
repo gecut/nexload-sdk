@@ -18,7 +18,8 @@ await buildPackage({
     outfile: "dist/index.browser.js",
     platform: "browser",
     alias: { pino: "pino/browser.js" },
-    define: { process: "browserProcess" },
+    // The bundler of the application replaces `process.env.NODE_ENV`, so this one expression must stay as it is.
+    define: { process: "browserProcess", "process.env.NODE_ENV": "process.env.NODE_ENV" },
     inject: [browserContext],
     plugins: [useBrowserContext],
   }],

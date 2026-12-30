@@ -15,6 +15,8 @@ const SAFE_PATH_PATTERN = /^\/[A-Za-z0-9\-._~%!$&'()*+,;=:@/[\]]*$/;
 const SAFE_PATH_CHAR = /^[A-Za-z0-9\-._~!$&'()*+,;=:@/[\]]$/;
 const HEX_PAIR_PATTERN = /^[0-9A-Fa-f]{2}$/;
 const MAX_PATH_LENGTH = 1024;
+/** A whole segment in brackets, as Next.js finds a dynamic route. */
+const DYNAMIC_SEGMENT_PATTERN = /\/\[[^/]+\](?=\/|$)/;
 
 /**
  * Signs a revalidation request body with an HMAC-SHA256 base64url signature.
@@ -105,8 +107,18 @@ export function isSafePath(path: string): boolean {
 
 /**
  * Normalizes and validates a path target, encoding raw Unicode segments without double-encoding.
+ *
+ * A dynamic pattern without a `type` is invalid, because Next.js does nothing with it. The receiver
+ * does not check this: it would reject the other targets of an older sender too.
  */
-export function normalizePath(target: PathTarget): WirePath | null {
+export function normalizePath(
+  // An empty column of a raw SQL row can come here, whatever the types of the caller say.
+  target: PathTarget | null | undefined,
+): WirePath | null {
+  if (target == null) {
+    return null;
+  }
+
   const raw = typeof target === "string" ? target : target.path;
   const type = typeof target === "string" ? undefined : target.type;
 
@@ -154,20 +166,34 @@ export function normalizePath(target: PathTarget): WirePath | null {
     return null;
   }
 
+  if (!type && DYNAMIC_SEGMENT_PATTERN.test(encoded)) {
+    return null;
+  }
+
   return type ? { path: encoded, type } : { path: encoded };
 }
 
 /**
+ * Identifies a path target. The same path with another `type` is another target.
+ */
+export function pathKey(path: WirePath): string {
+  return `${path.type ?? ""}|${path.path}`;
+}
+
+/**
  * Validates, normalizes, and deduplicates tags and paths while preserving first-seen order.
+ *
+ * A tag that is only in `expire` is added to `tags`, so a receiver that does not know `expire`
+ * revalidates it too.
  */
 export function normalizeTargets(targets: Targets): {
   batch: WireBatch;
   invalid: string[];
 } {
-  const tags: string[] = [];
+  const tags = new Set<string>();
+  const expire = new Set<string>();
   const paths: WirePath[] = [];
   const invalid: string[] = [];
-  const seenTags = new Set<string>();
   const seenPaths = new Set<string>();
 
   for (const tag of targets.tags ?? []) {
@@ -177,10 +203,18 @@ export function normalizeTargets(targets: Targets): {
       continue;
     }
 
-    if (!seenTags.has(tag)) {
-      seenTags.add(tag);
-      tags.push(tag);
+    tags.add(tag);
+  }
+
+  for (const tag of targets.expire ?? []) {
+    if (!isSafeTag(tag)) {
+      invalid.push(String(tag));
+
+      continue;
     }
+
+    tags.add(tag);
+    expire.add(tag);
   }
 
   for (const target of targets.paths ?? []) {
@@ -188,13 +222,15 @@ export function normalizeTargets(targets: Targets): {
 
     if (!normalized) {
       invalid.push(
-        typeof target === "string" ? target : JSON.stringify(target),
+        typeof target === "string"
+          ? target
+          : String(JSON.stringify(target)),
       );
 
       continue;
     }
 
-    const key = `${normalized.type ?? ""}|${normalized.path}`;
+    const key = pathKey(normalized);
 
     if (!seenPaths.has(key)) {
       seenPaths.add(key);
@@ -202,53 +238,73 @@ export function normalizeTargets(targets: Targets): {
     }
   }
 
-  return { batch: { tags, paths }, invalid };
+  return {
+    batch: {
+      tags: [...tags],
+      paths,
+      ...(expire.size > 0 && { expire: [...expire] }),
+    },
+    invalid,
+  };
 }
 
-function fitsInBatch(batch: WireBatch): boolean {
-  return (
-    batch.tags.length + batch.paths.length <= MAX_TARGETS &&
-    Buffer.byteLength(JSON.stringify(batch), "utf8") <= MAX_BODY_BYTES
-  );
-}
+const EMPTY_BODY_BYTES = Buffer.byteLength('{"tags":[],"paths":[]}');
+const EXPIRE_KEY_BYTES = Buffer.byteLength(',"expire":[]');
 
 /**
  * Splits a normalized batch into chunks bounded by MAX_TARGETS and MAX_BODY_BYTES.
+ *
+ * A tag that expires is in both lists of its chunk. Each target is measured once, so the time
+ * grows with the number of targets and not with its square.
  */
 export function chunkBatch(batch: WireBatch): WireBatch[] {
-  if (batch.tags.length === 0 && batch.paths.length === 0) {
-    return [];
-  }
-
+  const expiring = new Set(batch.expire);
   const chunks: WireBatch[] = [];
-  let current: WireBatch = { tags: [], paths: [] };
+  let current: WireBatch | undefined;
+  let bytes = 0;
 
-  const flushCurrent = () => {
-    if (current.tags.length > 0 || current.paths.length > 0) {
-      chunks.push(current);
+  // Counts the target and gives the chunk that has room for it.
+  const chunkFor = (
+    key: "tags" | "paths",
+    target: string | WirePath,
+    expires: boolean,
+  ): WireBatch => {
+    const size = Buffer.byteLength(JSON.stringify(target), "utf8");
+    // The commas count too, and so does the `expire` key when the target is the first to need it.
+    const cost = (chunk: WireBatch): number =>
+      size +
+      (chunk[key].length > 0 ? 1 : 0) +
+      (expires ? size + (chunk.expire ? 1 : EXPIRE_KEY_BYTES) : 0);
+
+    if (
+      !current ||
+      current.tags.length + current.paths.length >= MAX_TARGETS ||
+      bytes + cost(current) > MAX_BODY_BYTES
+    ) {
       current = { tags: [], paths: [] };
+      chunks.push(current);
+      bytes = EMPTY_BODY_BYTES;
     }
+
+    bytes += cost(current);
+
+    return current;
   };
 
   for (const tag of batch.tags) {
-    current.tags.push(tag);
-    if (current.tags.length + current.paths.length > 1 && !fitsInBatch(current)) {
-      current.tags.pop();
-      flushCurrent();
-      current.tags.push(tag);
+    const expires = expiring.has(tag);
+    const chunk = chunkFor("tags", tag, expires);
+
+    chunk.tags.push(tag);
+
+    if (expires) {
+      (chunk.expire ??= []).push(tag);
     }
   }
 
   for (const path of batch.paths) {
-    current.paths.push(path);
-    if (current.tags.length + current.paths.length > 1 && !fitsInBatch(current)) {
-      current.paths.pop();
-      flushCurrent();
-      current.paths.push(path);
-    }
+    chunkFor("paths", path, false).paths.push(path);
   }
-
-  flushCurrent();
 
   return chunks;
 }

@@ -19,13 +19,33 @@ The inventory is generated from the package source exports across `.`, `./next`,
 - **Module format:** ESM only. `require()` also loads it on the supported Node versions.
 - **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1`.
 - **`@nexload-sdk/payload-revalidate`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`) and never imports `next` or `next/*`.
-- **`@nexload-sdk/payload-revalidate/next`:** Needs `next >=16.4.5 <17.0.0`. Uses `next/cache` (`revalidateTag(tag, "max")`, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
+- **`@nexload-sdk/payload-revalidate/next`:** Needs `next >=16.4.5 <17.0.0`. Uses `next/cache` (`revalidateTag` with `{ expire: 0 }` for expired tags and `"max"` for the others, `revalidatePath`) and requires the Next.js Node.js runtime. Do not configure `runtime = "edge"`.
 - **`@nexload-sdk/payload-revalidate/testing`:** Exports `createTestRevalidator(options?)` returning `{ revalidator, calls, clear }` for zero-network in-memory tests.
 
 ## Wire Format
 
-Requests are sent as `POST {url}{endpoint}` with `content-type: application/json`, `x-revalidate-timestamp` (`TIMESTAMP_HEADER`), `x-revalidate-signature` (`SIGNATURE_HEADER`, base64url HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` in signed mode), and `x-trace-id`. Limits: `MAX_TARGETS = 50` per request, `MAX_BODY_BYTES = 8192` UTF-8 bytes, and `TIMESTAMP_WINDOW_SECONDS = 60`.
+Requests are sent as `POST {url}{endpoint}` with `content-type: application/json`, `x-revalidate-timestamp` (`TIMESTAMP_HEADER`), `x-revalidate-signature` (`SIGNATURE_HEADER`, base64url HMAC-SHA256 over `` `${timestamp}.${rawBody}` `` in signed mode), and `x-trace-id`. The body is `{ tags, paths, expire? }`. `expire` lists the tags that expire at once, each also in `tags`, and is absent when there is none. The receiver of version 1 ignores it. Limits: `MAX_TARGETS = 50` per request, `MAX_BODY_BYTES = 8192` UTF-8 bytes, and `TIMESTAMP_WINDOW_SECONDS = 60`.
 
 ## Logging Events
 
-All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-revalidate" }`: `revalidate.client.disabled` (`debug`), `revalidate.batch.flushed` (`info`), `revalidate.batch.dropped` (`warn`), `revalidate.target.dropped` (`warn`), `revalidate.hook.failed` (`error`), `revalidate.request.sent` (`info`), `revalidate.request.retried` (`warn`), `revalidate.request.failed` (`error`), `revalidate.request.handled` (`info`), and `revalidate.request.rejected` (`warn`).
+All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-revalidate" }`.
+
+| Event | Side | Level | Meaning |
+| --- | --- | --- | --- |
+| `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
+| `revalidate.batch.flushed` | Sender | `info`, `error` | Targets were delivered (`outcome: "ok"`), or given up (`outcome: "failed"`, with `err`) |
+| `revalidate.batch.dropped` | Sender | `warn` | Targets were dropped before they were sent. `reason: "queue_full"`: more than 50,000 waited. `reason: "transaction_open"`: only without `afterCommitPlugin()`, the transaction stayed open for more than 5 s |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Nothing is dropped, and delivery goes on |
+| `revalidate.target.dropped` | Sender | `warn` | A hook or `enqueue()` got an invalid tag or path (`invalid`) |
+| `revalidate.hook.failed` | Sender | `error` | A rule threw, or a read of the hook failed without a transaction |
+| `revalidate.enqueue.failed` | Sender | `error` | `enqueue()` got an input that it cannot read, and sent nothing of it |
+| `revalidate.version.pruned` | Sender | `warn` | The version history is full and holds no older published version, so old tags can be missing |
+| `revalidate.version.uncounted` | Sender | `warn` | Without a transaction, the versions could not be counted (`err`). The targets are sent, and `revalidate.version.pruned` can be missing |
+| `revalidate.document.stripped` | Sender | `warn` | The hook got a document without the fields in `missing`. Add them to `forceSelect` |
+| `revalidate.request.sent` | Sender | `info` | The web app accepted a request |
+| `revalidate.request.retried` | Sender | `warn` | A temporary error (`408`, `429`, `5xx`, network, timeout). The targets are sent again |
+| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: a permanent error, or no attempt is left. Receiver: `revalidateTag` or `revalidatePath` threw (`outcome: "cache_error"`, response `500` `{ error: "cache_error" }`) |
+| `revalidate.request.handled` | Receiver | `info` | Next.js accepted the targets (`200`). `expireCount` is the number of tags that expired |
+| `revalidate.request.rejected` | Receiver | `warn` | Request rejected (`400`, `401`, `405`, `413`, `415`). `outcome` is the reason, such as `invalid_expire` or `unreadable_body` |
+
+An entry of the sender has `collection`, `global` and `id` only when they are equal for all its targets. A request carries the trace ID of its first change. When its changes have several, `traceIds` lists up to 10 of them.

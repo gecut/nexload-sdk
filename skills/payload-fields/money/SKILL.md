@@ -31,7 +31,7 @@ Read money source/Admin component, tests, package README/export map, target fiel
 1. Define currency code/label/fraction digits and the exact minor-unit boundary.
 2. Audit current stored/API units before changing the field.
 3. Set negative/min/max policy in minor units.
-4. Keep parsing explicit at string input boundaries only.
+4. Send numbers from every client that can. Where text arrives, register `payloadFieldsPlugin()` and keep the raw text: never strip separators before a parser.
 5. Test safe-integer, precision, localization, validation order, and migration samples.
 
 ## Implementation workflow
@@ -39,13 +39,15 @@ Read money source/Admin component, tests, package README/export map, target fiel
 1. Write failing pure tests for parse/format and field validation boundaries.
 2. Add `moneyField({ name, currency, ...policy })`; keep package type/component metadata.
 3. Update every server/API consumer to send and receive minor-unit integers.
-4. Design a separate exact data migration; do not auto-convert inside hooks.
+4. Design a separate exact data migration; do not auto-convert stored numbers inside hooks.
 5. Verify Admin valid/partial/empty/read-only behavior and package build/lint/test.
 
 ## Invariants
 
 - Storage, hooks, validation, REST, GraphQL, and Local API use safe integer minor units.
-- Only Admin input or explicit `parseMoneyToMinorUnits` accepts a major-unit string.
+- `parseMoneyToMinorUnits` and the Admin input read text in major units. `payloadFieldsPlugin()` reads the text of an API request as minor units.
+- Text is read exactly or refused. A group separator stands between groups of three digits, so `125,5` is no amount and never `1255`.
+- Without `payloadFieldsPlugin()` Payload cuts the text of an amount before any hook of the field: `"125,000"` is stored as `125`.
 - Fraction digits define scaling and excess precision is rejected, not rounded.
 - `allowNegative` defaults false; min/max remain authoritative when negatives are allowed.
 - Bounds are safe minor-unit integers and min cannot exceed max.
@@ -54,11 +56,11 @@ Read money source/Admin component, tests, package README/export map, target fiel
 
 ## Security and edge cases
 
-Reject unsafe integers, float storage, implicit/double conversion, conflicting native Payload min/max overrides, and unreviewed currency changes. `parseMoneyToMinorUnits` does not enforce `allowNegative`; field validation does. The Admin input sends `UNREADABLE_ENTRY` in place of a text it cannot parse, never the text itself, and shows one message at the field while somebody types. The `beforeValidate` hook refuses the `NaN` that Payload makes of it, also where Payload skips validation; server validation must remain authoritative for everything else. Never pass a stored number to `formatMoney` in an Admin component without a check: it throws for an unsafe one.
+Reject unsafe integers, float storage, implicit/double conversion, conflicting native Payload min/max overrides, and unreviewed currency changes. `parseMoneyToMinorUnits` does not enforce `allowNegative`; field validation does. The Admin input sends `UNREADABLE_ENTRY` in place of a text it cannot parse, never the text itself, and shows one message after the press or the key that leaves the field. The `beforeValidate` hook refuses it, also where Payload skips validation; server validation must remain authoritative for everything else. The plugin does not read money in the blocks of a rich text, and it needs `blockType` in each row of a `blocks` field. Never pass a stored number to `formatMoney` in an Admin component without a check: it throws for an unsafe one.
 
 ## Verification
 
-Run package build/lint/test. Cover Persian/Arabic digits and separators, custom fractional currency, padding/excess precision, unsafe range, null/required, allowNegative, min/max equality and inversion, consumer validator order, protected overrides, display options, and representative migration round trips.
+Run package build/lint/test. Cover Persian/Arabic digits and separators, misplaced separators and currency words through a real create and update, custom fractional currency, padding/excess precision, unsafe range, null/required, allowNegative, min/max equality and inversion, consumer validator order, protected overrides, display options, and representative migration round trips.
 
 ## Reference routing
 

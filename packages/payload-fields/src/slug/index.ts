@@ -4,6 +4,7 @@ import { text } from "payload/shared";
 
 import { assertProtected } from "../internal/protect.js";
 import { formatSlugHook, type SlugFollowRule } from "./format-slug.js";
+import { findFreeSlug, needsSlugLookup } from "./unique-slug.js";
 
 export type SlugFieldOptions = {
   unique?: boolean
@@ -38,20 +39,23 @@ export function slugField (options: SlugFieldOptions = {}): SlugFieldResult {
     const base = await format(args);
 
     if (!unique || typeof base !== "string" || !base || !args.req?.payload || !args.collection?.slug || (args.path && (Array.isArray(args.path) ? args.path.length !== 1 || args.path[0] !== name : args.path !== name))) return base;
-    const id = args.originalDoc?.id ?? (args as typeof args & { id?: string | number }).id;
+    const { collection, data, operation, originalDoc, req } = args;
+    // A hook that somebody calls by hand may hold a request without these. They are about the document in the address of
+    // the request, and a hook can save another one in the same request.
+    const { query, routeParams }: Partial<typeof req> = req;
+    const isRequested = routeParams?.collection === collection.slug && String(routeParams.id) === String(originalDoc?.id);
+    const mayBeTaken = needsSlugLookup({
+      base,
+      storedSlug: originalDoc?.[name],
+      operation,
+      storedStatus: originalDoc?._status,
+      nextStatus: data?._status,
+      draftRequested: isRequested && String(query?.draft) === "true",
+    });
 
-    for (let n = 1; n <= 50; n++) {
-      const candidate = n === 1 ? base : `${base}-${n}`;
-      const found = await args.req.payload.find({
-        collection: args.collection.slug,
-        where: { and: [{ [name]: { equals: candidate } }, ...(id !== undefined && id !== null ? [{ id: { not_equals: id } }] : [])] },
-        limit: 1, depth: 0, pagination: false, locale: args.req.locale ?? undefined, req: args.req, overrideAccess: true,
-      });
+    if (!mayBeTaken) return base;
 
-      if (!found.docs.length) return candidate;
-    }
-
-    return base;
+    return findFreeSlug({ base, name, collection: collection.slug, id: originalDoc?.id ?? (args as typeof args & { id?: string | number }).id, req });
   };
   const consumerValidate = slugOverrides.validate;
   const validate: TextFieldSingleValidation = (value, args) => {

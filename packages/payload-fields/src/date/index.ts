@@ -1,26 +1,32 @@
 import type { DateField, Field, RowField, TextField } from "payload";
 
-import { parseJalaliDate, TEHRAN_TIME_ZONE, toValidDate } from "@nexload-sdk/persian/date";
-import { toEnglishDigits } from "@nexload-sdk/persian/digits";
+import { TEHRAN_TIME_ZONE, toValidDate } from "@nexload-sdk/persian/date";
 
 import type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date.js";
 import type { JalaliPickerAppearance } from "./picker-types.js";
 
 import { t } from "../i18n/messages.js";
-import { convertEntry } from "../internal/convert-entry.js";
 import { assertProtected } from "../internal/protect.js";
-import { refuseEntry } from "../internal/refuse-entry.js";
+import { resolveBound, toStorableDate } from "./date-text.js";
 import { formatJalaliDate } from "./format-date.js";
+import { dateComponents, dateDisplay, storeDateText } from "./jalali-dates.js";
 import { toStoredJalaliInstant } from "./stored-instant.js";
 
 export type { JalaliDateDisplayOptions, JalaliDateValue } from "./format-date.js";
+export { type JalaliDatesOptions, withJalaliDates } from "./jalali-dates.js";
 export type { JalaliPickerAppearance } from "./picker-types.js";
 export type JalaliDateFieldOptions = {
   name: string
   pickerAppearance?: JalaliPickerAppearance
   display?: JalaliDateDisplayOptions
   timeZone?: string
+  /**
+   * The first allowed date, as Gregorian text (`2025-09-24`, `2025-09-24T10:00`, also with an offset) or Jalali text (`1404/07/02`, `1404-07-02`).
+   * Without a time it allows the whole day, or the whole month for `monthOnly`. A Jalali date with a time needs slashes:
+   * `1404/07/02 10:00`. The factory throws for any other text.
+   */
   min?: string
+  /** The last allowed date, read like `min`. */
   max?: string
   /** Jalali years after the current one that the Admin calendar offers. Default `0`. Typed dates are not limited. */
   calendarYearsAhead?: number
@@ -35,31 +41,6 @@ export type JalaliTimestampsOptions = {
   overrides?: { createdAt?: Partial<TextField>, updatedAt?: Partial<TextField> }
 };
 
-const ISO_PREFIX = /^\d{4}-\d{2}-\d{2}/;
-const JALALI_STRING = /^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}:\d{2}))?$/;
-
-/** Converts "1404/07/02[ HH:mm]" (Persian or Latin digits) to an ISO string; null when not a valid Jalali string. */
-function jalaliStringToIso (value: string, appearance: JalaliPickerAppearance, timeZone: string): string | null {
-  const match = toEnglishDigits(value.trim()).match(JALALI_STRING);
-
-  if (!match) return null;
-  const [, y, m, d, time = "00:00"] = match;
-
-  if (!parseJalaliDate(`${y}/${m}/${d}`, { timeZone, })) return null;
-  const picked = { year: Number(y), month: Number(m), day: Number(d), };
-
-  if (appearance === "dayOnly" || appearance === "monthOnly") return toStoredJalaliInstant(picked, appearance, timeZone);
-
-  return parseJalaliDate(`${y}/${m}/${d}`, { timeZone, time, })?.toISOString() ?? null;
-}
-
-/** The ISO form of a Jalali string, any other value as it is; null when the value is no date. */
-function toStorableDate (value: unknown, appearance: JalaliPickerAppearance, timeZone: string): unknown {
-  const date = typeof value === "string" && !ISO_PREFIX.test(value) ? jalaliStringToIso(value, appearance, timeZone) : value;
-
-  return toValidDate(date as JalaliDateValue, { timeZone, }) ? date : null;
-}
-
 export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
   const overrides = options.overrides ?? {};
 
@@ -67,10 +48,10 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
   const appearance = options.pickerAppearance ?? "dayOnly";
   const timeZone = options.timeZone ?? TEHRAN_TIME_ZONE;
   const required = options.required ?? overrides.required;
-  const min = toValidDate(options.min, { timeZone, });
-  const max = toValidDate(options.max, { timeZone, });
+  const min = options.min === undefined ? undefined : resolveBound(options.min, "start", appearance, timeZone);
+  const max = options.max === undefined ? undefined : resolveBound(options.max, "end", appearance, timeZone);
 
-  if ((options.min !== undefined && !min) || (options.max !== undefined && !max) || (min && max && min > max)) {
+  if (min === null || max === null || (min && max && min > max)) {
     throw new Error("Invalid Jalali date bounds.");
   }
 
@@ -80,17 +61,11 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
     throw new Error("calendarYearsAhead must be a non-negative integer.");
   }
 
-  const display = {
-    digits: "persian" as const,
-    dateStyle: "medium" as const,
-    ...(
-      appearance === "dayAndTime" || appearance === "timeOnly"
-        ? { timeStyle: "short" as const, }
-        : {}
-    ),
-    timeZone,
-    ...options.display,
-  };
+  const display = dateDisplay(appearance, timeZone, options.display);
+
+  const components = dateComponents({
+    name: options.name, appearance, display, timeZone, calendarYearsAhead, min: min?.toISOString(), max: max?.toISOString(),
+  });
 
   return {
     ...overrides,
@@ -105,7 +80,7 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       if (candidate == null || (typeof candidate === "string" && candidate === "")) {
         if (args.required ?? required) return t(language, "required");
       } else {
-        const instant = toValidDate(toStorableDate(candidate, appearance, timeZone) as JalaliDateValue, { timeZone, });
+        const instant = toValidDate(toStorableDate(candidate, appearance, timeZone) as JalaliDateValue);
 
         if (!instant) return t(language, "date.invalid");
         if (min && instant < min) return t(language, "date.min");
@@ -118,13 +93,7 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       ...overrides.hooks,
       beforeValidate: [
         ...(overrides.hooks?.beforeValidate ?? []),
-        (args) => convertEntry(args, (value) => {
-          if (value === undefined || value === null) return value;
-          if (typeof value === "string" && !value.trim()) return null;
-
-          // One stored date that cannot be read makes the whole collection unreadable.
-          return toStorableDate(value, appearance, timeZone) ?? refuseEntry(args, "date.invalid");
-        })
+        storeDateText(appearance, timeZone)
       ],
     },
     admin: {
@@ -132,11 +101,8 @@ export function jalaliDateField (options: JalaliDateFieldOptions): DateField {
       date: { ...overrides.admin?.date, pickerAppearance: appearance, },
       components: {
         ...overrides.admin?.components,
-        Field: {
-          path: "@nexload-sdk/payload-fields/admin/jalali-date-field#JalaliDateFieldComponent",
-          clientProps: { appearance, display, timeZone, ...(calendarYearsAhead === undefined ? {} : { calendarYearsAhead, }), },
-        },
-        Cell: { path: "@nexload-sdk/payload-fields/admin/jalali-date-cell#JalaliDateCell", clientProps: { display, }, },
+        ...components,
+        ...(components.Filter && overrides.admin?.components?.Filter !== undefined ? { Filter: overrides.admin.components.Filter, } : {}),
       },
     },
     custom: { ...overrides.custom, nexload: { ...(overrides.custom?.nexload as object), jalaliDate: { appearance, display, timeZone, }, }, },
@@ -152,8 +118,11 @@ export function jalaliDateRangeField (options: {
   required?: boolean
   labels?: { start?: { fa: string, en: string }, end?: { fa: string, en: string } }
 } = {}): RowField {
-  const { start = "startsAt", end = "endsAt", pickerAppearance, timeZone, calendarYearsAhead, required, labels, } = options;
+  const {
+    start = "startsAt", end = "endsAt", pickerAppearance = "dayOnly", timeZone = TEHRAN_TIME_ZONE, calendarYearsAhead, required, labels,
+  } = options;
   const shared = { pickerAppearance, timeZone, calendarYearsAhead, required, };
+  const instantOf = (value: unknown) => toValidDate(toStorableDate(value, pickerAppearance, timeZone) as JalaliDateValue);
 
   return {
     type: "row",
@@ -166,11 +135,8 @@ export function jalaliDateRangeField (options: {
         overrides: {
           validate: (value, args) => {
             const siblings = args.siblingData as Record<string, unknown> | undefined;
-            const startValue = siblings?.[start];
-            const startDate = typeof startValue === "string" || startValue instanceof Date
-              ? toValidDate(startValue, { timeZone, })
-              : null;
-            const endDate = toValidDate(value === undefined ? args.previousValue : value, { timeZone, });
+            const startDate = instantOf(siblings?.[start]);
+            const endDate = instantOf(value === undefined ? args.previousValue : value);
 
             return startDate && endDate && endDate < startDate ? t(args?.req?.i18n?.language, "dateRange.order") : true;
           },

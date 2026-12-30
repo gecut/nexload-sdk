@@ -15,12 +15,13 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 ## Decision flow
 
 ```
-1. Client      createOperationsClient({ baseURL: CMS_URL, basePath: "/api/operations", operations: smsContract,
-               baseInit: { headers: { Authorization: `Bearer ${token}` } } })
+1. Client      createOperationsClient({ baseURL: `${CMS_URL}/api`, basePath: "/operations", operations: smsContract,
+               baseInit: { headers: { Authorization: `Bearer ${token}` } }, plugins: [timeoutPlugin({ timeout: 5_000 })] })
 2. Server      createSmsServer({ cms, sealPrivateKeys, adapters, templates, logger })
-3. Worker      const worker = sms.worker({ intervalMs }); worker.start();  // one per deployment
+3. Worker      const worker = sms.worker({ intervalMs }); worker.start();  // one per deployment, one object
 4. OTP         await sms.sendNow({ template: "otp", to, tokens: { token: code } })
-5. Shutdown    await worker.stop()
+5. Shutdown    await Promise.all([httpServer.stop(), worker.stop({ timeoutMs: 20_000 })]); await sms.flush();
+6. Health      worker.status(): an old runningSince means that a pass hangs
 ```
 
 ## Rules that fix the usual mistakes
@@ -33,17 +34,24 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 | Swallowing a `sendNow` rejection | It throws `SmsError` when the SMS was not sent: `NO_ACTIVE_PROVIDER`, `TEMPLATE_UNKNOWN`, `INVALID_TOKENS`, `INVALID_RECEPTOR`, `PROVIDER_TIMEOUT`, `PROVIDER_ACCOUNT`, `PROVIDER_ERROR` or the provider's permanent code. Show the user a safe message and let them ask for a new code. |
 | Retrying `sendNow` yourself in a loop | An immediate send is not retried by the package. Retry once at most, and only for `PROVIDER_TIMEOUT` or `PROVIDER_ERROR`. |
 | Two workers, or none | One `worker().start()` per deployment. A second is wasteful but safe: claims are leased. |
+| A new `sms.worker()` for each cron run | Keep one object and call `tick()` on it. It holds the results that CMS did not take; a new one sends those messages again. |
+| Ending the process without `stop()` | A message that was sent but not reported goes out again; an unsent sensitive one ends as `CLAIM_LIMIT`. |
+| Awaiting several `worker.stop()` one after another | The waits add up. Stop them in one `Promise.all` with the same `timeoutMs`. |
+| Reading the `sms-messages` row right after `sendNow` | The record may still be on its way (`recordWaitMs`, 1 s). Call `flush()` first. |
+| Treating a CMS timeout as an `SmsError` | It is not one. Use `isTimeoutError` of `@nexload-sdk/payload-operations/plugins/timeout`. From `sendNow` it means that nothing was sent. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials. |
 | Logging the code, the full phone number or a provider response | Log the template, provider and masked receptor (`maskReceptor`). Never log tokens or credentials. |
 | `adapterTimeoutMs` larger than the worker lease | `leaseMs` (default 60 s) must exceed `adapterTimeoutMs` (default 5 s); the batch is `floor(lease / (timeout + 1 s)) - 1`. |
 
 ## Delivery
 
-- Pass: claim, send one at a time, report each. Permanent rejections fail the message; thrown errors, timeouts, a missing adapter or mapping and credentials that do not open are retried with backoff (30 s, 60 s), at most 3 tries.
-- A message past its `expiresAt` (template `ttlMs`, default 10 minutes for `sensitive`) fails with `EXPIRED` at claim or when a retry would land after it; it is never sent and an admin cannot retry it.
-- A message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`; `worker.stop()` starts no new provider call, so unstarted messages wait for their lease.
-- Delivery is at-least-once: a provider can receive a duplicate when a lease expires or a send times out.
-- A provider setup problem (`PROVIDER_ACCOUNT`, credentials, seal key, mapping) or a template CMS queued but this API does not know (`TEMPLATE_NOT_DEPLOYED`: deploy the API with the newer templates module) holds queued messages without spending tries, so they go out once an admin fixes it.
+- Pass: claim, send one at a time, report each. Permanent rejections fail the message; thrown errors and timeouts are retried with backoff (30 s, 60 s), at most 3 tries. Setup problems are held (last item).
+- The worker repeats a report that CMS did not take before it claims new work, so an outage of CMS sends nothing twice while the process runs.
+- A message past its `expiresAt` (template `ttlMs`, default 10 minutes for `sensitive`) fails with `EXPIRED` at claim or when a retry would land after it; it is never sent and an admin cannot retry it. Expiry needs a worker that polls.
+- A message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`, a sensitive one after its first claim. Then it may have been delivered.
+- `worker.stop()` starts no new provider call and gives unsent messages back.
+- Delivery is at least once: a second SMS can arrive after a crash of the API or after a provider timeout. A sensitive message is sent at most once for each claim.
+- A provider setup problem (`PROVIDER_ACCOUNT`, credentials, seal key, a missing adapter or mapping) or a template CMS queued but this API does not know (`TEMPLATE_NOT_DEPLOYED`: deploy the API with the newer templates module) holds queued messages without spending tries: they are tried again at most `retry.maxHeldDelayMs` (10 min) apart and go out once an admin fixes it, unless they expire first.
 
 ## Reference routing
 

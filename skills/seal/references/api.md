@@ -17,7 +17,7 @@ Returns `{ purpose, keyId(), seal(value), isSealed(token) }`, all async except `
 | --- | --- | --- | --- |
 | `privateKeys` | yes | none | PKCS#8 PEM strings or `{ pem, kid }`. Non-empty; duplicates refused. |
 | `purpose` | yes | none | Must equal the sealer's. |
-| `cacheTtlMs` | no | 300000 | In-memory cache per token; `0` disables. |
+| `cacheTtlMs` | no | 300000 | In-memory cache per token; `0` disables. An entry leaves memory at its end, also without another call. |
 
 Returns `{ purpose, keyIds(), open(token) }`. Order of checks in `open`: header shape, purpose, key by `kid`, decrypt, JSON.
 
@@ -35,7 +35,11 @@ Returns `{ purpose, keyIds(), open(token) }`. Order of checks in `open`: header 
 | `clientComponent` | `@nexload-sdk/seal/payload/client#SealedCredentialsField`; wrappers pass their own re-export |
 | `rejectInput` | Payload `APIError`, status 400, data `{ reason, discriminator, issues? }` |
 
-Returns `{ fields, hooks: { beforeChange, afterRead }, sealer }`. Rejection reasons: `unknown-discriminator`, `malformed-seal`, `schema`.
+Returns `{ fields, willHoldCredentials }`. The hooks sit on the fields; add none to the collection for them.
+
+`willHoldCredentials({ data, operation, originalDoc })`: whether the document has credentials once this write is stored. For the collection's `beforeChange` hook. `false` for a new document or a copy without input, and for a changed discriminator without input. Type `CredentialsChange`.
+
+Rejection reasons: `unknown-discriminator`, `malformed-seal`, `schema`.
 
 ## `SealedCredentialsField` — `@nexload-sdk/seal/payload/client`
 

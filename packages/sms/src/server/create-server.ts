@@ -10,7 +10,9 @@ import { isSmsErrorCode, SmsError } from "../core/errors.js";
 import { normalizeReceptor } from "../core/receptor.js";
 import { SMS_SEAL_PURPOSE } from "../core/seal.js";
 import { checkTokens, redactTokens } from "../core/templates.js";
-import { callCms, deliver, type DeliveryProvider, immediateResult, type SmsCmsClient, type SmsRuntime } from "./runtime.js";
+import { createActiveProvider } from "./active-provider.js";
+import { createImmediateLog } from "./record-immediate.js";
+import { createCallCms, deliver, immediateResult, MAX_TIMER_MS, type SmsCmsClient, type SmsRuntime } from "./runtime.js";
 import { createWorker, type SmsWorker, type SmsWorkerOptions } from "./worker.js";
 
 export type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
@@ -28,14 +30,34 @@ export type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
   adapterTimeoutMs?: number;
   /** How long `sendNow` reuses the active provider it read. Default 10 s; switching provider takes effect after it. */
   providerCacheMs?: number;
+  /**
+   * Deadline for one call to CMS. Default 10 s. A call past it is aborted and rejects with an error named `TimeoutError`; CMS
+   * may still have done its part.
+   */
+  cmsTimeoutMs?: number;
+  /**
+   * How long `sendNow` waits until CMS stored the record of the send. Default 1 s. A slower write goes on in the background:
+   * call `flush()` before the process ends. `0` does not wait, `Infinity` waits until the write ends.
+   */
+  recordWaitMs?: number;
 };
 
 export type SendNowResult = { messageId?: string };
 
 export type SmsServer<T extends AnySmsTemplates = AnySmsTemplates> = {
+  /**
+   * Creates a new queue worker. Keep one for the whole process, also when a scheduler calls `tick()`, and call `stop()` before
+   * the process ends. The worker holds the results that CMS did not take, so a new one does not know them: their messages may
+   * be sent again.
+   */
   worker(options?: SmsWorkerOptions): SmsWorker;
   /** Sends now (OTP) and records the result. Throws `SmsError` when the message was not sent. */
   sendNow(input: SmsMessageInput<T>): Promise<SendNowResult>;
+  /**
+   * Resolves when every record that `sendNow` left behind (see `recordWaitMs`) is stored or has failed, after `cmsTimeoutMs` at
+   * the latest. Never rejects. Call it at shutdown, once the running `sendNow` calls have answered.
+   */
+  flush(): Promise<void>;
 };
 
 function adapterRegistry(adapters: readonly SmsAdapter[]): Map<string, SmsAdapter> {
@@ -57,6 +79,18 @@ function positive(name: string, value: number): number {
   return value;
 }
 
+function timeout(name: string, value: number): number {
+  if (!Number.isFinite(value) || value <= 0 || value > MAX_TIMER_MS) {
+    throw new TypeError(`createSmsServer: ${name} must be a number of milliseconds above 0 and at most ${MAX_TIMER_MS}.`);
+  }
+
+  return value;
+}
+
+function recordWait(value: number): number {
+  return value === 0 || value === Infinity ? value : timeout("recordWaitMs (when it is not 0 or Infinity)", value);
+}
+
 /**
  * The API side of the SMS package. It reaches CMS only through the `smsContract` operations client, opens sealed
  * credentials in memory and talks to providers through the registered adapters.
@@ -73,7 +107,6 @@ export function createSmsServer<T extends AnySmsTemplates>(options: SmsServerOpt
 
   if (typeof templates?.get !== "function") throw new TypeError("createSmsServer requires templates from defineSmsTemplates.");
 
-  const providerCacheMs = positive("providerCacheMs", options.providerCacheMs ?? 10_000);
   const runtime: SmsRuntime = {
     cms,
     adapters,
@@ -85,21 +118,11 @@ export function createSmsServer<T extends AnySmsTemplates>(options: SmsServerOpt
     }),
     log: options.logger.child({ module: "sms.server" }),
     fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
-    adapterTimeoutMs: positive("adapterTimeoutMs", options.adapterTimeoutMs ?? 5_000),
+    adapterTimeoutMs: timeout("adapterTimeoutMs", options.adapterTimeoutMs ?? 5_000),
+    callCms: createCallCms(timeout("cmsTimeoutMs", options.cmsTimeoutMs ?? 10_000)),
   };
-
-  let cached: { provider: DeliveryProvider; until: number } | undefined;
-
-  /** The active provider, reused for `providerCacheMs`. Only successes are cached. */
-  async function activeProvider(): Promise<DeliveryProvider> {
-    if (cached && Date.now() < cached.until) return cached.provider;
-
-    const provider = await callCms(runtime.cms.getActiveProvider({}));
-
-    cached = { provider, until: Date.now() + providerCacheMs };
-
-    return provider;
-  }
+  const activeProvider = createActiveProvider(runtime, positive("providerCacheMs", options.providerCacheMs ?? 10_000));
+  const immediateLog = createImmediateLog(runtime, recordWait(options.recordWaitMs ?? 1_000));
 
   async function sendNow(input: SmsMessageInput<T>): Promise<SendNowResult> {
     const template = runtime.templates.get(input.template);
@@ -113,23 +136,15 @@ export function createSmsServer<T extends AnySmsTemplates>(options: SmsServerOpt
 
     const provider = await activeProvider();
     const outcome = await deliver(runtime, provider, { template: template.name, receptor, tokens });
-    const result = immediateResult(outcome);
 
-    try {
-      await callCms(
-        runtime.cms.recordImmediate({
-          template: template.name,
-          receptor,
-          tokens: template.sensitive ? redactTokens(tokens) : tokens,
-          providerId: provider.providerId,
-          providerType: provider.providerType,
-          result,
-        }),
-      );
-    } catch (error) {
-      // The send already happened: a missing log row must not fail it.
-      runtime.log.error({ event: "sms.immediate.record_failed", template: template.name, err: error, outcome: "failure" }, "Could not record the immediate SMS");
-    }
+    await immediateLog.record({
+      template: template.name,
+      receptor,
+      tokens: template.sensitive ? redactTokens(tokens) : tokens,
+      providerId: provider.providerId,
+      providerType: provider.providerType,
+      result: immediateResult(outcome),
+    });
 
     if (outcome.kind === "sent") return outcome.messageId === undefined ? {} : { messageId: outcome.messageId };
 
@@ -142,5 +157,5 @@ export function createSmsServer<T extends AnySmsTemplates>(options: SmsServerOpt
 
   const worker = createWorker(runtime);
 
-  return { worker, sendNow };
+  return { worker, sendNow, flush: immediateLog.flush };
 }

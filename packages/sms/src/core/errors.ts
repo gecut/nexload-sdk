@@ -47,13 +47,16 @@ export function isHeldRetryCode(code: string): boolean {
   return HELD_RETRY_CODES.has(code);
 }
 
+/** Shared by every copy of the package, unlike the class itself. */
+const BRAND = Symbol.for("@nexload-sdk/sms/SmsError");
+
 /**
- * Duck type for a SMS error: an `Error` named `SmsError` whose `code` is a known code.
- * Entry points are bundled separately, so each holds its own SmsError class; a plain prototype
- * check would miss an error thrown by another entry.
+ * Brand check for an SMS error: an `Error` carrying the registry brand and a known `code`. Two
+ * installed copies hold two SmsError classes; a plain prototype check would miss an error of the
+ * other copy, and a name check would accept foreign errors and miss a subclass with its own name.
  */
 function looksLikeSmsError(value: unknown): boolean {
-  if (!(value instanceof Error) || value.name !== "SmsError") return false;
+  if (!(value instanceof Error) || (value as { [BRAND]?: unknown })[BRAND] !== true) return false;
 
   const code = (value as { code?: unknown }).code;
 
@@ -61,9 +64,9 @@ function looksLikeSmsError(value: unknown): boolean {
 }
 
 export class SmsError extends Error {
-  /** `instanceof SmsError` holds across entry points too (see `isSmsError`). */
+  /** `instanceof SmsError` holds for an error of a second copy too (see `isSmsError`). A subclass accepts only its own errors. */
   static override [Symbol.hasInstance](value: unknown): boolean {
-    return looksLikeSmsError(value);
+    return this === SmsError ? looksLikeSmsError(value) : super[Symbol.hasInstance](value);
   }
 
   readonly code: SmsErrorCode;
@@ -76,6 +79,7 @@ export class SmsError extends Error {
     this.code = code;
     this.messageFa = smsErrorMessagesFa[code];
     if (details !== undefined) this.details = details;
+    Object.defineProperty(this, BRAND, { value: true });
   }
 }
 

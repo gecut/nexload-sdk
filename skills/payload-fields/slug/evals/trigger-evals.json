@@ -18,5 +18,6 @@
   { "query": "Implement generic Next.js dynamic route slugs", "should_trigger": false },
   { "query": "Migrate decimal prices to minor units", "should_trigger": false },
   { "query": "Format Jalali timestamps", "should_trigger": false },
-  { "query": "Review all payload-fields factory protected overrides", "should_trigger": false }
+  { "query": "Review all payload-fields factory protected overrides", "should_trigger": false },
+  { "query": "Two products with the same title get a unique slug error in Payload", "should_trigger": true }
 ]

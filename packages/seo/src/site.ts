@@ -102,7 +102,7 @@ function buildVerification(
 /** Project a Payload `seo-settings` global document into a normalized `SeoSite` contract. */
 export function toSeoSite(
   settings: SeoSettingsDoc | null | undefined,
-  options: { url: string },
+  options: { url: string; locale?: string },
 ): SeoSite {
   const url = assertSiteUrl(options.url);
   const general = settings?.general;
@@ -153,6 +153,9 @@ export function toSeoSite(
     },
   };
 
+  if (options.locale) {
+    site.locale = options.locale;
+  }
   if (defaultImage !== undefined) {
     site.defaultImage = defaultImage;
   }

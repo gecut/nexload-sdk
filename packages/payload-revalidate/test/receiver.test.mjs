@@ -13,18 +13,21 @@ import { createRevalidateHandler } from "../dist/next/index.js";
 
 function makeDeps() {
   const tagCalls = [];
+  const modeCalls = [];
   const pathCalls = [];
 
   return {
     deps: {
-      revalidateTag(tag) {
+      revalidateTag(tag, mode) {
         tagCalls.push(tag);
+        modeCalls.push([tag, mode]);
       },
       revalidatePath(path, type) {
         pathCalls.push(type !== undefined ? { path, type } : { path });
       },
     },
     tagCalls,
+    modeCalls,
     pathCalls,
   };
 }
@@ -40,6 +43,14 @@ function makeSignedRequest(body, secret = "k", timestamp) {
       [SIGNATURE_HEADER]: signed.signature,
     },
     body,
+  });
+}
+
+function makeUnsignedRequest(body) {
+  return new Request("http://localhost/api/revalidate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
 
@@ -169,6 +180,27 @@ test("cancels streaming body and rejects with 413 as soon as 8192 bytes are exce
   assert.equal(cancelled, true);
   assert.equal(tagCalls.length, 0);
   assert.equal(pathCalls.length, 0);
+});
+
+test("rejects a content-length above 8192 with 413 before it reads the body", async () => {
+  const { deps, tagCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+  const send = (contentLength) => {
+    const request = new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(contentLength),
+      },
+      body: JSON.stringify({ tags: ["products"] }),
+    });
+
+    return handler(request).then(({ status }) => [status, request.bodyUsed]);
+  };
+
+  assert.deepEqual(await send(8193), [413, false]);
+  assert.equal(tagCalls.length, 0);
+  assert.deepEqual(await send(8192), [200, true]);
 });
 
 test("rejects cloned oversized streaming request without content-length with 413 and finishes", async () => {
@@ -355,4 +387,169 @@ test("percent-malformed path is rejected with 400 unsafe_target", async () => {
   assert.equal(res.status, 400);
   assert.deepEqual(await res.json(), { error: "unsafe_target" });
   assert.equal(pathCalls.length, 0);
+});
+
+test("expire goes to the cache as { expire: 0 }, the other tags as max, each tag once", async () => {
+  const { deps, modeCalls } = makeDeps();
+  const { logger, entries } = createTestLogger();
+  const handler = createHandler({ allowUnsigned: true, logger }, deps);
+  const tags = ["catalog", "product:a", "product:a"];
+
+  const res = await handler(
+    makeUnsignedRequest({ tags, paths: [], expire: ["product:a"] }),
+  );
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    revalidated: { tags, paths: [], expire: ["product:a"] },
+  });
+  assert.deepEqual(modeCalls, [
+    ["catalog", "max"],
+    ["product:a", { expire: 0 }],
+  ]);
+  assert.equal(
+    entries.find((e) => e.event === "revalidate.request.handled").expireCount,
+    1,
+  );
+});
+
+test("a later max does not bring an expired tag back", async () => {
+  const { deps, modeCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+
+  await handler(
+    makeUnsignedRequest({ tags: ["product:a"], expire: ["product:a"] }),
+  );
+  modeCalls.length = 0;
+
+  const res = await handler(
+    makeUnsignedRequest({ tags: ["product:a", "catalog"] }),
+  );
+
+  assert.deepEqual(modeCalls, [
+    ["product:a", { expire: 0 }],
+    ["catalog", "max"],
+  ]);
+  assert.deepEqual((await res.json()).revalidated.expire, ["product:a"]);
+});
+
+test("the memory of expired tags has no time limit", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+
+  const { deps, modeCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+
+  await handler(
+    makeUnsignedRequest({ tags: ["product:a"], expire: ["product:a"] }),
+  );
+  t.mock.timers.tick(400 * 86_400_000);
+  modeCalls.length = 0;
+  await handler(makeUnsignedRequest({ tags: ["product:a"] }));
+  assert.deepEqual(modeCalls, [["product:a", { expire: 0 }]]);
+});
+
+test("a handler with its own cache functions has its own memory", async () => {
+  const first = makeDeps();
+  const second = makeDeps();
+
+  await createHandler(
+    { allowUnsigned: true },
+    first.deps,
+  )(makeUnsignedRequest({ tags: ["product:a"], expire: ["product:a"] }));
+  await createHandler(
+    { allowUnsigned: true },
+    second.deps,
+  )(makeUnsignedRequest({ tags: ["product:a"] }));
+  assert.deepEqual(second.modeCalls, [["product:a", "max"]]);
+});
+
+test("the memory of expired tags holds the last 1000 tags", async () => {
+  const { deps, modeCalls } = makeDeps();
+  const handler = createHandler({ allowUnsigned: true }, deps);
+  const expireTag = (tag) =>
+    handler(makeUnsignedRequest({ tags: [tag], expire: [tag] }));
+  const modesOfMax = async (tags) => {
+    modeCalls.length = 0;
+    await handler(makeUnsignedRequest({ tags }));
+
+    return modeCalls.map(([, mode]) => mode);
+  };
+
+  for (let i = 0; i < 1000; i++) {
+    await expireTag(`tag:${i}`);
+  }
+
+  // A tag that expires again counts as new, so tag 1 is now the oldest one.
+  await expireTag("tag:0");
+  assert.deepEqual(await modesOfMax(["tag:0", "tag:1"]), [
+    { expire: 0 },
+    { expire: 0 },
+  ]);
+
+  await expireTag("tag:1000");
+  assert.deepEqual(await modesOfMax(["tag:0", "tag:1", "tag:2", "tag:1000"]), [
+    { expire: 0 },
+    "max",
+    { expire: 0 },
+    { expire: 0 },
+  ]);
+});
+
+for (const [body, reason] of [
+  ['{"tags":["product:a"],"expire":"product:a"}', "invalid_expire"],
+  ['{"tags":["product:a"],"expire":[1]}', "invalid_expire"],
+  ['{"tags":["product:a"],"expire":["other"]}', "invalid_expire"],
+  ['{"tags":["product:a"],"expire":{}}', "invalid_expire"],
+  ['{"paths":[{"path":"/a"}],"expire":["product:a"]}', "invalid_expire"],
+  ['{"tags":"a"}', "invalid_tags"],
+  ['{"tags":[1]}', "invalid_tags"],
+  ['{"paths":{}}', "invalid_paths"],
+  ['{"paths":[{}]}', "invalid_paths"],
+  ['{"paths":[{"path":"/a","type":"x"}]}', "invalid_paths"],
+  ["[]", "invalid_payload"],
+  ["null", "invalid_payload"],
+]) {
+  test(`${body} gives 400 ${reason} and zero cache calls`, async () => {
+    const { deps, tagCalls, pathCalls } = makeDeps();
+    const handler = createHandler({ allowUnsigned: true }, deps);
+    const res = await handler(makeUnsignedRequest(body));
+
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: reason });
+    assert.equal(tagCalls.length, 0);
+    assert.equal(pathCalls.length, 0);
+  });
+}
+
+test("a body stream that fails gives 400 unreadable_body and one warning", async () => {
+  const { deps, tagCalls, pathCalls } = makeDeps();
+  const { logger, entries } = createTestLogger();
+  const handler = createHandler({ allowUnsigned: true, logger }, deps);
+  let pulls = 0;
+
+  const res = await handler(
+    new Request("http://localhost/api/revalidate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: new ReadableStream({
+        pull(controller) {
+          if (pulls++ === 0) {
+            controller.enqueue(new TextEncoder().encode('{"tags":["a"'));
+          } else {
+            controller.error(new Error("socket closed"));
+          }
+        },
+      }),
+      duplex: "half",
+    }),
+  );
+
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: "unreadable_body" });
+  assert.equal(tagCalls.length, 0);
+  assert.equal(pathCalls.length, 0);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].event, "revalidate.request.rejected");
+  assert.equal(entries[0].outcome, "unreadable_body");
+  assert.equal(entries[0].err.message, "socket closed");
 });

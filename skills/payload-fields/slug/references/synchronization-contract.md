@@ -24,7 +24,8 @@ Lock is active unless the resolved lock value is exactly false. The lock of the 
 - update + locked otherwise: preserve previous slug;
 - source changed to empty string or null: preserve previous slug;
 - the follow rule says no: preserve previous locked slug on source edits;
-- unlocked + string manual value: normalize the manual value;
+- a source without a letter or a digit (`"!!!"`): a create gives `null`, or the slug that the save holds; a locked update keeps the previous slug;
+- unlocked + string manual value: normalize the manual value, and `null` when nothing is left;
 - unlocked + non-string: return unchanged.
 
 To set a slug through the API while the stored lock is on, send the lock as `false` in the same save. Without it the save succeeds and keeps the previous slug.
@@ -39,15 +40,36 @@ Consumer `beforeValidate` hooks run first; package synchronization/normalization
 
 `formatSlug` performs NFKC, Persian/Arabic digit to ASCII conversion, Arabic yeh/kaf normalization, diacritic removal, whitespace/underscore to hyphen, punctuation/emoji removal, and repeated/edge hyphen collapse. Unicode letters/numbers remain.
 
-It does not lowercase Latin, guarantee non-empty output, check uniqueness, resolve collisions, or enforce reserved words. Implement those separately with explicit persistence/access semantics.
+`formatSlug` can give `""`; the field then stores `null`. It does not lowercase Latin or enforce reserved words.
+
+## Uniqueness
+
+Only a top-level slug with `unique: true` (the default) looks for other documents, in the locale of the request. One query reads the slug and its numbers `-2` to `-50`, in the trash too. The first free one wins; without one the slug gets a random suffix of eight characters. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
+
+| Save | Query |
+| --- | --- |
+| create | one |
+| update with the same slug | none |
+| update with another slug | one |
+| publication of a draft, and any other save that writes a draft into the document | one, because the slug of a draft stands only in the versions |
+| draft save through REST or the Admin (`?draft=true`) with the same slug | none |
+| draft save through the Local API or GraphQL with the same slug, also from a hook in the draft request of another document | one |
+
+Two creates at the same moment can still collide. The unique index refuses the second with a `ValidationError` at the slug. A field hook cannot run the insert again, so the caller does.
+
+A stored `""` of an older version becomes `null` with the next save. Until then ask for both: `{ or: [{ slug: { equals: null } }, { slug: { equals: "" } }] }`.
+
+The tests run on SQLite and PostgreSQL, where a unique index accepts many `null`. MongoDB can count `null` as a value, so test two documents without a slug there, or make the slug required.
 
 ## Admin control
 
-The field starts closed, whatever lock is stored: the slug as text (`slug-field-component__text`, `—` when empty) and one button. The first click only opens the input, and for 500 ms after it the button does nothing, so a double click cannot change the slug. After that the button builds the slug from the source, with `formatSlug` in the browser or with the registered `generator`. While the source gives no slug (empty, or without a letter or digit), the button that builds it is switched off; the button that opens the input is not.
+The field starts closed, whatever lock is stored: the slug as text (`slug-field-component__text`, `—` when empty, in `slug-field-component__control`) and one button. The first click only opens the input, and for 500 ms after it the button does nothing, so a double click cannot change the slug. After that the button builds the slug from the source, with `formatSlug` in the browser or with the registered `generator`. While the source gives no slug (empty, or without a letter or digit), the button that builds it is switched off; the button that opens the input is not.
 
 Typing and building set the lock to false, and it stays false. With an active lock and an unchanged source the server would return the stored slug, and the new one would be lost.
 
 An autosave does not disable the form, so its answer can arrive after the change and bring the active lock back: Payload keeps only the field that changed last. While the form still shows the chosen slug and marks it as changed (`isModified`), the component takes the lock off again. It leaves the lock alone in a read-only form, and after Payload fills the form again, for example with the published version, even if that version has the same slug. If somebody edits another field before that answer arrives, Payload also puts the sent slug back in the form, as it does for every field; the slug must then be changed again.
+
+A failed generator shows its message in `slug-field-component__error` below the button until the next edit or try. The request ends when the field goes away, gets locked or moves to another row; after a move the message says so, and the button works again. A lock also takes the message away.
 
 `labels: { change?: { fa, en }, generate?: { fa, en } }` names the two actions. Only `labels`, `source`, `lockName` and the generator key reach client props; the follow rule stays on the server.
 

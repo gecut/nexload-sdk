@@ -1,3 +1,4 @@
+import { outside } from "./config.js";
 import { getLogContext, newTraceId } from "./context.node.js";
 
 export const TRACE_HEADER = "x-trace-id";
@@ -12,7 +13,7 @@ function isHeaders(headers: Headers | HeaderRecord): headers is Headers {
 export function resolveTraceId(headers: Headers | HeaderRecord): string {
   const id = isHeaders(headers) ? headers.get(TRACE_HEADER) : headers[TRACE_HEADER];
 
-  return id && VALID_TRACE_ID.test(id) ? id : newTraceId();
+  return id && VALID_TRACE_ID.test(id) ? id : outside(newTraceId);
 }
 
 export function traceHeaders(): Record<string, string> {

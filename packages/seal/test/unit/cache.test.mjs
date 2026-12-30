@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { createSealer } from "../../dist/index.js";
 import { createTtlCache } from "../../dist/open/cache.js";
@@ -89,4 +91,58 @@ test("a cached token still checks purpose", async () => {
   const token = await createSealer({ publicKey, purpose: "p" }).seal(1);
   await createOpener({ privateKeys: [privateKey], purpose: "p" }).open(token);
   await assert.rejects(createOpener({ privateKeys: [privateKey], purpose: "q" }).open(token), { code: "SEAL_PURPOSE_MISMATCH" });
+});
+
+test("a value leaves memory at its end of life without another call", async () => {
+  const cache = createTtlCache(20);
+  cache.set("t", "v");
+  assert.equal(cache.size, 1);
+  await delay(80);
+  assert.equal(cache.size, 0);
+});
+
+test("each entry leaves at its own end, also after a renewal", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const cache = createTtlCache(100);
+  cache.set("a", "1");
+  cache.set("b", "2");
+  t.mock.timers.tick(50);
+  cache.set("a", "1b");
+  t.mock.timers.tick(50);
+  assert.equal(cache.size, 1);
+  assert.equal(cache.get("a"), "1b");
+  t.mock.timers.tick(50);
+  assert.equal(cache.size, 0);
+  cache.set("c", "3");
+  t.mock.timers.tick(100);
+  assert.equal(cache.size, 0);
+});
+
+test("a life longer than the longest timer still holds", async () => {
+  const warnings = [];
+  const onWarning = (warning) => warnings.push(warning.name);
+  process.on("warning", onWarning);
+  const cache = createTtlCache(2 ** 40);
+  cache.set("t", "v");
+  await delay(20);
+  process.off("warning", onWarning);
+  assert.equal(cache.get("t"), "v");
+  assert.ok(!warnings.includes("TimeoutOverflowWarning"));
+});
+
+test("the cache does not keep the process alive", () => {
+  const { publicKey, privateKey } = keyPair();
+  const url = (path) => JSON.stringify(new URL(`../../dist/${path}`, import.meta.url).href);
+  const script = `
+    import { createSealer } from ${url("index.js")};
+    import { createOpener } from ${url("open/index.js")};
+    const token = await createSealer({ publicKey: ${JSON.stringify(publicKey)}, purpose: "p" }).seal(1);
+    const opener = createOpener({ privateKeys: [${JSON.stringify(privateKey)}], purpose: "p", cacheTtlMs: 60_000 });
+    console.log(await opener.open(token));
+  `;
+  // Far below the life of the entry, and long enough for a busy machine to start Node.
+  const child = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { encoding: "utf8", timeout: 20_000 });
+  assert.equal(child.signal, null, child.stderr);
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stdout.trim(), "1");
 });

@@ -339,3 +339,124 @@ test("unpublish after draft with no published versions resolves to empty", async
   assert.equal(reader.calls, 1);
   assert.equal(versionsReader.calls, 1);
 });
+
+const T1 = "2026-01-01T10:00:00.000Z";
+const T2 = "2026-01-01T10:00:01.000Z";
+
+/** One update, with the calls of the version reader. */
+async function resolveUpdate({
+  doc,
+  previousDoc,
+  main = null,
+  versions = [],
+  isPublic = defaultIsPublic,
+}) {
+  const reader = makeReadPublishedVersions(versions);
+  const snapshots = await resolveSnapshots({
+    operation: "update",
+    doc,
+    previousDoc,
+    isPublic,
+    readMain: makeReadMain(main).readMain,
+    readPublishedVersions: reader.readPublishedVersions,
+  });
+
+  return { snapshots, versionReads: reader.calls };
+}
+
+test("a draft save of an unpublished document affects nothing", async () => {
+  const result = await resolveUpdate({
+    doc: { id: 1, _status: "draft", updatedAt: T2 },
+    previousDoc: { id: 1, _status: "draft", updatedAt: T1 },
+    main: { _status: "draft", updatedAt: T1 },
+    versions: [{ id: 1, _status: "published", slug: "a" }],
+  });
+
+  assert.deepEqual(result, { snapshots: [], versionReads: 0 });
+});
+
+test("an unpublish has the time of the main row and gives the last published version", async () => {
+  const live = { id: 1, _status: "published", slug: "a" };
+
+  for (const updatedAt of [T2, new Date(T2)]) {
+    const { snapshots } = await resolveUpdate({
+      doc: { id: 1, _status: "draft", updatedAt: T2 },
+      previousDoc: { id: 1, _status: "draft", updatedAt: T1 },
+      main: { _status: "draft", updatedAt },
+      versions: [live],
+    });
+
+    assert.deepEqual(snapshots, [live]);
+  }
+});
+
+test("a main row that is newer than the document still gives the last published version", async () => {
+  // Another hook wrote the main row again before ours ran.
+  const live = { id: 1, _status: "published", slug: "a" };
+  const { snapshots } = await resolveUpdate({
+    doc: { id: 1, _status: "draft", updatedAt: T1 },
+    previousDoc: { id: 1, _status: "draft", updatedAt: T1 },
+    main: { _status: "draft", updatedAt: T2 },
+    versions: [live],
+  });
+
+  assert.deepEqual(snapshots, [live]);
+});
+
+test("without updatedAt an unpublish is still found", async () => {
+  const live = { id: 1, _status: "published", slug: "a" };
+
+  for (const [docTime, mainTime] of [
+    [undefined, undefined],
+    [T2, undefined],
+    [undefined, T1],
+    [T2, null],
+  ]) {
+    const { snapshots } = await resolveUpdate({
+      doc: { id: 1, _status: "draft", updatedAt: docTime },
+      previousDoc: { id: 1, _status: "draft" },
+      main: { _status: "draft", updatedAt: mainTime },
+      versions: [live],
+    });
+
+    assert.deepEqual(snapshots, [live]);
+  }
+});
+
+test("a draft save without a stored main row reads no versions", async () => {
+  // The database gives null for a missing document and an empty object for a missing global.
+  for (const main of [null, {}]) {
+    const result = await resolveUpdate({
+      doc: { _status: "draft", updatedAt: T2 },
+      previousDoc: { _status: "draft", updatedAt: T1 },
+      main,
+    });
+
+    assert.deepEqual(result, { snapshots: [], versionReads: 0 });
+  }
+});
+
+test("a draft previousDoc is never the public version, whatever isPublic says", async () => {
+  const doc = { id: 1, _status: "published", slug: "new", isActive: true };
+  const old = { id: 1, _status: "published", slug: "old", isActive: true };
+  const { snapshots } = await resolveUpdate({
+    doc,
+    previousDoc: { id: 1, _status: "draft", slug: "new", isActive: true },
+    versions: [doc, old],
+    isPublic: (d) => d.isActive === true,
+  });
+
+  assert.deepEqual(snapshots, [doc, old]);
+});
+
+test("a published previousDoc that a flag hides gives no snapshot", async () => {
+  const doc = { id: 1, _status: "published", slug: "new", isActive: true };
+  const result = await resolveUpdate({
+    doc,
+    previousDoc: { id: 1, _status: "published", slug: "old", isActive: false },
+    versions: [doc],
+    isPublic: (d) => d.isActive === true,
+  });
+
+  assert.deepEqual(result, { snapshots: [doc], versionReads: 0 });
+});
