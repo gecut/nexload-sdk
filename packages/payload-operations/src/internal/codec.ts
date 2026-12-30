@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 type MaybePromise<T> = Promise<T> | T;
+type RunParams = Pick<z.core.ParseContext, "jitless">;
 
 /** What a schema call needs to know about the operation that owns the schema. */
 export interface CodecContext {
@@ -19,7 +20,9 @@ export function parseValue (
   return context.async
     ? schema.safeParseAsync(value)
     : runSync(
-      () => schema.safeParse(value), context
+      (params) => schema.safeParse(
+        value, params
+      ), context
     );
 }
 
@@ -34,8 +37,8 @@ export function encodeValue (
       schema, value
     )
     : runSync(
-      () => z.encode(
-        schema, value
+      (params) => z.encode(
+        schema, value, params
       ), context
     );
 }
@@ -51,15 +54,15 @@ export function decodeValue (
       schema, value
     )
     : runSync(
-      () => z.decode(
-        schema, value
+      (params) => z.decode(
+        schema, value, params
       ), context
     );
 }
 
 /** Tells a contract that misses `async: true` from a value that does not fit its schema. */
 export function isAsyncSchemaError (error: unknown): error is TypeError {
-  return error instanceof TypeError && error.cause instanceof z.core.$ZodAsyncError;
+  return error instanceof TypeError && isZodAsyncError(error.cause);
 }
 
 /**
@@ -67,18 +70,59 @@ export function isAsyncSchemaError (error: unknown): error is TypeError {
  * leave the promise of the first run without an owner.
  */
 function runSync<T> (
-  run: () => T,
+  run: (params?: RunParams) => T,
   context: CodecContext
 ): T {
+  let asyncError: unknown;
+
   try {
     return run();
   } catch (error) {
-    if (error instanceof z.core.$ZodAsyncError) {
-      throw new TypeError(
-        `Operation "${context.name}" has an asynchronous schema. Set async: true in operation().`, { cause: error, }
-      );
-    }
+    asyncError = findZodAsyncError(
+      run, error
+    );
 
-    throw error;
+    if (asyncError === undefined) {
+      throw error;
+    }
   }
+
+  throw new TypeError(
+    `Operation "${context.name}" has an asynchronous schema. Set async: true in operation().`, { cause: asyncError, }
+  );
+}
+
+/**
+ * The object parser that Zod compiles does not look for promises. When a property has an
+ * asynchronous codec or transform, it fails with a plain `TypeError`, just as a bug in a
+ * synchronous one can. Only a run of the interpreted parser tells the two apart. It runs the schema
+ * a second time, so it is left to calls that have already failed in this way.
+ */
+function findZodAsyncError (
+  run: (params: RunParams) => unknown,
+  error: unknown
+): unknown {
+  if (isZodAsyncError(error)) {
+    return error;
+  }
+
+  if (!(error instanceof TypeError)) {
+    return undefined;
+  }
+
+  try {
+    run({ jitless: true, });
+  } catch (interpretedError) {
+    return isZodAsyncError(interpretedError) ? interpretedError : undefined;
+  }
+
+  return undefined;
+}
+
+/**
+ * Compares the message, not the class: the schema of a contract can come from a second installed
+ * copy of Zod. The error has no name or code of its own.
+ */
+function isZodAsyncError (error: unknown): boolean {
+  return error instanceof Error && error.message === new z.core.$ZodAsyncError().message;
 }
