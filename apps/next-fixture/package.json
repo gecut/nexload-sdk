@@ -1,0 +1,30 @@
+{
+  "name": "next-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:app": "node --test test/app.test.mjs"
+  },
+  "dependencies": {
+    "@nexload-sdk/healthcheck": "workspace:*",
+    "@nexload-sdk/healthcheck-next": "workspace:*",
+    "@nexload-sdk/healthcheck-node": "workspace:*",
+    "@nexload-sdk/logger": "workspace:*",
+    "@nexload-sdk/payload-operations": "workspace:*",
+    "@nexload-sdk/payload-revalidate": "workspace:*",
+    "@nexload-sdk/persian": "workspace:*",
+    "@nexload-sdk/seo": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@nexload-sdk/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}

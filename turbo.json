@@ -35,6 +35,9 @@
     "test:tz": {
       "dependsOn": ["build", "^build"]
     },
+    "test:app": {
+      "dependsOn": ["build", "^build"]
+    },
     "test:sqlite": {
       "dependsOn": ["build", "^build"]
     },

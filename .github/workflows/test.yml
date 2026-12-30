@@ -75,6 +75,9 @@ jobs:
       - name: Test and type-check all packages
         run: pnpm exec turbo run test test:types test:tz --filter='!docs' --concurrency=50%
 
+      - name: Build and test the Next.js fixture app
+        run: pnpm exec turbo run test:app --filter='!docs'
+
   integration:
     name: Integration (Node ${{ matrix.node }}, Payload ${{ matrix.payload }})
     runs-on: ubuntu-latest

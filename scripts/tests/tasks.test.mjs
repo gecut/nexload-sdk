@@ -24,9 +24,9 @@ function listFiles(dir) {
     });
 }
 
-const files = [...listFiles("packages"), ...listFiles("tools")];
+const files = [...listFiles("packages"), ...listFiles("tools"), ...listFiles("apps/next-fixture")];
 
-/** The manifests of the workspace packages in `packages` and `tools`, without test fixtures. */
+/** The manifests of the workspace packages in `packages` and `tools` and of the fixture app, without test fixtures. */
 const manifests = files
   .filter((file) => path.basename(file) === "package.json" && !/\/(?:tests?|skills)\//u.test(file))
   .map((file) => ({ ...readJson(file), file }));
