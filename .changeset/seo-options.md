@@ -7,6 +7,7 @@ Check the names in `freshness` at the start, show the page URL in the search pre
 | | Before | After |
 | --- | --- | --- |
 | Unknown name in `freshness`, such as `"titel"` or `"content.body"` | accepted, and `contentUpdatedAt` never moves | Payload does not start: `[nexload-seo] collection "posts" has no top-level field "titel" for freshness` |
+| A `join` or `virtual` field in `freshness` | accepted, and `contentUpdatedAt` never moves | Payload does not start: the document does not store the field |
 
 ```ts
 freshness: ["title", "content.body"]; // before

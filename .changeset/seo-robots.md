@@ -23,8 +23,8 @@ Disallow: /tmp
 What to do:
 
 - Read `/robots.txt` after the upgrade if the settings have a custom rule for `*`.
-- If `*` closes the whole site and a crawler with a rule of its own may still read it, add the path `/` to `allow` in the rule of that crawler. Before, a rule with only `disallow: /tmp` left the rest open to it.
+- If `*` closes the whole site and a crawler with a rule of its own may still read it, add the path `/` to `allow` in the rule of that crawler. Before, a rule with only `disallow: /tmp` left the rest open to it. This also goes for the AI search bots, which were open without a rule of their own: add a rule with `allow: /` for each of them that may still read the site.
 
-An `allow` of the `*` rule is left out of a group whose own `disallow` covers it.
+A named group gets an `allow` of the `*` rule only if it opens a part of a shared `disallow` and no `disallow` of the group itself covers it.
 
 New: `createRobots({ site, sitemaps: ["/sitemap.xml", "/products/sitemap.xml"] })`. Without `sitemaps`, it is `/sitemap.xml` as before. An empty list names no sitemap.

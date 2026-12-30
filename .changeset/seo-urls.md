@@ -7,7 +7,7 @@ Write URLs as they were given: keep the legal characters of a path, and take a c
 | | Before | After |
 | --- | --- | --- |
 | `/shop/a,b` in canonical, sitemap and JSON-LD | `/shop/a%2Cb` | `/shop/a,b`; the same for `: @ ; = + $ &` |
-| An absolute image URL, for example with a signature | encoded again | as written |
+| An absolute image URL, for example with a signature | encoded again | as written, only a lone `%` becomes `%25` |
 | `canonicalUrl: "/a/"` on the page `/a` | not in the sitemap, no JSON-LD | the page itself |
 | An image that starts with `//cdn.example.com` | a path on the site | keeps its host, with the protocol of the site |
 | A document image that is not a web URL | no image at all | the default image of the site |
