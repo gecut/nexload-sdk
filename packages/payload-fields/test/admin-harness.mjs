@@ -21,7 +21,9 @@ function registerStubs(modules) {
 }
 
 function createReact() {
-  const slots = [];
+  // The slots of the mounted component and, under their name, of its own child components.
+  const mounted = new Map();
+  let slots;
   let call = 0;
   let pendingEffects = [];
   let rendering = false;
@@ -57,10 +59,12 @@ function createReact() {
       useEffect,
       useLayoutEffect: useEffect,
     },
-    render: (component, props) => {
+    render: (component, props, key = "") => {
       let element;
       let renders = 0;
 
+      if (!mounted.has(key)) mounted.set(key, []);
+      slots = mounted.get(key);
       rendering = true;
       // Like React: a state that is set during the render starts the render again, before any effect.
       do {
@@ -76,7 +80,15 @@ function createReact() {
       return element;
     },
     // Only the slots of effects have a cleanup.
-    unmount: () => { for (const state of slots) state.cleanup?.(); },
+    unmount: () => { for (const state of [...mounted.values()].flat()) state.cleanup?.(); },
+    /** Unmounts the child components that are not in `keys`, so that they start over when they come back. */
+    keep: (keys) => {
+      for (const [key, states] of mounted) {
+        if (key === "" || keys.includes(key)) continue;
+        for (const state of states) state.cleanup?.();
+        mounted.delete(key);
+      }
+    },
   };
 }
 
@@ -95,7 +107,8 @@ function createUI(state) {
     FieldLabel: function FieldLabel() {},
     TextInput: function TextInput() {},
     useConfig: () => ({ config: { routes: { api: "/api" }, serverURL: "" } }),
-    useField: ({ path: fixedPath, potentiallyStalePath }) => {
+    useField: ({ path: fixedPath, potentiallyStalePath, validate }) => {
+      state.validate = validate;
       // The order of Payload. `contextPath` is right at once when a row moves, the path prop only after the next server render.
       const path = fixedPath ?? state.contextPath ?? potentiallyStalePath;
 
@@ -136,7 +149,7 @@ export function importAdmin(file, stubs) {
   const rewrite = (built) => {
     if (!urls.has(built.href)) {
       const source = readFileSync(built, "utf8")
-        .replace('import "react-day-picker/style.css";', "")
+        .replace(/^import "[^"]+\.css";$/gm, "")
         .replace(/\b(from|import) "([^"]+)"/g, (_, keyword, specifier) => {
           const url = stubs[specifier] ?? (specifier.startsWith(".") ? rewrite(new URL(specifier, built)) : import.meta.resolve(specifier));
 
@@ -180,9 +193,12 @@ export async function renderAdmin(file, exportName, props, initial = {}) {
   return renderToString(createElement(component, props));
 }
 
+const OWN_CHILDREN = ["JalaliCalendar"];
+
 /**
  * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.
- * Every `all()` or `find()` renders the component once; child components are not rendered.
+ * Every `all()` or `find()` renders the component once. Of its child components only those in `OWN_CHILDREN` are rendered,
+ * and their elements follow the ones of the component.
  * `sent` lists what the component gave to the form. With `lateValue` the form hands each of these values back only after
  * one more render, as `useField` does.
  */
@@ -192,6 +208,9 @@ export async function mountAdmin(file, exportName, props, initial = {}) {
   const { [exportName]: component } = await importAdmin(file, registerStubs({ "@payloadcms/ui": createUI(state), react: react.hooks }));
   const all = () => {
     const elements = flatten(react.render(component, props));
+    const children = elements.filter(({ type }) => typeof type === "function" && OWN_CHILDREN.includes(type.name));
+    react.keep(children.map(({ type }) => type.name));
+    for (const child of children) elements.push(...flatten(react.render(child.type, child.props, child.type.name)));
     state.arriving.shift()?.();
 
     return elements;

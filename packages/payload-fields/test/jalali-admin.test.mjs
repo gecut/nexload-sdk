@@ -6,7 +6,7 @@ import { DayPicker } from "@daypicker/persian";
 
 import { messages } from "../dist/i18n/messages.js";
 import { UNREADABLE_ENTRY } from "../dist/index.js";
-import { mountAdmin } from "./admin-harness.mjs";
+import { importSource, mountAdmin, renderAdmin } from "./admin-harness.mjs";
 
 const stored = "2025-09-24T06:45:00.000Z"; // 1404/07/02 10:15 in Tehran
 
@@ -66,10 +66,10 @@ test("an unreadable date is sent", async () => {
   type(view, "1404/07");
   assert.equal(view.state.value, UNREADABLE_ENTRY);
   assert.equal(view.find("input").props.value, "1404/07");
-  assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
 
   view.find("input").props.onBlur();
   assert.equal(view.find("input").props.value, "1404/07");
+  assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
 
   open(view);
   chooseDay(view);
@@ -101,6 +101,32 @@ test("after a remount the stored day is the last readable one", async () => {
   assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
   type(view, "11:30");
   assert.equal(view.state.value, "2025-09-24T08:00:00.000Z");
+});
+
+test("the message waits while a date is only unfinished, because it moves the input", async () => {
+  const view = await mountDate("dayOnly");
+  const invalid = () => [alerts(view).length, view.find("input").props["aria-invalid"], view.find("input").props["aria-describedby"]];
+  for (const text of ["1", "1404/", "1404/07", "1404-07", "۱۴۰۴/۰۷", "1404/13/01"]) {
+    type(view, text);
+    assert.deepEqual(invalid(), [0, false, undefined], text);
+    assert.equal(view.state.value, UNREADABLE_ENTRY);
+  }
+  view.find("input").props.onBlur();
+  assert.deepEqual(invalid(), [1, true, "field-startsAt-invalid"]);
+  // A named mistake stays named until it is gone.
+  type(view, "1404/1");
+  assert.equal(alerts(view).length, 1);
+  type(view, "1404/1/1");
+  assert.equal(alerts(view).length, 0);
+  type(view, "1404/1/");
+  assert.equal(alerts(view).length, 0);
+
+  type(view, "tomorrow");
+  assert.equal(alerts(view).length, 1, "no date can begin like this");
+  type(view, "1404/1/1");
+  type(view, "1404/1/");
+  view.state.field = { showError: true };
+  assert.equal(alerts(view).length, 1, "a refused save names it, also while the input has the focus");
 });
 
 test("one message", async () => {
@@ -474,6 +500,175 @@ test("a pointer or the focus outside closes the calendar", async () => {
     inside = false;
     document.dispatchEvent(new Event(name));
     assert.equal(view.find(DayPicker), undefined);
+  }
+});
+
+test("the text stays while the form hands the older date back one render late", async () => {
+  const display = { digits: "persian", timeZone: "Asia/Tehran" };
+  const view = await mountDate("dayOnly", { value: "2026-01-01T08:30:00.000Z", lateValue: true }, { display });
+  const shown = () => view.find("input").props.value;
+  assert.equal(shown(), "۱۴۰۴/۱۰/۱۱");
+
+  // The year is selected, and 1403 is typed over it.
+  for (const text of ["1/۱۰/۱۱", "14/۱۰/۱۱", "140/۱۰/۱۱", "1403/۱۰/۱۱"]) {
+    view.all().find((element) => element.type === "input").props.onChange({ target: { value: text } });
+    for (let render = 0; render < 4; render += 1) assert.equal(shown(), text, `render ${render}`);
+  }
+  assert.equal(view.state.value, "2024-12-31T08:30:00.000Z");
+  view.find("input").props.onBlur();
+  assert.equal(shown(), "۱۴۰۳/۱۰/۱۱");
+});
+
+test("an empty input stays empty while the form still holds the date", async () => {
+  const view = await mountDate("dayOnly", { lateValue: true });
+  for (const text of ["", " "]) {
+    view.all().find((element) => element.type === "input").props.onChange({ target: { value: text } });
+    for (let render = 0; render < 3; render += 1) assert.equal(view.find("input").props.value, text);
+  }
+  assert.equal(view.state.value, null);
+  view.find("input").props.onBlur();
+  assert.equal(view.find("input").props.value, "");
+});
+
+test("a chosen day shows at once while the form still holds the text of before", async () => {
+  const view = await mountDate("dayOnly", { lateValue: true });
+  type(view, "1404/07");
+  view.all();
+  open(view);
+  view.all().find((element) => element.type === DayPicker).props.onSelect(new Date(2025, 8, 25, 12), undefined, {}, { detail: 1 });
+  for (let render = 0; render < 3; render += 1) assert.equal(view.find("input").props.value, "1404/07/03");
+  assert.equal(view.state.value, "2025-09-25T08:30:00.000Z");
+});
+
+test("an answer with the same instant keeps the typed text, another date replaces it", async () => {
+  const view = await mountDate("dayOnly", { value: null });
+  type(view, "1404/7/2");
+  const sent = view.state.value;
+  assert.equal(sent, "2025-09-24T08:30:00.000Z");
+  for (const answer of [sent, sent.replace(".000Z", "Z"), "2025-09-24T12:00:00.000+03:30"]) {
+    view.state.value = answer;
+    assert.equal(view.find("input").props.value, "1404/7/2", answer);
+  }
+  view.state.value = "2025-09-25T08:30:00.000Z";
+  assert.equal(view.find("input").props.value, "1404/07/03");
+  view.state.value = sent;
+  assert.equal(view.find("input").props.value, "1404/07/02", "a dropped draft does not come back");
+});
+
+test("the input follows the direction of the panel and the box takes the layout of the config", async () => {
+  const admin = { className: "narrow", width: "50%", style: { marginBlockStart: 4 } };
+  const view = await mountDate("dayAndTime", {}, { field: { name: "startsAt", admin } });
+  assert.equal("dir" in view.find("input").props, false);
+  const html = await renderAdmin("jalali-date-field", "JalaliDateFieldComponent", view.props, { value: stored });
+  assert.match(html, /^<div class="field-type jalali-date-field narrow" style="margin-block-start:4px;--field-width:50%">/);
+  assert.doesNotMatch(html, /dir="ltr"/);
+});
+
+test("the placeholder of the config wins over an example in the digits of the field", async () => {
+  const placeholder = async (appearance, { digits = "persian", language = "fa", own } = {}) => {
+    const view = await mountDate(appearance, { value: null, language }, { display: { digits }, field: { name: "startsAt", admin: { placeholder: own } } });
+
+    return view.find("input").props.placeholder;
+  };
+  assert.equal(await placeholder("dayOnly"), "۱۴۰۵/۰۱/۳۱");
+  assert.equal(await placeholder("monthOnly"), "۱۴۰۵/۰۱/۳۱");
+  assert.equal(await placeholder("dayAndTime"), "۱۴۰۵/۰۱/۳۱ ۱۴:۳۰");
+  assert.equal(await placeholder("timeOnly"), "۱۴:۳۰");
+  assert.equal(await placeholder("dayAndTime", { digits: "latin" }), "1405/01/31 14:30");
+  assert.equal(await placeholder("dayAndTime", { language: "en" }), "1405/01/31 14:30");
+  assert.equal(await placeholder("dayOnly", { own: "تاریخ تولد" }), "تاریخ تولد");
+  assert.equal(await placeholder("dayOnly", { language: "en", own: { fa: "تاریخ تولد", en: "Date of birth" } }), "Date of birth");
+});
+
+test("the message of an unreadable date stands between the label and the input", async () => {
+  const props = { appearance: "dayOnly", display: { digits: "latin" }, field: { name: "startsAt" }, path: "event.startsAt" };
+  const html = await renderAdmin("jalali-date-field", "JalaliDateFieldComponent", props, { value: UNREADABLE_ENTRY });
+  const id = "field-event__startsAt-invalid";
+  assert.match(html, new RegExp(`^<div class="field-type jalali-date-field error"[^>]*><p class="jalali-date-field__error" id="${id}" role="alert">[^<]+</p><div class="jalali-date-field__control"`));
+  assert.match(html, new RegExp(`<input aria-describedby="${id}"`));
+});
+
+const { calendarRange } = await importSource("admin/_jalali-calendar.tsx", { "@payloadcms/ui": "data:text/javascript,export const useTranslation = undefined;" });
+const rangeOf = (dates) => {
+  const instants = Object.fromEntries(Object.entries(dates).filter(([name]) => name !== "yearsAhead").map(([name, iso]) => [name, iso && new Date(iso)]));
+  const range = calendarRange({ today: new Date("2026-04-20T08:30:00.000Z"), value: null, yearsAhead: 0, timeZone: "Asia/Tehran", ...dates, ...instants });
+
+  // The offered months, and the day that the calendar shows first.
+  return Object.values(range).map(jalali).map(({ year, month, day }, index) => index < 2 ? `${year}/${month}` : `${year}/${month}/${day}`);
+};
+
+test("the calendar offers the months that min and max allow", () => {
+  // Today is 1405/01/31.
+  assert.deepEqual(rangeOf({}), ["1305/1", "1405/12", "1405/1/31"]);
+  assert.deepEqual(rangeOf({ yearsAhead: 2 }), ["1305/1", "1407/12", "1405/1/31"]);
+  // 1404/07/02, 1403/02/15 and 1407/03/01.
+  const [mehr, ordibehesht, khordad] = ["2025-09-24T20:29:59.999Z", "2024-05-03T20:30:00.000Z", "2028-05-20T20:30:00.000Z"];
+  assert.deepEqual(rangeOf({ max: mehr }), ["1304/1", "1404/7", "1404/7/1"]);
+  assert.deepEqual(rangeOf({ min: ordibehesht }), ["1403/2", "1405/12", "1405/1/31"]);
+  assert.deepEqual(rangeOf({ min: ordibehesht, max: mehr }), ["1403/2", "1404/7", "1404/7/1"]);
+  assert.deepEqual(rangeOf({ min: khordad }), ["1407/3", "1407/12", "1407/3/1"]);
+  assert.deepEqual(rangeOf({ min: khordad, max: khordad }), ["1407/3", "1407/3", "1407/3/1"]);
+  // The offered years stay a limit, as the option says.
+  assert.deepEqual(rangeOf({ max: khordad }), ["1305/1", "1405/12", "1405/1/31"]);
+  assert.deepEqual(rangeOf({ max: khordad, yearsAhead: 5 }), ["1305/1", "1407/3", "1405/1/31"]);
+});
+
+test("a stored date stays reachable outside the offered months", () => {
+  const max = "2025-09-24T20:29:59.999Z";
+  assert.deepEqual(rangeOf({ max, value: "2025-12-01T08:30:00.000Z" }), ["1304/1", "1404/9", "1404/9/10"]);
+  assert.deepEqual(rangeOf({ min: max, value: "2025-04-01T08:30:00.000Z" }), ["1404/1", "1405/12", "1404/1/12"]);
+  assert.deepEqual(rangeOf({ value: "2050-01-01T08:30:00.000Z" }), ["1305/1", "1428/10", "1428/10/12"]);
+  assert.deepEqual(rangeOf({ value: "1900-01-01T08:30:00.000Z" }), ["1278/10", "1405/12", "1278/10/11"]);
+});
+
+test("a bound outside the Jalali calendar does not limit the calendar", () => {
+  assert.deepEqual(rangeOf({ min: "0001-01-01T00:00:00.000Z", max: "9999-12-31T00:00:00.000Z" }), ["1305/1", "1405/12", "1405/1/31"]);
+});
+
+test("the calendar refuses the days that the save refuses", async () => {
+  const disabled = async (appearance, bounds, timeZone = "Asia/Tehran") => {
+    const view = await mountDate(appearance, {}, { ...bounds, timeZone });
+    open(view);
+
+    return view.find(DayPicker).props.disabled;
+  };
+  const days = (matchers) => matchers.map((matcher) => Object.entries(matcher).map(([side, date]) => {
+    const { year, month, day } = jalali(date);
+
+    return `${side} ${year}/${month}/${day}`;
+  }).join());
+  // 1404/07/02 00:00 and the end of 1404/08/10 in Tehran.
+  const min = "2025-09-23T20:30:00.000Z";
+  const max = "2025-11-01T20:29:59.999Z";
+  assert.deepEqual(days(await disabled("dayOnly", { min, max })), ["before 1404/7/2", "after 1404/8/10"]);
+  assert.deepEqual(days(await disabled("dayAndTime", { min })), ["before 1404/7/2"]);
+  assert.deepEqual(days(await disabled("dayOnly", { max })), ["after 1404/8/10"]);
+  // The same instants are other days in UTC.
+  assert.deepEqual(days(await disabled("dayOnly", { min, max }, "UTC")), ["before 1404/7/1", "after 1404/8/10"]);
+  // Each day of a month stands for that month.
+  assert.deepEqual(days(await disabled("monthOnly", { min, max })), ["before 1404/7/1", "after 1404/8/30"]);
+  assert.deepEqual(await disabled("dayOnly", {}), undefined);
+});
+
+test("a calendar that is open when the form locks takes no choice until the lock ends", async () => {
+  const view = await mountDate("dayOnly");
+  open(view);
+  view.state.field = { disabled: true };
+  assert.equal(view.find(DayPicker).props.disabled, true);
+  assert.equal(view.find(DayPicker).props.onSelect, undefined);
+  view.state.field = {};
+  assert.equal(view.find(DayPicker).props.disabled, undefined);
+  chooseDay(view);
+  assert.equal(view.state.value, "2025-09-25T08:30:00.000Z");
+});
+
+test("the clear button stays, disabled, while the form waits", async () => {
+  const view = await mountDate("dayOnly", { field: { disabled: true } });
+  assert.equal(byClass(view, "clear").props.disabled, true);
+  view.state.field = { disabled: false };
+  assert.equal(byClass(view, "clear").props.disabled, false);
+  for (const props of [{ readOnly: true }, { field: { name: "startsAt", admin: { readOnly: true } } }]) {
+    assert.equal(byClass(await mountDate("dayOnly", {}, props), "clear"), undefined);
   }
 });
 

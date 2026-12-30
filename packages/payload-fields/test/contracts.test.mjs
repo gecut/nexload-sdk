@@ -28,6 +28,20 @@ test("every admin entry starts with \"use client\" and reaches no payload import
   }
 });
 
+test("the calendar style lies in the layer of Payload, so a style of the host wins", () => {
+  const dist = new URL("../dist/", import.meta.url);
+  const css = readFileSync(new URL("admin/jalali-calendar.css", dist), "utf8");
+  assert.ok(css.startsWith("@layer payload-default {"));
+  assert.ok(css.includes(".rdp-root"));
+  assert.equal(css.split("{").length, css.split("}").length);
+
+  const imports = globSync("**/*.js", { cwd: dist }).flatMap((file) =>
+    [...readFileSync(new URL(file, dist), "utf8").matchAll(/\bimport\s*\(?"([^"]+\.css)"/g)].map(([, specifier]) => [file, specifier]));
+  assert.deepEqual(imports, [["admin/jalali-date-field.js", "./jalali-calendar.css"]]);
+  // A bundler drops a file without side effects, and with it the style.
+  assert.deepEqual(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).sideEffects, ["*.css"]);
+});
+
 test("the message table is built once", () => {
   const dist = new URL("../dist/", import.meta.url);
   const holders = globSync("**/*.js", { cwd: dist }).filter((file) => readFileSync(new URL(file, dist), "utf8").includes('"date.invalid": "Invalid date."'));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { UNREADABLE_ENTRY } from '../dist/index.js';
 import { importAdmin, mountAdmin } from './admin-harness.mjs';
 
 // Stub only the UI module: its Node entry loads browser-only CSS.
@@ -65,8 +65,15 @@ test('Jalali date cell forwards Payload cell props', async () => {
   assert.deepEqual(cell({ name: 'createdAt', type: 'text', admin: {} }).field, { name: 'createdAt', type: 'text', admin: {} });
 });
 
-test('Jalali date field keeps validation callback stable between unchanged renders', () => {
-  const source = readFileSync(new URL('../src/admin/jalali-date-field.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const validate = useCallback\([\s\S]*?\[invalidMessage\]\s*\)/);
-  assert.match(source, /useField<string \| null>\(\{[\s\S]*?\bvalidate,/);
+test('Jalali date field keeps validation callback stable between unchanged renders', async () => {
+  const view = await mountAdmin('jalali-date-field', 'JalaliDateFieldComponent', { appearance: 'dayOnly', display: {}, field: { name: 'day' }, path: 'day' });
+  for (const [language, message] of [['fa', 'تاریخ معتبر نیست.'], ['en', 'Invalid date.']]) {
+    view.state.language = language;
+    view.all();
+    const { validate } = view.state;
+    view.all();
+    assert.equal(view.state.validate, validate);
+    assert.equal(validate(UNREADABLE_ENTRY), message);
+    for (const value of [null, undefined, '2025-09-24T08:30:00.000Z']) assert.equal(validate(value), true);
+  }
 });

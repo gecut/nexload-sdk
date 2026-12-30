@@ -38,9 +38,9 @@ function readDateText (value: string, timeZone: string): DateText | null {
   return instant && { instant, hasTime: text.length > DATE_ONLY_LENGTH, absolute: TIME_WITH_ZONE.test(text), };
 }
 
-/** The Jalali day of the instant; null outside the years that the Jalali calendar covers. */
-function jalaliDay (instant: Date, timeZone: string): JalaliDay | null {
-  return formatJalaliPattern(instant, "yyyy", { timeZone, }) === null ? null : toJalali(instant, { timeZone, });
+/** The Jalali day and time of the date; null for no date and outside the years that the Jalali calendar covers. */
+export function jalaliParts (date: Date | string | null | undefined, timeZone: string): ReturnType<typeof toJalali> | null {
+  return !date || formatJalaliPattern(date, "yyyy", { timeZone, }) === null ? null : toJalali(date, { timeZone, });
 }
 
 function storesOnlyDays (appearance: JalaliPickerAppearance): boolean {
@@ -60,7 +60,7 @@ export function toStorableDate (value: unknown, appearance: JalaliPickerAppearan
 
   // `new Date`, which the database adapters use, cannot read every form that is accepted here.
   if (absolute) return Date.parse(value) === instant.getTime() ? value : instant.toISOString();
-  const day = storesOnlyDays(appearance) ? jalaliDay(instant, timeZone) : null;
+  const day = storesOnlyDays(appearance) ? jalaliParts(instant, timeZone) : null;
 
   return day ? toStoredJalaliInstant(day, appearance, timeZone) : instant.toISOString();
 }
@@ -95,7 +95,7 @@ export function resolveBound (
   if (hasTime && !absolute && ISO_IN_JALALI_YEAR.test(toEnglishDigits(text.trim()))) return null;
   // A field that stores only days has no use for the time of a bound.
   if (absolute || (hasTime && !storesOnlyDays(appearance))) return instant;
-  const day = jalaliDay(instant, timeZone);
+  const day = jalaliParts(instant, timeZone);
 
   return day ? dayEdge(day, edge, appearance, timeZone) : instant;
 }
