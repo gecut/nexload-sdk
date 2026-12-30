@@ -35,7 +35,7 @@ If your app has pages with `generateStaticParams`, do one of the two:
 In signed mode, throw on the server when `WEB_REVALIDATION_SECRET` is missing or empty, but not in `next build` of the CMS:
 
 ```ts
-import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+import { createRevalidator, type Revalidator } from "@nexload-sdk/payload-revalidate";
 
 // `next build` of the CMS loads this file too, and needs no secret or URL.
 const isBuild = process.env.NEXT_PHASE === "phase-production-build";
@@ -43,14 +43,20 @@ const secret = process.env.WEB_REVALIDATION_SECRET;
 
 if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
 
-export const revalidator = createRevalidator({
+// Next.js gives `instrumentation.ts` a copy of this file of its own. Both copies use one sender, so a `flush()` there waits
+// for the changes that the routes saved.
+const shared = globalThis as { revalidator?: Revalidator };
+
+export const revalidator = (shared.revalidator ??= createRevalidator({
   enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
-});
+}));
 ```
 
 A Payload CMS is a Next.js app, and `next build` loads its config with this file. Without the `isBuild` check the build stops when its environment has no secret or no `WEB_URL`. During the build the revalidator is off, so a write in the build sends nothing.
+
+Next.js bundles `instrumentation.ts` and the routes apart, so each has a copy of this file. Without `globalThis` a shutdown handler in `instrumentation.ts` would flush a second, empty revalidator: `flush()` gives `true` at once, and the changes of the routes are lost.
 
 Leave `secret` out only when the receiver uses `allowUnsigned: true`.
 

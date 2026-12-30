@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { json } from "node:stream/consumers";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { createRevalidator, REVALIDATE_ENDPOINT, SIGNATURE_HEADER, signRevalidateRequest, TIMESTAMP_HEADER } from "@nexload-sdk/payload-revalidate";
@@ -39,7 +41,7 @@ function connect(web) {
 }
 
 /** Asks a server that plays the CMS to send the targets with the sender file of the app. */
-const save = (cmsApp, targets) => cmsApp.get("/api/changed", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(targets) });
+const save = (cmsApp, targets, query = "") => cmsApp.get(`/api/changed${query}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(targets) });
 
 export async function run(t) {
   const cms = await startCms();
@@ -167,6 +169,30 @@ export async function run(t) {
     } finally {
       await sender.stop();
     }
+  });
+
+  await t.test("a change that still waits at SIGTERM reaches the web app before the process ends", async (st) => {
+    const answers = [];
+    // Refuses three times, which takes longer than an app that does not wait for its sender needs to end.
+    const receiver = createServer(async (request, response) => {
+      const { expire } = await json(request);
+      const status = answers.length < 3 ? 503 : 200;
+
+      answers.push({ expire, status });
+      response.writeHead(status).end();
+    });
+
+    st.after(() => receiver.close());
+    await new Promise((resolve) => { receiver.listen(0, "127.0.0.1", resolve); });
+
+    const sender = await startWeb({ NEXT_MANUAL_SIG_HANDLE: "1", WEB_REVALIDATION_SECRET: SECRET, WEB_URL: `http://127.0.0.1:${receiver.address().port}` });
+
+    st.after(() => sender.stop("SIGKILL"));
+    assert.equal((await save(sender, { expire: ["item:f"] }, "?background")).status, 200);
+    await until(async () => answers.length, (count) => count > 0);
+
+    assert.deepEqual(await sender.stop("SIGTERM"), { code: 0, signal: null }, sender.log());
+    assert.deepEqual(answers, [503, 503, 503, 200].map((status) => ({ expire: ["item:f"], status })));
   });
 
   await t.test("the sender file throws on a server without the secret", async () => {

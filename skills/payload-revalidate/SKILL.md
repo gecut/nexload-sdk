@@ -49,7 +49,7 @@ Treat package implementation and README as authoritative:
 
 ```
 1. Sender setup (@nexload-sdk/payload-revalidate):
-   ├── Signed mode    ──► Share one createRevalidator({ enabled: !isBuild, url: process.env.WEB_URL, secret }), with isBuild = process.env.NEXT_PHASE === "phase-production-build". Throw when WEB_REVALIDATION_SECRET is missing or empty and isBuild is false: next build of the CMS loads this file without the secret
+   ├── Signed mode    ──► Share one createRevalidator({ enabled: !isBuild, url: process.env.WEB_URL, secret }) on globalThis, with isBuild = process.env.NEXT_PHASE === "phase-production-build". Throw when WEB_REVALIDATION_SECRET is missing or empty and isBuild is false: next build of the CMS loads this file without the secret
    ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true and the public reverse proxy blocks /api/revalidate
    └── Disabled env   ──► enabled: false (nothing is sent; url not required)
 
@@ -119,11 +119,12 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **After a tag expired once,** the next visitor waits at each later change of it, until 1,000 newer tags have expired.
 - **Reading side:** 128 tags in one `cacheTag()` call and 256 characters in one tag. Next.js leaves out the others.
 - **No durable delivery or fan-out:** What waits lives in memory, and each `createRevalidator` has one `url`. A script that never calls `flush()` stays alive for about 60 s when the web app is down. After a `flush()` that reached its limit it can end, and what waits is lost.
-- **`flushAfterCommit()`** of `@nexload-sdk/payload-hooks` does not wait for these requests. Call `revalidator.flush()` too.
+- **`flushAfterCommit()`** of `@nexload-sdk/payload-hooks` does not wait for these requests. Call it first and `revalidator.flush()` after it, because a callback can add targets: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md), also for a CMS in `next start`.
+- **`instrumentation.ts` has its own copy of the sender file.** Keep the revalidator on `globalThis`, or a `flush()` there gives `true` at once and loses the changes of the routes.
 
 ## Review checklist for consumer setup
 
-1. Is one `createRevalidator` shared, does the server throw when `WEB_REVALIDATION_SECRET` is missing in signed mode, and does `next build` of the CMS work without the secret and `WEB_URL`?
+1. Is one `createRevalidator` shared and kept on `globalThis`, does the server throw when `WEB_REVALIDATION_SECRET` is missing in signed mode, and does `next build` of the CMS work without the secret and `WEB_URL`?
 2. Is `afterCommitPlugin()` installed (directly or through `nexloadPreset()`)?
 3. Are existing `afterChange` and `afterDelete` hooks kept with a spread?
 4. Do the tags hold the `id` or `slug` between separators? If the URL comes from another field, does `rules.expire` name its tag? Are shared tags free of bare IDs and slugs of other things?

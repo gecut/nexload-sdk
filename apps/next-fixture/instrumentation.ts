@@ -8,12 +8,21 @@ export async function register() {
     let shutdown: Promise<void> | undefined;
 
     async function drainAndExit() {
-      // Readiness answers 503 from now on, because `lib/health.ts` tracks the signal. Pages still answer.
-      await new Promise((resolve) => { setTimeout(resolve, Number(process.env.DRAIN_MS ?? 0)); });
-      // A CMS waits here for its callbacks and its revalidator, and then closes its database.
-      logger.info({ event: "fixture.shutdown.completed", reason: "SIGTERM" }, "Shutdown completed");
-      // The server of Next.js holds the process, and the app cannot reach it to close it.
-      process.exit(0);
+      try {
+        // Readiness answers 503 from now on, because `lib/health.ts` tracks the signal. Pages still answer.
+        await new Promise((resolve) => { setTimeout(resolve, Number(process.env.DRAIN_MS ?? 0)); });
+
+        const { revalidator } = await import("@/lib/revalidator");
+        const isDelivered = await revalidator.flush({ timeoutMs: 5_000 });
+
+        logger.info({ event: "fixture.shutdown.completed", reason: "SIGTERM", isDelivered }, "Shutdown completed");
+      } catch (err) {
+        logger.error({ event: "fixture.shutdown.failed", reason: "SIGTERM", err }, "Shutdown failed");
+        process.exitCode = 1;
+      } finally {
+        // The server of Next.js holds the process, and the app cannot reach it to close it.
+        process.exit();
+      }
     }
 
     // `on` and not `once`: without a listener a second signal would end the process at once.

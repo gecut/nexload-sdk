@@ -54,7 +54,7 @@ export const revalidator = createRevalidator({
 
 ```ts
 // after
-import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+import { createRevalidator, type Revalidator } from "@nexload-sdk/payload-revalidate";
 
 // `next build` of the CMS loads this file too, and needs no secret or URL.
 const isBuild = process.env.NEXT_PHASE === "phase-production-build";
@@ -62,11 +62,15 @@ const secret = process.env.WEB_REVALIDATION_SECRET;
 
 if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
 
-export const revalidator = createRevalidator({
+// Next.js gives `instrumentation.ts` a copy of this file of its own. Both copies use one sender, so a `flush()` there waits
+// for the changes that the routes saved.
+const shared = globalThis as { revalidator?: Revalidator };
+
+export const revalidator = (shared.revalidator ??= createRevalidator({
   enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
-});
+}));
 ```
 
-A CMS server without the secret still throws. There is nothing to change when your CMS build has both values or already skips this check.
+A CMS server without the secret still throws. When your CMS build has both values or already skips this check, only the line with `globalThis` is new. It matters when `instrumentation.ts` flushes the revalidator at the shutdown: before, it flushed a copy of its own, got `true` at once, and the changes that still waited were lost.

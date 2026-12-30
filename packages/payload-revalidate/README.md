@@ -62,7 +62,7 @@ Create a single `revalidator` instance in your Payload server and share it acros
 
 ```ts
 // lib/revalidator.ts
-import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+import { createRevalidator, type Revalidator } from "@nexload-sdk/payload-revalidate";
 
 // `next build` of the CMS loads this file too, and needs no secret or URL.
 const isBuild = process.env.NEXT_PHASE === "phase-production-build";
@@ -70,14 +70,20 @@ const secret = process.env.WEB_REVALIDATION_SECRET;
 
 if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
 
-export const revalidator = createRevalidator({
+// Next.js gives `instrumentation.ts` a copy of this file of its own. Both copies use one sender, so a `flush()` there waits
+// for the changes that the routes saved.
+const shared = globalThis as { revalidator?: Revalidator };
+
+export const revalidator = (shared.revalidator ??= createRevalidator({
   enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
-});
+}));
 ```
 
 A Payload CMS is a Next.js app, and `next build` loads its config with this file. Without the `isBuild` check the build stops when its environment has no secret or no `WEB_URL`. During the build the revalidator is off, so a write in the build sends nothing.
+
+Next.js bundles `instrumentation.ts` and the routes apart, so each has a copy of this file. Without `globalThis` a shutdown handler in `instrumentation.ts` would flush a second, empty revalidator: `flush()` gives `true` at once, and the changes of the routes are lost.
 
 If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so in signed mode throw on the server when it is missing, as above. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
 
@@ -361,7 +367,7 @@ if (!(await revalidator.flush({ timeoutMs: 20_000 }))) {
 await payload.destroy();
 ```
 
-A process that never calls `flush()` stays alive until everything is delivered or given up, so for about 60 s when the web app is down. After a `flush()` that reached its limit it can end by itself, and what still waits is lost with it. A process that goes on keeps trying. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
+A process that never calls `flush()` stays alive until everything is delivered or given up, so for about 60 s when the web app is down. After a `flush()` that reached its limit it can end by itself, and what still waits is lost with it. A process that goes on keeps trying. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests. Call it before `flush()`, because a callback can add targets: see [Shutdown order](../../docs/architecture/SHUTDOWN.md), also for a CMS in `next start`.
 
 > [!CAUTION]
 > **Never call `flush()` from a hook.** With the plugin it does not wait for the batch of the open transaction, so it says nothing about it. Without the plugin the commit waits for the hook while `flush()` waits for the commit. The save then takes 5 s longer, and the batch can be dropped.

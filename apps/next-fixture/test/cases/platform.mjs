@@ -124,7 +124,7 @@ export async function run(t, { buildLog }) {
   });
 
   await t.test("with NEXT_MANUAL_SIG_HANDLE the app drains and ends itself", async () => {
-    const other = await startWeb({ DRAIN_MS: "2000", NEXT_MANUAL_SIG_HANDLE: "1" });
+    const other = await startWeb({ DRAIN_MS: "2000", NEXT_MANUAL_SIG_HANDLE: "1", WEB_REVALIDATION_SECRET: "unused", WEB_URL: "http://web.example" });
     let ended;
 
     try {
