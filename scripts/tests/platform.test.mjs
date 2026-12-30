@@ -258,7 +258,7 @@ test("the guides of payload-fields name the calendar package and the limit of lo
 });
 
 test("the pages of healthcheck-next show the cache header that the routes send", () => {
-  const sent = new Set(Array.from(readGuide("packages/healthcheck/next/src/index.ts").matchAll(/"cache-control": "([^"]+)"/gu), ([, value]) => value));
+  const sent = new Set(Array.from(readGuide("packages/healthcheck/core/src/route/route.ts").matchAll(/"cache-control": "([^"]+)"/gu), ([, value]) => value));
   const pages = guides.filter((file) => file.startsWith("apps/docs/src/content/docs/packages/healthcheck/next/"));
   const shown = pages.flatMap((file) => Array.from(readGuide(file).matchAll(/`cache-control: ([^`]+)`/giu), ([, value]) => value));
 

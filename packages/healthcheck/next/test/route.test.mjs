@@ -5,6 +5,7 @@ import {
   defineHealthCheck,
   STRICT_READINESS_HTTP_STATUS_POLICY
 } from "@nexload-sdk/healthcheck";
+import { createHealthRoute } from "@nexload-sdk/healthcheck/http";
 import {
   createNextHealthRoute,
   createNextMetricsRoute
@@ -133,10 +134,10 @@ test("strict readiness maps degraded reports to 503", async () => {
   const manager = createHealthManager({
     service: { name: "web" },
     checks: [{
-      name: "optional",
+      name: "required",
       scopes: ["readiness"],
-      critical: false,
-      run: () => ({ status: "unhealthy" })
+      critical: true,
+      run: () => ({ status: "degraded" })
     }]
   });
   const route = createNextHealthRoute(manager, {
@@ -146,4 +147,50 @@ test("strict readiness maps degraded reports to 503", async () => {
 
   const response = await route.GET(new Request("https://example.com/api/health"));
   assert.equal(response.status, 503);
+});
+
+test("the health route is the one of the core", () => {
+  assert.equal(createNextHealthRoute, createHealthRoute);
+});
+
+test("metrics formats", async () => {
+  const manager = createHealthManager({
+    service: { name: "web" },
+    checks: [
+      defineHealthCheck({
+        name: "db",
+        scopes: ["diagnostics"],
+        run: () => ({ status: "ok", details: { rows: 1 } })
+      })
+    ]
+  });
+  const request = new Request("https://example.com/api/metrics");
+  const call = async (options) => {
+    const route = createNextMetricsRoute(manager, options);
+    const response = await route.GET(request);
+    const head = await route.HEAD(request);
+
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("content-type"), response.headers.get("content-type"));
+    assert.equal(await head.text(), "");
+
+    return { type: response.headers.get("content-type"), text: await response.text() };
+  };
+
+  const labelled = { prefix: "shop", defaultLabels: { version: "1.2.3" } };
+  const prometheus = await call({ format: "prometheus", ...labelled });
+  assert.equal(prometheus.type, "text/plain; version=0.0.4; charset=utf-8");
+  assert.match(prometheus.text, /^shop_.*version="1\.2\.3"/m);
+
+  const openMetrics = await call({ format: "openmetrics", ...labelled });
+  assert.equal(openMetrics.type, "application/openmetrics-text; version=1.0.0; charset=utf-8");
+  assert.match(openMetrics.text, /^shop_.*version="1\.2\.3"/m);
+  assert.match(openMetrics.text, /# EOF\n$/);
+
+  const json = await call({ format: "json", budgetMs: 800 });
+  const { scope, checks: [db] } = JSON.parse(json.text);
+  assert.equal(json.type, "application/json; charset=utf-8");
+  assert.equal(scope, "all");
+  assert.equal(db.name, "db");
+  assert.equal("details" in db, false);
 });

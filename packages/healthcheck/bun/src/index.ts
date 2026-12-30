@@ -6,6 +6,16 @@ import type {
 
 import { defineHealthCheck, genericRuntimeAdapter } from "@nexload-sdk/healthcheck";
 
+export type {
+  HealthRoute,
+  HealthRouteManager,
+  HealthRouteOptions,
+  HealthRouteProtection,
+  MetricsRouteOptions
+} from "@nexload-sdk/healthcheck/http";
+
+export { createHealthRoute, createMetricsRoute } from "@nexload-sdk/healthcheck/http";
+
 interface BunGlobalShape {
   version?: string
   revision?: string
