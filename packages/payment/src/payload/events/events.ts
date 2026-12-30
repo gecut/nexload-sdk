@@ -89,30 +89,37 @@ function withoutQueryValues(text: string): string {
   return values === -1 ? text : text.slice(0, values).trimEnd();
 }
 
-/** The message of a failure without the values of a query. For a failed query, the reason that the database gave. */
-function safeMessage(failure: unknown): string {
-  const text = String(failure instanceof Error ? failure.message : failure);
-  const cause = failure instanceof Error && text.startsWith(QUERY_MARK) ? failure.cause : undefined;
+/** The message of `error` without the values of a query, or its code when it has no message, such as `ECONNREFUSED`. */
+function reasonOf(error: Error): string {
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
 
-  if (!(cause instanceof Error)) return withoutQueryValues(text);
+  if (DATA_EXCEPTION.test(code)) return `The database refused a value (SQLSTATE ${code}).`;
 
-  const code = "code" in cause ? cause.code : undefined;
-
-  if (typeof code === "string" && DATA_EXCEPTION.test(code)) return `The database refused a value (SQLSTATE ${code}).`;
-
-  return withoutQueryValues(cause.message);
+  return withoutQueryValues(String(error.message)) || code;
 }
 
+/** Why it failed, without the values of a query. For a failed query of Drizzle, the reason that the database gave, if any. */
+function safeMessage(failure: unknown): string {
+  if (!(failure instanceof Error)) return withoutQueryValues(String(failure));
+
+  const isQuery = String(failure.message).startsWith(QUERY_MARK);
+  const databaseReason = isQuery && failure.cause instanceof Error ? reasonOf(failure.cause) : "";
+
+  return databaseReason || reasonOf(failure);
+}
+
+const NO_REASON = "unknown";
+
 /**
- * What the row keeps of a failure. Every payment admin can read it, and it stays until the event is delivered. PostgreSQL
- * refuses U+0000, and an object without a prototype has no text.
+ * What the row keeps of a failure, never empty. Every payment admin can read it, and it stays until the event is
+ * delivered. PostgreSQL refuses U+0000, and an object without a prototype has no text.
  */
 function failureText(failure: unknown): string {
   try {
-    return safeMessage(failure).slice(0, MAX_ERROR_LENGTH).replaceAll("\0", "");
+    return safeMessage(failure).slice(0, MAX_ERROR_LENGTH).replaceAll("\0", "") || NO_REASON;
   } catch {
     // Handled: the caller logs the failure, with this text.
-    return "unknown";
+    return NO_REASON;
   }
 }
 
