@@ -13,5 +13,5 @@ export {
   type WithdrawCardToCardInput,
 } from "./create-server.js";
 export type { PaymentCmsClient } from "./runtime.js";
-export type { PaymentWorker, WorkerOptions } from "./worker.js";
+export type { PaymentWorker, PaymentWorkerStatus, PaymentWorkerStopOptions, WorkerOptions } from "./worker.js";
 export type { PrivateKeyInput } from "@nexload-sdk/seal/open";

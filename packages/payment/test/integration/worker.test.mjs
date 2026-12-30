@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
-import { defineAdapter, mockDescriptor } from "../../dist/index.js";
+import { defineAdapter, mockDescriptor, PaymentError } from "../../dist/index.js";
 import { markDelivered } from "../../dist/payload/index.js";
 import { createPaymentServer } from "../../dist/server/index.js";
 import { mockAdapter } from "../../dist/server/adapters/index.js";
@@ -32,7 +32,10 @@ const orphanType = { ...mockDescriptor, type: "mock-orphan", capabilities: { inq
 /** Its inquiry throws an error quoting a secret. */
 const boomType = { ...mockDescriptor, type: "mock-boom", capabilities: { inquiry: true } };
 
-const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType, orphanType, boomType] });
+/** Its inquiry answers as the test plans it. */
+const planType = { ...mockDescriptor, type: "mock-plan", capabilities: { inquiry: true } };
+
+const h = await setup({ methodTypes: [mockDescriptor, noInquiry, cancelType, deliverType, bnplType, bareType, orphanType, boomType, planType] });
 
 test.after(() => h.destroy());
 
@@ -96,6 +99,19 @@ const boomInquiry = async () => {
 };
 const boomAdapter = defineAdapter(boomType, { ...impl, verify: mock.verify, inquiry: boomInquiry });
 
+/** What the inquiry of `mock-plan` answers for an attempt. */
+const planned = {};
+const planAdapter = defineAdapter(planType, {
+  ...impl,
+  verify: mock.verify,
+  inquiry: async (ctx) => {
+    if (planned[ctx.attempt.id] === "throws") throw new Error("the provider is broken");
+    if (planned[ctx.attempt.id] === "timeout") throw new PaymentError("GATEWAY_TIMEOUT");
+
+    return { status: planned[ctx.attempt.id] };
+  },
+});
+
 const log = createTestLogger({ level: "debug" });
 
 function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
@@ -104,7 +120,7 @@ function newServer(cms = createServiceClient(h.payload, h.serviceToken)) {
     sealPrivateKeys: [h.keys.privateKey],
     callbackUrl: "https://api.example.test/payment/callback",
     resultUrl: "https://shop.example.test/payment/result",
-    adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter, bnplAdapter, bareAdapter, boomAdapter],
+    adapters: [mock, noInquiryAdapter, cancelAdapter, deliverAdapter, bnplAdapter, bareAdapter, boomAdapter, planAdapter],
     logger: log.logger,
     adapterTimeoutMs: 200,
   });
@@ -177,12 +193,199 @@ test("a verified attempt whose record failed is re-verified through inquiry and 
   assert.equal((await h.getInvoice(invoiceId)).status, "paid");
 });
 
-test("a redirected attempt goes through beginVerify, then inquiry, and is paid", async () => {
-  const { attemptId } = await h.redirected({ methodData: { credentialsInput } });
+/** A service client whose `payment` operations are replaced by what `make` returns for the real ones. The real tree is frozen. */
+function clientWith(make) {
+  const real = createServiceClient(h.payload, h.serviceToken);
+
+  return { payment: { ...real.payment, ...make(real.payment) } };
+}
+
+test("a redirected attempt is paid without a move to verifying", async () => {
+  const { attemptId, invoiceId } = await h.redirected({ methodData: { credentialsInput } });
+  const begun = [];
+  const direct = newServer(
+    clientWith((real) => ({
+      beginVerify: (input, init) => {
+        begun.push(input.attemptId);
+
+        return real.beginVerify(input, init);
+      },
+    })),
+  ).worker();
+
+  await backdate(attemptId, 120_000);
+  await direct.tick();
+  await direct.stop();
+
+  assert.equal((await h.getAttempt(attemptId)).status, "paid");
+  assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+  assert.deepEqual(begun, []);
+});
+
+test("asking the provider leaves the customer's payment open", async () => {
+  const attempt = await h.redirected({ methodData: { credentialsInput } });
+
+  scenarios[attempt.attemptId] = "pending";
+  await backdate(attempt.attemptId, 120_000);
+  await worker.tick();
+
+  assert.equal((await h.getAttempt(attempt.attemptId)).status, "redirected");
+  // The customer goes back to the shop and pays again with the same key.
+  assert.equal((await h.replay(attempt)).redirect.url, `https://mock.test/pay/${attempt.authority}`);
+});
+
+test("pending past the window ends an attempt that nobody returned from", async () => {
+  const attempt = await h.redirected({ providerRef: { trace: "t-1" }, methodData: { credentialsInput } });
+
+  scenarios[attempt.attemptId] = "pending";
+  await backdate(attempt.attemptId, 26 * 60_000);
+  await worker.tick();
+
+  const ended = await h.getAttempt(attempt.attemptId);
+
+  assert.equal(ended.status, "expired");
+  assert.equal(ended.nextReconcileAt ?? null, null);
+  assert.deepEqual(ended.providerRef, { trace: "t-1" });
+  assert.equal((await h.getInvoice(attempt.invoiceId)).status, "open");
+  assert.equal((await verificationsOf(attempt.attemptId)).length, 0);
+
+  // Any other unfinished answer says nothing about the payment, however old the attempt is.
+  const unclear = {};
+
+  for (const answer of ["retryable", "throws", "timeout"]) {
+    const { attemptId } = await h.redirected({ type: "mock-plan", methodData: { credentialsInput } });
+
+    planned[attemptId] = answer;
+    unclear[answer] = attemptId;
+    await backdate(attemptId, 26 * 60_000);
+  }
+
+  // A callback came for this one, so only a final answer ends it.
+  const returned = await h.verifying({ methodData: { credentialsInput } });
+
+  scenarios[returned.attemptId] = "pending";
+  await backdate(returned.attemptId, 10 * 24 * 60 * 60_000);
+  await worker.tick();
+
+  for (const [answer, attemptId] of Object.entries(unclear)) {
+    const row = await h.getAttempt(attemptId);
+
+    assert.equal(row.status, "redirected", answer);
+    assert.equal(row.reconcileTries, 1, `${answer}: asked, and asked again later`);
+  }
+  assert.equal((await h.getAttempt(returned.attemptId)).status, "verifying");
+});
+
+test("an adapter without inquiry does not fail an attempt whose callback just arrived", async () => {
+  const { attemptId, invoiceId } = await h.redirected({ type: "mock-noinq", methodData: { credentialsInput } });
+  const racing = newServer(
+    clientWith((real) => ({
+      listStuckAttempts: async (...args) => {
+        const listed = await real.listStuckAttempts(...args);
+
+        assert.equal(listed.attempts.find((a) => a.attemptId === attemptId)?.status, "redirected");
+        // The callback of a customer who comes back late.
+        await h.begin(attemptId);
+
+        return listed;
+      },
+    })),
+  ).worker();
+  const before = log.entries.length;
+
+  await backdate(attemptId, 26 * 60_000);
+  await racing.tick();
+  await racing.stop();
+
+  assert.equal((await h.getAttempt(attemptId)).status, "verifying");
+  assert.equal(await h.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onAttemptFailed" } }] }), 0);
+  assert.equal(log.entries.slice(before).some((e) => e.event === "payment.attempt.verify_window_missed"), false);
+});
+
+test("a payment confirmed after its attempt ended is recorded when CMS is back", async () => {
+  for (const type of ["mock", "mock-noinq"]) {
+    for (const failure of ["cms", "timeout"]) {
+      const label = `${type}, ${failure}`;
+      const { attemptId, invoiceId, authority } = await h.redirected({ type, methodData: { credentialsInput } });
+
+      await h.record(attemptId, { status: "cancelled" });
+      if (failure === "timeout") scenarios[attemptId] = "timeout";
+
+      const through = newServer(
+        clientWith((real) => ({
+          recordVerification: async (...args) => {
+            if (failure === "cms") throw new Error("CMS is down");
+
+            return real.recordVerification(...args);
+          },
+        })),
+      );
+      const url = `https://api.example.test/payment/callback/${attemptId}?status=success&authority=${authority}`;
+      const response = await through.handleCallback(attemptId, new Request(url));
+
+      assert.equal(new URL(response.headers.get("Location")).searchParams.get("status"), "pending", label);
+      assert.equal((await h.getAttempt(attemptId)).status, "cancelled", label);
+
+      delete scenarios[attemptId];
+      await h.setColumns("payment-attempts", attemptId, { nextReconcileAt: ago(1_000) });
+      await worker.tick();
+
+      assert.equal((await h.getAttempt(attemptId)).status, "paid", label);
+      assert.equal((await h.getInvoice(invoiceId)).status, "paid", label);
+      assert.equal(await h.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onInvoicePaid" } }] }), 1, label);
+    }
+  }
+});
+
+test("a refusal after a callback on an ended attempt is final, with and without inquiry", async () => {
+  for (const type of ["mock", "mock-noinq"]) {
+    for (const answer of ["failed", "cancelled"]) {
+      const { attemptId } = await h.redirected({ type, methodData: { credentialsInput } });
+
+      await h.record(attemptId, { status: "cancelled" });
+      await h.begin(attemptId);
+      scenarios[attemptId] = answer;
+      await h.setColumns("payment-attempts", attemptId, { nextReconcileAt: ago(1_000) });
+      await worker.tick();
+
+      const row = await h.getAttempt(attemptId);
+
+      assert.equal(row.status, "cancelled", `${type}, ${answer}`);
+      assert.equal(row.nextReconcileAt ?? null, null, `${type}, ${answer}: nobody asks again`);
+    }
+  }
+});
+
+test("an attempt that CMS refuses to record gives up its slot", async () => {
+  const { attemptId } = await abandonedVerifying();
+  const sent = [];
+  const failing = newServer(
+    clientWith((real) => ({
+      recordVerification: async (input, init) => {
+        if (input.attemptId === attemptId) {
+          sent.push(input.result.status);
+          if (input.result.status === "paid") throw new Error("the row cannot be written");
+        }
+
+        return real.recordVerification(input, init);
+      },
+    })),
+  ).worker();
+  const before = log.entries.length;
+
+  await failing.tick();
+  await failing.stop();
+
+  assert.deepEqual(sent, ["paid", "retryable"]);
+
+  const row = await h.getAttempt(attemptId);
+
+  assert.equal(row.status, "verifying");
+  assert.ok(Date.parse(row.nextReconcileAt) > Date.now());
+  assert.equal(log.entries.slice(before).filter((e) => e.event === "payment.reconcile.attempt_failed" && e.attemptId === attemptId).length, 1);
 
   await backdate(attemptId, 120_000);
   await worker.tick();
-
   assert.equal((await h.getAttempt(attemptId)).status, "paid");
 });
 
@@ -201,7 +404,13 @@ test("a redirected attempt with no inquiry past its verify window fails with VER
   const { attemptId, invoiceId } = await h.redirected({ type: "mock-noinq", methodData: { credentialsInput } });
   const before = { verify: calls.verify, logs: log.entries.length };
 
+  // The window of 600 s is over, but its margin of 5 min is not: the customer may be on the way back.
   await backdate(attemptId, 700_000);
+  await worker.tick();
+  assert.equal((await h.getAttempt(attemptId)).status, "redirected");
+  assert.equal(log.entries.slice(before.logs).some((entry) => entry.event === "payment.attempt.verify_window_missed"), false);
+
+  await backdate(attemptId, 300_000);
   await worker.tick();
 
   const attempt = await h.getAttempt(attemptId);
@@ -420,6 +629,41 @@ test("a task answer without a usable status is tried again, not failed", async (
   assert.equal((await getTask(task.id)).status, "succeeded");
 });
 
+test("a refund is not sent again when redact throws", async () => {
+  const { attemptId, invoiceId } = await paidInvoice("mock-cancel");
+  const before = calls.cancel;
+  const broken = createPaymentServer({
+    cms: createServiceClient(h.payload, h.serviceToken),
+    sealPrivateKeys: [h.keys.privateKey],
+    callbackUrl: "https://api.example.test/payment/callback",
+    resultUrl: "https://shop.example.test/payment/result",
+    adapters: [
+      defineAdapter(cancelType, {
+        ...impl,
+        verify: mock.verify,
+        inquiry: mock.inquiry,
+        cancel: cancelAdapter.cancel,
+        redact: () => {
+          throw new Error(`cannot redact ${MERCHANT}`);
+        },
+      }),
+    ],
+    logger: log.logger,
+  }).worker();
+
+  await refund(invoiceId, { baseAmount: money(1_000_000), reason: "Order cancelled", mode: "provider" });
+  await broken.tick();
+  await broken.stop();
+
+  const [task] = await tasksOf(attemptId);
+
+  assert.equal(calls.cancel, before + 1);
+  assert.equal(task.status, "succeeded");
+  assert.equal(task.result.providerData, undefined);
+  assert.equal((await h.getInvoice(invoiceId)).status, "refunded");
+  assert.equal(JSON.stringify(log.entries).includes(MERCHANT), false);
+});
+
 test("a deliver task passes the delivery to the adapter and the invoice becomes delivered", async () => {
   const attempt = await h.verifying({ type: "mock-deliver", providerRef: { requiresDelivery: true }, methodData: { credentialsInput } });
 
@@ -509,7 +753,7 @@ test("51 attempts whose method was deleted and 51 with no API adapter do not kee
   assert.equal(JSON.stringify([adapterAlert, methodAlert]).includes(MERCHANT), false);
 });
 
-test("an attempt unresolved over 24 h past its verify deadline is logged as an error each pass", async () => {
+test("an attempt unresolved over 24 h past its verify deadline is named in one error line of the pass", async () => {
   const { attemptId } = await h.verifying({ methodData: { credentialsInput } });
 
   scenarios[attemptId] = "pending";
@@ -519,11 +763,16 @@ test("an attempt unresolved over 24 h past its verify deadline is logged as an e
 
   await worker.tick();
 
-  const alert = log.entries.slice(before).find((e) => e.event === "payment.attempt.unresolved" && e.attemptId === attemptId);
+  const alerts = log.entries.slice(before).filter((e) => e.event === "payment.attempt.unresolved");
 
-  assert.equal(alert?.level, "error");
-  assert.equal(alert.provider, "mock");
-  assert.ok(alert.ageMs > 24 * 3_600_000);
+  assert.equal(alerts.length, 1);
+
+  const [alert] = alerts;
+
+  assert.equal(alert.level, "error");
+  assert.ok(alert.attemptIds.includes(attemptId));
+  assert.ok(alert.providers.includes("mock"));
+  assert.ok(alert.oldestAgeMs > 24 * 3_600_000);
   assert.equal(JSON.stringify(alert).includes(MERCHANT), false);
   assert.equal((await h.getAttempt(attemptId)).status, "verifying");
 });
@@ -578,6 +827,34 @@ test("stop during a pass starts no new adapter call", async () => {
   await Promise.all([pass, stopped]);
 
   assert.equal(calls.cancel, before + 1, "the batch is abandoned after the call in flight");
+});
+
+test("parallel tick calls share one pass", async () => {
+  let passes = 0;
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const shared = newServer(
+    clientWith((real) => ({
+      listStuckAttempts: async (...args) => {
+        passes += 1;
+        if (passes === 1) await held;
+
+        return real.listStuckAttempts(...args);
+      },
+    })),
+  ).worker();
+  const first = shared.tick();
+
+  while (passes === 0) await sleep(2);
+
+  const rest = Array.from({ length: 5 }, () => shared.tick());
+
+  release();
+  await Promise.all([first, ...rest]);
+  assert.equal(passes, 2, "all five wait for one more pass");
+  await shared.stop();
 });
 
 test("stop() resolves and no pass runs after it", async () => {

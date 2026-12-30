@@ -47,10 +47,11 @@ export function cmsCaller(timeoutMs: number): ServerRuntime["callCms"] {
 
 /**
  * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `GATEWAY_TIMEOUT` at that
- * moment, even if the adapter ignores the signal.
+ * moment, even if the adapter ignores the signal. When `cutOff` aborts first, it rejects with the reason of `cutOff`;
+ * give it only to a call that is safe to cut off.
  */
-export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  return withKitDeadline(ms, run, (timeoutMs) => new PaymentError("GATEWAY_TIMEOUT", { timeoutMs }));
+export function withDeadline<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, cutOff?: AbortSignal): Promise<T> {
+  return withKitDeadline(ms, run, (timeoutMs) => new PaymentError("GATEWAY_TIMEOUT", { timeoutMs }), cutOff ? { signal: cutOff } : {});
 }
 
 /** Whether a provider call ran out of time. A silent CMS (`CMS_TIMEOUT`) is not one. */
@@ -111,4 +112,18 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
     signal,
     logger: runtime.log.child({ provider: adapter.descriptor.type }),
   };
+}
+
+/** What one worker pass over attempts or tasks did. */
+export type PassSummary = {
+  /** For the log line of the pass. */
+  counts: Record<string, number>;
+  /** CMS gave out as many rows as were asked for, so more may be waiting. */
+  full: boolean;
+  /** Rows that reached a stored final result. Without one, a pass that follows at once would only repeat this one. */
+  stored: number;
+};
+
+export function bump(counts: Record<string, number>, key: string): void {
+  counts[key] = (counts[key] ?? 0) + 1;
 }
