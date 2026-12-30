@@ -2,7 +2,7 @@
   "name": "@nexload-sdk/payload-hooks",
   "version": "3.2.0",
   "private": false,
-  "description": "Effortless, type-safe logging for Payload CMS collection operations.",
+  "description": "After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS.",
   "keywords": [
     "payload",
     "payload-cms",

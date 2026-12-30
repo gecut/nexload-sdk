@@ -60,6 +60,10 @@ Test gaps of the area `hooks` are in the task of their code: 1 (`disableOnInit`,
 
 - A plugin-level `waitUntil` option (hooks-4, hooks-11). It is additive, no defect needs it, the consumer runs its own server, and the verifier's corrected fix leaves it out.
 
+- **A new user after a hot reload in development.** Payload replaces the collections and keeps the adapter, so the `beforeChange` hook that tracks new users is missing until the process starts again. A callback of a new user whose nested call failed then runs with `callback_unverified`, instead of being dropped. A production process never reloads the config.
+- **A swallowed SQL error in a transaction without a tracked write or a callback.** The plugin sends no check then, so a callback that is registered while that `COMMIT` is under way still runs. Only raw SQL and work that nobody awaits lead there.
+- **The shared `require()` check of `scripts/tests/packages.test.mjs`** follows an `import()` to Payload and then leaves the entry out. That file belongs to the foundation. `with-transaction.test.mjs` has the check for this package.
+
 ## Decisions
 
 - **`db.destroy()` does not wait for callbacks.** A callback may call it, and would then wait for itself. A script calls `flushAfterCommit(payload)` before `payload.destroy()`.
@@ -380,6 +384,7 @@ export function withTransaction<T>(req: PayloadRequest, work: () => Promise<T>):
 "withTransaction rejects when a swallowed nested failure ended its transaction"
 // work: create a row, payload.create(invalid, { req }).catch(() => {}), return 1
 // assert.rejects(…, { message: "[payload-hooks] withTransaction: the transaction was rolled back before the work finished" })
+// a joined call: "[payload-hooks] withTransaction: the transaction ended before the work finished", because it can have been committed
 "withTransaction rejects when COMMIT fails"
 "two parallel calls with their own requests are independent"           // Postgres only
 "withTransaction rejects on a transaction that Postgres aborted"       // Postgres only; same message; error.cause is the probe's error
@@ -543,3 +548,13 @@ runAfterCommit(req, `tags:${id}`, () => sender.send(tags), { background: true })
 - [ ] **Step 5: Verify.** `pnpm skills:check`, `pnpm skills:gen:check`, `node --test scripts/tests/packages.test.mjs scripts/tests/tasks.test.mjs scripts/tests/platform.test.mjs`, `pnpm exec changeset status`, build and lint of both packages. Generate the docs data with `content:api:write` and `content:llms:write` of `apps/docs`, build the docs once through `heavy`, then restore `apps/docs/src/generated` and `apps/docs/public` with `git restore` and remove only new files of these two folders. Expected: all pass, and `git status` shows only the paths of this task.
 
 - [ ] **Step 6: Commit** `docs(payload-hooks): describe the after-commit guarantees and the audit fields`, then `chore(changesets): add the notes of payload-hooks and payload-preset`
+
+---
+
+### Final pass
+
+- [x] `flushAfterCommit` counts a callback from its first turn on, so a call made there does not resolve to `true` at once.
+- [x] `withTransaction` checks last whether its transaction is still open, so a rollback during the Postgres check rejects.
+- [x] `skipDrafts` keeps the entry of a restored version.
+- [x] `payload-preset` runs its composition suite on Postgres too: `test:postgres`, `PAYLOAD_PRESET_POSTGRES_URL` in `turbo.json`, `test.yml` and `BUILD-AND-RELEASE.md`, and the lockfile link of `@payloadcms/db-postgres`.
+- [x] The texts about background callbacks, a request that is still beginning its transaction, and parallel calls match the code.

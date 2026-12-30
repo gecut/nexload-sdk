@@ -178,7 +178,7 @@ Write event IDs may be absent. List events include a count rather than document 
 
 ## Drafts and autosaves
 
-An autosave gives one entry each time. `auditPlugin({ skipDrafts: true })` leaves out the updates that save a draft over a draft. A new document, a publish, a draft over a published document, and a move into or out of the trash are still logged.
+An autosave gives one entry each time. `auditPlugin({ skipDrafts: true })` leaves out the updates that save a draft over a draft. A new document, a publish, a draft over a published document, a restored version, and a move into or out of the trash are still logged.
 
 Two other changes are left out as well, because Payload gives its hooks the same arguments as for a draft save: an unpublish after draft saves, and the first draft of a global that was never saved. Keep the default when you need these entries.
 

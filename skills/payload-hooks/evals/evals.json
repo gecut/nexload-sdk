@@ -69,7 +69,7 @@
         "States that the orders without an SMS were not saved, so dropping their callbacks is correct.",
         "States that the orders written after the rollback were saved, each on its own, and that their callbacks run.",
         "Does not derive which orders were saved from their position in the list, because a bulk update works on its documents at the same time.",
-        "Fixes the cause, by making the nested operation succeed, by letting the error through, or by running it with its own request when it may fail alone.",
+        "Fixes the cause, by making the nested operation succeed, or by running it with its own request when it may fail alone.",
         "Does not advise to send the SMS directly in the hook."
       ]
     }

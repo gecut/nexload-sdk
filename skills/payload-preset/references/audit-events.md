@@ -134,13 +134,13 @@ Emitted when `"auth"` is included in `operations` and collection has `auth: true
   operation: "forgotPassword"
 }
 ```
-Payload saves the reset token with an update of the user, so `payload.document.updated` follows for that user.
+Payload saves the reset token with an update of the user, so the same request also writes `payload.document.updated` for that user, before this entry or after it.
 
 ---
 
 ## Drafts
 
-An autosave gives one `payload.document.updated` each time. With `skipDrafts: true`, an update that saves a draft over a draft gives none. A new document, a publish, a draft over a published document, and a move into or out of the trash are still logged. An unpublish after draft saves and the first draft of a global that was never saved are left out too, because Payload gives its hooks the same arguments.
+An autosave gives one `payload.document.updated` each time. With `skipDrafts: true`, an update that saves a draft over a draft gives none. A new document, a publish, a draft over a published document, a restored version, and a move into or out of the trash are still logged. An unpublish after draft saves and the first draft of a global that was never saved are left out too, because Payload gives its hooks the same arguments.
 
 ---
 

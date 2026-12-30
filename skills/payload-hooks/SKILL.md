@@ -102,7 +102,7 @@ export default buildConfig({
 
 ## Invariants and guarantees
 
-- **Commit:** callbacks for a transaction run once, in registration order, after `commitTransaction` resolved in the adapter; `commitTransaction` resolves after the last callback.
+- **Commit:** callbacks for a transaction run once, in registration order, after `commitTransaction` resolved in the adapter; `commitTransaction` resolves after the last one. It starts background callbacks in the same order and does not wait for them.
 - **Rollback or failed commit:** all callbacks for that transaction are dropped.
 - **Aborted Postgres transaction:** Postgres answers its `COMMIT` without an error but saves nothing, also when a hook swallowed the SQL error. The plugin sends `select 1` before the `COMMIT` of a transaction that writes or has callbacks, and drops the callbacks with `payload-hooks.after_commit.transaction_aborted` (`warn`, `{ callbacks, err }`).
 - **Nested failure in a bulk write:** when a nested call with the same `req` fails, Payload rolls back every document written so far and goes on with the others. Callbacks of the rolled-back documents are dropped; one that is registered after the rollback logs `payload-hooks.after_commit.callback_dropped` (`warn`, `{ key, reason: "rolled_back" }`). Callbacks of documents written after the rollback run. A bulk update works on its documents at the same time, so their order does not tell which ones were saved.
