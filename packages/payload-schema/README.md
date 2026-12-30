@@ -102,7 +102,7 @@ export const productCardSchema = productEntity.schema(({ fields }) =>
 
 Use the namespace import (`import * as z`) in every file that a browser bundle reaches, also in your application. One `import { z } from "zod"` in the bundle keeps all of Zod in it, with the messages of every language. The root entry with an entity takes about 34 KB with gzip, and about 98 KB with one such import (esbuild, minified, Zod 4.6.7).
 
-`z.input` and `z.output` of a derived schema are both typed, so a form or a client of `@nexload-sdk/payload-operations` sees a value of the wrong type at compile time. A relationship takes the input of its ID schema. A `field.native()` has the types of the schema that you give it.
+`z.input` and `z.output` of a derived schema are both typed, so a form or a client of `@nexload-sdk/payload-operations` sees a value of the wrong type at compile time. A relationship takes the input of its ID schema. A `field.native()` has the types of the schema that you give it: a schema annotated as `z.ZodType<string>` has the input `unknown`, so write `z.ZodType<string, string>`.
 
 With `{ optional: "auto" }`, `pick()` marks fields without `required: true` as optional; an explicit `required` array still takes precedence.
 
@@ -148,6 +148,18 @@ const storedRows = z.array(rows.schema.element.extend({ id: z.string().optional(
 ```
 
 The new array has no `minRows` and `maxRows`. For a `nullable` field, write `rows.schema.unwrap().element`.
+
+Each nested array needs the same, also one inside a group or a block: `.extend()` and `.strip()` change only one level. Rebuild the schema around it with the new array, or an operation answers 500 after the document is stored:
+
+```ts
+const rowId = { id: z.string().optional() };
+const row = order.fields.rows.schema.element;
+// `lines` is an array without `required: true`, so its schema is optional and nullable.
+const lines = z.array(row.shape.lines.unwrap().unwrap().element.extend(rowId));
+const storedRows = z.array(row.extend({ ...rowId, lines: lines.nullable().optional() }));
+```
+
+The [guide](https://gecut.github.io/nexload-sdk/packages/payload-schema/guides/) shows a group and a block.
 
 ### Native escape hatch
 

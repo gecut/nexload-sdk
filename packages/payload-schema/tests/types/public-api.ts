@@ -444,3 +444,57 @@ void [outputOnly, parsedAgain, brandedAgain];
 const storedRows = z.array(inputEntity.fields.rows.schema.element.extend({ id: z.string().optional() }));
 const storedRow: Exact<Flat<z.output<typeof storedRows>[number]>, Flat<InputValues<string | number> & { id?: string }>> = true;
 void storedRow;
+
+// A nested array needs the key as well, and the schema around it is rebuilt with the new array.
+const orderEntity = defineEntity({
+  name: "Order",
+  fields: {
+    rows: field.array({ required: true, fields: {
+      label: field.text({ required: true }),
+      lines: field.array({ fields: { sku: field.text({ required: true }) } }),
+    } }),
+  },
+});
+const rowId = { id: z.string().optional() };
+const orderRow = orderEntity.fields.rows.schema.element;
+const storedLines = z.array(orderRow.shape.lines.unwrap().unwrap().element.extend(rowId));
+const storedOrderRows = z.array(orderRow.extend({ ...rowId, lines: storedLines.nullable().optional() }));
+const storedOrderRow: Exact<
+  Flat<z.output<typeof storedOrderRows>[number]>,
+  { label: string; lines?: { sku: string; id?: string }[] | null; id?: string }
+> = true;
+void storedOrderRow;
+
+// The member of a blocks field has no typed `extend`, so a group of the same fields gives the object.
+const heroGroup = field.group({ fields: {
+  title: field.text({ required: true }),
+  lines: field.array({ fields: { sku: field.text({ required: true }) } }),
+} }).schema;
+const heroLines = z.array(heroGroup.shape.lines.unwrap().unwrap().element.extend(rowId));
+const storedLayout = z.array(z.discriminatedUnion("blockType", [
+  heroGroup.extend({
+    ...rowId,
+    blockName: z.string().nullable().optional(),
+    blockType: z.literal("hero"),
+    lines: heroLines.nullable().optional(),
+  }),
+]));
+const storedBlock: Exact<
+  Flat<z.output<typeof storedLayout>[number]>,
+  {
+    title: string;
+    lines?: { sku: string; id?: string }[] | null;
+    id?: string;
+    blockName?: string | null;
+    blockType: "hero";
+  }
+> = true;
+void storedBlock;
+
+// A native field has the input that the type of its schema names: `z.ZodType<string>` names none.
+const oneParameter = field.native({ payload: { type: "text" }, schema: z.string() as z.ZodType<string> });
+const twoParameters = field.native({ payload: { type: "text" }, schema: z.string() as z.ZodType<string, string> });
+const nativeInputs: [
+  Exact<z.input<typeof oneParameter.schema>, unknown>, Exact<z.input<typeof twoParameters.schema>, string>
+] = [true, true];
+void nativeInputs;

@@ -49,7 +49,7 @@ import { sealedCredentialsField } from "@nexload-sdk/seal/payload";
 | Reading `sealedCredentials` with `payload.find` | Every Payload read strips it. Use `req.payload.db`. |
 | Logging or echoing a token, PEM or opened value | Never. Map `SealError.code` to your own error and log the code. |
 | Nesting the field in a group | Keep the fields at the document's top level. |
-| The field in a collection or global with `versions.drafts` | Turn drafts off: every write is refused with a 500. `versions` without drafts works. |
+| The field in a collection or global with `versions.drafts` | Turn drafts off: every write is refused with a 500. First publish or copy the pending drafts, with drafts still on and the old package version, since their changes are only in the versions table. `versions` without drafts works. |
 | A schema with `z.date()` or a transform | Use JSON-Schema-representable schemas; the config build throws otherwise. |
 | Trusting `originalDoc.hasCredentials` in a hook | Payload passes the source as `originalDoc` when a document is duplicated, and the copy holds no credentials. Call `credentials.willHoldCredentials({ data, operation, originalDoc })` in the collection's `beforeChange`. |
 | Letting a document without credentials replace the working one | Refuse the activation with `willHoldCredentials` before other documents are switched off. |

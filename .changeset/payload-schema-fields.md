@@ -84,6 +84,8 @@ What to do:
   const storedRows = z.array(order.fields.rows.schema.element.extend({ id: z.string().optional() }));
   ```
 
+  Each nested array, also one inside a group or a block, needs the same extension, and the schema around it is rebuilt with it. The guide has an example.
+
 - Use `field.native({ payload: { type: "blocks", blockReferences: ["hero"], blocks: [] } })` for shared blocks.
 - Update every package of a workspace that defines or compiles entities together.
 

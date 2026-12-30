@@ -6,6 +6,7 @@ import { generateTypes } from "payload/node";
 import * as z from "zod";
 
 import { field } from "../../dist/index.js";
+import { orderEntity } from "./config.mjs";
 import { runRegressionCases } from "./regression.mjs";
 
 const validCode = "0123456789";
@@ -222,6 +223,26 @@ export async function runSchemaCases({ t, config, payload, generatedTypesPath, i
     assert.deepEqual(z.safeEncode(schema, rows).error.issues.map(({ code, path }) => [code, path]), [["unrecognized_keys", [0]]]);
     assert.deepEqual(z.encode(z.array(schema.element.extend({ id: z.string().optional() })), rows), rows);
     assert.deepEqual(z.encode(z.array(schema.element.strip()), rows), [{ label: "a" }]);
+  });
+
+  await t.test("the rows of a nested array have an id too, and need the same extension", async () => {
+    const lines = [{ sku: "a" }];
+    const { id } = await payload.create({
+      collection: "orders",
+      data: { rows: [{ label: "x", lines }], meta: { lines }, layout: [{ blockType: "hero", lines }] },
+    });
+    const { rows, meta, layout } = await payload.findByID({ collection: "orders", id });
+    const rowId = { id: z.string().optional() };
+    const row = orderEntity.fields.rows.schema.element;
+    const group = orderEntity.fields.meta.schema;
+    const storedLines = z.array(row.shape.lines.unwrap().unwrap().element.extend(rowId)).nullable().optional();
+    const refused = (schema, value) => z.safeEncode(schema, value).error.issues.map(({ code, path }) => [code, path.join(".")]);
+
+    assert.deepEqual(refused(z.array(row.extend(rowId)), rows), [["unrecognized_keys", "0.lines.0"]]);
+    assert.deepEqual(refused(group, meta), [["unrecognized_keys", "lines.0"]]);
+    assert.deepEqual(refused(orderEntity.fields.layout.schema, layout), [["unrecognized_keys", "0.lines.0"]]);
+    assert.deepEqual(z.encode(z.array(row.extend({ ...rowId, lines: storedLines })), rows), rows);
+    assert.deepEqual(z.encode(group.extend({ lines: storedLines }), meta), meta);
   });
 
   await t.test("a dynamic default is normalized and checked", async () => {

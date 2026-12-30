@@ -226,7 +226,7 @@ export type CreateItemInput = z.input<typeof createItemSchema>;
 export type CatalogCardDTO = z.infer<typeof catalogCardSchema>;
 ```
 
-`z.input` is what a form or a typed client sends, and `z.infer` is what the schema returns. Both are typed for every factory. A relationship takes the input of its ID schema, and a `field.native()` has the types of its own schema.
+`z.input` is what a form or a typed client sends, and `z.infer` is what the schema returns. Both are typed for every factory. A relationship takes the input of its ID schema, and a `field.native()` has the types of its own schema: one annotated as `z.ZodType<string>` has the input `unknown`, so write `z.ZodType<string, string>`.
 
 ### 5. Stored Array Rows
 
@@ -238,6 +238,35 @@ const storedRows = z.array(rows.schema.element.extend({ id: z.string().optional(
 ```
 
 The new array has no `minRows` and `maxRows`. For a `nullable` field, write `rows.schema.unwrap().element`.
+
+Each nested array needs the same, also one inside a group or a block: `.extend()` and `.strip()` change only one level. Rebuild the schema around it with the new array, or an operation answers 500 after the document is stored:
+
+```ts
+const rowId = { id: z.string().optional() };
+const row = order.fields.rows.schema.element;
+// `lines` is an array without `required: true`, so its schema is optional and nullable.
+const lines = z.array(row.shape.lines.unwrap().unwrap().element.extend(rowId));
+const storedRows = z.array(row.extend({ ...rowId, lines: lines.nullable().optional() }));
+```
+
+A group is rebuilt with `group.schema.extend({ lines: lines.nullable().optional() })`. A block has no typed `extend()`, so build it from a group with the same fields:
+
+```ts
+const heroFields = { title: field.text({ required: true }), lines: field.array({ fields: { sku: field.text({ required: true }) } }) };
+const hero = field.group({ fields: heroFields }).schema;
+const heroLines = z.array(hero.shape.lines.unwrap().unwrap().element.extend(rowId));
+
+const storedLayout = z.array(z.discriminatedUnion("blockType", [
+  hero.extend({
+    ...rowId,
+    blockName: z.string().nullable().optional(),
+    blockType: z.literal("hero"),
+    lines: heroLines.nullable().optional(),
+  }),
+]));
+```
+
+A group made outside the entity does not take its `relationshipIdSchema`. Set `idSchema` on the relationships in it.
 
 ---
 

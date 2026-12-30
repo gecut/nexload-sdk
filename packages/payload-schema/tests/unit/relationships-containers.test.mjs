@@ -70,6 +70,33 @@ test("a row schema extended with id accepts stored rows, and strip drops the id"
   assert.deepEqual(z.encode(z.array(rowSchema.strip()), stored), [{ alt: "x" }]);
 });
 
+test("each nested array needs the extension too, and its parent is rebuilt with it", () => {
+  const rowId = { id: z.string().optional() };
+  const lines = field.array({ fields: { sku: field.text({ required: true }) } });
+  const fields = { label: field.text({ required: true }), lines };
+  const storedLines = [{ id: "line", sku: "a" }];
+  const linesWithId = (parent) => z.array(parent.shape.lines.unwrap().unwrap().element.extend(rowId)).nullable().optional();
+
+  const row = field.array({ fields }).schema.element;
+  const storedRows = [{ id: "row", label: "x", lines: storedLines }];
+  assert.throws(() => z.encode(z.array(row.extend(rowId)), storedRows));
+  assert.throws(() => z.encode(z.array(row.strip()), storedRows));
+  assert.deepEqual(z.encode(z.array(row.extend({ ...rowId, lines: linesWithId(row) })), storedRows), storedRows);
+
+  const group = field.group({ fields }).schema;
+  const storedGroup = { label: "x", lines: storedLines };
+  assert.throws(() => z.encode(group, storedGroup));
+  assert.deepEqual(z.encode(group.extend({ lines: linesWithId(group) }), storedGroup), storedGroup);
+
+  const { schema: layout } = field.blocks({ blocks: { hero: { fields } } });
+  const storedLayout = [{ id: "block", blockName: null, blockType: "hero", ...storedGroup }];
+  const hero = group.extend({
+    ...rowId, blockName: z.string().nullable().optional(), blockType: z.literal("hero"), lines: linesWithId(group),
+  });
+  assert.throws(() => z.encode(layout, storedLayout));
+  assert.deepEqual(z.encode(z.array(z.discriminatedUnion("blockType", [hero])), storedLayout), storedLayout);
+});
+
 test("group with required and optional children parses null and omitted optional children but rejects missing required", () => {
   const group = field.group({
     fields: {
