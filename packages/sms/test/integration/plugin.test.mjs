@@ -10,7 +10,8 @@ import { providerTypes, templates } from "./templates.mjs";
 
 const keys = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 const valid = { sealPublicKey: keys.publicKey, serviceToken: "s".repeat(32), isAdmin: () => false, providerTypes, templates };
-const h = await setup();
+const events = [];
+const h = await setup({ pluginOptions: { onSettled: (event) => events.push(event) } });
 
 test.after(() => h.destroy());
 
@@ -56,4 +57,22 @@ test("plugin adds both collections and the prefixed operations; a call without t
 
 test("without the retention option a purge is refused", async () => {
   await assert.rejects(purgeSmsMessages(await h.req()), (error) => error instanceof TypeError && /smsPlugin.*retention/.test(error.message));
+});
+
+test("a host sees each operation once", async () => {
+  events.length = 0;
+  await h.claim();
+  await assert.rejects(h.anonymous.sms.claimMessages({ limit: 1, leaseMs: 1000 }));
+
+  assert.deepEqual(events.map(({ operation, status, code }) => [operation.name, status, code]), [
+    ["sms.claimMessages", 200, undefined],
+    ["sms.claimMessages", 401, "UNAUTHORIZED"],
+  ]);
+});
+
+test("failures cannot be left out of the log without an observer", () => {
+  const config = { collections: [] };
+
+  assert.throws(() => smsPlugin({ ...valid, logFailures: false })(config), TypeError);
+  assert.equal(typeof smsPlugin({ ...valid, logFailures: false, onSettled: () => {} })(config), "object");
 });

@@ -31,6 +31,8 @@ export function smsPlugin(pluginOptions: SmsPluginOptions): Plugin {
         },
       },
       handlers: createOperationHandlers(options),
+      onSettled: pluginOptions.onSettled,
+      logFailures: pluginOptions.logFailures,
     });
 
     const messages = messagesCollection(context);

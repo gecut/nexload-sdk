@@ -1,5 +1,7 @@
 import type { PayloadRequest } from "payload";
 
+import type { CMSOperationSettledEvent } from "@nexload-sdk/payload-operations/server";
+
 import { type Logger, logger as rootLogger } from "@nexload-sdk/logger";
 import { createSealer } from "@nexload-sdk/seal";
 
@@ -31,6 +33,10 @@ export type SmsPluginOptions = {
    * idempotency key can come again, and the window of any count that the host makes over `sms-messages`.
    */
   retention?: SmsRetention;
+  /** Called once for each call of an operation, also for a refused one, as `onSettled` of `createPayloadEndpoints`. */
+  onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void;
+  /** `false` keeps unexpected failures of an operation out of Payload's log; it needs `onSettled`. As `logFailures` of `createPayloadEndpoints`. */
+  logFailures?: boolean;
   logger?: Logger;
 };
 
