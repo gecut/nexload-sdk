@@ -957,6 +957,27 @@ test("checks the freshness names when Payload starts, before the onInit of the a
   assert.deepEqual(started, [payload]);
 });
 
+test("refuses a freshness field that the document does not store", async () => {
+  const { onInit } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { freshness: ["title"] } },
+  })(makeBaseConfig());
+
+  for (const field of [
+    { name: "title", type: "text", virtual: true },
+    { name: "title", type: "join" },
+  ]) {
+    await assert.rejects(
+      async () => onInit({ collections: { posts: { config: { flattenedFields: [field] } } } }),
+      {
+        message:
+          '[nexload-seo] collection "posts" does not store the field "title", so freshness cannot see its change',
+      },
+    );
+  }
+});
+
 test("the search preview asks for a URL only in a collection with a path", () => {
   const { collections } = nexloadSeo({
     siteUrl: "https://shop.example",

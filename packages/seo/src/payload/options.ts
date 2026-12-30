@@ -5,7 +5,7 @@ import { assertSiteUrl } from "../url.js";
 type GlobalAccess = NonNullable<GlobalConfig["access"]>;
 
 export type NexloadSeoCollectionOptions = {
-  /** Top-level fields whose change moves `contentUpdatedAt`. Payload does not start if one does not exist. */
+  /** Top-level fields whose change moves `contentUpdatedAt`. Payload does not start if one is not stored. */
   freshness?: string[];
   path?: (doc: { slug?: string | null } & Record<string, unknown>) => string;
 };
@@ -182,8 +182,8 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
 }
 
 /**
- * Refuse a freshness name that is not a top-level field, because its change would never be seen. This runs on the
- * started collections: they have the meta group, named tabs, upload fields and the fields of later plugins.
+ * Refuse a freshness name that is not a stored top-level field, because its change would never be seen. This runs on
+ * the started collections: they have the meta group, named tabs, upload fields and the fields of later plugins.
  */
 export function checkFreshnessFields(payload: Payload, options: NexloadSeoOptions): void {
   for (const [slug, { freshness = [] }] of Object.entries(options.collections)) {
@@ -191,14 +191,22 @@ export function checkFreshnessFields(payload: Payload, options: NexloadSeoOption
       continue;
     }
 
-    const names = new Set(
-      payload.collections[slug]?.config.flattenedFields.map((field) => field.name),
+    const fields = new Map(
+      payload.collections[slug]?.config.flattenedFields.map((field) => [field.name, field]),
     );
 
     for (const name of freshness) {
-      if (!names.has(name)) {
+      const field = fields.get(name);
+
+      if (!field) {
         throw new Error(
           `[nexload-seo] collection "${slug}" has no top-level field "${name}" for freshness`,
+        );
+      }
+
+      if (field.type === "join" || ("virtual" in field && field.virtual)) {
+        throw new Error(
+          `[nexload-seo] collection "${slug}" does not store the field "${name}", so freshness cannot see its change`,
         );
       }
     }

@@ -204,7 +204,8 @@ export async function createNoRedirectsConfig({ db, path }) {
 }
 
 /**
- * Posts with fields in a named tab, an unnamed tab and a row, and an upload collection without a path.
+ * Posts with fields in a named tab, an unnamed tab and a row, with a virtual field and a join field, which are not
+ * stored, and an upload collection without a path.
  * `freshness` is the option of the posts, and `onInit` is the hook of the app.
  */
 export async function createFreshnessConfig({ db, freshness, onInit }) {
@@ -229,9 +230,18 @@ export async function createFreshnessConfig({ db, freshness, onInit }) {
           },
           { type: "row", fields: [{ name: "subtitle", type: "text" }] },
           { name: "slug", type: "text" },
+          { name: "slugLine", type: "text", virtual: true },
+          { name: "pictures", type: "join", collection: "pictures", on: "post" },
         ],
       },
-      { slug: "pictures", upload: true, fields: [{ name: "alt", type: "text" }] },
+      {
+        slug: "pictures",
+        upload: true,
+        fields: [
+          { name: "alt", type: "text" },
+          { name: "post", type: "relationship", relationTo: "posts" },
+        ],
+      },
       { slug: "users", auth: true, fields: [] },
     ],
     plugins: [

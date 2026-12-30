@@ -940,19 +940,17 @@ export async function runSeoCases(t, open) {
       const twin = await storeOld("/script-typed//");
       const literal = await storeOld("/script-typed-2?x");
       const pathless = await storeOld("/?p=12");
+      const spaced = await storeOld("/script-typed-3 ");
       const orphan = await storeOld("/script-orphan/", {
         type: "reference",
         reference: { relationTo: "posts", value: lost.id },
       });
       await payload.delete({ collection: "posts", id: lost.id });
 
-      const { docs: withSyntax } = await payload.find({
-        collection: "redirects",
-        where: { or: [{ from: { contains: "?" } }, { from: { contains: "#" } }] },
-        depth: 0,
-        pagination: false,
-      });
-      assert.deepEqual(new Set(withSyntax.map(({ id }) => id)), new Set([literal.id, pathless.id]));
+      // A person looks at these rows before the script saves them.
+      const { docs } = await payload.find({ collection: "redirects", depth: 0, pagination: false, overrideAccess: true });
+      const toCheck = docs.filter(({ from }) => /[?#]|\s$/.test(from));
+      assert.deepEqual(new Set(toCheck.map(({ id }) => id)), new Set([literal.id, pathless.id, spaced.id]));
 
       const refused = await normalizeRedirects(payload);
       const fromOf = async ({ id }) =>
@@ -962,6 +960,7 @@ export async function runSeoCases(t, open) {
       // One of the two gets the key. The unique `from` refuses the other one.
       assert.equal(typed.filter((from) => from === "/script-typed").length, 1);
       assert.equal(await fromOf(literal), "/script-typed-2");
+      assert.equal(await fromOf(spaced), "/script-typed-3");
       // It has no path to keep, and it must not become a redirect from the home page.
       assert.equal(await fromOf(pathless), "/?p=12");
       assert.deepEqual(
@@ -1667,7 +1666,16 @@ export async function runSeoCases(t, open) {
   }
 
   await t.test("a freshness field that does not exist stops the start before the onInit of the app", async () => {
-    for (const name of ["titel", "content.body"]) {
+    const missing = (name) => `[nexload-seo] collection "posts" has no top-level field "${name}" for freshness`;
+    const notStored = (name) =>
+      `[nexload-seo] collection "posts" does not store the field "${name}", so freshness cannot see its change`;
+
+    for (const [name, message] of [
+      ["titel", missing("titel")],
+      ["content.body", missing("content.body")],
+      ["slugLine", notStored("slugLine")],
+      ["pictures", notStored("pictures")],
+    ]) {
       let started = false;
 
       await assert.rejects(
@@ -1678,7 +1686,7 @@ export async function runSeoCases(t, open) {
             started = true;
           },
         }),
-        { message: `[nexload-seo] collection "posts" has no top-level field "${name}" for freshness` },
+        { message },
       );
       assert.equal(started, false);
     }
