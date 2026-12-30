@@ -15,7 +15,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_ITEMS: "Item quantities must be whole numbers of at least 1.",
   ITEMS_SUM_MISMATCH: "The refunded items do not add up to the refund amount.",
   REFUND_EXCEEDS_PAID: "The refund is more than what is left of the paid amount.",
-  REFUND_NOT_SUPPORTED: "This payment's provider does not support refunds through the system. Record a manual refund instead.",
+  REFUND_NOT_SUPPORTED: "This refund cannot go through the payment's provider. Record a manual refund instead.",
+  REFUND_IN_PROGRESS: "Another provider refund of this invoice is in progress. Wait until its task has ended, then try again.",
+  IDEMPOTENCY_CONFLICT: "This form already recorded a refund with other values. Reload the page and check the refunds of this invoice.",
+  RELOAD_FAILED: "The action is done, but the page did not reload. Reload it to see the new state.",
   NETWORK_ERROR: "The server could not be reached. Check the connection and try again.",
 };
 
@@ -47,12 +50,18 @@ export type RefundBody = {
   reason: string;
   mode: "manual" | "provider";
   items?: { id: string; quantity: number }[];
+  idempotencyKey?: string;
 };
+
+/** A random key that names one refund request. Uses no `randomUUID`, which a browser offers only in a secure context. */
+export function newIdempotencyKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 const WHOLE_NUMBER = /^\d+$/;
 
-/** Checks the refund form and builds the endpoint body, or the code of the first bad field. */
-export function buildRefundBody(form: RefundForm): { body: RefundBody } | { error: string } {
+/** Checks the refund form and builds the endpoint body with the key of the form, or the code of the first bad field. */
+export function buildRefundBody(form: RefundForm, idempotencyKey?: string): { body: RefundBody } | { error: string } {
   const amountText = form.amount.trim();
   const amount = WHOLE_NUMBER.test(amountText) ? Number(amountText) : Number.NaN;
 
@@ -73,7 +82,13 @@ export function buildRefundBody(form: RefundForm): { body: RefundBody } | { erro
   }
 
   return {
-    body: { baseAmount: { amount, unit: form.unit }, reason, mode: form.mode, ...(items.length > 0 ? { items } : {}) },
+    body: {
+      baseAmount: { amount, unit: form.unit },
+      reason,
+      mode: form.mode,
+      ...(items.length > 0 ? { items } : {}),
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    },
   };
 }
 
@@ -81,7 +96,10 @@ export type InvoiceItemRow = { id: string; title: string; quantity: number };
 
 type FormFields = Record<string, { value?: unknown } | undefined>;
 
-/** The invoice's `items` rows from Payload form state (`items.<n>.itemId`, ...). */
+/**
+ * The invoice's `items` rows from Payload form state (`items.<n>.itemId`, ...). None when an id repeats: a refund line
+ * names only the id, so the form cannot say which of those rows came back.
+ */
 export function readInvoiceItems(fields: FormFields): InvoiceItemRow[] {
   const count = fields.items?.value;
   const rows: InvoiceItemRow[] = [];
@@ -96,7 +114,7 @@ export function readInvoiceItems(fields: FormFields): InvoiceItemRow[] {
     if (typeof id === "string") rows.push({ id, title: typeof title === "string" ? title : id, quantity: typeof quantity === "number" ? quantity : 0 });
   }
 
-  return rows;
+  return new Set(rows.map(({ id }) => id)).size < rows.length ? [] : rows;
 }
 
 export type SavedFilter =

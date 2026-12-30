@@ -1,7 +1,8 @@
 import { Button, toast, useConfig, useDocumentInfo, useFormFields } from "@payloadcms/ui";
 import { useState } from "react";
 
-import { adminActionUrl, adminErrorMessage, buildRefundBody, readErrorCode, readInvoiceItems, type RefundForm } from "./helpers.js";
+import { adminActionUrl, adminErrorMessage, buildRefundBody, newIdempotencyKey, readInvoiceItems, type RefundForm } from "./helpers.js";
+import { runAdminAction } from "./run-action.js";
 
 const ATTEMPTS = "payment-attempts";
 const INVOICES = "payment-invoices";
@@ -10,7 +11,7 @@ const TASKS = "payment-tasks";
 /**
  * Posts to an admin action endpoint of the open document with the admin's session cookie. On
  * success it shows `done` and reloads the page so the form shows the new state; a refusal shows the
- * endpoint's error code as a readable message.
+ * endpoint's error code as a readable message. The action stays pending until the page has reloaded.
  */
 function useAdminAction(collection: string) {
   const { config } = useConfig();
@@ -19,33 +20,22 @@ function useAdminAction(collection: string) {
 
   const run = async (action: string, done: string, body: unknown = {}): Promise<void> => {
     if (id === undefined) return;
-    setPending(true);
 
-    try {
-      const response = await fetch(adminActionUrl({ serverURL: config.serverURL, api: config.routes.api }, collection, id, action), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-      if (response.ok) {
+    await runAdminAction({
+      send: () =>
+        fetch(adminActionUrl({ serverURL: config.serverURL, api: config.routes.api }, collection, id, action), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      setPending,
+      succeed: () => {
         toast.success(done);
         window.location.reload();
-
-        return;
-      }
-
-      // A non-JSON error page has no code; it is shown as an unexpected failure.
-      const payload: unknown = await response.json().catch(() => undefined);
-
-      toast.error(adminErrorMessage(readErrorCode(response.status, payload)));
-    } catch {
-      // fetch rejects only when the request never completed. The server logs every answered call.
-      toast.error(adminErrorMessage("NETWORK_ERROR"));
-    } finally {
-      setPending(false);
-    }
+      },
+      fail: (message) => toast.error(message),
+    });
   };
 
   return { pending, run };
@@ -118,10 +108,17 @@ export function RefundAction() {
   const items = readInvoiceItems(fields);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<RefundForm>({ amount: "", unit: asUnit(fields["amount.unit"]?.value), reason: "", mode: "manual", items: {} });
+  // Kept until the page reloads, also when the form is closed or changed: after a lost answer the first request may be on
+  // record, and the same key is what keeps a corrected form from making a second refund.
+  const [idempotencyKey, setIdempotencyKey] = useState<string>();
+  const openForm = () => {
+    setIdempotencyKey((current) => current ?? newIdempotencyKey());
+    setOpen(true);
+  };
   const update = (patch: Partial<RefundForm>) => setForm((current) => ({ ...current, ...patch }));
 
   const submit = () => {
-    const built = buildRefundBody(form);
+    const built = buildRefundBody(form, idempotencyKey);
 
     if ("error" in built) {
       toast.error(adminErrorMessage(built.error));
@@ -129,14 +126,14 @@ export function RefundAction() {
       return;
     }
     if (window.confirm(`Refund ${built.body.baseAmount.amount.toLocaleString()} ${built.body.baseAmount.unit} (${built.body.mode})?`)) {
-      void run("refund", built.body.mode === "manual" ? "Refund recorded." : "Refund queued for the provider.", built.body);
+      void run("refund", built.body.mode === "manual" ? "Refund recorded." : "The provider refund is on record. Its status shows whether the provider has done it.", built.body);
     }
   };
 
   if (!open) {
     return (
       <div className="field-type payment-refund-action">
-        <Button buttonStyle="secondary" size="small" onClick={() => setOpen(true)}>
+        <Button buttonStyle="secondary" size="small" onClick={openForm}>
           Refund
         </Button>
       </div>
