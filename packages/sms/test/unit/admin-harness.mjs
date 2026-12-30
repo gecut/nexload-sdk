@@ -13,9 +13,9 @@ const STUBS = {
   `,
   // The entry re-exports it, and it loads the real UI.
   "@nexload-sdk/seal/payload/client": "export const SealedCredentialsField = undefined;",
-  // One state is all the action has. The other components of the entry are not rendered.
+  // Each component of the entry has one state at most. An effect runs in the render, so the next render sees what it set.
   react: `
-    export const useEffect = undefined;
+    export const useEffect = (effect) => { effect(); };
     const mount = globalThis.smsAdminMount;
     export const useState = (initial) => [mount.state ?? initial, (next) => { mount.state = next; }];
   `,
@@ -31,7 +31,7 @@ registerHooks({
       : next(specifier, context),
 });
 
-const { MessageRetryAction } = await import(component);
+const { MessageRetryAction, SavedFilters } = await import(component);
 
 /**
  * Renders the built `MessageRetryAction` for document `id`, with Payload's UI, React's state and the browser replaced.
@@ -52,4 +52,11 @@ export function mountRetryAction(t, { id = 7, confirm = true, fetch }) {
   const button = () => MessageRetryAction().props.children.props;
 
   return { mount, button, click: () => button().onClick() };
+}
+
+/** The first render of the built `SavedFilters`, as on the server, and the one after its effect ran. */
+export function renderSavedFilters(filters) {
+  Object.assign(current, { state: undefined });
+
+  return { first: SavedFilters({ filters }), second: SavedFilters({ filters }) };
 }

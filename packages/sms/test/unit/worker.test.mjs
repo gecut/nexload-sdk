@@ -600,3 +600,23 @@ test("status, runPass and wrong times", async () => {
   assert.throws(() => server.worker({ leaseMs: 5_000 }), /leaseMs must be greater than the adapter timeout/);
   await assert.rejects(server.worker().stop({ timeoutMs: Number.NaN }), RangeError);
 });
+
+test("templates that throw cost a try, and the pass goes on", async () => {
+  const cms = createFakeCms({ messages: queue(2) });
+  let calls = 0;
+  const broken = {
+    ...templates,
+    get(name) {
+      calls += 1;
+      if (calls === 1) throw new Error("broken");
+
+      return templates.get(name);
+    },
+  };
+  const { server, events } = serverWith(cms, { templates: broken });
+
+  await server.worker().tick();
+
+  assert.deepEqual(cms.rows.map(({ status, tries, lastError }) => [status, tries, lastError]), [["queued", 1, "PROVIDER_ERROR"], ["sent", 1, null]]);
+  assert.equal(events("sms.delivery.crashed").length, 1);
+});
