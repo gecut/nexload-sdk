@@ -267,50 +267,103 @@ export const seoEndpoints: Endpoint[] = [
 
 ## Web setup
 
-### Metadata and JSON-LD (`app/[...path]/page.tsx`)
+These recipes work with Next.js 16 with and without `cacheComponents: true`. Each route waits for a request with `await connection()` before it reads the CMS or the environment. So `next build` needs neither `CMS_URL` nor `SITE_URL`, and an image that is built once serves the site URL of the server that runs it. Do not read `SITE_URL` in a page, a layout (`metadataBase`) or a route that Next.js prerenders: the output keeps the value of the build.
 
-Always check `res.ok` and throw before parsing instead of passing an error body to `toSeoSite`, because failing open would re-enable indexing.
+Do not export `dynamic = "force-dynamic"`. `next build` refuses it with `cacheComponents: true`.
+
+### CMS reads (`lib/seo.ts`)
+
+A function with `"use cache"` stores what it returns, but not an error. So always check `res.ok` and throw: a failed read is then never stored, and an error body never reaches `toSeoSite`, where it would turn indexing on again.
+
+```ts
+import { cacheLife, cacheTag } from "next/cache";
+import {
+  toSeoSite,
+  type SeoDocument,
+  type SeoRoute,
+  type SeoSettingsDoc,
+  type SeoSite,
+} from "@nexload-sdk/seo";
+
+async function readCms<T>(path: string): Promise<T> {
+  const res = await fetch(`${process.env.CMS_URL}/api/seo${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`The CMS answered ${res.status} for ${path}`);
+  return (await res.json()) as T;
+}
+
+export async function getSeoSettings(): Promise<SeoSettingsDoc> {
+  "use cache";
+  cacheTag("seo-settings");
+  cacheLife("hours");
+  return readCms("/settings");
+}
+
+export async function getSeoRoute(path: string): Promise<SeoRoute> {
+  "use cache";
+  cacheTag("posts");
+  const route = await readCms<SeoRoute>(`/route?path=${encodeURIComponent(path)}`);
+  // An unknown address may become a page soon, so keep that answer only for seconds.
+  if (route.kind === "page") cacheLife("hours");
+  else cacheLife("seconds");
+  return route;
+}
+
+export async function getSitemapPage(
+  source: string,
+  page: number,
+): Promise<{ docs: SeoDocument[]; hasNextPage: boolean }> {
+  "use cache";
+  cacheTag(source);
+  cacheLife("hours");
+  return readCms(`/sitemap/${source}?page=${page}`);
+}
+
+// No "use cache" here: a stored site would keep an old SITE_URL.
+export async function getSite(): Promise<SeoSite> {
+  return toSeoSite(await getSeoSettings(), { url: process.env.SITE_URL! });
+}
+```
+
+Without `cacheComponents`, leave out `"use cache"`, `cacheTag` and `cacheLife`, and wrap `getSeoSettings` and `getSeoRoute` in `cache` from `react`, so that a page reads each of them once.
+
+### Metadata and JSON-LD (`app/blog/[slug]/page.tsx`)
 
 ```tsx
 import type { Metadata } from "next";
+import { resolveJsonLd, resolveMetadata } from "@nexload-sdk/seo/next";
 import { notFound } from "next/navigation";
-import { toSeoSite, type SeoRoute, type SeoSettingsDoc } from "@nexload-sdk/seo";
-import { resolveSeo } from "@nexload-sdk/seo/next";
+import { connection } from "next/server";
+import { Suspense } from "react";
 
-async function getSeoRoute(path: string): Promise<SeoRoute> {
-  const res = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(path)}`, {
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`Failed to fetch SEO route: ${res.status}`);
-  return (await res.json()) as SeoRoute;
+import { getSeoRoute, getSite } from "../../../lib/seo";
+
+type PageProps = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  await connection();
+  const { slug } = await params;
+  const route = await getSeoRoute(`/blog/${slug}`);
+  return route.kind === "page" ? resolveMetadata(route.page, await getSite()) : {};
 }
 
-async function getSeoSettings(): Promise<SeoSettingsDoc> {
-  const res = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Failed to fetch SEO settings: ${res.status}`);
-  return (await res.json()) as SeoSettingsDoc;
+export default function Page({ params }: PageProps) {
+  return (
+    <Suspense fallback={null}>
+      <Post params={params} />
+    </Suspense>
+  );
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ path: string[] }>;
-}): Promise<Metadata> {
-  const { path: segments } = await params;
-  const route = await getSeoRoute(`/${segments.join("/")}`);
-  if (route.kind !== "page") return {};
-
-  const site = toSeoSite(await getSeoSettings(), { url: process.env.SITE_URL! });
-  return resolveSeo(route.page, site).metadata;
-}
-
-export default async function Page({ params }: { params: Promise<{ path: string[] }> }) {
-  const { path: segments } = await params;
-  const route = await getSeoRoute(`/${segments.join("/")}`);
+async function Post({ params }: PageProps) {
+  await connection();
+  const { slug } = await params;
+  const route = await getSeoRoute(`/blog/${slug}`);
   if (route.kind !== "page") notFound();
 
-  const site = toSeoSite(await getSeoSettings(), { url: process.env.SITE_URL! });
-  const { jsonLd } = resolveSeo(route.page, site);
+  const jsonLd = resolveJsonLd(route.page, await getSite());
 
   return (
     <main>
@@ -323,75 +376,70 @@ export default async function Page({ params }: { params: Promise<{ path: string[
 }
 ```
 
-### Sitemap (`app/sitemap.ts`)
+This page is streamed, so its status is 200 before the CMS has answered, also when it calls `notFound()`. The 404 of an unknown address comes from `proxy.ts` below.
 
-Use `dynamic = "force-dynamic"` and `cache: "no-store"` so Next.js does not prerender stale output; consumers that cache must revalidate sitemap/robots on publish, unpublish and settings changes.
+### Sitemap (`app/sitemap.ts`)
 
 ```ts
 import type { MetadataRoute } from "next";
-import { toSeoSite, type SeoDocument, type SeoSettingsDoc } from "@nexload-sdk/seo";
 import { createSitemap } from "@nexload-sdk/seo/next";
+import { connection } from "next/server";
 
-export const dynamic = "force-dynamic";
+import { getSite, getSitemapPage } from "../lib/seo";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
-  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
-  const settings = (await settingsRes.json()) as SeoSettingsDoc;
-  const site = toSeoSite(settings, { url: process.env.SITE_URL! });
+  await connection();
 
   const generate = createSitemap({
-    site,
-    sources: {
-      posts: async (page) => {
-        const res = await fetch(`${process.env.CMS_URL}/api/seo/sitemap/posts?page=${page}`, {
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error(`Sitemap source failed: ${res.status}`);
-        return (await res.json()) as { docs: SeoDocument[]; hasNextPage: boolean };
-      },
-    },
+    site: await getSite(),
+    sources: { posts: (page) => getSitemapPage("posts", page) },
   });
 
   return generate();
 }
 ```
 
+- A source that fails makes the whole sitemap fail, so that Next.js never stores a partial one.
+- Without `connection()`, Next.js can run the sitemap during `next build`. An unreachable CMS then fails the build. This is on purpose.
+- To cache the whole sitemap, call `createSitemap` inside a function with `"use cache"` that takes the site as an argument, so that a new `SITE_URL` makes a new entry. Keep the default `onSourceError`. `"skip"` would store the partial list for the whole lifetime of the entry.
+- `connection()`, `notFound()` and `redirect()` also work inside a source: their signal reaches Next.js.
+
 ### Robots (`app/robots.ts`)
 
 ```ts
 import type { MetadataRoute } from "next";
-import { toSeoSite, type SeoSettingsDoc } from "@nexload-sdk/seo";
 import { createRobots } from "@nexload-sdk/seo/next";
+import { connection } from "next/server";
 
-export const dynamic = "force-dynamic";
+import { getSite } from "../lib/seo";
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const settingsRes = await fetch(`${process.env.CMS_URL}/api/seo/settings`, { cache: "no-store" });
-  if (!settingsRes.ok) throw new Error(`Failed to fetch SEO settings: ${settingsRes.status}`);
-  const settings = (await settingsRes.json()) as SeoSettingsDoc;
-  const site = toSeoSite(settings, { url: process.env.SITE_URL! });
-
-  return createRobots({ site });
+  await connection();
+  return createRobots({ site: await getSite() });
 }
 ```
 
-### Route lookup and 308 redirects (`proxy.ts`)
+### Route lookup, 308 redirects and 404 (`proxy.ts`)
 
-On the CMS/API side, check live published routes first, then normalize unknown paths with `toRedirectKey(path)` to query the `redirects` collection. On the Next.js side, issue a `308` permanent redirect with `Cache-Control: no-store` from `proxy.ts`, and scope `config.matcher` to CMS-backed routes only:
+On the CMS side, check live published routes first, then look up `toRedirectKey(path)` in the `redirects` collection. On the Next.js side, `proxy.ts` answers before the page starts to stream. It sends a permanent redirect with `Cache-Control: no-store`, and the not-found page with the status 404 for an unknown address.
 
 ```ts
-import { NextResponse, type NextRequest } from "next/server";
 import type { SeoRoute } from "@nexload-sdk/seo";
+import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
-  const res = await fetch(
-    `${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(request.nextUrl.pathname)}`,
-    { cache: "no-store" },
-  );
-  if (!res.ok) return NextResponse.next();
+  const path = encodeURIComponent(request.nextUrl.pathname);
+  // If the CMS does not answer, let the page try: it may be in the cache.
+  const res = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(3_000),
+  }).catch(() => undefined);
+  if (!res?.ok) return NextResponse.next();
 
   const route = (await res.json()) as SeoRoute;
+  if (route.kind === "missing") {
+    return NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
+  }
   if (route.kind === "redirect") {
     const response = NextResponse.redirect(new URL(route.location, request.url), 308);
     response.headers.set("Cache-Control", "no-store");
@@ -402,9 +450,13 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/blog/:path*"],
+  matcher: ["/blog/:slug"],
 };
 ```
+
+The matcher must hold every address that the CMS answers and no other one. `/blog/:slug` leaves out a list page at `/blog`, which the CMS does not know and `proxy.ts` would answer with 404.
+
+While the CMS is down, a page in the cache is still served. A page that is not in the cache is streamed as an error with the status 200. If a real 503 matters more to you than the cached pages, return `new NextResponse(null, { status: 503 })` instead of `NextResponse.next()` when the lookup fails.
 
 ## Indexing vs crawling
 
@@ -424,13 +476,17 @@ Custom `robots.rules` entries cannot re-open an agent blocked by the active pres
 
 ## Cache ownership
 
-The consumer owns HTTP reads, route lookup, and cache invalidation. When a document is published, unpublished, or renamed—or when `seo-settings` or a `redirects` row changes—invalidate:
+The app owns the HTTP reads, the route lookup and the cache. The package holds no cache directive. Revalidate the tags of `lib/seo.ts` after these changes:
 
-- The current document path and any historical/redirected paths
-- `/sitemap.xml` and `/robots.txt`
-- Cached `seo-settings` reads
+| Change in the CMS | Tags |
+| --- | --- |
+| A document is published, changed, renamed, unpublished or deleted | the slug of its collection, such as `posts` |
+| `seo-settings` is saved | `seo-settings` |
+| A row of `redirects` is saved | none: `proxy.ts` reads the lookup without a cache |
 
-Pair with `@nexload-sdk/payload-revalidate` for transaction-safe cache invalidation.
+The routes `/sitemap.xml` and `/robots.txt` are made on each request from these entries, so they need no tag or path of their own. If you cache the whole sitemap, give that entry the tags of all its sources and `seo-settings`.
+
+[`@nexload-sdk/payload-revalidate`](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate) sends these tags after the commit, and its handler calls `revalidateTag(tag, "max")`. With `"max"`, the next visit still gets the old entry while Next.js makes the new one. If the CMS is down at that moment, the old entry stays until its `cacheLife` ends, which is one day with `"hours"`.
 
 ## Limits
 
