@@ -13,10 +13,12 @@ const TRAINING_AGENTS = [
 
 type RobotsRule = Extract<MetadataRoute.Robots["rules"], Array<unknown>>[number];
 
+type RobotPaths = { allow: string[]; disallow: string[] };
+
 type RobotGroup = {
   userAgent: string;
-  allow: string[];
-  disallow: string[];
+  /** The paths that belong to this agent alone. */
+  own: RobotPaths;
   blockedPreset: boolean;
   defaultAllow: boolean;
 };
@@ -25,116 +27,116 @@ function unique(values: ReadonlyArray<string>): string[] {
   return [...new Set(values)];
 }
 
-function toRobotsRule(group: RobotGroup): RobotsRule | null {
+function addPaths(target: RobotPaths, source: RobotPaths): void {
+  target.allow.push(...source.allow);
+  target.disallow.push(...source.disallow);
+}
+
+// A crawler prefers an allow to an equal or shorter disallow. So a shared allow must not stand
+// next to a disallow of the agent itself that covers it. A trailing `*` changes nothing in a pattern.
+function isClosedBy(path: string, disallow: ReadonlyArray<string>): boolean {
+  return disallow.some((closed) => path.startsWith(closed.replace(/\*+$/, "")));
+}
+
+function toRobotsRule(group: RobotGroup, shared: RobotPaths): RobotsRule | null {
+  const { userAgent, own } = group;
+
   if (group.blockedPreset) {
-    return { userAgent: group.userAgent, disallow: ["/"] };
+    return { userAgent, disallow: ["/"] };
   }
 
-  const effectiveAllow =
-    group.defaultAllow && !group.disallow.includes("/")
-      ? unique(["/", ...group.allow])
-      : group.allow;
+  const disallow = unique([...shared.disallow, ...own.disallow]);
+  const allow = unique([
+    ...(group.defaultAllow && !disallow.includes("/") ? ["/"] : []),
+    ...shared.allow.filter((path) => !isClosedBy(path, own.disallow)),
+    ...own.allow,
+  ]);
 
-  if (effectiveAllow.length === 0 && group.disallow.length === 0) {
+  if (allow.length === 0 && disallow.length === 0) {
     return null;
   }
 
-  const rule: RobotsRule = { userAgent: group.userAgent };
+  const rule: RobotsRule = { userAgent };
 
-  if (effectiveAllow.length > 0) {
-    rule.allow = effectiveAllow;
+  if (allow.length > 0) {
+    rule.allow = allow;
   }
 
-  if (group.disallow.length > 0) {
-    rule.disallow = group.disallow;
+  if (disallow.length > 0) {
+    rule.disallow = disallow;
   }
 
   return rule;
 }
 
-/** Generate Next.js `robots.txt` rules with AI crawler presets and baseline disallows. */
+/**
+ * Generate Next.js `robots.txt` rules with AI crawler presets and baseline disallows.
+ *
+ * A crawler with a group of its own ignores the group `*`. Therefore the baseline and the custom
+ * rules for `*` go into every group that no preset blocks.
+ */
 export function createRobots(options: {
   site: SeoSite;
+  /** Paths that no crawler may fetch, in addition to those of the settings. */
   disallow?: string[];
 }): MetadataRoute.Robots {
   const { site } = options;
-  const baseline = unique([...(options.disallow ?? []), ...site.robots.disallow]);
+  const shared: RobotPaths = {
+    allow: [],
+    disallow: [...(options.disallow ?? []), ...site.robots.disallow],
+  };
+  const groups: RobotGroup[] = [];
 
-  const groups: RobotGroup[] = [
-    { userAgent: "*", allow: [], disallow: [...baseline], blockedPreset: false, defaultAllow: true },
-  ];
+  const addGroup = (userAgent: string, kind: "default" | "blocked" | "custom"): RobotGroup => {
+    const group: RobotGroup = {
+      userAgent,
+      own: { allow: [], disallow: [] },
+      blockedPreset: kind === "blocked",
+      defaultAllow: kind === "default",
+    };
+    groups.push(group);
 
-  if (site.robots.aiCrawlers === "search-only") {
+    return group;
+  };
+
+  addGroup("*", "default");
+
+  if (site.robots.aiCrawlers !== "allow-all") {
     for (const agent of SEARCH_AGENTS) {
-      groups.push({
-        userAgent: agent,
-        allow: [],
-        disallow: [...baseline],
-        blockedPreset: false,
-        defaultAllow: true,
-      });
+      addGroup(agent, site.robots.aiCrawlers === "block-all-ai" ? "blocked" : "default");
     }
     for (const agent of TRAINING_AGENTS) {
-      groups.push({
-        userAgent: agent,
-        allow: [],
-        disallow: ["/"],
-        blockedPreset: true,
-        defaultAllow: false,
-      });
-    }
-  } else if (site.robots.aiCrawlers === "block-all-ai") {
-    for (const agent of [...SEARCH_AGENTS, ...TRAINING_AGENTS]) {
-      groups.push({
-        userAgent: agent,
-        allow: [],
-        disallow: ["/"],
-        blockedPreset: true,
-        defaultAllow: false,
-      });
+      addGroup(agent, "blocked");
     }
   }
 
   for (const custom of site.robots.rules) {
     const userAgent = custom.userAgent.trim();
 
-    if (userAgent.length === 0) {
-      continue;
-    }
+    if (userAgent === "*") {
+      addPaths(shared, custom);
+    } else if (userAgent.length > 0) {
+      const key = userAgent.toLowerCase();
+      const group =
+        groups.find((item) => item.userAgent.toLowerCase() === key) ??
+        addGroup(userAgent, "custom");
 
-    const key = userAgent.toLowerCase();
-    const existing = groups.find((group) => group.userAgent.toLowerCase() === key);
-
-    if (existing) {
-      if (existing.blockedPreset) {
-        continue;
-      }
-
-      existing.allow = unique([...existing.allow, ...custom.allow]);
-      existing.disallow = unique([...baseline, ...existing.disallow, ...custom.disallow]);
-    } else {
-      groups.push({
-        userAgent,
-        allow: unique(custom.allow),
-        disallow: unique([...baseline, ...custom.disallow]),
-        blockedPreset: false,
-        defaultAllow: false,
-      });
+      addPaths(group.own, custom);
     }
   }
 
   const rules = groups.flatMap((group) => {
-    const rule = toRobotsRule(group);
+    const rule = toRobotsRule(group, shared);
 
     return rule === null ? [] : [rule];
   });
 
-  if (site.indexing) {
-    return {
-      rules,
-      sitemap: `${site.url}/sitemap.xml`,
-    };
+  if (!site.indexing) {
+    return { rules };
   }
 
-  return { rules };
+  return {
+    rules,
+    sitemap: `${site.url}/sitemap.xml`,
+  };
 }
