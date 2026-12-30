@@ -26,11 +26,11 @@ export const revalidator = createRevalidator({
 });
 ```
 
-When `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because `secret` is optional on the sender, a missing or empty `WEB_REVALIDATION_SECRET` silently sends unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Omit `secret` only when the receiver uses `allowUnsigned: true`. Set `enabled: false` to disable revalidation without removing hooks (hooks, `enqueue()` and `send()` then do nothing, `flush()` gives `true`, and one debug log is emitted at creation).
+When `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. The same holds for a `url` that is not an `http` or `https` URL or that has a username or password in it: `fetch` refuses such a URL each time, and its error would write the whole URL to the log. The `TypeError` does not name the value. Because `secret` is optional on the sender, a missing or empty `WEB_REVALIDATION_SECRET` silently sends unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Omit `secret` only when the receiver uses `allowUnsigned: true`. Set `enabled: false` to disable revalidation without removing hooks (hooks, `enqueue()` and `send()` then do nothing, `flush()` gives `true`, and one debug log is emitted at creation).
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `url` | `string \| undefined` | — | Base URL of the Next.js app (required when `enabled !== false`) |
+| `url` | `string \| undefined` | — | Base URL of the Next.js app, `http` or `https`, without a username or password (required when `enabled !== false`) |
 | `secret` | `string` | `undefined` | Shared HMAC-SHA256 secret (omit only with `allowUnsigned: true` behind a private network) |
 | `enabled` | `boolean` | `true` | When `false`, nothing is sent |
 | `logger` | `Logger` | `@nexload-sdk/logger` default | Custom logger instance; a child `{ module: "payload-revalidate" }` is created |

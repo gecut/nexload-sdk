@@ -98,7 +98,7 @@ export function verifyRevalidateRequest(input: {
 
 | Option | Type | Default | Validation / Behavior |
 | --- | --- | --- | --- |
-| `url` | `string \| undefined` | — | Required non-empty trimmed string when `enabled !== false`; else throws `TypeError("payload-revalidate: url is required")`. Trailing slashes stripped. |
+| `url` | `string \| undefined` | — | Required non-empty trimmed string when `enabled !== false`; else throws `TypeError("payload-revalidate: url is required")`. An `http` or `https` URL without a username or password, else throws `TypeError("payload-revalidate: url must be an http or https URL without a username and password")`. Trailing slashes stripped. |
 | `secret` | `string` | `undefined` | Optional on sender: when `enabled !== false` and truthy, signs requests with `x-revalidate-signature`; a missing or empty value silently sends unsigned requests that a signed receiver rejects with `401` (hooks only log the failure). In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when missing or empty before passing the defined string. Leave `secret` out only when the receiver uses `allowUnsigned: true`. |
 | `enabled` | `boolean` | `true` | When `false`, logs `debug` (`revalidate.client.disabled`) and returns hooks, `enqueue` and `send` that do nothing and a `flush` that gives `true`, without validating the other options. |
 | `logger` | `Logger` | `@nexload-sdk/logger` | Creates child `{ module: "payload-revalidate" }`. |

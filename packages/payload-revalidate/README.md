@@ -74,13 +74,13 @@ export const revalidator = createRevalidator({
 });
 ```
 
-If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
+If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. The same holds for a `url` that is not an `http` or `https` URL or that has a username or password in it: `fetch` refuses such a URL each time, and its error would write the whole URL to the log. The `TypeError` does not name the value. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
 
 ### `RevalidatorOptions`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `url` | `string \| undefined` | — | Base URL of the Next.js app (required when `enabled !== false`) |
+| `url` | `string \| undefined` | — | Base URL of the Next.js app, `http` or `https`, without a username or password (required when `enabled !== false`) |
 | `secret` | `string` | `undefined` | Shared HMAC-SHA256 secret. Omit only when the receiver uses `allowUnsigned: true` behind a private network |
 | `enabled` | `boolean` | `true` | When `false`, hooks, `enqueue()` and `send()` do nothing, `flush()` gives `true`, and one debug log is emitted at creation |
 | `logger` | `Logger` | `@nexload-sdk/logger` default | Custom logger instance; a child `{ module: "payload-revalidate" }` is created |

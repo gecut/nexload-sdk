@@ -49,7 +49,7 @@ Treat package implementation and README as authoritative:
 
 ```
 1. Sender setup (@nexload-sdk/payload-revalidate):
-   ├── Signed mode    ──► Read WEB_REVALIDATION_SECRET, throw at startup when it is missing or empty, then share one createRevalidator({ url: process.env.WEB_URL, secret })
+   ├── Signed mode    ──► Read WEB_REVALIDATION_SECRET, throw at startup when it is missing or empty, then share one createRevalidator({ url: process.env.WEB_URL, secret }). WEB_URL is http or https without a username or password, else it throws
    ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true and the public reverse proxy blocks /api/revalidate
    └── Disabled env   ──► enabled: false (nothing is sent; url not required)
 

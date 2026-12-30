@@ -14,6 +14,7 @@ No committed change is lost while the web app restarts, and a slow web app never
 | Batch with `afterCommitPlugin()` | One for each request object | One for each transaction |
 | Two copies of the package in one transaction | One could replace the batch of the other | Each sends its own |
 | `timeoutMs` above 2147483647 | Accepted, and the requests failed | `TypeError` |
+| `url` that is not `http` or `https`, or has a username or password | Accepted. Each request failed on Node.js, and the log entry had the whole URL | `TypeError` at creation, without the value |
 | Own fake of `Revalidator` | `hooks`, `globalHooks`, `send`, `flush` | Also needs `enqueue`, and `flush` gives a boolean. Or use `createTestRevalidator()` |
 
 **Raw SQL.** The new method `enqueue(req, targets)` adds targets to the batch of the transaction. Use it in place of a request from an after-commit callback:
