@@ -166,16 +166,40 @@ A compiled field with a canonical schema checks each write, from the Admin, REST
 2. `validate` reports the wrong value, then asks your own `validate` or the one of Payload. Payload collects all wrong fields into one `ValidationError` (400) with their labels.
 3. A last `beforeChange` hook refuses a wrong value that `validate` may not report. See the table below.
 
-An error has one entry for each field. Its message holds the first three issues, each with its path inside the value. Zod writes these messages in the language of its global configuration: call `z.config()` once in the application.
+An error has one entry for each field. Its message holds the first three issues, each with its path inside the value. Zod writes these messages in the language of its global configuration: call `z.config()` once in the application. This does not change the fixed English messages of `field.date()`: `Date is before minimum`, `Date is after maximum` and, for an invalid `Date` object, `Invalid date`. For a bound in your own words, leave out `minimum` or `maximum` and write the rule in `schema`:
 
-Give your own rule to the factory. It gets the normalized value, only after the canonical check passes, and is reported with the other fields:
+```ts
+const from = "2026-01-01T00:00:00.000Z"; // the value is UTC in this form when the rule runs
+
+const startsAt = field.date({
+  schema: (date) => date.refine((value) => value >= from, "تاریخ باید از ۲۰۲۶ به بعد باشد"),
+});
+```
+
+Give your own rule to the factory, and it is reported with the other fields. A rule about the value alone belongs in `schema`. It is then part of the derived schemas too, and Payload keeps its own checks:
 
 ```ts
 const code = field.text({
+  required: true,
   trim: true,
   pattern: /^\d{10}$/u,
-  payload: { validate: (value: unknown) => value !== "0000000000" || "Choose another code." },
+  schema: (text) => text.refine((value) => value !== "0000000000", "Choose another code."),
 });
+```
+
+A rule that needs the request, or a field without a `schema` option, takes `payload.validate`. It gets the normalized value when the canonical check passes, and also `null` or `undefined` when there is no value.
+
+> [!WARNING]
+> As in Payload, a `validate` of your own replaces the one of Payload, with the check for `required`. With `required: true`, a missing value is then stored without an error. The `filterOptions` of a relationship or upload, and the check of the editor of a rich text, are not asked either. Call the function of Payload for the rest:
+
+```ts
+import type { TextFieldSingleValidation } from "payload";
+import { text } from "payload/shared";
+
+const isFreeCode: TextFieldSingleValidation = (value, options) =>
+  value === "0000000000" ? "Choose another code." : text(value, options);
+
+const code = field.text({ required: true, trim: true, payload: { validate: isFreeCode } });
 ```
 
 | Case | What happens to a wrong value |
@@ -244,7 +268,7 @@ Field factories accept options including `required`, `nullable`, `defaultValue`,
 > In a draft, a value that the column cannot hold is not refused at its path. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `versions: { drafts: { validate: true } }` refuses such a value at its path.
 
 > [!NOTE]
-> `null` and `undefined` skip the canonical check, so Payload's required check handles missing values with its own message. An optional text, textarea, slug or date that is empty or blank is stored as `null`. Rows from version 3 can still hold `""` until the next write of the document. A derived schema does not accept `""` where a rule forbids it.
+> `null` and `undefined` skip the canonical check, so Payload's required check handles missing values with its own message, unless a `payload.validate` of your own replaces it. An optional text, textarea, slug or date that is empty or blank is stored as `null`. Rows from version 3 can still hold `""` until the next write of the document. A derived schema does not accept `""` where a rule forbids it.
 
 > [!NOTE]
 > The length of a text counts UTF-16 units, as Payload does, so most emoji count as two or more. A datetime needs seconds and a timezone: `2026-01-01T10:00:00Z`.
@@ -263,8 +287,9 @@ Field factories accept options including `required`, `nullable`, `defaultValue`,
 ### From 3.x to 4.0
 
 - Import Zod yourself with `import * as z from "zod"`. `schema()` no longer passes `z`.
-- Remove code that wraps the compiled hooks to add labels or translations. Payload adds them now.
-- Move a `validate` that you set on a compiled field into the `payload` option of its factory.
+- Remove code that wraps the compiled hooks to add labels or translations. Payload adds the labels, and `z.config()` sets the language, except for the bounds of a date: see [How a write is checked](#how-a-write-is-checked).
+- Move a `validate` that you set on a compiled field into the factory: into `schema` for a rule about the value alone, else into `payload.validate`. The latter still replaces Payload's own checks, `required` included.
+- Send seconds in every datetime: `2026-01-01T10:00Z` is refused now, also as `minimum`, `maximum` or `defaultValue`.
 - Accept unfinished values where you read drafts, or set `versions: { drafts: { validate: true } }`.
 - Accept `null` next to `""` where you look for an emptied text, slug or date.
 - Set `required: true` on an `array` or `blocks` field that must not be empty, and remove empty static defaults of slugs.

@@ -2,7 +2,7 @@
   { "query": "Inside @nexload-sdk/payload-schema, add an email-like factory through the existing seed/compiler architecture and keep root runtime exports stable.", "should_trigger": true },
   { "query": "Review whether payload-schema option objects should be snapshotted at defineEntity or remain mutable until compilation.", "should_trigger": true },
   { "query": "Fix payload-schema descriptor cloning so nested getters are never executed and facade outputs stay independent.", "should_trigger": true },
-  { "query": "The payload-schema canonical beforeValidate adapter emits the wrong gallery array path; change package internals and preserve req in ValidationError.", "should_trigger": true },
+  { "query": "The validate of a payload-schema child field reports the wrong gallery array path; change package internals, and keep the beforeValidate hook a pure normalizer.", "should_trigger": true },
   { "query": "Audit payload-schema PayloadSchemaError serialization for raw values, schemas, function source, stack, and compiler cause leakage.", "should_trigger": true },
   { "query": "Our packed payload-schema declaration works on current Payload but fails on the minimum peer; diagnose package compatibility evidence.", "should_trigger": true },
   { "query": "Prepare an @nexload-sdk/payload-schema release by deriving semver and Changeset impact from the current manifest and changelog.", "should_trigger": true },

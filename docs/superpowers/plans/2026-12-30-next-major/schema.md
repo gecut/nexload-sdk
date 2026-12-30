@@ -435,7 +435,7 @@ Finding schema-17 and the documentation half of schema-2.
 | Hooks of the collection | see only checked values | `beforeValidate` and `beforeChange` of the collection can see a wrong value, as with native fields; the write is refused after them |
 | Drafts | a wrong value is refused | stored, unless `drafts.validate` is on; publishing refuses it. Code that reads drafts accepts unfinished values |
 | Trash | a stored wrong value blocks it | allowed |
-| Replaced `validate`, or a condition on the field or around it | the canonical check is separate | still enforced, but reported alone, also when the new `validate` calls the compiled one; give the rule to the factory as `payload.validate` to report it with the others |
+| Replaced `validate`, or a condition on the field or around it | the canonical check is separate | still enforced, but reported alone, also when the new `validate` calls the compiled one; give the rule to the factory to report it with the others: as a refinement in `schema`, or as `payload.validate`, which replaces the checks of Payload, `required` included |
 | Cleared optional text, textarea, slug, date | `""` stored, or refused by a pattern | `null`; old rows keep `""` until the next write |
 | Slug | `"---"` parses to `""` | refused; a static default of `""` fails in `defineEntity` |
 | Array bounds | not in the derived schema | in it; a static default outside the bounds fails in `defineEntity` |

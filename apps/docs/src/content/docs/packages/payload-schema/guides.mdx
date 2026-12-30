@@ -292,7 +292,7 @@ await payload.create({
 Payload CMS represents empty or cleared fields as `null`. `null` and `undefined` skip the canonical check for all field kinds, also in groups, arrays, and blocks:
 - Clearing optional fields with `null` succeeds without raising Zod type errors.
 - An optional text, textarea, slug or date that arrives empty or blank (`""`, `"  "`, or `"---"` for a slug) is stored as `null`. So an emptied field passes its pattern and its length, and two emptied `unique` fields do not collide.
-- Required fields without a value fail Payload's built-in validation ("This field is required."), reporting the exact path and field label.
+- Required fields without a value fail Payload's built-in validation ("This field is required."), reporting the exact path and field label. A `payload.validate` of your own replaces this check: see [Your Own Rule](#your-own-rule).
 
 Rows that hold `""` from version 3 keep it until the next write of the document. The derived schema stays strict: it takes `""` for text only where no rule forbids it.
 
@@ -300,7 +300,7 @@ Rows that hold `""` from version 3 keep it until the next write of the document.
 
 `minLength` and `maxLength` count UTF-16 units, as Payload does, so `"👍"` counts 2. `z.toJSONSchema()` keeps the bounds, but JSON Schema counts code points, so a client that checks with it can differ for emoji.
 
-A datetime needs seconds and a timezone: `2026-01-01T10:00:00Z` or `2026-01-01T13:30:00+03:30`. It is stored in UTC.
+A datetime needs seconds and a timezone: `2026-01-01T10:00:00Z` or `2026-01-01T13:30:00+03:30`. It is stored in UTC. A value without seconds, such as `2026-01-01T10:00Z`, is refused.
 
 ### Date Objects
 
@@ -346,16 +346,51 @@ z.config(fa());
 
 This setting holds for the whole process, not for one request.
 
+It does not change the fixed English messages of `field.date()`: `Date is before minimum`, `Date is after maximum` and, for an invalid `Date` object from server code, `Invalid date`. For a bound in your own words, leave out `minimum` or `maximum` and write the rule in `schema`:
+
+```ts
+const from = "2026-01-01T00:00:00.000Z"; // the value is UTC in this form when the rule runs
+
+const startsAt = field.date({
+  schema: (date) => date.refine((value) => value >= from, "تاریخ باید از ۲۰۲۶ به بعد باشد"),
+});
+```
+
 ### Your Own Rule
 
-Give a `validate` to the factory. It runs after the canonical check, gets the normalized value, and its text is reported with the other fields:
+Give your rule to the factory. Its text is reported with the other fields. There are two places:
+
+**`schema`, for a rule about the value alone.** The rule gets the normalized value, is part of the derived schemas too, and Payload keeps its own checks:
 
 ```ts
 const code = field.text({
+  required: true,
   trim: true,
   pattern: /^\d{10}$/u,
-  payload: { validate: (value: unknown) => value !== "0000000000" || "Choose another code." },
+  schema: (text) => text.refine((value) => value !== "0000000000", "Choose another code."),
 });
+```
+
+**`payload.validate`, for a rule that needs the request, or for a field without a `schema` option** (`select`, `relationship`, `upload`, `group`, `array`, `blocks`). It gets the normalized value when the canonical check passes, and also `null` or `undefined` when there is no value.
+
+:::caution
+As in Payload, a `validate` of your own replaces the one of Payload. The canonical rule still holds, but Payload no longer asks:
+
+- whether a `required` field has a value: a missing one is stored without an error;
+- whether a relationship or upload fits its `filterOptions`;
+- the check of the editor of a rich text.
+:::
+
+Call the function of Payload for the rest. `payload/shared` exports one for each field type:
+
+```ts
+import type { TextFieldSingleValidation } from "payload";
+import { text } from "payload/shared";
+
+const isFreeCode: TextFieldSingleValidation = (value, options) =>
+  value === "0000000000" ? "Choose another code." : text(value, options);
+
+const code = field.text({ required: true, trim: true, payload: { validate: isFreeCode } });
 ```
 
 A `validate` that you set on the compiled field instead does not switch the canonical rule off. The field is then refused alone, with the text of Zod, also when your function calls the compiled one.
@@ -483,7 +518,7 @@ export const cardSchema = productEntity.schema(({ fields }) =>
 const fields = payloadFields(orderEntity).all().map(addLabelToHookErrors);
 ```
 
-**After (4.0):** Payload reports all fields with labels. Remove the wrapper, and move a `validate` that you set on a compiled field into the `payload` option of its factory. See [Validation of Writes](#validation-of-writes).
+**After (4.0):** Payload reports all fields with labels. Remove the wrapper. A translation moves to `z.config()`, except for the [bounds of a date](#language-of-the-messages). Move a `validate` that you set on a compiled field into the factory: into `schema` for a rule about the value alone, else into `payload.validate`, which still [replaces Payload's own checks](#your-own-rule), `required` included.
 ```ts
 const fields = payloadFields(orderEntity).all();
 ```
@@ -500,6 +535,7 @@ const fields = payloadFields(orderEntity).all();
 | `minRows`, `maxRows` | not in a derived schema | in it; a static default outside the bounds fails in `defineEntity` |
 | Optional `array` or `blocks` with `minRows` and no rows | refused | accepted; set `required: true` to refuse it |
 | Text length | code points | UTF-16 units |
+| A datetime without seconds, such as `2026-01-01T10:00Z` | accepted with Zod 4.4 and earlier | refused; send `2026-01-01T10:00:00Z`, also as `minimum`, `maximum` or `defaultValue` |
 | Class of the schema of a text with a rule | `ZodPipe` | `ZodString` |
 | Nested relationship with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
 | `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |

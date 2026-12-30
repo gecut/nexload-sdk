@@ -47,7 +47,8 @@ The guard throws on its own when `validate` was replaced, when the field or a co
 
 Further rules:
 
-- `undefined` and `null` skip the canonical check. Payload's required validator handles presence when `required: true`.
+- `undefined` and `null` skip the canonical check. Payload's required validator handles presence when `required: true`. A consumer's `validate` replaces that validator, as in Payload, so it also decides about a missing value.
+- The messages of a date bound and of an invalid `Date` object are fixed texts in `src/fields/index.ts`; `z.config()` does not change them.
 - For `field.date()`, runtime hooks accept valid JavaScript `Date` instances and convert them to ISO strings before canonical validation.
 - Built-in normalizations (`trim`, `lowercase`, `uppercase`, `slug`, `date`) use Zod `.overwrite()` instead of `.transform()`, ensuring codec reversibility for `z.encode`.
 - With `locale: "all"` a localized field is normalized and checked for each locale. The label of an error names the locale.

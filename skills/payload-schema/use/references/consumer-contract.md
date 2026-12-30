@@ -53,8 +53,8 @@ Every call returns fresh plain containers. Calling `payloadFields()` with a non-
 
 ## Null semantics & Date handling
 
-- **Null pass-through:** Payload stores empty or cleared fields as `null`. `null` and `undefined` skip the canonical check for all fields. An optional text, textarea, slug or date that is empty or blank is stored as `null`; rows from version 3 can hold `""` until the next write. Clearing optional fields with `null` succeeds cleanly. Required fields without a value fail Payload's built-in check ("This field is required.") rather than raising a Zod type error.
-- **Date acceptance:** In `field.date()`, the runtime Payload hook accepts JavaScript `Date` instances and converts valid dates to ISO 8601 strings. Canonical and derived schemas remain strict ISO strings, with seconds and a timezone.
+- **Null pass-through:** Payload stores empty or cleared fields as `null`. `null` and `undefined` skip the canonical check for all fields. An optional text, textarea, slug or date that is empty or blank is stored as `null`; rows from version 3 can hold `""` until the next write. Clearing optional fields with `null` succeeds cleanly. Required fields without a value fail Payload's built-in check ("This field is required.") rather than raising a Zod type error, unless a `payload.validate` replaces that check.
+- **Date acceptance:** In `field.date()`, the runtime Payload hook accepts JavaScript `Date` instances and converts valid dates to ISO 8601 strings. Canonical and derived schemas remain strict ISO strings, with seconds and a timezone: `2026-01-01T10:00Z` is refused.
 
 ## Validation of writes
 
@@ -62,9 +62,11 @@ Every call returns fresh plain containers. Calling `payloadFields()` with a non-
 2. The compiled `validate` reports the canonical issues, then asks the `validate` given in the `payload` option of the factory, or the one of Payload. Payload collects all wrong fields into one `ValidationError` with their labels.
 3. A last `beforeChange` hook refuses, alone, what `validate` may not report: a field with an `admin.condition` on itself or around it, a field in a block of a rich text, a field whose compiled `validate` was replaced.
 
-There is one error for each field; its message holds the first three issues, each with its path inside the value. The language comes from `z.config()` of the application.
+There is one error for each field; its message holds the first three issues, each with its path inside the value. The language comes from `z.config()` of the application. The messages `Date is before minimum`, `Date is after maximum` and `Invalid date` of `field.date()` are fixed: for a bound in other words, use `schema: (date) => date.refine(...)` in place of `minimum` or `maximum`.
 
-- **Own rule:** use `payload.validate` of the factory. A function set on the compiled field makes its field be refused alone, also when it calls the compiled one.
+- **Own rule about the value alone:** use `schema: (schema) => schema.refine(...)` of the factory. Payload keeps its own checks, and derived schemas get the rule.
+- **Own rule with the request, or a field without a `schema` option:** use `payload.validate` of the factory. It replaces the `validate` of Payload: `required`, `filterOptions` and the check of a rich text editor are no longer asked. It also gets `null` and `undefined`. Call the function of Payload for the rest, for example `text(value, options)` from `payload/shared`.
+- **Compiled field:** a function set on the compiled field makes its field be refused alone, also when it calls the compiled one.
 - **Drafts:** a wrong value is stored unless `versions.drafts.validate` is on; publishing refuses it. In a draft, a value that the column cannot hold is not refused at its path, as with native fields.
 - **Stored values:** Payload sends them through the same steps with every update. A transform must be idempotent, its result must fit the schema, and a tighter rule needs a data migration first.
 

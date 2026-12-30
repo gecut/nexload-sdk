@@ -58,7 +58,7 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 ```
 
 - **Safety Check:** Calling `payloadFields()` with anything other than an entity instance produced by `defineEntity()` throws a `PayloadSchemaError` with code `INVALID_ENTITY` (phase: `"payload-compilation"`). An entity of a second installed copy of the same major version is accepted.
-- **Compiled field:** Besides the Payload options, a field with a canonical schema has a `validate`, a last `beforeValidate` hook that normalizes, and a last `beforeChange` hook. A `validate` in the `payload` option of the factory runs inside the compiled one.
+- **Compiled field:** Besides the Payload options, a field with a canonical schema has a `validate`, a last `beforeValidate` hook that normalizes, and a last `beforeChange` hook. A `validate` in the `payload` option of the factory runs inside the compiled one, in place of the one of Payload, `required` included.
 - **Fresh Containers:** Each compilation call produces fresh field configuration objects so mutations in Payload config do not pollute entity seeds.
 
 ---

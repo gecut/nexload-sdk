@@ -34,7 +34,7 @@ Prefer the installed package's exports and declarations, target package README, 
 2. Use the built-in factory only when its canonical value shape matches the domain. Use `field.blocks` for polymorphic block containers.
 3. Use `field.native` for unsupported data fields; attach a sync schema only when the field belongs in consumer contracts.
 4. Keep layout fields directly in Payload and compose ordered compiled fields from `payloadFields(entity).pick(...)` inside them.
-5. Give a rule of your own to the factory as `payload.validate`; do not set `validate` or wrap the hooks on the compiled field.
+5. Give a rule of your own to the factory: as a `.refine()` in `schema` when it needs only the value, else as `payload.validate`. The latter replaces the check of Payload, `required` included, so call that function for the rest. Do not set `validate` or wrap the hooks on the compiled field.
 6. Derive small named schemas with strict `pick` (using `{ optional: "auto" }` when non-required fields should be optional) or arbitrary Zod composition. Import Zod with `import * as z from "zod"`; `schema()` passes only `fields` and `pick`.
 
 ## Implementation workflow
@@ -51,7 +51,7 @@ Prefer the installed package's exports and declarations, target package README, 
 - Root entry `@nexload-sdk/payload-schema` is pure and browser-safe; Payload compilation requires `@nexload-sdk/payload-schema/payload`.
 - `payloadFields` rejects non-entities with `PayloadSchemaError` (`INVALID_ENTITY`).
 - `required` controls Payload presence; `nullable` controls canonical schema `null`.
-- `null` and `undefined` skip the canonical check: optional fields clear cleanly with `null`, while required fields fail Payload's required check. An optional text, textarea, slug or date that is empty or blank is stored as `null`.
+- `null` and `undefined` skip the canonical check: optional fields clear cleanly with `null`, while required fields fail Payload's required check, unless a `payload.validate` replaces it. An optional text, textarea, slug or date that is empty or blank is stored as `null`.
 - A hook normalizes, and `validate` reports a wrong value, so Payload lists all wrong fields in one error with their labels.
 - A field with an `admin.condition` on itself or around it, a field in a block of a rich text, and a field with a replaced `validate` are still checked, but refused alone.
 - A draft stores wrong values unless `versions.drafts.validate` is on; publishing refuses them. Code that reads drafts accepts unfinished values.

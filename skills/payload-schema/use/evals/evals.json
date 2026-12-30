@@ -114,11 +114,12 @@
       "id": 10,
       "category": "breaking_change_validation_of_writes",
       "prompt": "A team upgrades from payload-schema 3 to 4. It wraps the compiled beforeValidate hooks to add labels, sets validate on one compiled field, uses ({ fields, z }) in schema(), and reads drafts in a preview page. List the exact changes and what each write now reports.",
-      "expected_output": "Imports Zod as a namespace, removes the hook wrapper, moves the rule into payload.validate of the factory, and accepts unfinished draft values.",
+      "expected_output": "Imports Zod as a namespace, removes the hook wrapper, moves the rule into the factory without losing the required check, and accepts unfinished draft values.",
       "files": [],
       "expectations": [
         "Imports Zod with import * as z from \"zod\" and removes z from the schema() parameter.",
-        "Removes the hook wrapper, because Payload collects all wrong fields with labels, and moves the own rule into the payload option of the factory; a validate on the compiled field makes that field be refused alone.",
+        "Removes the hook wrapper, because Payload collects all wrong fields with labels, and moves the own rule into the factory; a validate on the compiled field makes that field be refused alone.",
+        "Uses a refine in the schema option for a rule about the value alone, or a payload.validate that calls the function of Payload, because an own validate replaces the required check.",
         "States that a draft stores wrong values unless versions.drafts.validate is on, that publishing refuses them, and that the preview page must accept them."
       ]
     },
