@@ -175,6 +175,13 @@ test("string ids of numeric rows are found and returned as given", async () => {
   for (const row of rows) assert.equal((await plain.read(row.id)).status, "claimed");
 });
 
+test("claimLease reports a claim under any spelling of the id that the database accepts", async () => {
+  const [job] = await createJobs(plain, 1);
+
+  assert.equal(await claimLease(await plain.req(), JOBS, `0${job.id}`, NOW, CUTOFF), true);
+  assert.deepEqual(await plain.read(job.id), { ...job, ...CLAIMED });
+});
+
 test("a counter that is not a top-level number field, or not a number, is a TypeError and writes nothing", async () => {
   const [job] = await createJobs(plain, 1);
 

@@ -30,6 +30,14 @@ const collections = () => [
       },
       { name: "items", type: "array", fields: [{ name: "name", type: "text" }] },
       { name: "total", type: "number", defaultValue: 0 },
+      // Every way to store a field under a longer column key.
+      { type: "tabs", tabs: [{ name: "shipping", fields: [{ name: "state", type: "text" }] }, { label: "Plain", fields: [{ name: "plain", type: "text" }] }] },
+      { name: "billing", type: "group", fields: [{ name: "card", type: "group", fields: [{ name: "state", type: "text" }] }] },
+      // Its name begins with the key of the group before it.
+      { name: "billing_card", type: "group", fields: [{ name: "mark", type: "text" }] },
+      // Not stored in the table of the collection.
+      { name: "title", type: "text", localized: true },
+      { name: "related", type: "relationship", relationTo: [OWNERS, JOBS] },
     ],
   },
 ];
@@ -88,6 +96,7 @@ export async function setup({ transactions = true } = {}) {
     typescript: { autoGenerate: false },
     db: testDatabase({ dir, transactions }),
     collections: collections(),
+    localization: { locales: ["en", "fa"], defaultLocale: "en" },
   });
 
   // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one

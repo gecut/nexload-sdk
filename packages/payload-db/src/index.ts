@@ -229,28 +229,15 @@ function assertCounter(req: PayloadRequest, collection: string, counter: string)
   }
 }
 
-/**
- * Claims leased rows: sets `status = 'claimed'` and `claimedAt = now` on each row that is `queued`, or `claimed` with
- * `claimedAt` before `leaseCutoff` (the holder's lease ran out). Returns the ids that this caller won, in the order of
- * `rows` and each once. Pass the ids as Payload returned them. `updatedAt` is left as it is.
- *
- * `counter` names a top-level number field that each claim raises by one, from the value in `rows`; null and a missing
- * value count as 0. A row whose counter has changed since the caller read it is not claimed.
- *
- * Runs on the request's transaction when there is one. All rows with the same counter value take one statement. When a
- * later statement fails without a transaction, the call rejects and the rows already claimed wait for their lease to run
- * out. On Postgres a row that another transaction holds is skipped at once, so workers never wait for each other; the
- * next pass finds the row again.
- */
-export async function claimLeases(
+/** Claims `rows` as `claimLeases` does. Returns the ids of the updated rows as strings, in the spelling of the database. */
+async function claimRows(
   req: PayloadRequest,
   collection: string,
   rows: readonly LeaseRow[],
   now: Date,
   leaseCutoff: Date,
-  options: { counter?: string } = {},
-): Promise<(string | number)[]> {
-  const { counter } = options;
+  counter?: string,
+): Promise<Set<string>> {
   const target = await resolveTarget(req, collection);
   const { adapter, db, table } = target;
   const { and, equals, in: isIn, isNull, less_than: lessThan, or } = adapter.operators;
@@ -286,6 +273,32 @@ export async function claimLeases(
     for (const { id } of updated) won.add(String(id));
   }
 
+  return won;
+}
+
+/**
+ * Claims leased rows: sets `status = 'claimed'` and `claimedAt = now` on each row that is `queued`, or `claimed` with
+ * `claimedAt` before `leaseCutoff` (the holder's lease ran out). Returns the ids that this caller won, in the order of
+ * `rows` and each once. Pass the ids as Payload returned them. `updatedAt` is left as it is.
+ *
+ * `counter` names a top-level number field that each claim raises by one, from the value in `rows`; null and a missing
+ * value count as 0. A row whose counter has changed since the caller read it is not claimed.
+ *
+ * Runs on the request's transaction when there is one. All rows with the same counter value take one statement. When a
+ * later statement fails without a transaction, the call rejects and the rows already claimed wait for their lease to run
+ * out. On Postgres a row that another transaction holds is skipped at once, so workers never wait for each other; the
+ * next pass finds the row again.
+ */
+export async function claimLeases(
+  req: PayloadRequest,
+  collection: string,
+  rows: readonly LeaseRow[],
+  now: Date,
+  leaseCutoff: Date,
+  options: { counter?: string } = {},
+): Promise<(string | number)[]> {
+  const won = await claimRows(req, collection, rows, now, leaseCutoff, options.counter);
+
   // `delete` keeps the first of several rows with one id.
   return rows.map((row) => row.id).filter((id) => won.delete(String(id)));
 }
@@ -295,7 +308,7 @@ export async function claimLeases(
  * Postgres it returns `false` at once for a row that another transaction holds; the next pass finds the row again.
  */
 export async function claimLease(req: PayloadRequest, collection: string, id: string | number, now: Date, leaseCutoff: Date): Promise<boolean> {
-  return (await claimLeases(req, collection, [{ id }], now, leaseCutoff)).length > 0;
+  return (await claimRows(req, collection, [{ id }], now, leaseCutoff)).size > 0;
 }
 
 /**

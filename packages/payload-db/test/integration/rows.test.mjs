@@ -131,6 +131,25 @@ test("claimField leaves updatedAt and every other field alone", async () => {
   assert.deepEqual(await h.read(job.id), { ...job, delivery: { status: "delivered" }, status: "sent" });
 });
 
+test("a field in tabs and nested groups is found by its column key", async () => {
+  const cases = {
+    plain: (value) => ({ plain: value }),
+    shipping_state: (value) => ({ shipping: { state: value } }),
+    billing_card_state: (value) => ({ billing: { card: { state: value } } }),
+    billing_card_mark: (value) => ({ billing_card: { mark: value } }),
+  };
+
+  for (const [field, stored] of Object.entries(cases)) {
+    const job = await h.create({ updatedAt: PAST });
+
+    assert.equal(await claimUnset(await h.req(), JOBS, job.id, field, "first"), true, field);
+    assert.equal(await claimField(await h.req(), JOBS, job.id, field, ["other"], "second"), false, field);
+    assert.deepEqual(await h.read(job.id), { ...job, ...stored("first") });
+    assert.equal(await claimField(await h.req(), JOBS, job.id, field, ["first"], "second"), true, field);
+    assert.deepEqual(await h.read(job.id), { ...job, ...stored("second") });
+  }
+});
+
 test("a string id of a numeric row names the same row", async () => {
   const job = await h.create();
 
@@ -141,7 +160,7 @@ test("a string id of a numeric row names the same row", async () => {
 test("a field that is not one column is a TypeError and writes nothing", async () => {
   const job = await h.create({ tags: ["a"], items: [{ name: "one" }], updatedAt: PAST });
 
-  for (const field of ["missing", "tags", "items", "items_name", "delivery", "delivery_missing", "delivery.status"]) {
+  for (const field of ["missing", "tags", "title", "related", "shipping", "billing_card", "items", "items_name", "delivery", "delivery_missing", "delivery.status"]) {
     const error = { name: "TypeError", message: new RegExp(`no column "${field}" on "kit-jobs"`) };
 
     await assert.rejects(claimField(await h.req(), JOBS, job.id, field, ["a"], "b"), error);
