@@ -62,6 +62,13 @@ Test gaps closed here: deadline cleanup (1); bundler (2); NodeNext types of `pay
 - `react/no-unescaped-entities` has no replacement. The ESLint 10 parser already rejects a bare `>` or `}` in text; quotes are cosmetic.
 - **tooling-04, rest: some integration suites do not run in full on Postgres.** Design section 5 asks for every suite on both databases; Task 8 does it for `payment` and `sms`, where the races are. Still open, for the unit that owns each package: `payload-operations` and `payload-preset` run only on SQLite; `payload-fields` has only the search key on Postgres, not the money, date, locale and slug cases; `payload-hooks`, `payload-schema` and `seo` have a Postgres suite with fewer cases than the one on SQLite. Reason: those units change the same test files, so a second fixture here would collide with their work. Checked once by hand with only the adapter replaced: the SQLite suites of the first three packages pass on Postgres. `payload-preset` must keep one schema name for the two boots of `sqlite.test.mjs`, because Payload pushes an unchanged schema only once per process.
 
+### For the package units
+
+- **payload-fields:** its source gives 8 `react-hooks` errors under the `react` preset (5 `refs`, 2 `preserve-manual-memoization`, 1 `set-state-in-effect`). The package lints with the base preset, so `pnpm lint` does not show them. The limit of `locale: "all"` on localized numbers is tested for collections, not for globals.
+- **healthcheck-next:** the examples export `dynamic`, which Next.js refuses in a project with `cacheComponents`. The unit that makes the routes work there also changes the examples.
+- **payment and sms:** `withDeadline` now refuses a time that a timer cannot hold, so a wrong `adapterTimeoutMs` fails each call. A check when the plugin or worker is created would report it earlier.
+- **A new suite that boots Payload after a finished test** needs the wait and the plain line of the `seo` fixture. Without them the test runner can read the spinner of the schema push as a test result.
+
 Not in this unit, so that nobody assumes it is done: the Next fixture app with `cacheComponents` (design section 7) needs the `seo`, `healthcheck-next` and `payload-revalidate` fixes; `AbortSignal.timeout` in `payload-operations` and `payload-revalidate` and the listener leak in `healthcheck` have findings in their own units; the published migration guide (section 8) is written from all changesets at the end.
 
 ## File Structure
