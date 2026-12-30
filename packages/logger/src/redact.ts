@@ -31,8 +31,11 @@ type PinoInstance = {
 export type Redactor = {
   /** Censors the fields of a line. Returns the same object when nothing changes, and never changes its input. */
   fields(record: Fields): Fields;
-  /** Censors a value that pino writes into the message, for `%j`. `%s` and `%d` keep their result. */
-  argument(value: unknown): unknown;
+  /**
+   * Censors a value that pino writes into the message, for `%j`. `%s` and `%d` keep their result.
+   * `isMessage` tells that the value is the whole message: pino then writes it like a field.
+   */
+  argument(value: unknown, isMessage: boolean): unknown;
   /** The `onChild` option of pino: censors the bindings of the child. */
   onChild(child: object): void;
   /**
@@ -305,10 +308,10 @@ export function createRedactor(options: {
   const noSerializers: Serializers = {};
   const fields = (record: Fields) => redact(record, ownSerializers);
 
-  function argument(source: unknown): unknown {
+  function argument(source: unknown, isMessage: boolean): unknown {
     if (!isObject(source)) return source;
 
-    const censorPaths = paths?.argument;
+    const censorPaths = isMessage ? censorOf("msg") : paths?.argument;
 
     try {
       if (source instanceof Error) {

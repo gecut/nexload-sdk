@@ -31,8 +31,10 @@ export function createLogMethod(redactor: Redactor): LogMethodHook {
         if (error) args[1] = errorMessage(error);
       }
 
+      const isMessage = args.length === 2 && typeof args[0] !== "string";
+
       for (let index = 1; index < args.length; index++) {
-        if (typeof args[index] === "object") args[index] = redactor.argument(args[index]);
+        if (typeof args[index] === "object") args[index] = redactor.argument(args[index], isMessage);
       }
 
       method.apply(this, args);

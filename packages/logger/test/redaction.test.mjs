@@ -631,6 +631,27 @@ for (const name of ["test logger", "Payload's pino"]) {
     assert.equal(messageOf((log) => log.info("%j", [new Customer()])), `[{"code":"${CENSORED}"}]`);
   });
 
+  test(`${name}: custom paths apply to an object in the place of the message`, () => {
+    class Customer {
+      iban = SECRET;
+      id = 1;
+      toJSON() {
+        return { account: this.iban, id: this.id };
+      }
+    }
+    for (const paths of [["*.iban"], ["msg.iban"], ["*.iban", "customer.code"]]) {
+      const { messageOf } = setup({ paths });
+
+      assert.deepEqual(messageOf((log) => log.info({ a: 1 }, new Customer())), { account: CENSORED, id: 1 });
+      assert.deepEqual(messageOf((log) => log.info(undefined, new Customer())), { account: CENSORED, id: 1 });
+    }
+
+    // With more arguments pino writes the object as text, with paths that start at the object.
+    const { messageOf } = setup({ paths: ["iban"] });
+
+    assert.ok(messageOf((log) => log.info({ a: 1 }, new Customer(), "x")).startsWith(`{"account":"${CENSORED}","id":1}`));
+  });
+
   test(`${name}: the redact option of a child censors values with toJSON`, () => {
     class Customer {
       nationalCode = SECRET;
