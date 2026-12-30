@@ -379,7 +379,7 @@ for (;;) {
 
 **Interfaces:**
 - Produces: `checkFreshnessFields(payload: Payload, options: NexloadSeoOptions): void` in `options.ts`, called from `config.onInit` before the `onInit` of the app. Error: `[nexload-seo] collection "posts" has no top-level field "titel" for freshness`.
-- `PublicationHandoff.previousFreshness?: Record<string, string>` holds a SHA-256 digest of `JSON.stringify(value) ?? ""` per field and replaces `previousFreshnessValues`.
+- `PublicationHandoff.previousFreshness?: Record<string, string>` holds a SHA-256 digest of `JSON.stringify(value) ?? ""` per field, made with the global Web Crypto because the package is built for no platform, and replaces `previousFreshnessValues`.
 
 - [ ] **Step 1: Write the failing tests**
   - integration, shared `req`: 30 updates of a published post with a 200 KB `content` that field validation refuses leave less than 30 KB in `JSON.stringify(req.context)`, and the text of `content` is not in it. The fixture gets a post field `code` whose `validate` refuses `"bad"`
@@ -390,9 +390,9 @@ for (;;) {
   - integration: the handler of `/plugin-seo/generate-url` answers `{ result: "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85" }` for a user and `{ collectionSlug: "posts", doc: { slug: "سلام" } }`; a collection without `path`, and a `path` that throws, give `""`
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
-  - A handoff is pushed only for an update, and only if it is a `public-update` or the document already has an entry on the stack. The finding proposes no entry for other kinds at all. That breaks nesting: the inner write would take the entry of the outer one, which `"trash writes push their own draft-only handoff and preserve outer public-update handoff"` proves. That test stays as it is.
+  - A handoff is pushed only for an update, and only if it is a `public-update`, may end the publication of a document without `contentUpdatedAt` (Task 6), or the document already has an entry on the stack. `afterChange` of a create takes no entry, because a new document can get the id of a deleted one. The finding proposes no entry for other kinds at all. That breaks nesting: the inner write would take the entry of the outer one, which `"trash writes push their own draft-only handoff and preserve outer public-update handoff"` proves. That test stays as it is.
   - The names come from `flattenedFields` of the started collection, which knows named tabs, upload fields and fields of later plugins.
-  - `generateURL` is derived in `applySeoPlugin` from `collectionConfig.slug`, `path` and `siteUrl`. The catch around `path` needs no log line: an unfinished form is not a failure.
+  - `generateURL` is derived in `applySeoPlugin` from `collectionConfig.slug`, `path` and `siteUrl`. The catch around `path` needs no log line: an unfinished form is not a failure. The preview asks again at each change of the form until it gets a URL, so a collection without `path` gets `hasGenerateURLFn: false`.
 - [ ] **Step 4: Run** the unit suite and both databases. Expected: PASS.
 - [ ] **Step 5: Commit**: `perf(seo): read and keep less in the publication hooks`, `fix(seo)!: refuse a freshness field that does not exist`, `feat(seo): show the page URL in the search preview`
 
