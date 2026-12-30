@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { mockDescriptor } from "../../dist/index.js";
+import { cancelInvoice } from "../../dist/payload/index.js";
 
 import { money, operationCode, paid, setup } from "./verify-helpers.mjs";
 
@@ -19,9 +20,9 @@ const items = [
 ];
 
 /** A paid invoice of 1,000,000 IRR. `adjustmentPercent` 3 makes the payable 1,030,000 IRR. */
-async function paidInvoice({ type = "mock", adjustmentPercent = 0, withItems = false } = {}) {
+async function paidInvoice({ type = "mock", adjustmentPercent = 0, withItems = false, lines = withItems ? items : undefined } = {}) {
   const payable = money(1_000_000 + adjustmentPercent * 10_000);
-  const attempt = await h.verifying({ type, payable, methodData: { adjustmentPercent }, ...(withItems ? { items } : {}) });
+  const attempt = await h.verifying({ type, payable, methodData: { adjustmentPercent }, ...(lines ? { items: lines } : {}) });
 
   await h.record(attempt.attemptId, paid(payable));
   assert.equal((await h.getInvoice(attempt.invoiceId)).status, "paid");
@@ -228,15 +229,20 @@ test("refunded items must exist on the invoice and match the base amount", async
   }
 });
 
-/** Claims the attempt's queued task and reports it failed for good; returns the task id. */
-async function failTask(attemptId) {
+/** Claims the attempt's queued task and reports `outcome` for it; returns the task id. */
+async function endTask(attemptId, outcome, status = outcome) {
   const task = (await h.client.payment.claimTasks({ limit: 50, leaseMs: 60_000 }, auth)).tasks.find((t) => t.attemptId === attemptId);
 
   assert.ok(task, "no claimable task");
-  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, outcome: "failed", error: "PROVIDER_DOWN" }, auth)).status, "failed");
+
+  const error = outcome === "succeeded" ? {} : { error: "PROVIDER_DOWN" };
+
+  assert.equal((await h.client.payment.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, outcome, ...error }, auth)).status, status);
 
   return task.taskId;
 }
+
+const failTask = (attemptId) => endTask(attemptId, "failed");
 
 const taskRow = async (taskId) => (await h.find("payment-tasks", { id: { equals: taskId } }))[0];
 const retry = (taskId) => h.adminPost("payment-tasks", "retry", taskId, h.admin);
@@ -313,6 +319,232 @@ test("a provider update after a refund that named no items is REFUND_NOT_SUPPORT
 
   assert.equal(cancel.status, 200, JSON.stringify(cancel.body));
   assert.equal((await h.find("payment-tasks", { attempt: { equals: attemptId } }))[0].kind, "cancel");
+});
+
+const refundsOf = (invoiceId) => h.find("payment-refunds", { invoice: { equals: invoiceId } });
+const tasksOf = (attemptId) => h.find("payment-tasks", { attempt: { equals: attemptId } });
+
+test("a manual refund sent twice with one key is one refund", async () => {
+  const { invoiceId } = await paidInvoice({ withItems: true });
+  const body = { baseAmount: money(300_000), reason: "One A", mode: "manual", items: [{ id: "a", quantity: 1 }], idempotencyKey: "form-1" };
+  const first = await refund(invoiceId, body);
+  const again = await refund(invoiceId, body);
+
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(again, first);
+
+  const [row, ...others] = await refundsOf(invoiceId);
+
+  assert.equal(others.length, 0);
+  assert.equal(row.idempotencyScope, `${invoiceId}:form-1`);
+  assert.deepEqual((await h.getInvoice(invoiceId)).refundedAmount, money(300_000));
+  assert.equal((await eventsFor(invoiceId, "onInvoicePartiallyRefunded")).length, 1);
+
+  // The same amount in the other unit is the same request.
+  assert.deepEqual(await refund(invoiceId, { ...body, baseAmount: money(30_000, "IRT") }), first);
+  assert.equal(h.logs.filter((entry) => entry.event === "payment.refund.created" && entry.invoiceId === invoiceId).length, 1);
+  assert.equal(h.logs.filter((entry) => entry.event === "payment.refund.repeated" && entry.invoiceId === invoiceId).length, 2);
+});
+
+test("a closing refund sent again answers the first one, not REFUND_EXCEEDS_PAID", async () => {
+  const { invoiceId } = await paidInvoice();
+  const body = { baseAmount: money(1_000_000), reason: "All", mode: "manual", idempotencyKey: "form-1" };
+  const first = await refund(invoiceId, body);
+
+  assert.equal(first.body.invoiceStatus, "refunded");
+  assert.deepEqual(await refund(invoiceId, body), first);
+  assert.equal((await refundsOf(invoiceId)).length, 1);
+});
+
+test("a provider refund sent twice with one key is one refund and one task", async () => {
+  const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
+  const body = { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }], idempotencyKey: "form-1" };
+  const first = await refund(invoiceId, body);
+
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(await refund(invoiceId, body), first);
+  assert.equal((await tasksOf(attemptId)).length, 1);
+
+  await endTask(attemptId, "succeeded");
+
+  // A later repeat says how the refund stands now.
+  const later = await refund(invoiceId, body);
+
+  assert.deepEqual(later.body, { ...first.body, status: "succeeded", invoiceStatus: "partially-refunded" });
+  assert.equal((await refundsOf(invoiceId)).length, 1);
+  assert.equal((await tasksOf(attemptId)).length, 1);
+  assert.deepEqual((await h.getInvoice(invoiceId)).refundedAmount, money(300_000));
+});
+
+test("a provider refund that failed is not sent again by its key", async () => {
+  const { invoiceId, attemptId } = await paidInvoice({ type: "mock-cancel" });
+  const body = { baseAmount: money(1_000_000), reason: "All", mode: "provider", idempotencyKey: "form-1" };
+  const first = await refund(invoiceId, body);
+
+  await failTask(attemptId);
+
+  const again = await refund(invoiceId, body);
+
+  assert.equal(again.status, 200);
+  assert.deepEqual(again.body, { ...first.body, status: "failed" });
+  assert.equal((await tasksOf(attemptId)).length, 1);
+});
+
+test("one key with other values is IDEMPOTENCY_CONFLICT; without a key two refunds are recorded", async () => {
+  const { invoiceId } = await paidInvoice({ withItems: true });
+  const body = { baseAmount: money(300_000), reason: "One A", mode: "manual", items: [{ id: "a", quantity: 1 }], idempotencyKey: "form-1" };
+
+  assert.equal((await refund(invoiceId, body)).status, 200);
+
+  const { items: _items, ...withoutItems } = body;
+
+  for (const other of [
+    { ...body, baseAmount: money(400_000) },
+    { ...body, reason: "Another reason" },
+    { ...body, mode: "provider" },
+    { ...body, items: [{ id: "a", quantity: 2 }] },
+    withoutItems,
+  ]) {
+    const r = await refund(invoiceId, other);
+
+    assert.equal(r.status, 409);
+    assert.equal(r.body.code, "IDEMPOTENCY_CONFLICT");
+  }
+  assert.equal((await refundsOf(invoiceId)).length, 1);
+
+  // The key belongs to one invoice.
+  const other = await paidInvoice({ withItems: true });
+
+  assert.equal((await refund(other.invoiceId, body)).status, 200);
+  assert.equal((await refundsOf(other.invoiceId)).length, 1);
+
+  const { idempotencyKey: _key, ...withoutKey } = { ...body, baseAmount: money(100_000), items: undefined };
+
+  assert.equal((await refund(other.invoiceId, withoutKey)).status, 200);
+  assert.equal((await refund(other.invoiceId, withoutKey)).status, 200);
+  assert.equal((await refundsOf(other.invoiceId)).length, 3);
+  assert.deepEqual((await h.getInvoice(other.invoiceId)).refundedAmount, money(500_000));
+});
+
+test("a refused refund does not use up its key; a bad key is refused", async () => {
+  const { invoiceId } = await paidInvoice();
+  const body = { reason: "x", mode: "manual", idempotencyKey: "form-1" };
+
+  assert.equal((await refund(invoiceId, { ...body, baseAmount: money(1_000_010) })).body.code, "REFUND_EXCEEDS_PAID");
+  assert.equal((await refund(invoiceId, { ...body, baseAmount: money(100_000) })).status, 200);
+
+  for (const idempotencyKey of ["", "k".repeat(201), 7, null]) {
+    const r = await refund(invoiceId, { ...body, baseAmount: money(100_000), idempotencyKey });
+
+    assert.equal(r.status, 400);
+    assert.equal(r.body.code, "INVALID_IDEMPOTENCY_KEY");
+  }
+  assert.equal((await refundsOf(invoiceId)).length, 1);
+});
+
+test("one provider refund at a time", async () => {
+  const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
+  const oneA = { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }] };
+
+  assert.equal((await refund(invoiceId, oneA)).status, 200);
+
+  // The provider was down, so the task waits for its next try. It still carries the total for the state it was made in.
+  const taskId = await endTask(attemptId, "retry", "queued");
+
+  for (const body of [oneA, { baseAmount: money(700_000), reason: "Rest", mode: "provider" }]) {
+    const r = await refund(invoiceId, body);
+
+    assert.equal(r.status, 409);
+    assert.equal(r.body.code, "REFUND_IN_PROGRESS");
+  }
+  assert.equal((await refundsOf(invoiceId)).length, 1);
+  assert.equal((await tasksOf(attemptId)).length, 1);
+
+  // Money that moved outside the system needs no provider.
+  assert.equal((await refund(invoiceId, { ...oneA, mode: "manual" })).status, 200);
+
+  await h.setColumns("payment-tasks", taskId, { runAfter: new Date(Date.now() - 1_000).toISOString() });
+  await endTask(attemptId, "succeeded");
+
+  const b = await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] });
+
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+
+  const cancel = (await tasksOf(attemptId)).find((task) => task.kind === "cancel");
+
+  assert.deepEqual(cancel.payload.amount, money(400_000));
+});
+
+test("a failed provider refund is not retried while another one is queued", async () => {
+  const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
+  const first = await refund(invoiceId, { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }] });
+  const taskId = await failTask(attemptId);
+  const second = await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] });
+
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+
+  const refused = await retry(taskId);
+
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, "REFUND_IN_PROGRESS");
+  assert.equal((await taskRow(taskId)).status, "failed");
+  assert.equal((await h.find("payment-refunds", { id: { equals: first.body.refundId } }))[0].status, "failed");
+
+  await endTask(attemptId, "succeeded");
+  assert.equal((await retry(taskId)).status, 200);
+  assert.deepEqual((await taskRow(taskId)).payload.amount, money(300_000));
+});
+
+test("repeated item ids refuse a partial provider refund", async () => {
+  const lines = [
+    { id: "a", title: "Small A", quantity: 1, unitPrice: money(200_000) },
+    { id: "a", title: "Large A", quantity: 1, unitPrice: money(300_000) },
+    { id: "b", title: "B", quantity: 1, unitPrice: money(500_000) },
+  ];
+  const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", lines });
+
+  for (const named of [[{ id: "a", quantity: 1 }], undefined]) {
+    const r = await refund(invoiceId, { baseAmount: money(200_000), reason: "One A", mode: "provider", items: named });
+
+    assert.equal(r.status, 400);
+    assert.equal(r.body.code, "REFUND_NOT_SUPPORTED");
+  }
+  assert.equal((await refundsOf(invoiceId)).length, 0);
+  assert.equal((await refund(invoiceId, { baseAmount: money(200_000), reason: "One A", mode: "manual" })).status, 200);
+
+  const rest = await refund(invoiceId, { baseAmount: money(800_000), reason: "Rest", mode: "provider" });
+
+  assert.equal(rest.status, 200, JSON.stringify(rest.body));
+  assert.deepEqual((await tasksOf(attemptId)).map(({ kind, payload }) => [kind, payload.amount]), [["cancel", money(800_000)]]);
+});
+
+test("a payment that came too late for its invoice is not refunded through the invoice", async () => {
+  const late = await h.redirected();
+
+  await cancelInvoice(await h.req(), late.invoiceId);
+  await h.begin(late.attemptId);
+  await h.record(late.attemptId, paid());
+
+  assert.equal((await h.getAttempt(late.attemptId)).status, "paid");
+  assert.equal((await h.getInvoice(late.invoiceId)).status, "cancelled");
+
+  const expired = await h.redirected();
+
+  // An invoice past its deadline keeps the status `open`.
+  await h.setColumns("payment-invoices", expired.invoiceId, { expiresAt: new Date(Date.now() - 60_000).toISOString() });
+  await h.begin(expired.attemptId);
+  await h.record(expired.attemptId, paid());
+
+  for (const { invoiceId } of [late, expired]) {
+    for (const mode of ["manual", "provider"]) {
+      const r = await refund(invoiceId, { baseAmount: money(1_000_000), reason: "Came late", mode, idempotencyKey: "form-1" });
+
+      assert.equal(r.status, 409);
+      assert.equal(r.body.code, "INVALID_TRANSITION");
+    }
+    assert.equal((await refundsOf(invoiceId)).length, 0);
+    assert.equal((await h.getInvoice(invoiceId)).refundedAmount?.amount ?? null, null);
+  }
 });
 
 test("operation errors are typed for API (sanity)", async () => {

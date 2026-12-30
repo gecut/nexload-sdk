@@ -29,7 +29,7 @@ async function assertStillWanted(req: PayloadRequest, taskId: string): Promise<v
  * Admin retry of a task that failed for good (spec 7.8 step 3): task `failed → queued` with
  * `tries`, `polls` and `claims` reset, so the provider gets a new request, and what it works for
  * back to waiting: a provider refund `failed → queued`, its task kind and payload rebuilt from the invoice as it stands now (refused with
- * `REFUND_EXCEEDS_PAID` if refunds recorded since leave no room), a Delivery
+ * `REFUND_EXCEEDS_PAID` if refunds recorded since leave no room, `REFUND_IN_PROGRESS` while another provider refund is queued), a Delivery
  * `delivery.status failed → queued`. One transaction. A task in any other status, or a deliver task
  * whose delivery is no longer `failed` (a newer task owns it, or the purchase was cancelled), is
  * `INVALID_TRANSITION`. So is the cancel of a wrong amount once the right amount paid the attempt.

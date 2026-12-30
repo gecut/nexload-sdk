@@ -46,6 +46,8 @@ const errorDefinitions: Record<PaymentErrorCode, ErrorDefinition> = {
   SEAL_INVALID: { message: "Sealed credentials are invalid.", status: 422 },
   REFUND_EXCEEDS_PAID: { message: "Refund exceeds the paid amount.", status: 409 },
   REFUND_NOT_SUPPORTED: { message: "Payment method cannot refund through the provider.", status: 400 },
+  // Raised by the admin endpoints only, so no operation declares it.
+  REFUND_IN_PROGRESS: { message: "Another provider refund of this invoice is in progress.", status: 409 },
   DELIVERY_NOT_PENDING: { message: "Invoice is not awaiting delivery.", status: 409 },
   ITEMS_SUM_MISMATCH: { message: "Item totals do not match the invoice amount.", status: 422 },
 };

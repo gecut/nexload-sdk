@@ -24,10 +24,21 @@ export async function setup(options = {}) {
   const { payload, owner, client, serviceToken } = env;
   const auth = { headers: { Authorization: `Bearer ${serviceToken}` } };
   const ownerId = String(owner.id);
+  const tokens = new Map();
   let seq = 0;
+
+  /** The session token of `user`, from one login. Parallel calls then only read, so they race on what they test. */
+  const login = (user) => {
+    if (!tokens.has(user.email)) {
+      tokens.set(user.email, payload.login({ collection: "users", data: { email: user.email, password: "secret-password-123" } }).then((r) => r.token));
+    }
+
+    return tokens.get(user.email);
+  };
 
   const h = {
     ...env,
+    login,
     req: () => createLocalReq({}, payload),
     begin: (attemptId) => client.payment.beginVerify({ attemptId }, auth),
     record: (attemptId, result, extra = {}) => client.payment.recordVerification({ attemptId, result, ...extra }, auth),
@@ -89,11 +100,7 @@ export async function setup(options = {}) {
 
       const headers = { "Content-Type": "application/json" };
 
-      if (user) {
-        const { token } = await payload.login({ collection: "users", data: { email: user.email, password: "secret-password-123" } });
-
-        headers.Authorization = `JWT ${token}`;
-      }
+      if (user) headers.Authorization = `JWT ${await login(user)}`;
 
       const request = new Request(`http://localhost:3000/api/${collection}/${id}/${action}`, { method: "POST", headers, body: JSON.stringify(body) });
       const req = await createPayloadRequest({ config: payload.config, request });

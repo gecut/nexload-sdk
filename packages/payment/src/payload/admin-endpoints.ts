@@ -17,6 +17,7 @@ export type AdminEndpointOptions = ReviewOptions & {
 };
 
 const MAX_REASON_LENGTH = 1000;
+const MAX_KEY_LENGTH = 200;
 
 const STATUSES = { ATTEMPT_NOT_FOUND: 404, REFUND_NOT_SUPPORTED: 400, ITEMS_SUM_MISMATCH: 400 };
 
@@ -92,15 +93,18 @@ function readLines(value: unknown): RefundLine[] | undefined | false {
 function readRefundBody(data: unknown): RefundInput | { invalid: string } {
   const body = isRecord(data) ? data : {};
   const baseAmount = readBaseAmount(body.baseAmount);
-  const { reason, mode } = body;
+  const { reason, mode, idempotencyKey } = body;
   const items = readLines(body.items);
 
   if (!baseAmount) return { invalid: "INVALID_AMOUNT" };
   if (typeof reason !== "string" || reason.trim().length === 0 || reason.length > MAX_REASON_LENGTH) return { invalid: "INVALID_REASON" };
   if (mode !== "manual" && mode !== "provider") return { invalid: "INVALID_MODE" };
   if (items === false) return { invalid: "INVALID_ITEMS" };
+  if (idempotencyKey !== undefined && (typeof idempotencyKey !== "string" || idempotencyKey.length === 0 || idempotencyKey.length > MAX_KEY_LENGTH)) {
+    return { invalid: "INVALID_IDEMPOTENCY_KEY" };
+  }
 
-  return { baseAmount, reason: reason.trim(), mode, ...(items === undefined ? {} : { items }) };
+  return { baseAmount, reason: reason.trim(), mode, ...(items === undefined ? {} : { items }), ...(idempotencyKey === undefined ? {} : { idempotencyKey }) };
 }
 
 export type RefundEndpointOptions = {
@@ -112,10 +116,12 @@ export type RefundEndpointOptions = {
 
 /**
  * Admin refund endpoint on `payment-invoices` (spec 7.7): `POST /:id/refund` with body
- * `{ baseAmount: Money; reason: string; mode: 'manual' | 'provider'; items?: { id; quantity }[] }`.
+ * `{ baseAmount: Money; reason: string; mode: 'manual' | 'provider'; items?: { id; quantity }[]; idempotencyKey?: string }`.
+ * A request with the key of an earlier one on the same invoice answers that refund as it stands now.
  * Payment admins only (`isAdmin`); others get 403. Answers `{ refundId, status, amount,
  * invoiceStatus }`. Refusals: 400 (`INVALID_*`, `ITEMS_SUM_MISMATCH`, `REFUND_NOT_SUPPORTED`), 404
- * (`INVOICE_NOT_FOUND`), 409 (`REFUND_EXCEEDS_PAID`, `INVALID_TRANSITION`).
+ * (`INVOICE_NOT_FOUND`), 409 (`REFUND_EXCEEDS_PAID`, `REFUND_IN_PROGRESS`,
+ * `IDEMPOTENCY_CONFLICT`, `INVALID_TRANSITION`).
  */
 export function refundEndpoints(options: RefundEndpointOptions): Endpoint[] {
   const log = options.logger;
@@ -134,12 +140,11 @@ export function refundEndpoints(options: RefundEndpointOptions): Endpoint[] {
       if (!(await loadInvoiceRow(req, invoiceId))) return json(404, { code: "INVOICE_NOT_FOUND" });
 
       try {
-        const result = await refundInvoice(req, invoiceId, input, options);
+        const { isRepeated, ...result } = await refundInvoice(req, invoiceId, input, options);
+        const fields = { invoiceId, refundId: result.refundId, mode: input.mode, status: result.status, invoiceStatus: result.invoiceStatus };
 
-        log.success(
-          { event: "payment.refund.created", invoiceId, refundId: result.refundId, mode: input.mode, status: result.status, invoiceStatus: result.invoiceStatus },
-          "Refund recorded",
-        );
+        if (isRepeated) log.info({ event: "payment.refund.repeated", ...fields }, "Refund request sent again; the first one stands");
+        else log.success({ event: "payment.refund.created", ...fields }, "Refund recorded");
 
         return json(200, result);
       } catch (error) {
@@ -156,7 +161,8 @@ export function refundEndpoints(options: RefundEndpointOptions): Endpoint[] {
 /**
  * Admin retry endpoint on `payment-tasks` (spec 7.8 step 3): `POST /:id/retry` re-queues a task
  * that failed for good. Payment admins only; others get 403. 404 for an unknown task, 409 when it
- * is not `failed` or its refund no longer fits (`REFUND_EXCEEDS_PAID`), 400 when its refund can no
+ * is not `failed`, its refund no longer fits (`REFUND_EXCEEDS_PAID`) or another provider refund is
+ * queued (`REFUND_IN_PROGRESS`), 400 when its refund can no
  * longer go through the provider (`REFUND_NOT_SUPPORTED`).
  */
 export function taskRetryEndpoints(options: { isAdmin: (req: PayloadRequest) => boolean; logger: Logger; methodTypes: ReviewOptions["methodTypes"] }): Endpoint[] {

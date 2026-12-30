@@ -26,6 +26,8 @@ export function refundsCollection({ access, reviewerCollection }: CollectionCont
       // Refunded invoice lines `{ id, quantity }`, when the admin named them.
       jsonField("items"),
       jsonField("providerData"),
+      // `<invoiceId>:<key>` of a refund that was asked for with an idempotency key. Null without one; many rows can be null.
+      { name: "idempotencyScope", type: "text", unique: true, admin: { hidden: true, readOnly: true } },
     ],
   };
 }

@@ -20,6 +20,7 @@ export type PaymentErrorCode =
   | "SEAL_INVALID"
   | "REFUND_EXCEEDS_PAID"
   | "REFUND_NOT_SUPPORTED"
+  | "REFUND_IN_PROGRESS"
   | "DELIVERY_NOT_PENDING"
   | "ITEMS_SUM_MISMATCH";
 
@@ -45,6 +46,7 @@ export const paymentErrorMessagesFa: Record<PaymentErrorCode, string> = {
   SEAL_INVALID: "اطلاعات رمزنگاری‌شده درگاه معتبر نیست.",
   REFUND_EXCEEDS_PAID: "مبلغ بازگشت وجه بیشتر از مبلغ پرداخت‌شده است.",
   REFUND_NOT_SUPPORTED: "این روش پرداخت بازگشت وجه از طریق درگاه را پشتیبانی نمی‌کند.",
+  REFUND_IN_PROGRESS: "بازگشت وجه دیگری از طریق درگاه برای این فاکتور در حال انجام است.",
   DELIVERY_NOT_PENDING: "این فاکتور در انتظار تحویل نیست.",
   ITEMS_SUM_MISMATCH: "جمع اقلام فاکتور با مبلغ کل مطابقت ندارد.",
 };
