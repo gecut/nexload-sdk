@@ -320,7 +320,7 @@ export const customerEntity = defineEntity({
 
 ### Persian search keys (`searchKeyField`)
 
-`searchKeyField({ name, sources, localized? })` creates a hidden, read-only `text` field, indexed by default, whose `beforeChange` hook computes `toSearchIndexText` from the configured `sources` (reading `siblingData` when the source key is present — so explicit `null` clears it — and falling back to `previousSiblingDoc` when absent so partial updates keep the key, while overwriting any client-supplied value). Because it resolves against `siblingData` / `previousSiblingDoc` (falling back to `originalDoc` only at the top level), it works at the top level or inside a group, array, named tab, or block.
+`searchKeyField({ name, sources, localized?, index? })` creates a hidden, read-only `text` field, indexed by default, whose `beforeChange` hook computes `toSearchIndexText` from the configured `sources` (reading `siblingData` when the source key is present — so explicit `null` clears it — and falling back to `previousSiblingDoc` when absent so partial updates keep the key, while overwriting any client-supplied value). Because it resolves against `siblingData` / `previousSiblingDoc` (falling back to `originalDoc` only at the top level), it works at the top level or inside a group, array, named tab, or block.
 
 ```ts
 import { toSearchQuery } from "@nexload-sdk/persian/text";
