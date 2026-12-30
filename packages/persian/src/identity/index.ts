@@ -121,7 +121,8 @@ export function validateIranLandline(
   let v = clean(input);
 
   if (!v) return { ok: false, reason: "empty" };
-  v = v.replace(/^(?:\+98|0098)(?=[1-8]\d{9}$)/, "0");
+  // Only a phone number is written with brackets and dots, so clean() keeps them.
+  v = v.replace(/[().]/g, "").replace(/^(?:\+98|0098|98)(?=[1-8]\d{9}$)/, "0");
 
   return /^0[1-8]\d{9}$/.test(v)
     ? { ok: true, value: v }

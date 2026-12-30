@@ -7,6 +7,7 @@ import {
   normalizeIranLandline,
   normalizeNationalCode,
   normalizePostalCode,
+  validateIranLandline,
   validateLegalId,
   validateNationalCode,
   validatePostalCode,
@@ -58,4 +59,42 @@ test("landline", () => {
   assert.equal(normalizeIranLandline("021-88776655"), "02188776655");
   assert.equal(normalizeIranLandline("+982188776655"), "02188776655");
   assert.equal(normalizeIranLandline("09123456789"), null);
+});
+test("landline accepts the written forms that a mobile accepts", () => {
+  for (const text of [
+    "(021) 88888888",
+    "021.8888.8888",
+    "982188888888",
+    "+98 (21) 8888-8888",
+    "0098 21 88888888",
+    "(۰۲۱) ۸۸۸۸۸۸۸۸",
+    "\u200e02188888888",
+  ])
+    assert.equal(normalizeIranLandline(text), "02188888888", text);
+  for (const text of [
+    "(0912) 345 6789",
+    "989123456789",
+    "9821888888",
+    "2188888888",
+  ])
+    assert.equal(normalizeIranLandline(text), null, text);
+  assert.deepEqual(validateIranLandline("()"), {
+    ok: false,
+    reason: "invalid",
+  });
+  assert.deepEqual(validateIranLandline(" "), { ok: false, reason: "empty" });
+});
+test("identifiers still refuse brackets and dots", () => {
+  assert.deepEqual(validateNationalCode("(049)9370899"), {
+    ok: false,
+    reason: "invalid_format",
+  });
+  assert.deepEqual(validateLegalId("1032089487.8"), {
+    ok: false,
+    reason: "invalid_format",
+  });
+  assert.deepEqual(validatePostalCode("(19919)13541"), {
+    ok: false,
+    reason: "invalid_format",
+  });
 });

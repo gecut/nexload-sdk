@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NATIONAL_CODE_ERROR_MESSAGES_FA } from "../dist/identity/index.js";
+import { CARD_ERROR_MESSAGES_FA } from "../dist/bank/index.js";
 import {
+  LANDLINE_ERROR_MESSAGES_FA,
+  LEGAL_ID_ERROR_MESSAGES_FA,
+  NATIONAL_CODE_ERROR_MESSAGES_FA,
+  POSTAL_CODE_ERROR_MESSAGES_FA,
+} from "../dist/identity/index.js";
+import {
+  cardNumberSchema,
+  iranLandlineSchema,
   iranMobileSchema,
   jalaliDateSchema,
+  legalIdSchema,
   moneySchema,
   nationalCodeSchema,
+  postalCodeSchema,
   shebaSchema,
 } from "../dist/zod/index.js";
 
@@ -38,3 +48,28 @@ test("zod schemas normalize and report Persian messages", () => {
 });
 
 test("jalali schema requires four-digit year", () => { assert.equal(jalaliDateSchema().safeParse("123/01/01").success, false); });
+
+test("landline, legal id, postal code and card schemas use their validators", () => {
+  assert.equal(iranLandlineSchema().parse("(021) 88888888"), "02188888888");
+  assert.equal(legalIdSchema().parse("10320894878"), "10320894878");
+  assert.equal(postalCodeSchema().parse("1991913541"), "1991913541");
+  assert.equal(cardNumberSchema().parse("6037991234567893"), "6037991234567893");
+  for (const [schema, text, message] of [
+    [iranLandlineSchema(), "09123456789", LANDLINE_ERROR_MESSAGES_FA.invalid],
+    [
+      legalIdSchema(),
+      "10320894877",
+      LEGAL_ID_ERROR_MESSAGES_FA.invalid_checksum,
+    ],
+    [postalCodeSchema(), "123", POSTAL_CODE_ERROR_MESSAGES_FA.invalid_format],
+    [
+      cardNumberSchema(),
+      "6037991234567890",
+      CARD_ERROR_MESSAGES_FA.invalid_checksum,
+    ],
+  ]) {
+    const result = schema.safeParse(text);
+    assert.equal(result.success, false, text);
+    assert.equal(result.error.issues[0].message, message, text);
+  }
+});
