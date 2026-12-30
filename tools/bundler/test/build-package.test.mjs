@@ -72,13 +72,15 @@ test("a type error rejects with file, line and code", async (t) => {
 
 test("a declaration with an extensionless relative import rejects", async (t) => {
   const cwd = await fixture(t, {
-    "src/index.ts": 'export * from "./other";\nexport type Value = import("./more/other").Other;\n',
+    "src/index.ts": 'export * from "./other";\nexport * as named from "./named";\nexport type Value = import("./more/other").Other;\n',
     "src/other.ts": "export const other = 1;\n",
+    "src/named.ts": "export const one = 1;\n",
     "src/more/other.ts": "export type Other = string;\n",
   });
 
   await assert.rejects(buildPackage({ cwd, entryPoints: ["src/index.ts"] }), (error) => {
     assert.match(error.message, /dist\/index\.d\.ts: "\.\/other" has no file extension/);
+    assert.match(error.message, /dist\/index\.d\.ts: "\.\/named" has no file extension/);
     assert.match(error.message, /dist\/index\.d\.ts: "\.\/more\/other" has no file extension/);
 
     return true;
@@ -200,12 +202,25 @@ test("an extra build writes its own outfile", async (t) => {
 });
 
 test("only ESM is written and files of an earlier build are gone", async (t) => {
-  const cwd = await fixture(t, { ...shared, "out/old.cjs": "", "out/old.d.ts": "", "tsconfig.json": JSON.stringify({ ...tsconfig, compilerOptions: { ...tsconfig.compilerOptions, outDir: "./out" } }) });
+  const cwd = await fixture(t, { ...shared, "out/old.cjs": "", "out/old.d.ts": "" });
   await buildPackage({ cwd, entryPoints: sharedEntries, outdir: "out" });
   const files = await output(cwd, "out");
 
   assert.deepEqual(Object.keys(files).filter((file) => /\.[cm]js(?:\.map)?$|old/.test(file)), []);
   for (const file of scripts(files)) assert.match(files[file], /^export \{/m, file);
+});
+
+test("declarations and copied files go to outdir, not to the outDir of tsconfig.json", async (t) => {
+  const cwd = await fixture(t, { ...shared, "src/style.css": ".a {}\n" });
+
+  for (const outdir of ["out", path.join(cwd, "absolute")]) {
+    await buildPackage({ cwd, entryPoints: sharedEntries, outdir, copy: { "src/style.css": "style.css" } });
+    const files = Object.keys(await output(cwd, path.basename(outdir)));
+
+    for (const file of ["a.js", "a.d.ts", "b/index.d.ts", "style.css"]) assert.ok(files.includes(file), `${outdir}: ${file}`);
+  }
+
+  await assert.rejects(readdir(path.join(cwd, "dist")), { code: "ENOENT" });
 });
 
 test("esbuild options of the package replace the defaults", async (t) => {

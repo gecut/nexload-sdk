@@ -19,12 +19,12 @@ async function readPackage(cwd) {
   };
 }
 
-/** Writes the declarations with the compiler that the package itself resolves. */
-async function writeDeclarations(cwd) {
+/** Writes the declarations into `outdir` with the compiler that the package itself resolves. */
+async function writeDeclarations(cwd, outdir) {
   const compiler = createRequire(path.join(cwd, "package.json")).resolve("typescript/bin/tsc");
 
   try {
-    await run(process.execPath, [compiler, "--project", "tsconfig.json", "--pretty", "false"], {
+    await run(process.execPath, [compiler, "--project", "tsconfig.json", "--outDir", outdir, "--pretty", "false"], {
       cwd,
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -34,20 +34,39 @@ async function writeDeclarations(cwd) {
   }
 }
 
+/** Every module name that a declaration file imports, exports from, names in an `import()` type or augments. */
+function moduleNames(ts, file, text) {
+  const names = [];
+  const visit = (node) => {
+    // `ts.preProcessFile` would be shorter, but it leaves out `export * as name from "./x"`.
+    const name = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
+      : ts.isExternalModuleReference(node) ? node.expression
+        : ts.isImportTypeNode(node) ? node.argument.literal
+          : ts.isModuleDeclaration(node) ? node.name
+            : undefined;
+
+    if (name && ts.isStringLiteral(name)) names.push(name.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest));
+
+  return names;
+}
+
 /**
  * Rejects when a declaration imports a relative path without an extension. A bundler finds such a file, but under
  * NodeNext every type behind it is lost, and a consumer with `skipLibCheck` sees no error.
  */
 async function checkDeclarations(cwd, outdir) {
   const ts = createRequire(path.join(cwd, "package.json"))("typescript");
-  const files = await readdir(path.join(cwd, outdir), { recursive: true });
+  const files = await readdir(path.resolve(cwd, outdir), { recursive: true });
   const problems = [];
 
   for (const file of files.filter((name) => name.endsWith(".d.ts")).sort()) {
-    const text = await readFile(path.join(cwd, outdir, file), "utf8");
-    for (const { fileName } of ts.preProcessFile(text).importedFiles) {
-      if (/^\.\.?(?:\/|$)/.test(fileName) && !/\.(?:[cm]?js|json|css)$/.test(fileName)) {
-        problems.push(`${path.posix.join(outdir, file)}: "${fileName}" has no file extension`);
+    const text = await readFile(path.resolve(cwd, outdir, file), "utf8");
+    for (const name of moduleNames(ts, file, text)) {
+      if (/^\.\.?(?:\/|$)/.test(name) && !/\.(?:[cm]?js|json|css)$/.test(name)) {
+        problems.push(`${path.posix.join(outdir, file)}: "${name}" has no file extension`);
       }
     }
   }
@@ -73,7 +92,7 @@ export async function buildPackage({ entryPoints, cwd = process.cwd(), outdir = 
   // An extra build names its own entry, output, platform and externals.
   const shared = { absWorkingDir: cwd, banner, bundle: true, format: "esm", sourcemap: true, target: "es2022" };
 
-  await rm(path.join(cwd, outdir), { recursive: true, force: true });
+  await rm(path.resolve(cwd, outdir), { recursive: true, force: true });
   await esbuild.build({
     ...shared,
     chunkNames: "internal/[name]-[hash]",
@@ -88,11 +107,11 @@ export async function buildPackage({ entryPoints, cwd = process.cwd(), outdir = 
   for (const options of extraBuilds) await esbuild.build({ ...shared, ...options });
 
   for (const [source, target] of Object.entries(copy)) {
-    const file = path.join(cwd, outdir, target);
+    const file = path.resolve(cwd, outdir, target);
     await mkdir(path.dirname(file), { recursive: true });
     await copyFile(path.join(cwd, source), file);
   }
 
-  await writeDeclarations(cwd);
+  await writeDeclarations(cwd, outdir);
   await checkDeclarations(cwd, outdir);
 }
