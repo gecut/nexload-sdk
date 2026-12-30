@@ -120,8 +120,8 @@ export async function setup({ transactions = true, pluginOptions = {}, configure
 
       return payload.create({ collection: "sms-providers", data: { type, title: `${type}-${seq}`, isActive, ...(sender ? { sender } : {}), credentialsInput: { apiKey } }, depth: 0 });
     },
-    async enqueue(input) {
-      return enqueueSms(await h.req(), input);
+    async enqueue(input, options) {
+      return enqueueSms(await h.req(), input, options);
     },
     claim: (leaseMs = 60_000, limit = 50) => h.client.sms.claimMessages({ limit, leaseMs }),
     /** Calls Payload's REST API at `/api<path>`, as `user` or anonymous. */

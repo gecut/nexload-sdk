@@ -70,6 +70,12 @@ export function messagesCollection({ access }: CollectionContext): CollectionCon
       readOnlyDate("sentAt"),
       { name: "lastError", type: "text", admin: { readOnly: true } },
       jsonField("providerData"),
+      {
+        name: "idempotencyKey",
+        type: "text",
+        unique: true,
+        admin: { readOnly: true, condition: (data) => Boolean(data.idempotencyKey), description: "Given by the code that queued the message. No other message can have it." },
+      },
       messageRetryActionField(),
     ],
   };
