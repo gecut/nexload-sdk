@@ -1,9 +1,7 @@
 import type { Fields } from "./copy.js";
 import type { HiddenValues } from "./hidden.js";
 
-import { cloneInstance, isObject, replaceObject, setOwn } from "./copy.js";
-
-export const UNSERIALIZABLE = "[unable to serialize]";
+import { cloneInstance, isObject, replaceObject, setOwn, UNSERIALIZABLE } from "./copy.js";
 
 export type Stringify = (value: unknown) => unknown;
 

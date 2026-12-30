@@ -108,7 +108,7 @@ Payload creates its own Pino logger using the SDK's redaction, error serializer,
 Pass the options on as a whole. You can add serializers, redaction paths, base fields, or a log formatter, but keep `hooks` and `onChild`: they are part of the redaction.
 
 > [!NOTE]
-> The bindings of the very first child of Payload's logger are censored after they became text, if that logger has not written a line yet. The default keys are censored there too, but a value whose `toJSON` returns `phone` under another name stays readable, and an `Error` writes its own properties. Call `payload.logger.child({})` once before you bind such a value. A first line helps too, but only at an enabled level. Loggers from this package do not have this limit.
+> The bindings of the very first child of Payload's logger are censored after they became text, if that logger has not written a line yet. The default keys are censored there too, but a value whose `toJSON` returns `phone` under another name stays readable, and an `Error` writes its own properties. Call `payload.logger.child({})` once before you bind such a value. A first line helps too, but only at an enabled level. A getter that throws in the bindings of that first child also throws out of `child()`. Loggers from this package do not have this limit.
 
 ### Log levels
 
@@ -168,6 +168,12 @@ logger.error(new Error("Operation failed"));
 ```
 
 The `err` serializer records the error type, a message capped at 500 characters, a `code` matching `/^[A-Z][A-Z0-9_]{1,99}$/`, and up to two nested causes (three error records total). Stack traces appear only outside production. Non-`Error` values become `{ type, message }`, using `typeof` and the string value capped at 500 characters.
+
+### Lines that cannot be written
+
+A log call never throws. If a line cannot be written, for example because a getter in its fields throws, the logger writes this line at the same level instead: `event: "logger.write.failed"`, the reason under `err`, and your message. If the destination itself throws, the line is lost. A binding of `child()` that cannot be read or written becomes `"[unable to serialize]"`, and the other bindings stay.
+
+A call of `logger` or one of its children at a disabled level costs almost nothing: it reads no field and serializes no bindings.
 
 ### Request context and trace IDs
 

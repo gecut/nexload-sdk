@@ -5,8 +5,30 @@ const MAX_KEYS = 1000;
 const MAX_DEPTH = 8;
 const TRUNCATED = "[Truncated]";
 
+export const UNSERIALIZABLE = "[unable to serialize]";
+
 export function isObject(value: unknown): value is Fields {
   return typeof value === "object" && value !== null;
+}
+
+/** A copy for bindings that cannot be spread, with a placeholder for each property that cannot be read. */
+export function copyReadable(source: object): Record<string, unknown> {
+  let keys: string[];
+
+  try {
+    keys = Object.keys(source);
+  } catch {
+    // Only a `Proxy` can throw here.
+    return {};
+  }
+
+  return Object.fromEntries(keys.map((key) => {
+    try {
+      return [key, (source as Record<string, unknown>)[key]];
+    } catch {
+      return [key, UNSERIALIZABLE];
+    }
+  }));
 }
 
 /** The own properties, ready to change, also those of a frozen object. */

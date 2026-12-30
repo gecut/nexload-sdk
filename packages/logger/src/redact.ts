@@ -1,7 +1,7 @@
 import type { LoggerPaths, Stringify } from "./custom-paths.js";
 
-import { cloneInstance, copyTree, isObject, replaceObject, setOwn } from "./copy.js";
-import { censorSource, findSymbol, hasGetters, namesOf, pathsOf, readGiven, UNSERIALIZABLE } from "./custom-paths.js";
+import { cloneInstance, copyReadable, copyTree, isObject, replaceObject, setOwn, UNSERIALIZABLE } from "./copy.js";
+import { censorSource, findSymbol, hasGetters, namesOf, pathsOf, readGiven } from "./custom-paths.js";
 import { createHiddenValues } from "./hidden.js";
 import { serializeError } from "./serialize-error.js";
 
@@ -424,6 +424,30 @@ export function createRedactor(options: {
     (logger as Record<symbol, unknown>)[symbol] = `${text.slice(0, start)},${clean}`;
   }
 
+  /** Runs `write` with the bindings. If it throws, each binding that `probe` cannot write becomes a placeholder. */
+  function writeBindings<Result>(
+    bindings: Fields, write: (bindings: Fields) => Result, probe: (bindings: Fields) => unknown = write,
+  ): Result {
+    try {
+      return write(bindings);
+    } catch (error) {
+      if (!isObject(bindings)) throw error;
+
+      const writable = copyReadable(bindings);
+
+      for (const key of Object.keys(writable)) {
+        try {
+          probe({ [key]: writable[key] });
+        } catch {
+          writable[key] = UNSERIALIZABLE;
+        }
+      }
+
+      // What still throws is not a binding, for example an unknown level in the options of the child.
+      return write(writable);
+    }
+  }
+
   const protectedMethods = new WeakSet<object>();
 
   /**
@@ -441,16 +465,16 @@ export function createRedactor(options: {
       // The bindings are written with the paths of the child. A child without bindings shows them.
       const next = pathsOf(childOptions?.redact ? child.call(this, {}, { redact: childOptions.redact }) : this);
 
-      return withPaths(next, () => {
+      return withPaths(next, () => writeBindings(bindings, (given) => {
         // The serializers of this logger, and those of the child, also run on the bindings.
         const inherited = this[SERIALIZERS] ?? ownSerializers;
 
-        if (!childOptions?.serializers) return child.call(this, redact(bindings, inherited), childOptions);
+        if (!childOptions?.serializers) return child.call(this, redact(given, inherited), childOptions);
 
         const serializers = guardAll(childOptions.serializers);
 
-        return child.call(this, redact(bindings, { ...inherited, ...serializers }), { ...childOptions, serializers });
-      });
+        return child.call(this, redact(given, { ...inherited, ...serializers }), { ...childOptions, serializers });
+      }));
     };
     logger.setBindings = function protectedSetBindings(this: PinoInstance, bindings) {
       adopt(this);
@@ -458,7 +482,14 @@ export function createRedactor(options: {
       const before = bindingsText(this);
 
       withPaths(pathsOf(this), () => {
-        setBindings.call(this, redact(bindings, this[SERIALIZERS] ?? ownSerializers));
+        const inherited = this[SERIALIZERS] ?? ownSerializers;
+
+        // A probe must not change this logger.
+        writeBindings(
+          bindings,
+          (given) => { setBindings.call(this, redact(given, inherited)); },
+          (given) => child.call(this, redact(given, inherited)),
+        );
       });
       cleanBindings(this, before);
     };
