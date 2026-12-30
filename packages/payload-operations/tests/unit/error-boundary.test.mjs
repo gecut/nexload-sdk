@@ -130,6 +130,18 @@ test("an operation error that the output schema throws is a server failure", asy
   assert.equal(result.calls[0].fields.err.cause, error);
 });
 
+test("error data that JSON cannot hold answers 500 and is logged once", async () => {
+  const result = await call({
+    definition: { errors: { TOO_MANY: { data: z.object({ total: z.bigint() }), message: "Too many", status: 409 } } },
+    handler: ({ errors: factories }) => {
+      throw factories.TOO_MANY({ data: { total: 1n } });
+    },
+  });
+
+  assertLoggedFailure(result);
+  assert.match(result.calls[0].fields.err.message, /BigInt/u);
+});
+
 for (const [name, expected, options] of [
   ["a success", "{\"message\":\"ok\"}", {}],
   [

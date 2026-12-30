@@ -5,7 +5,8 @@ import { createFrameworkError } from "../errors/built-in-errors.js";
 /** Throws a `CMSOperationError` for a fault of the request. Any other error is a failure of the server. */
 export async function readRequestInput (
   req: PayloadRequest,
-  maxBodyBytes: number
+  maxBodyBytes: number,
+  name: string
 ): Promise<unknown> {
   const contentLengthHeader = req.headers.get("content-length");
 
@@ -22,6 +23,10 @@ export async function readRequestInput (
   let body: string;
   const rawBody = req.body as unknown;
 
+  if (req.bodyUsed || (rawBody as { locked?: unknown } | null | undefined)?.locked === true) {
+    throw new Error(`The request body was already read before operation "${name}". An access function must not read req; use req.clone() or check the input in the handler.`);
+  }
+
   if (
     rawBody !== null
     && rawBody !== undefined
@@ -37,7 +42,12 @@ export async function readRequestInput (
       );
     }
 
-    body = await (readText as () => Promise<string>).call(req);
+    try {
+      body = await (readText as () => Promise<string>).call(req);
+    } catch (error) {
+      throw createUnreadableBodyError(error);
+    }
+
     const bodyBytes = typeof Buffer !== "undefined"
       ? Buffer.byteLength(body, "utf8")
       : new TextEncoder().encode(body).byteLength;
@@ -53,12 +63,11 @@ export async function readRequestInput (
     return undefined;
   }
 
-  const contentType = req.headers.get("Content-Type");
+  const [mediaType, ] = (req.headers.get("Content-Type") ?? "").split(
+    ";", 1
+  );
 
-  if (
-    contentType === null
-    || !contentType.toLowerCase().startsWith("application/json")
-  ) {
+  if (mediaType?.trim().toLowerCase() !== "application/json") {
     throw createFrameworkError(
       "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json."
     );
@@ -83,13 +92,13 @@ async function readBodyStream (
 
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const chunk = await readChunk(reader);
 
-      if (done) {
+      if (chunk.done) {
         break;
       }
 
-      const chunkBytes = toUint8Array(value);
+      const chunkBytes = toUint8Array(chunk.value);
       totalBytes += chunkBytes.byteLength;
 
       if (totalBytes > maxBodyBytes) {
@@ -131,6 +140,21 @@ async function readBodyStream (
   }
 
   return new TextDecoder().decode(fullBuffer);
+}
+
+async function readChunk (reader: ReadableStreamDefaultReader<Uint8Array>) {
+  try {
+    return await reader.read();
+  } catch (error) {
+    throw createUnreadableBodyError(error);
+  }
+}
+
+/** The client went away or the connection broke while the body was on its way. */
+function createUnreadableBodyError (cause: unknown) {
+  return createFrameworkError(
+    "BAD_REQUEST", "Request body could not be read.", { cause, }
+  );
 }
 
 function toUint8Array (value: unknown): Uint8Array {

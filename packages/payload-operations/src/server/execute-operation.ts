@@ -46,8 +46,8 @@ export async function executeOperation (
     });
 
     if (!allowed) {
-      return createErrorResponse(
-        req, req.user
+      return respondWithError(
+        req, name, req.user
           ? createFrameworkError(
             "FORBIDDEN", "Forbidden"
           )
@@ -60,10 +60,10 @@ export async function executeOperation (
     let rawInput: unknown;
 
     try {
-      rawInput = await readRequestInput(req, entry.maxBodyBytes);
+      rawInput = await readRequestInput(req, entry.maxBodyBytes, name);
     } catch (error) {
       return isCMSOperationError(error)
-        ? createErrorResponse(req, error)
+        ? respondWithError(req, name, error)
         : respondWithFailure(req, name, error);
     }
 
@@ -72,8 +72,8 @@ export async function executeOperation (
     );
 
     if (!inputResult.success) {
-      return createErrorResponse(
-        req, createInputValidationError(
+      return respondWithError(
+        req, name, createInputValidationError(
           sanitizeZodIssues(inputResult.error.issues), inputResult.error
         )
       );
@@ -114,19 +114,34 @@ async function respondWithThrown (
     return respondWithFailure(req, name, error);
   }
 
-  let definedError: CMSOperationError | undefined;
-
   try {
-    definedError = await validateDefinedError(
+    const result = await validateDefinedError(
       error, entry.definition, name
     );
+
+    return "error" in result
+      ? respondWithError(req, name, result.error)
+      : respondWithFailure(
+        req, name, new Error(
+          `Defined error "${error.code}" was refused: ${result.reason}`, { cause: error, }
+        )
+      );
   } catch (schemaError) {
     return respondWithFailure(req, name, schemaError);
   }
+}
 
-  return definedError === undefined
-    ? respondWithFailure(req, name, error)
-    : createErrorResponse(req, definedError);
+/** Answers with the error, or with a logged 500 when JSON cannot hold its data. */
+function respondWithError (
+  req: PayloadRequest,
+  name: string,
+  error: CMSOperationError
+): Response {
+  try {
+    return createErrorResponse(req, error);
+  } catch (serializationError) {
+    return respondWithFailure(req, name, serializationError);
+  }
 }
 
 /** Logs the cause and tells the caller only that the server failed. */
