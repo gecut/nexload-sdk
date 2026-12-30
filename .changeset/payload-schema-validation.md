@@ -33,15 +33,37 @@ What to do:
   const fields = payloadFields(orderEntity).all();
   ```
 
-- Set the words of the canonical messages once, with `z.config()` of Zod, for example `z.config(fa())` with `import { fa } from "zod/locales"`, or a `customError`. This also reaches the schemas of this package.
-- Give your own rule to the factory. It runs after the canonical check, gets the normalized value, and is reported with the other fields:
+- Set the words of the canonical messages once, with `z.config()` of Zod, for example `z.config(fa())` with `import { fa } from "zod/locales"`, or a `customError`. This also reaches the schemas of this package, except for the fixed English messages of `field.date()`: `Date is before minimum`, `Date is after maximum` and, for an invalid `Date` object, `Invalid date`. For a bound in your own words, use `schema` in place of `minimum` or `maximum`:
+
+  ```ts
+  // before: the wrapper translated "Date is before minimum"
+  field.date({ minimum: "2026-01-01T00:00:00Z" });
+  // after
+  field.date({
+    schema: (date) => date.refine((value) => value >= "2026-01-01T00:00:00.000Z", "تاریخ باید از ۲۰۲۶ به بعد باشد"),
+  });
+  ```
+
+- Give your own rule to the factory, and it is reported with the other fields. A rule about the value alone goes into `schema`. It is then part of the derived schemas too, and Payload keeps its own checks:
 
   ```ts
   // before: works, but such a field is now reported alone
   const [code] = payloadFields(orderEntity).pick(["code"]);
   const fields = [{ ...code, validate: isFreeCode }];
   // after
-  field.text({ pattern: /^\d{10}$/u, payload: { validate: isFreeCode } });
+  field.text({ pattern: /^\d{10}$/u, schema: (text) => text.refine((value) => value !== "0000000000", "Choose another code.") });
+  ```
+
+- A rule that needs the request, or a field without a `schema` option, takes `payload.validate`. It gets the normalized value, and also `null` or `undefined`. As before, and as in Payload, it replaces the check of Payload: a missing value of a `required` field is stored, and the `filterOptions` of a relationship are not asked. Call the function of Payload for the rest:
+
+  ```ts
+  import type { TextFieldSingleValidation } from "payload";
+  import { text } from "payload/shared";
+
+  const isFreeCode: TextFieldSingleValidation = (value, options) =>
+    value === "0000000000" ? "Choose another code." : text(value, options);
+
+  field.text({ required: true, payload: { validate: isFreeCode } });
   ```
 
 - Code that reads drafts must accept unfinished values. Set `versions: { drafts: { validate: true } }` to refuse them as before.
