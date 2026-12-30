@@ -2,10 +2,11 @@ import type { PayloadRequest, Where } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { claimLeases, endLease } from "@nexload-sdk/payload-db";
+import { claimLeases } from "@nexload-sdk/payload-db";
 
 import { MESSAGES_SLUG } from "../collections/messages.js";
-import { endedFields, isExpired, type MessageStatus, type StoredMessage } from "../messages/rows.js";
+import { endClaim } from "../messages/end-claim.js";
+import { endedFields, isExpired, type StoredMessage } from "../messages/rows.js";
 
 /** Messages one call ends at most. The rest waits for the next claim. */
 const END_BATCH = 100;
@@ -27,7 +28,7 @@ async function endMessage(req: PayloadRequest, message: StoredMessage, { now, lo
   const claims = message.claims ?? 0;
   // `claims` goes back to what it was: ending a message is not a claim of a worker.
   const data = { status: "failed" as const, lastError: expired ? "EXPIRED" : "CLAIM_LIMIT", claims, ...endedFields(message) };
-  const ended = await endLease<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, now.toISOString(), data);
+  const ended = await endClaim(req, message.id, now.toISOString(), data);
 
   if (!ended) return;
 
@@ -41,7 +42,8 @@ async function endMessage(req: PayloadRequest, message: StoredMessage, { now, lo
  * Ends messages that must not go out any more: `EXPIRED` for one past its `expiresAt` that no worker holds, `CLAIM_LIMIT` for
  * one whose lease ran out without a report when it was claimed `claimLimit` times, or once when it is sensitive. Nobody knows
  * whether a lost message was sent, and a sensitive one must not go out twice. Expiry wins when both apply. Tokens of a sensitive
- * message are cleared. Host hooks run for each message; one that cannot be ended is logged and tried again after its lease.
+ * message are cleared first, so they are gone even when the rest fails. Host hooks run for each message. One that cannot be
+ * ended is logged and tried again after its lease; without adapter transactions it can already be `failed`, and stays so.
  */
 export async function endMessages(req: PayloadRequest, options: EndMessagesOptions): Promise<void> {
   const { now, leaseCutoff, claimLimit, logger } = options;
@@ -88,6 +90,6 @@ export async function endMessages(req: PayloadRequest, options: EndMessagesOptio
   }
 
   if (failures.length > 0) {
-    logger.error({ event: "sms.messages.end_failed", failed: failures.length, messageIds: failures.map((failure) => failure.messageId), err: loggableError(failures[0]?.err), outcome: "failure" }, "Could not end SMS messages; they are tried again after their lease");
+    logger.error({ event: "sms.messages.end_failed", failed: failures.length, messageIds: failures.map((failure) => failure.messageId), err: loggableError(failures[0]?.err), outcome: "failure" }, "Could not end SMS messages");
   }
 }

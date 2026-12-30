@@ -2,11 +2,11 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { endLease, withTransaction } from "@nexload-sdk/payload-db";
+import { withTransaction } from "@nexload-sdk/payload-db";
 import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { isHeldRetryCode, SmsError } from "../../core/errors.js";
-import { MESSAGES_SLUG } from "../collections/messages.js";
+import { endClaim } from "../messages/end-claim.js";
 import { endedFields, loadMessage, type MessageStatus, providerRef, type StoredMessage } from "../messages/rows.js";
 
 const MAX_ERROR_LENGTH = 100;
@@ -68,7 +68,7 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
     data = { status: "failed", tries, lastError: result.code.slice(0, MAX_ERROR_LENGTH), ...provider, ...ended };
   }
 
-  const moved = await endLease<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, input.claimedAt, data);
+  const moved = await endClaim(req, message.id, input.claimedAt, data);
 
   if (!moved) return { status: (await loadMessage(req, input.messageId))?.status ?? message.status, applied: false };
 
@@ -77,8 +77,9 @@ async function apply(req: PayloadRequest, input: ReportMessageInput, options: Re
 
 /**
  * `sms.reportMessage`: the worker's result for a claimed message, in one transaction. `sent` and `failed` are final; `retry`
- * re-queues with backoff until `maxTries`, then fails; `released` re-queues at once and spends no try. Only the current lease holder's report counts. The provider stored
- * is the one the worker reports (an admin may have switched or deleted it meanwhile).
+ * re-queues with backoff until `maxTries`, then fails; `released` re-queues at once and spends no try. Only the current
+ * lease holder's report counts. The provider stored is the one the worker reports (an admin may have switched or deleted it
+ * meanwhile).
  */
 export async function reportMessage(req: PayloadRequest, input: ReportMessageInput, options: ReportMessageOptions): Promise<{ status: MessageStatus }> {
   const reported = await withTransaction(req, () => apply(req, input, options));
