@@ -4,7 +4,7 @@
   { "query": "Create a Prometheus metrics route in Next.js", "should_trigger": true },
   { "query": "Why does the Next health HEAD handler run checks but return no body?", "should_trigger": true },
   { "query": "Use strict readiness status policy in an App Router route", "should_trigger": true },
-  { "query": "Set nodejs force-dynamic and no-store constants for health routes", "should_trigger": true },
+  { "query": "Remove force-dynamic from our Next.js health routes because cacheComponents refuses it", "should_trigger": true },
   { "query": "Configure bearer and IPv4 protection on a Next diagnostics route", "should_trigger": true },
   { "query": "Choose summary versus JSON for Next health responses", "should_trigger": true },
   { "query": "Test GET HEAD status and cache headers for healthcheck-next", "should_trigger": true },

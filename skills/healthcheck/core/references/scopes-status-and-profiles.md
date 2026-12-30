@@ -6,7 +6,9 @@
 - `readiness`: can the instance safely receive traffic now; critical dependencies normally belong here.
 - `startup`: has initialization completed; use for slow bootstrap gates.
 - `diagnostics`: deeper operational evidence; protect it when details are exposed.
-- `all`: manager-only union for deliberate internal inspection, not a default public route.
+- `all`: every scope at once, for metrics and internal inspection, not a public route. A check is critical there when it is critical in one of its scopes, so `all` can be `unhealthy`.
+
+Keep `shutdownCheck()` out of liveness: restarting a process that drains loses its work.
 
 A check runs when its declared scopes include the requested scope. A collector with no scopes matches every scope. Keep scope lists explicit to avoid exporting expensive metrics on probes.
 
@@ -22,6 +24,20 @@ Aggregation rules are exact:
 
 `HealthSummary` separately counts ok, degraded, unhealthy, critical failed, and non-critical failed checks.
 
+## HTTP status
+
+| Report | `DEFAULT_HTTP_STATUS_POLICY` | `STRICT_READINESS_HTTP_STATUS_POLICY` |
+|---|---|---|
+| only optional checks failed | 200 | 200 |
+| a critical check is `degraded` | 200 | 503 |
+| a critical check is `unhealthy` | 503 | 503 |
+
+`reportToHttpStatus` and the routes follow this table. `statusToHttpStatus` with the strict policy gives 503 for every `degraded`.
+
+## Memory
+
+`memoryCheck()` is `ok` without a memory limit and `degraded` when the data or the limit cannot be read. In a container use `nodeRuntimeAdapter()`, because `"auto"` sees only its own process.
+
 ## Profiles
 
 Profiles are `probe`, `summary`, `monitoring`, `diagnostics`, or `full`. Resolution order is run option, scope profile, default profile, manager default, then `summary`.
@@ -30,6 +46,6 @@ The resolved profile is passed in `HealthRunContext`. It does not automatically 
 
 ## Timeout and retry
 
-Timeout resolution is check, run, manager default, then 1000 ms. A timeout produces `CHECK_TIMEOUT`; default status is unhealthy. Set `defaults.unhealthyOnTimeout: false` only when a timeout should degrade rather than fail a critical gate.
+Timeout resolution is check or collector, run, manager default, then 1000 ms. `budgetMs` of the run limits everything together, retries included. A timeout produces `CHECK_TIMEOUT`; default status is unhealthy. Set `defaults.unhealthyOnTimeout: false` only when a timeout should degrade rather than fail a critical gate.
 
-`retries.attempts` means retries after the first attempt. Successful results retry only when their status is in `retryOn` (default unhealthy). Thrown/timeout attempts retry while attempts remain. Backoff may be none, linear, or exponential.
+`retries.attempts` means retries after the first attempt. Successful results retry only when their status is in `retryOn` (default unhealthy). Thrown/timeout attempts retry while attempts and budget remain. Backoff may be none, linear, or exponential.

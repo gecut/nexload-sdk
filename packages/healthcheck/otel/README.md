@@ -36,7 +36,7 @@ What it is not:
 ## Philosophy
 
 - **Zero OTel SDK dependency:** Emits plain TypeScript objects (`OtelMetricRecord[]` and `Record<string, string | number | boolean>`) so you can feed any OpenTelemetry SDK version or custom exporter.
-- **Numeric state encoding:** Maps `ok -> 1`, `degraded -> 0.5`, and `unhealthy -> 0` for `health.status` and `health.check.status`.
+- **Numeric state encoding:** Maps `ok -> 1`, `degraded -> 0.5`, and `unhealthy -> 0` for `health.status` and `health.check.status`. The status is not an attribute, so a new status updates the series and does not start another one.
 
 ## Install
 
@@ -84,7 +84,9 @@ const records = toOtelMetricRecords(report);
 | `health.run.duration_ms` | `milliseconds` | `gauge` | Total `report.durationMs` |
 | `health.check.status` | `state` | `gauge` | Per-check status (`1`, `0.5`, `0`) |
 | `health.check.duration_ms` | `milliseconds` | `gauge` | Per-check duration |
-| *(collector metrics)* | `metric.unit` | `metric.type` | Every entry in `report.metrics` |
+| *(collector metrics)* | `metric.unit` | `metric.type` | Every entry in `report.metrics` with a value |
+
+`value` is always a number: `true` is `1` and `false` is `0`. A collector metric with a text, `null`, `NaN` or infinite value has no record. `observedAt` is the time of the metric, or the one of the report.
 
 ## API
 

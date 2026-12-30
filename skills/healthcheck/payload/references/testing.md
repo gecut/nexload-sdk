@@ -4,14 +4,15 @@ The package suite imports `dist/index.js`, so run it through turbo, which builds
 
 ## Exact query
 
-Use a small Payload-like fake that records `find` arguments. Assert the exact default object and custom `limit`, `depth`, and `where` propagation. Return a realistic `{ totalDocs, docs }` result.
+Use a small Payload-like fake that records `find` arguments. Assert the exact default object with `pagination: false`, no `pagination` with an expected minimum, and custom `limit`, `depth`, and `where` propagation. Return a realistic `{ totalDocs, docs }` result.
 
 ## Semantics
 
 Cover:
 
 - successful default query with documents;
-- empty collection without expected minimum remains ok;
+- empty collection without expected minimum remains ok, with `totalDocs` null;
+- custom `name` and `critical`;
 - totalDocs equal to, above, and below expected minimum;
 - missing/non-numeric totalDocs with expected minimum fails;
 - thrown Error and non-Error normalize to stable failure;

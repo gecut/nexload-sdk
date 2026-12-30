@@ -169,7 +169,7 @@ test("shutdown state is reflected by shutdownCheck", async () => {
   });
 
   health.setShutdownState(true, "test");
-  const report = await health.run("liveness");
+  const report = await health.run("readiness");
   assert.equal(report.status, "unhealthy");
   assert.equal(report.checks[0].metrics.shuttingDown, true);
   health.dispose();

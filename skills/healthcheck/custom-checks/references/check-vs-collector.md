@@ -27,7 +27,7 @@ Do not query the same expensive dependency independently as both a check and col
 
 ## Definition rules
 
-- Names must be stable and unique within their registry.
+- Names must be stable and unique within their registry; a taken name throws `HEALTHCHECK_INVALID_CONFIG`.
 - Return expected dependency failures rather than throwing so domain metrics/error codes survive.
 - `ctx.result()` is currently an identity helper, not validation, redaction, or normalization.
 - Definitions must not mutate application data, renew credentials, enqueue jobs, or repair dependencies.

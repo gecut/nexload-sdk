@@ -8,6 +8,8 @@
 
 ## Thresholds
 
+Without a limit `usageRatio` is null, no threshold applies, and the result is `ok`, or `degraded` with low confidence. `memoryCheck()` of the core follows the same values through `nodeRuntimeAdapter()`.
+
 Optional memory-used-ratio thresholds map below degraded to ok, at/above degraded to degraded, and at/above unhealthy to unhealthy. Application configuration should enforce:
 
 ```text
@@ -23,6 +25,7 @@ Never round effective CPU to an integer. A quota of 0.5 CPU is operationally dis
 ## Common failure modes
 
 - treating unlimited null as exhausted capacity;
+- alerting on `currentBytes`, which contains page cache that the kernel frees by itself; use `memoryWorkingSetBytes` or `container.memory.working_set_bytes`;
 - using monitoring collection as a readiness gate;
 - assuming cgroup detection proves a particular platform;
 - ignoring source/confidence/warnings;

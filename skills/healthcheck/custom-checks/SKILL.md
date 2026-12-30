@@ -46,7 +46,8 @@ Read `packages/healthcheck/core/src/core/types.ts`, `src/core/define.ts`, `src/c
 
 ## Invariants
 
-- Checks are side-effect free and safe to repeat or overlap.
+- Checks are side-effect free and safe to repeat. Overlapping runs of one scope and profile share one call; runs of other scopes and managers make their own.
+- Names are unique among the checks, and among the collectors, of a manager.
 - Metrics are `string | number | boolean | null`, not formatted text with units.
 - Monitoring labels are bounded and low-cardinality.
 - Error codes are stable; generic messages do not contain credentials or raw exceptions.
@@ -55,7 +56,7 @@ Read `packages/healthcheck/core/src/core/types.ts`, `src/core/define.ts`, `src/c
 
 ## Security and edge cases
 
-Serializer redaction does not sanitize `check.metrics`. Never emit tokens, connection strings, auth headers, query-bearing URLs, tenant/user/request IDs, or exception messages in metrics, details, resources, or labels. Cancellation is cooperative; ignored signals can leak or overlap work after timeout.
+Serializer redaction does not sanitize `check.metrics`. Never emit tokens, connection strings, auth headers, query-bearing URLs, tenant/user/request IDs, or exception messages in metrics, details, resources, or labels. The manager reports a check or collector at its time limit even when it ignores the signal, but the work itself goes on. Give clients without a signal their own limits, such as `statement_timeout` and `connectionTimeoutMillis`.
 
 ## Verification
 

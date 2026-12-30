@@ -1,24 +1,48 @@
-import type {
-  HealthMetric,
-  HealthMetricValue,
-  HealthReport,
-  HealthStatus
-} from "@nexload-sdk/healthcheck";
+import type { HealthMetric, HealthMetricValue, HealthReport, HealthStatus } from "@nexload-sdk/healthcheck";
 
 export interface PrometheusExportOptions {
+  /** First part of every metric name, `"nexload"` by default. Characters a name cannot have become `_`. */
   prefix?: string
+  /** Labels of every sample. Only names of the built-in list and of `allowedLabels` are written. */
   defaultLabels?: Record<string, string>
+  /**
+   * Label names to write besides the built-in list. Every other label is dropped. Samples that are equal
+   * without it are written once, and `health_export_dropped_samples` counts the others.
+   */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
   includeDescriptions?: boolean
 }
 
 export type OpenMetricsExportOptions = PrometheusExportOptions;
+
+type Format = "prometheus" | "openmetrics";
+
+type MetricType = HealthMetric["type"];
+
+interface Family {
+  type: MetricType
+  help?: string
+  /** The value by label text. */
+  samples: Map<string, number>
+}
+
+interface Exposition {
+  /** The families by the name of their samples. */
+  families: Map<string, Family>
+  prefix: string
+  allowedLabels: ReadonlySet<string>
+  /** Labels of every sample, a metric can replace them. */
+  labels: Record<string, string | undefined>
+  dropped: number
+}
 
 const STATUSES: readonly HealthStatus[] = [
   "ok",
   "degraded",
   "unhealthy"
 ];
-const ALLOWED_LABELS = new Set([
+const ALLOWED_LABELS = [
   "service",
   "scope",
   "check",
@@ -29,7 +53,12 @@ const ALLOWED_LABELS = new Set([
   "error_code",
   "collector",
   "version"
-]);
+];
+
+/** A name starts with a letter or `_`. */
+function validStart (name: string): string {
+  return /^(?:\d|$)/.test(name) ? `_${name}` : name;
+}
 
 function metricName (
   name: string, prefix: string
@@ -40,11 +69,20 @@ function metricName (
     /_+/g, "_"
   )
     .replace(
-      /^_+|_+$/g, ""
+      /^_|_$/g, ""
     )
     .toLowerCase();
+  const start = prefix.replace(
+    /[^a-zA-Z0-9_:]/g, "_"
+  );
 
-  return `${prefix}_${normalized}`;
+  return validStart(start === "" ? normalized : `${start}_${normalized}`);
+}
+
+function labelName (name: string): string {
+  return validStart(name.replace(
+    /[^a-zA-Z0-9_]/g, "_"
+  ));
 }
 
 function metricValue (value: HealthMetricValue): number | null {
@@ -55,214 +93,260 @@ function metricValue (value: HealthMetricValue): number | null {
   return null;
 }
 
-function escapeLabel (value: string): string {
-  return value.replace(
-    /\\/g, "\\\\"
-  ).replace(
-    /\n/g, "\\n"
-  )
-    .replace(
-      /"/g, "\\\""
-    );
+function escapeText (value: string): string {
+  return value.replaceAll(
+    "\\", "\\\\"
+  ).replaceAll(
+    "\n", "\\n"
+  );
 }
 
-function labels (input: Record<string, string | undefined>): string {
-  const entries = Object.entries(input)
-    .filter((entry): entry is [string, string] => Boolean(entry[1]) && ALLOWED_LABELS.has(entry[0]))
-    .sort((
-      [a], [b]
-    ) => a.localeCompare(b));
-
-  if (entries.length === 0) return "";
-
-  return `{${entries.map(([
-    key,
-    value
-  ]) => `${key}="${escapeLabel(value)}"`).join(",")}}`;
+function escapeQuoted (value: string): string {
+  return escapeText(value).replaceAll(
+    "\"", "\\\""
+  );
 }
 
-function appendMetric (
-  lines: string[], name: string, labelsInput: Record<string, string | undefined>, value: HealthMetricValue
-): void {
-  const numeric = metricValue(value);
-
-  if (numeric === null) return;
-
-  lines.push(`${name}${labels(labelsInput)} ${numeric}`);
-}
-
-function appendDescriptions (
-  lines: string[], report: HealthReport, prefix: string
-): void {
-  const descriptions = new Map<string, string>([
-    [
-      metricName(
-        "health.status", prefix
-      ),
-      "Current aggregate health status."
-    ],
-    [
-      metricName(
-        "health.check.status", prefix
-      ),
-      "Current status of a registered health check."
-    ],
-    [
-      metricName(
-        "health.check.duration_milliseconds", prefix
-      ),
-      "Duration of a registered health check in milliseconds."
-    ],
-    [
-      metricName(
-        "health.run.duration_milliseconds", prefix
-      ),
-      "Duration of the health report run in milliseconds."
-    ]
-  ]);
-
-  for (const metric of report.metrics) {
-    if (metric.description) {
-      descriptions.set(
-        metricName(
-          metric.name, prefix
-        ), metric.description
-      );
-    }
-  }
+/** A later label replaces an earlier one. An unset one replaces nothing, and an empty one removes it. */
+function labelText (
+  { labels: common, allowedLabels, }: Exposition, own: Record<string, string | null | undefined> = {}
+): string {
+  const written = new Map<string, string>();
 
   for (const [
     name,
-    description
-  ] of descriptions) {
-    const sanitizedDescription = description.replace(
-      /\s+/g, " "
-    ).trim();
-    lines.push(`# HELP ${name} ${sanitizedDescription}`);
+    value
+  ] of [
+    ...Object.entries(common),
+    ...Object.entries(own)
+  ]) {
+    if (value === undefined || value === null || !allowedLabels.has(name)) continue;
+
+    // Untyped callers also pass numbers, and one of them must not stop the page.
+    written.set(
+      labelName(name), String(value)
+    );
   }
+
+  const sorted = [...written].filter(([, value]) => value !== "").sort((
+    [a], [b]
+  ) => a.localeCompare(b));
+
+  if (sorted.length === 0) return "";
+
+  return `{${sorted.map(([
+    name,
+    value
+  ]) => `${name}="${escapeQuoted(value)}"`).join(",")}}`;
 }
 
-function appendHealthStatus (
-  lines: string[], report: HealthReport, prefix: string, defaults: Record<string, string>
+function addMetric (
+  exposition: Exposition, metric: Omit<HealthMetric, "labels"> & { labels?: Record<string, string | undefined> }
 ): void {
-  const name = metricName(
-    "health.status", prefix
-  );
+  const value = metricValue(metric.value);
 
-  for (const status of STATUSES) {
-    appendMetric(
-      lines, name, {
-        ...defaults,
-        service: report.service.name,
-        scope: report.scope,
-        status,
-      }, report.status === status ? 1 : 0
+  if (value === null) return;
+
+  const name = metricName(
+    metric.name, exposition.prefix
+  );
+  const labels = labelText(
+    exposition, metric.labels
+  );
+  let family = exposition.families.get(name);
+
+  if (!family) {
+    family = { type: metric.type, samples: new Map(), };
+    exposition.families.set(
+      name, family
+    );
+  }
+
+  family.help ||= metric.description?.replace(
+    /\s+/g, " "
+  ).trim();
+
+  if (family.samples.has(labels)) {
+    exposition.dropped += 1;
+  } else {
+    family.samples.set(
+      labels, value
     );
   }
 }
 
-function appendCheckMetrics (
-  lines: string[], report: HealthReport, prefix: string, defaults: Record<string, string>
+function addStatus (
+  exposition: Exposition, metric: { name: string, description: string, labels?: Record<string, string | undefined> }, current: HealthStatus
 ): void {
-  const statusName = metricName(
-    "health.check.status", prefix
-  );
-  const durationName = metricName(
-    "health.check.duration_milliseconds", prefix
+  for (const status of STATUSES) {
+    addMetric(
+      exposition, { ...metric, type: "gauge", value: status === current, labels: { ...metric.labels, status, }, }
+    );
+  }
+}
+
+function collect (
+  report: HealthReport, options: PrometheusExportOptions
+): Exposition {
+  const exposition: Exposition = {
+    families: new Map(),
+    prefix: options.prefix ?? "nexload",
+    allowedLabels: new Set([
+      ...ALLOWED_LABELS,
+      ...(options.allowedLabels ?? [])
+    ]),
+    labels: { ...options.defaultLabels, service: report.service.name, scope: report.scope, },
+    dropped: 0,
+  };
+
+  addStatus(
+    exposition, { name: "health.status", description: "Current aggregate health status.", }, report.status
   );
 
   for (const check of report.checks) {
-    for (const status of STATUSES) {
-      appendMetric(
-        lines, statusName, {
-          ...defaults,
-          service: report.service.name,
-          scope: String(check.scope),
-          check: check.name,
-          component: check.component,
-          status,
-        }, check.status === status ? 1 : 0
-      );
-    }
+    const labels = { scope: check.scope, check: check.name, component: check.component, };
 
-    appendMetric(
-      lines, durationName, {
-        ...defaults,
-        service: report.service.name,
-        scope: String(check.scope),
-        check: check.name,
-        component: check.component,
-      }, check.durationMs
+    addStatus(
+      exposition, {
+        name: "health.check.status",
+        description: "Current status of a registered health check.",
+        labels,
+      }, check.status
+    );
+    addMetric(
+      exposition, {
+        name: "health.check.duration_milliseconds",
+        description: "Duration of a registered health check in milliseconds.",
+        type: "gauge",
+        value: check.durationMs,
+        labels,
+      }
     );
   }
-}
 
-function appendReportMetrics (
-  lines: string[], report: HealthReport, prefix: string, defaults: Record<string, string>
-): void {
-  const runDurationName = metricName(
-    "health.run.duration_milliseconds", prefix
-  );
-  appendMetric(
-    lines, runDurationName, {
-      ...defaults,
-      service: report.service.name,
-      scope: report.scope,
-    }, report.durationMs
+  addMetric(
+    exposition, {
+      name: "health.run.duration_milliseconds",
+      description: "Duration of the health report run in milliseconds.",
+      type: "gauge",
+      value: report.durationMs,
+    }
   );
 
   for (const metric of report.metrics) {
-    appendHealthMetric(
-      lines, metric, report, prefix, defaults
+    addMetric(
+      exposition, metric
     );
   }
+
+  if (exposition.dropped > 0) {
+    const name = "health.export.dropped_samples";
+
+    // A collector metric of this name would hide the count.
+    exposition.families.delete(metricName(
+      name, exposition.prefix
+    ));
+    addMetric(
+      exposition, {
+        name,
+        description: "Samples left out because another one has the same name and labels.",
+        type: "gauge",
+        value: exposition.dropped,
+      }
+    );
+  }
+
+  return exposition;
 }
 
-function appendHealthMetric (
-  lines: string[], metric: HealthMetric, report: HealthReport, prefix: string, defaults: Record<string, string>
-): void {
-  appendMetric(
-    lines, metricName(
-      metric.name, prefix
-    ), {
-      ...defaults,
-      service: report.service.name,
-      scope: report.scope,
-      ...metric.labels,
-    }, metric.value
+function prometheusType (type: MetricType): string {
+  if (type === "counter") return "counter";
+
+  return type === "gauge" || type === "info" ? "gauge" : "untyped";
+}
+
+/**
+ * OpenMetrics names a counter family without `_total` and an info family without `_info`. A family that
+ * cannot follow the rules of its type is `unknown`, because a strict parser refuses the whole page.
+ */
+function openMetricsFamily (
+  name: string, { type, samples, }: Family, taken: Set<string>
+): { name: string, type: string } {
+  if (type === "gauge") return { name, type, };
+
+  const suffix = type === "counter" ? "_total" : "_info";
+  const values = [...samples.values()];
+  const allowed = (type === "counter" && values.every((value) => value >= 0))
+    || (type === "info" && values.every((value) => value === 1));
+
+  if (!allowed || !name.endsWith(suffix)) return { name, type: "unknown", };
+
+  const base = name.slice(
+    0, -suffix.length
   );
+  // A counter family can also have a sample with `_created`.
+  const names = [
+    base,
+    `${base}_created`
+  ];
+
+  if (base === "" || names.some((reserved) => taken.has(reserved))) return { name, type: "unknown", };
+
+  for (const reserved of names) taken.add(reserved);
+
+  return { name: base, type, };
 }
 
-export function toPrometheusText (
-  report: HealthReport, options: PrometheusExportOptions = {}
+function write (
+  { families, }: Exposition, format: Format, includeDescriptions: boolean
 ): string {
-  const prefix = options.prefix ?? "nexload";
-  const defaults = options.defaultLabels ?? {};
+  const taken = new Set(families.keys());
+  const escapeHelp = format === "openmetrics" ? escapeQuoted : escapeText;
   const lines: string[] = [];
 
-  if (options.includeDescriptions) {
-    appendDescriptions(
-      lines, report, prefix
-    );
+  for (const [
+    sampleName,
+    family
+  ] of families) {
+    const { name, type, } = format === "openmetrics"
+      ? openMetricsFamily(
+        sampleName, family, taken
+      )
+      : { name: sampleName, type: prometheusType(family.type), };
+
+    if (includeDescriptions && family.help) lines.push(`# HELP ${name} ${escapeHelp(family.help)}`);
+
+    lines.push(`# TYPE ${name} ${type}`);
+
+    for (const [
+      labels,
+      value
+    ] of family.samples) lines.push(`${sampleName}${labels} ${value}`);
   }
 
-  appendHealthStatus(
-    lines, report, prefix, defaults
-  );
-  appendCheckMetrics(
-    lines, report, prefix, defaults
-  );
-  appendReportMetrics(
-    lines, report, prefix, defaults
-  );
+  if (format === "openmetrics") lines.push("# EOF");
 
   return `${lines.join("\n")}\n`;
 }
 
+/** Writes a report in the Prometheus text format 0.0.4: one group of lines per metric, with its `# TYPE`. */
+export function toPrometheusText (
+  report: HealthReport, options: PrometheusExportOptions = {}
+): string {
+  return write(
+    collect(
+      report, options
+    ), "prometheus", options.includeDescriptions ?? false
+  );
+}
+
+/** Writes a report in the OpenMetrics text format 1.0.0, up to and with `# EOF`. */
 export function toOpenMetricsText (
   report: HealthReport, options: OpenMetricsExportOptions = {}
 ): string {
-  return `${toPrometheusText(
-    report, options
-  )}# EOF\n`;
+  return write(
+    collect(
+      report, options
+    ), "openmetrics", options.includeDescriptions ?? false
+  );
 }

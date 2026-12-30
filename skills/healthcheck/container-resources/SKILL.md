@@ -26,7 +26,7 @@ Use `packages/healthcheck/node/src/cgroup.ts`, root exports, tests, and README. 
 
 ## Required inspection
 
-Read the Node package README/package exports, `src/index.ts`, complete `src/cgroup.ts`, `test/cgroup.test.mjs`, and the consuming manager/check/collector configuration before editing.
+Read the Node package README/package exports, `src/index.ts`, complete `src/cgroup.ts`, `test/cgroup.test.mjs`, `test/memory.test.mjs`, and the consuming manager/check/collector configuration before editing.
 
 ## Decision flow
 
@@ -48,6 +48,10 @@ Read the Node package README/package exports, `src/index.ts`, complete `src/cgro
 
 - Linux detection checks cgroup v2 before v1; non-Linux does not inspect cgroups.
 - `max`, very large v1 memory values, and non-positive v1 CPU quota mean unlimited/null.
+- A memory limit above the memory of the host never takes effect and is null.
+- `usageRatio` is the working set (usage without reclaimable page cache) divided by the limit, not `currentBytes` divided by it.
+- When the files give no memory limit, the one of `process.constrainedMemory()` is used with the RSS of this process and `source: "process"`.
+- No limit is healthy: null ratios, `memoryCheck()` is `ok`. A limit that may not be read is `degraded` with `METRIC_UNAVAILABLE`.
 - CPU quota is quota divided by period and may be fractional.
 - Effective CPU is the minimum positive finite quota, cpuset, runtime parallelism, and host count.
 - Snapshot evidence includes source/confidence/warnings; detection is not proof of Docker/Kubernetes.
@@ -55,11 +59,11 @@ Read the Node package README/package exports, `src/index.ts`, complete `src/cgro
 
 ## Security and edge cases
 
-Treat permission-denied paths as warnings and missing paths as normal fallback. Do not treat null/unlimited as zero, round fractional CPU, or gate readiness on host-level values when container limits are unknown. Validate threshold ordering in application config because runtime does not enforce it.
+Treat permission-denied paths as warnings and missing paths as normal fallback. Do not treat null/unlimited as zero, round fractional CPU, or compute a ratio from `os.totalmem()`. Use `nodeRuntimeAdapter()` in a container: `runtime: "auto"` sees only its own process. Validate threshold ordering in application config because runtime does not enforce it.
 
 ## Verification
 
-Run Node package build/lint/test. Cover v1 and v2, unlimited sentinels, fractional CPU, cpuset ranges, malformed/permission cases, non-Linux fallback, threshold boundaries, and collector/check separation.
+Run Node package build/lint/test. Cover v1 and v2, unlimited sentinels, fractional CPU, cpuset ranges, malformed/permission cases, page cache in `memory.stat`, a limit from the process, non-Linux fallback, threshold boundaries, and collector/check separation.
 
 ## Reference routing
 

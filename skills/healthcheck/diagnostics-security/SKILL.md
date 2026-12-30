@@ -22,11 +22,11 @@ Keep public probes minimal and make diagnostics/metrics fail closed across seria
 
 Outside the nexload-sdk repository the `packages/` paths in this skill do not exist. Read the installed package instead: `node_modules/@nexload-sdk/healthcheck/`, using its `README.md` for behavior and its `dist/**/*.d.ts` for the exported API. Other `@nexload-sdk/*` packages cited by source path map to their own folder under `node_modules/@nexload-sdk/`. Use the `packages/` paths only when working inside nexload-sdk itself.
 
-Use core serializer source/tests for data suppression and the Next adapter source/tests for protection behavior. Deployment proxy/network configuration remains external policy and must be verified separately.
+Use core serializer source/tests for data suppression and `packages/healthcheck/core/src/route/` with its tests for protection behavior. Deployment proxy/network configuration remains external policy and must be verified separately.
 
 ## Required inspection
 
-Read `packages/healthcheck/core/src/core/serializers.ts`, `src/core/types.ts`, relevant core tests, `packages/healthcheck/next/src/index.ts`, route tests, and the actual route/deployment proxy configuration in scope.
+Read `packages/healthcheck/core/src/core/serializers.ts`, `src/core/types.ts`, `src/route/protection.ts`, `src/route/route.ts`, relevant core tests, and the actual route/deployment proxy configuration in scope.
 
 ## Decision flow
 
@@ -50,17 +50,18 @@ Read `packages/healthcheck/core/src/core/serializers.ts`, `src/core/types.ts`, r
 - Protection is optional in the adapter, so diagnostics and metrics must opt in operationally.
 - `protect: {}`, an empty password, and blank bearer token/username are invalid; IP/CIDR rules require `trustProxy: true`.
 - Current allowlists are IPv4-only and policy classes compose with AND semantics.
+- A bearer token needs the `Bearer` scheme, and an unset token throws at construction or, with `onMissingToken: "unavailable"`, answers 503 and runs no check.
 - Missing or invalid proxy addresses deny with 401.
-- Health responses use `cache-control: no-store, max-age=0`.
+- Health responses use `cache-control: no-store, max-age=0`, and custom headers cannot replace it.
 - Metrics and labels never contain secrets or unbounded identifiers.
 
 ## Security and edge cases
 
-Serializer redaction covers details/resources, not check/report metrics, identities, links, or labels. `redact: false` still does not reveal error messages without explicit opt-in. `trustProxy` is an assertion, not proxy-chain verification. Do not let custom headers override cache-control; reject whitespace-only secrets in application configuration even where runtime validation is less strict.
+Serializer redaction covers details, resources and URLs in error texts, not check/report metrics, identities, links, or labels. It cannot find credentials in free text without `://`. `redact: false` still does not reveal error messages without explicit opt-in. `trustProxy` is an assertion, not proxy-chain verification. Reject whitespace-only secrets in application configuration even where runtime validation is less strict.
 
 ## Verification
 
-Run core and Next build/lint/test suites. Add tests for public suppression, protected opt-in, empty configuration, incorrect credentials, absent/invalid proxy IP, invalid CIDR, AND composition, unauthorized HEAD where relevant, and immutable no-store headers.
+Run core and Next build/lint/test suites. Add tests for public suppression, protected opt-in, empty configuration, incorrect credentials, absent/invalid proxy IP, invalid CIDR, AND composition, a missing token, unauthorized HEAD where relevant, and no-store headers.
 
 ## Reference routing
 

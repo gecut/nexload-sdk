@@ -7,6 +7,7 @@ Use a temporary directory as `root` and set `platform: "linux"` to build determi
 Cover:
 
 - `memory.current`, finite `memory.max`, optional `memory.high`;
+- `memory.stat` with `inactive_file`, for the working set;
 - literal `max` for unlimited memory/swap;
 - `cpu.max` with finite fractional quota and with `max`;
 - `cpuset.cpus.effective` with lists/ranges;
@@ -14,7 +15,11 @@ Cover:
 
 ## V1 fixtures
 
-Cover nested memory/cpu/cpuset controller files, the large memory unlimited sentinel, non-positive CPU quota, period division, and fallback when v2 files are absent.
+Cover nested memory/cpu/cpuset controller files, the large memory unlimited sentinel, non-positive CPU quota, period division, `total_inactive_file` in `memory.stat`, and fallback when v2 files are absent.
+
+## Process fixtures
+
+With `processLimit: true` and a stubbed `process.constrainedMemory`, test files without a limit. Restore the stub after the test. Without the option a fixture with `root` never reads the limit of the test machine.
 
 ## Error fixtures
 

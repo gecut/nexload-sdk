@@ -5,23 +5,23 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Add liveness, readiness and a protected diagnostics endpoint to our Bun.serve API using @nexload-sdk/healthcheck and @nexload-sdk/healthcheck-bun.",
-      "expected_output": "One manager module with bunRuntimeAdapter, Bun checks limited to diagnostics, and health paths routed inside the Bun.serve fetch handler.",
+      "expected_output": "One manager module with bunRuntimeAdapter, Bun checks limited to diagnostics, and health paths served by createHealthRoute in Bun.serve.",
       "expectations": [
         "Passes runtime: bunRuntimeAdapter() to createHealthManager once at module scope.",
         "Registers bunServerMetricsCheck with the object returned by Bun.serve and keeps Bun checks in the diagnostics scope only.",
-        "Maps health.run(scope) results with statusToHttpStatus and serializes with toHealthJson or stringifyHealthJson, sending Cache-Control: no-store.",
-        "Protects the diagnostics route instead of exposing runtime version and server load publicly."
+        "Uses createHealthRoute of the package instead of a hand-written status mapping, header and serializer.",
+        "Protects the diagnostics route with protect instead of exposing runtime version and server load publicly."
       ]
     },
     {
       "id": 2,
       "category": "edge_case",
-      "prompt": "Our Bun service reports memory.check as degraded in every report. We added memoryCheck() to readiness. Why, and what should we do?",
-      "expected_output": "Explains that the Bun adapter sets container memory totals and ratios to null, so memoryCheck degrades, and removes it from readiness.",
+      "prompt": "memoryCheck() is always ok in our Bun service and usedRatio is null. Does the check work, and does it see the whole container?",
+      "expected_output": "Explains that there is no memory limit to judge, and that the adapter compares only the memory of its own process with a limit.",
       "expectations": [
-        "States that bunRuntimeAdapter does not read cgroups and returns null totalBytes, availableBytes and ratios.",
-        "Does not claim the Bun adapter measures container limits.",
-        "Removes memoryCheck from readiness or points to healthcheck-node only when the service actually runs on Node."
+        "States that without a memory limit the ratios are null and the check is ok.",
+        "Suggests a memory limit on the container when the check must judge something.",
+        "Does not claim that the Bun adapter reads cgroup files, CPU limits or the usage of other processes."
       ]
     },
     {
@@ -39,10 +39,11 @@
       "id": 4,
       "category": "review_diagnosis",
       "prompt": "Graceful shutdown: Kubernetes keeps sending traffic to our Bun pods for a few seconds after SIGTERM. How do we wire healthcheck so readiness fails first?",
-      "expected_output": "Calls health.setShutdownState(true) on SIGTERM before server.stop(), with shutdownCheck() registered for readiness.",
+      "expected_output": "Calls health.setShutdownState(true) on SIGTERM, keeps serving until the load balancer has seen it, then calls server.stop(), with shutdownCheck() registered for readiness.",
       "expectations": [
         "Registers shutdownCheck() from @nexload-sdk/healthcheck.",
-        "Calls setShutdownState(true) before stopping the Bun server.",
+        "Calls setShutdownState(true) and delays the stop of the Bun server.",
+        "Does not use shutdownSignals, which throws with the Bun adapter.",
         "Does not invent a shutdown helper in @nexload-sdk/healthcheck-bun."
       ]
     }
