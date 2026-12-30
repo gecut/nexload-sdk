@@ -78,6 +78,8 @@ export type ContextInput = {
   mode: "sandbox" | "live";
   attempt: AdapterContext["attempt"];
   amount: Money;
+  /** Set only for `request`. */
+  invoice?: AdapterContext["invoice"];
   items?: InvoiceItem[] | undefined;
   customer?: { mobile: string; nationalCode?: string | undefined } | undefined;
   callback?: ParsedCallback | undefined;
@@ -89,6 +91,7 @@ export function contextFor(runtime: ServerRuntime, adapter: PaymentAdapter, inpu
     mode: input.mode,
     attempt: input.attempt,
     amount: input.amount,
+    ...(input.invoice ? { invoice: input.invoice } : {}),
     ...(input.items ? { items: input.items } : {}),
     ...(input.customer
       ? { customer: { mobile: input.customer.mobile, ...(input.customer.nationalCode === undefined ? {} : { nationalCode: input.customer.nationalCode }) } }

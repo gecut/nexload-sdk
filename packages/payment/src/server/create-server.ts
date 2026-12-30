@@ -47,7 +47,7 @@ export type ListedMethod = {
   requiresItems: boolean;
   eligibilityCheck: boolean;
   mode: "sandbox" | "live";
-  /** False when the provider's eligibility check said no, failed or timed out. */
+  /** False when no adapter is registered here for the type, or when the provider's eligibility check said no, failed or timed out. */
   available: boolean;
 };
 
@@ -105,6 +105,7 @@ type StartedAttempt = {
   mode: "sandbox" | "live";
   sealedCredentials: string | null;
   items?: InvoiceItem[] | undefined;
+  ref?: { type: string; id: string } | undefined;
 };
 
 function adapterRegistry(adapters: readonly PaymentAdapter[]): Map<string, PaymentAdapter> {
@@ -200,12 +201,21 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
 
   async function listMethods(input: ListMethodsInput): Promise<ListMethodsResult> {
     const listed = await callCms(runtime.cms.listMethods({ invoiceId: input.invoiceId, ownerId: input.ownerId }));
+    const hasAdapter = (type: string) => type === CARD_TO_CARD_TYPE || runtime.adapters.has(type);
     const methods = await Promise.all(
       listed.methods.map(async ({ sealedCredentials, ...method }) => ({
         ...method,
-        available: method.eligibilityCheck ? await isEligible(method, sealedCredentials, input) : true,
+        available: hasAdapter(method.type) && (!method.eligibilityCheck || (await isEligible(method, sealedCredentials, input))),
       })),
     );
+    const missing = [...new Set(methods.map((method) => method.type).filter((type) => !hasAdapter(type)))];
+
+    if (missing.length > 0) {
+      runtime.log.warn(
+        { event: "payment.method.adapter_missing", invoiceId: input.invoiceId, providers: missing },
+        "CMS lists methods whose type has no adapter here; shown as unavailable",
+      );
+    }
 
     return { invoice: listed.invoice, methods };
   }
@@ -279,7 +289,15 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
           contextFor(
             runtime,
             adapter,
-            { credentials, mode: started.mode, attempt: { id: attemptId }, amount: started.payable, items: started.items, customer },
+            {
+              credentials,
+              mode: started.mode,
+              attempt: { id: attemptId },
+              amount: started.payable,
+              invoice: { id: input.invoiceId, ...(started.ref ? { ref: started.ref } : {}) },
+              items: started.items,
+              customer,
+            },
             signal,
           ),
         ),

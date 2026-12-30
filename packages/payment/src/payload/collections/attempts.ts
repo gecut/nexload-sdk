@@ -87,6 +87,8 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
           { name: "type", type: "text", required: true },
           { name: "title", type: "text", required: true },
           { name: "adjustmentPercent", type: "number", required: true },
+          // Where the payment was started. Null on rows from before this column: they use the mode of the method.
+          { name: "mode", type: "text", admin: { readOnly: true } },
         ],
       },
       moneyField("baseAmount", { required: true }),

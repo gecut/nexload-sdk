@@ -32,6 +32,12 @@ export type PaymentPluginOptions = {
   /** Upload collection for card-to-card receipts. Without it, attempts have no `receipt` field. */
   receiptUploadCollection?: string;
   roundingStep?: Money;
+  /**
+   * Refuse a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a
+   * customer whose result is still open does not pay twice. It ends 5 minutes after the provider's verify window.
+   * Default false. API must be on the same version, or it reports the refusal as an unknown error.
+   */
+  blockWhileVerifying?: boolean;
   attemptTtlMs?: number;
   overdueDeliveryMs?: number;
   events?: Partial<PaymentEventHandlers>;
@@ -47,6 +53,7 @@ export type ResolvedPaymentOptions = Readonly<{
   cardToCardEnabled: boolean;
   receiptUploadCollection: string | undefined;
   roundingStep: Money;
+  blockWhileVerifying: boolean;
   attemptTtlMs: number;
   overdueDeliveryMs: number;
   events: Partial<PaymentEventHandlers>;
@@ -103,6 +110,7 @@ export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPa
     cardToCardEnabled: options.cardToCard?.enabled === true,
     receiptUploadCollection: options.receiptUploadCollection,
     roundingStep: money(roundingStep.amount, roundingStep.unit),
+    blockWhileVerifying: options.blockWhileVerifying === true,
     attemptTtlMs,
     overdueDeliveryMs,
     events: { ...options.events },

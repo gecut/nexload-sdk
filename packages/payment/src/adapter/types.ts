@@ -79,6 +79,11 @@ export type AdapterContext<C extends z.ZodObject = z.ZodObject> = {
   mode: "sandbox" | "live";
   attempt: { id: string; authority?: string; providerRef?: Record<string, unknown> };
   amount: Money;
+  /**
+   * The invoice being paid, for the order id that some providers show in their panel. Only `request` gets it. `ref` is
+   * what the host gave `createInvoice`; it is missing when CMS is older than this field.
+   */
+  invoice?: { id: string; ref?: { type: string; id: string } };
   items?: InvoiceItem[];
   customer?: { mobile: string; nationalCode?: string };
   callbackUrl: string;

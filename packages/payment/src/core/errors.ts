@@ -5,6 +5,7 @@ export type PaymentErrorCode =
   | "PRICE_CHANGED"
   | "IDEMPOTENCY_CONFLICT"
   | "REVIEW_PENDING"
+  | "VERIFICATION_IN_PROGRESS"
   | "NOT_OWNER"
   | "ATTEMPT_NOT_FOUND"
   | "INVALID_TRANSITION"
@@ -28,6 +29,7 @@ export const paymentErrorMessagesFa: Record<PaymentErrorCode, string> = {
   PRICE_CHANGED: "مبلغ قابل پرداخت تغییر کرده است. لطفاً دوباره بررسی کنید.",
   IDEMPOTENCY_CONFLICT: "این درخواست با درخواست قبلی هم‌کلید است اما مشخصات متفاوتی دارد.",
   REVIEW_PENDING: "پرداخت شما در انتظار بررسی است.",
+  VERIFICATION_IN_PROGRESS: "پرداخت دیگری برای این فاکتور در حال تأیید است. لطفاً کمی بعد دوباره بررسی کنید.",
   NOT_OWNER: "شما به این فاکتور دسترسی ندارید.",
   ATTEMPT_NOT_FOUND: "تلاش پرداخت پیدا نشد.",
   INVALID_TRANSITION: "تغییر وضعیت درخواستی مجاز نیست.",

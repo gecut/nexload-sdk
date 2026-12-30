@@ -6,7 +6,7 @@ import type { Money } from "@nexload-sdk/persian";
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
-import { type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
+import { modeOf, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { rescheduleAttempt, windowEnd, windowOver } from "../attempts/clock.js";
 import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
@@ -121,9 +121,10 @@ function shareSlots(inside: readonly Stored[], past: readonly Stored[], limit: n
  * one, once untouched for longer than their adapter's `timing.reconcileAfterMs`. An ended attempt is due at
  * `nextReconcileAt` only, which a callback sets. The slots are shared between attempts inside and past their window and
  * between the types, each oldest first. `pastVerifyDeadline` says that the provider's verify window (`verifyDeadlineMs`,
- * counted from the last redirect) is over. Each row carries the method's mode and raw sealed credentials blob, read in
- * one query. Types the plugin no longer registers are skipped. An attempt whose method was deleted (nothing to call the
- * provider with) is not returned: it is rescheduled, so it gives up its slot, and logged as an error for an admin.
+ * counted from the last redirect) is over. Each row carries the mode the attempt was started in and the method's raw
+ * sealed credentials blob, read in one query. Types the plugin no longer registers are skipped. An attempt whose method
+ * was deleted (nothing to call the provider with) is not returned: it is rescheduled, so it gives up its slot, and
+ * logged as an error for an admin.
  *
  * First it expires gateway `created` attempts past `expiresAt` directly; those are never returned.
  */
@@ -167,7 +168,7 @@ export async function listStuckAttempts(
       ...(attempt.authority ? { authority: attempt.authority } : {}),
       ...(attempt.providerRef ? { providerRef: attempt.providerRef } : {}),
       payable: readMoney(attempt.payableAmount),
-      mode: method.mode,
+      mode: modeOf(attempt, method),
       sealedCredentials: method.sealedCredentials,
       pastVerifyDeadline: windowEnd(attempt, descriptor.timing) < now.getTime(),
       createdAt: new Date(attempt.createdAt).toISOString(),

@@ -4,8 +4,7 @@ import type { Money } from "@nexload-sdk/persian";
 
 import { claimLease } from "@nexload-sdk/payload-db";
 
-import type { StoredAttempt } from "../attempts/attempt-api.js";
-
+import { modeOf, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { readMoney } from "../invoices/invoice-api.js";
@@ -52,8 +51,8 @@ export async function loadAttempts(req: PayloadRequest, ids: readonly (string | 
  * older than `leaseMs` (the worker that held it stopped), and due, oldest first, and claims each with a
  * conditional update so two workers never hold one task. A task still inside its retry backoff
  * (`runAfter` in the future) is not picked. Each claimed task carries what the worker
- * needs to run the adapter: the attempt's type, authority, `providerRef` and payable amount, and the method's mode
- * and sealed credentials blob (never opened here), and the `claimedAt` of its lease, which
+ * needs to run the adapter: the attempt's type, mode, authority, `providerRef` and payable amount, and the method's
+ * sealed credentials blob (never opened here), and the `claimedAt` of its lease, which
  * `reportTask` checks so only the current lease holder's report counts. A task whose method was deleted is still
  * returned, with `sealedCredentials: null`, so the worker reports it failed.
  */
@@ -100,7 +99,7 @@ export async function claimTasks(req: PayloadRequest, input: { limit: number; le
       kind: task.kind,
       attemptId: String(attempt.id),
       methodType: attempt.methodSnapshot.type,
-      mode: method?.mode ?? "live",
+      mode: modeOf(attempt, method ?? { mode: "live" }),
       sealedCredentials: method?.sealedCredentials ?? null,
       authority: attempt.authority ?? "",
       ...(attempt.providerRef ? { providerRef: attempt.providerRef } : {}),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PaymentError, isPaymentError } from "../../dist/index.js";
+import { PaymentError, isPaymentError, paymentErrorMessagesFa } from "../../dist/index.js";
 
 test("PaymentError carries code and Persian message", () => {
   const e = new PaymentError("PRICE_CHANGED");
@@ -8,6 +8,11 @@ test("PaymentError carries code and Persian message", () => {
   assert.ok(e.messageFa.length > 0);
   assert.equal(isPaymentError(e), true);
   assert.equal(isPaymentError(new Error("x")), false);
+});
+
+test("every payment error code has a Persian message", () => {
+  assert.match(new PaymentError("VERIFICATION_IN_PROGRESS").messageFa ?? "", /\S/);
+  for (const [code, message] of Object.entries(paymentErrorMessagesFa)) assert.match(message, /[\u0600-\u06FF]/, code);
 });
 
 test("a PaymentError thrown by the ./server entry is instanceof the root entry's PaymentError", async () => {

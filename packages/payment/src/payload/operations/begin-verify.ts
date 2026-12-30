@@ -6,7 +6,7 @@ import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { loadAttempt, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
+import { loadAttempt, modeOf, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { hastenVerifying, watchEnded } from "../attempts/clock.js";
 import { ENDED } from "../attempts/statuses.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -97,7 +97,7 @@ export async function beginVerify(req: PayloadRequest, input: { attemptId: strin
     state: "verify",
     payable: readMoney(attempt.payableAmount),
     methodType: attempt.methodSnapshot.type,
-    mode: method.mode,
+    mode: modeOf(attempt, method),
     sealedCredentials: method.sealedCredentials ?? null,
     authority: attempt.authority,
     ...(attempt.providerRef ? { providerRef: attempt.providerRef } : {}),

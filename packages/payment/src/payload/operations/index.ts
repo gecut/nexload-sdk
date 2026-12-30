@@ -50,7 +50,7 @@ export function createOperationHandlers(options: StartAttemptOptions & CardToCar
     payment: {
       listMethods: withPaymentErrors(({ req, input }) => listMethods(req, input as { invoiceId: string; ownerId: string }, options)),
       startAttempt: withPaymentErrors(({ req, input }) => startAttempt(req, input as StartAttemptInput, options)),
-      attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput)),
+      attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput, options)),
       failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
       beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string; peek?: boolean }, options)),
       recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),

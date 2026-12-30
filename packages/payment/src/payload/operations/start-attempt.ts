@@ -7,15 +7,9 @@ import type { InvoiceItem, Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
-import {
-  assertPaymentPathOpen,
-  findAttemptByIdempotencyKey,
-  isAttemptExpired,
-  loadAttempt,
-  type StoredAttempt,
-  type StoredCard,
-} from "../attempts/attempt-api.js";
+import { findAttemptByIdempotencyKey, isAttemptExpired, loadAttempt, modeOf, type StoredAttempt, type StoredCard } from "../attempts/attempt-api.js";
 import { restartWindow } from "../attempts/clock.js";
+import { assertPaymentPathOpen, type PaymentPathOptions } from "../attempts/payment-path.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -23,10 +17,11 @@ import { type Invoice, loadOwnedInvoice, readMoney, sameMoney } from "../invoice
 import { eligibleMethods, type ListMethodsOptions } from "./list-methods.js";
 
 /** What starting an attempt needs from the resolved plugin options. */
-export type StartAttemptOptions = ListMethodsOptions & {
-  attemptTtlMs: number;
-  logger: Logger;
-};
+export type StartAttemptOptions = ListMethodsOptions &
+  PaymentPathOptions & {
+    attemptTtlMs: number;
+    logger: Logger;
+  };
 
 export type StartAttemptInput = {
   invoiceId: string;
@@ -48,10 +43,12 @@ export type StartAttemptResult = {
   items?: InvoiceItem[];
   card?: Card;
   redirect?: Redirect;
+  ref: Invoice["ref"];
 };
 
 /** The method columns starting needs, read from the database so the sealed blob is included. */
 type MethodRow = {
+  isEnabled?: boolean | null;
   mode: "sandbox" | "live";
   sealedCredentials?: string | null;
   cards?: (StoredCard & { isEnabled?: boolean | null })[] | null;
@@ -88,58 +85,89 @@ export function relationId(value: unknown): string | undefined {
 }
 
 /**
- * Returns a stored attempt for a repeated `start` with its key. The key binds the method and the
- * expected amount: a different method or amount is `IDEMPOTENCY_CONFLICT`, never the old attempt.
+ * Whether the method still takes new payments: it is enabled and the plugin knows its type, and, for card-to-card, the
+ * card that the attempt shows is still in use.
  */
-async function replay(req: PayloadRequest, stored: StoredAttempt, invoice: Invoice, input: StartAttemptInput): Promise<StartAttemptResult> {
-  let attempt = stored;
-  const methodId = relationId(attempt.method);
-  const payable = readMoney(attempt.payableAmount);
+function isStillOffered(attempt: StoredAttempt, method: MethodRow, options: StartAttemptOptions): boolean {
+  const { type } = attempt.methodSnapshot;
 
-  if (methodId !== undefined && methodId !== input.methodId) {
-    throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "method" });
-  }
-  if (!sameMoney(input.expectedPayable, payable)) {
-    throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "amount" });
-  }
-  const isCardToCard = attempt.methodSnapshot.type === CARD_TO_CARD_TYPE;
+  if (method.isEnabled !== true) return false;
+  if (type !== CARD_TO_CARD_TYPE) return options.methodTypes.some((descriptor) => descriptor.type === type);
 
-  // A `created` attempt has not reached the provider yet; replaying it lets API start a payment,
-  // so it must pass the same checks as a new one. Later statuses only report where the attempt is.
-  // Card-to-card attempts do not expire by TTL: the customer may be mid-transfer.
-  if (attempt.status === "created") {
-    await assertPaymentPathOpen(req, invoice);
-    if (!isCardToCard && isAttemptExpired(attempt)) throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
-  }
+  if (!options.cardToCardEnabled) return false;
 
-  // The method was deleted since: API cannot continue a provider flow without its mode and credentials.
-  const method = methodId === undefined ? undefined : await readMethodRow(req, methodId);
+  return method.cards?.some((card) => card.isEnabled !== false && card.number === attempt.destinationCard?.number) ?? false;
+}
 
-  if (!method) throw new PaymentError("METHOD_UNAVAILABLE", { attemptId: String(attempt.id) });
-
-  // The customer goes back to the provider, so the time to pay starts again. When the attempt moved on, its new
-  // status decides: a redirect goes out only while it is `redirected`.
-  if (attempt.status === "redirected" && !(await restartWindow(req, attempt))) attempt = await loadAttempt(req, String(attempt.id));
-
-  // Card details go out only while the customer can still pay to them.
+/** The answer of a start for `attempt` as it stands. A redirect goes out only while it is `redirected`, card details only while it is `created`. */
+function toResult(attempt: StoredAttempt, invoice: Invoice, method: MethodRow): StartAttemptResult {
+  const { type } = attempt.methodSnapshot;
+  const isCardToCard = type === CARD_TO_CARD_TYPE;
   const card = isCardToCard && attempt.status === "created" ? toCard(attempt.destinationCard) : undefined;
 
   return {
     attemptId: String(attempt.id),
     status: attempt.status,
-    payable,
-    methodType: attempt.methodSnapshot.type,
-    mode: method.mode,
+    payable: readMoney(attempt.payableAmount),
+    methodType: type,
+    mode: modeOf(attempt, method),
     sealedCredentials: isCardToCard ? null : (method.sealedCredentials ?? null),
+    ref: invoice.ref,
     ...(invoice.items.length > 0 ? { items: invoice.items } : {}),
     ...(card ? { card } : {}),
     ...(attempt.status === "redirected" && attempt.redirect ? { redirect: attempt.redirect } : {}),
   };
 }
 
+/**
+ * Returns a stored attempt for a repeated `start` with its key. The key binds the method and the
+ * expected amount: a different method or amount is `IDEMPOTENCY_CONFLICT`, never the old attempt.
+ */
+async function replay(
+  req: PayloadRequest,
+  stored: StoredAttempt,
+  invoice: Invoice,
+  input: StartAttemptInput,
+  options: StartAttemptOptions,
+): Promise<StartAttemptResult> {
+  let attempt = stored;
+  const methodId = relationId(attempt.method);
+
+  if (methodId !== undefined && methodId !== input.methodId) {
+    throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "method" });
+  }
+  if (!sameMoney(input.expectedPayable, readMoney(attempt.payableAmount))) {
+    throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "amount" });
+  }
+
+  // A `created` attempt has not reached the provider yet; replaying it lets API start a payment,
+  // so it must pass the same checks as a new one. Later statuses only report where the attempt is.
+  // Card-to-card attempts do not expire by TTL: the customer may be mid-transfer.
+  if (attempt.status === "created") {
+    await assertPaymentPathOpen(req, invoice, options);
+    if (attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE && isAttemptExpired(attempt)) {
+      throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
+    }
+  }
+
+  // The method was deleted since: API cannot continue a provider flow without its mode and credentials.
+  const method = methodId === undefined ? undefined : await readMethodRow(req, methodId);
+
+  // Disabled since, or its card was: nobody pays there any more. A customer who is at the provider already keeps the redirect.
+  if (!method || (attempt.status === "created" && !isStillOffered(attempt, method, options))) {
+    throw new PaymentError("METHOD_UNAVAILABLE", { attemptId: String(attempt.id) });
+  }
+
+  // The customer goes back to the provider, so the time to pay starts again. When the attempt moved on, its new
+  // status decides: a redirect goes out only while it is `redirected`.
+  if (attempt.status === "redirected" && !(await restartWindow(req, attempt))) attempt = await loadAttempt(req, String(attempt.id));
+
+  return toResult(attempt, invoice, method);
+}
+
 /** Checks the invoice and method, prices the method now and inserts a `created` attempt with frozen amounts. */
 async function createAttempt(req: PayloadRequest, invoice: Invoice, input: StartAttemptInput, options: StartAttemptOptions): Promise<StartAttemptResult> {
-  await assertPaymentPathOpen(req, invoice);
+  await assertPaymentPathOpen(req, invoice, options);
 
   const option = (await eligibleMethods(req, invoice, options)).find((candidate) => candidate.methodId === input.methodId);
 
@@ -164,7 +192,7 @@ async function createAttempt(req: PayloadRequest, invoice: Invoice, input: Start
     data: {
       invoice: storedId(req, invoice.id),
       method: storedId(req, input.methodId),
-      methodSnapshot: { type: option.type, title: option.title, adjustmentPercent: option.adjustment.percent },
+      methodSnapshot: { type: option.type, title: option.title, adjustmentPercent: option.adjustment.percent, mode: method.mode },
       baseAmount: invoice.amount,
       adjustmentAmount: option.adjustment.amount,
       payableAmount: option.payable,
@@ -178,16 +206,7 @@ async function createAttempt(req: PayloadRequest, invoice: Invoice, input: Start
     depth: 0,
   })) as unknown as StoredAttempt;
 
-  return {
-    attemptId: String(doc.id),
-    status: doc.status,
-    payable: option.payable,
-    methodType: option.type,
-    mode: method.mode,
-    sealedCredentials: isCardToCard ? null : (method.sealedCredentials ?? null),
-    ...(invoice.items.length > 0 ? { items: invoice.items } : {}),
-    ...(card ? { card } : {}),
-  };
+  return toResult(doc, invoice, method);
 }
 
 /**
@@ -204,7 +223,7 @@ export async function startAttempt(req: PayloadRequest, input: StartAttemptInput
     invoice = await loadOwnedInvoice(req, input.invoiceId, input.ownerId);
 
     const existing = await findAttemptByIdempotencyKey(req, invoice.id, input.idempotencyKey);
-    const result = existing ? await replay(req, existing, invoice, input) : await createAttempt(req, invoice, input, options);
+    const result = existing ? await replay(req, existing, invoice, input, options) : await createAttempt(req, invoice, input, options);
 
     if (ownsTransaction) await commitTransaction(req);
 
@@ -227,6 +246,6 @@ export async function startAttempt(req: PayloadRequest, input: StartAttemptInput
       "Concurrent start with the same idempotency key; returning the existing attempt",
     );
 
-    return replay(req, raced, invoice, input);
+    return replay(req, raced, invoice, input, options);
   }
 }

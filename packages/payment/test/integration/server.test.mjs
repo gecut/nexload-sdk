@@ -176,6 +176,21 @@ test("a repeated start of a failed attempt returns no stale redirect", async () 
   });
 });
 
+test("a repeated start keeps its redirect while the worker asks about the attempt", async () => {
+  const { input, first } = await startWithKey("replay-listed");
+  const cms = createServiceClient(payload, serviceToken).payment;
+  const longAgo = new Date(Date.now() - 3_600_000).toISOString();
+
+  await setAttemptColumns(first.attemptId, { updatedAt: longAgo });
+
+  const { attempts } = await cms.listStuckAttempts({ limit: 100 });
+
+  assert.ok(attempts.some((attempt) => attempt.attemptId === first.attemptId));
+  assert.deepEqual(await server.start(input), first);
+  await cms.recordVerification({ attemptId: first.attemptId, result: { status: "retryable" } });
+  assert.deepEqual(await server.start(input), first);
+});
+
 test("a repeated start of a paid attempt returns no stale redirect", async () => {
   const { input, first } = await startWithKey("replay-paid");
 
@@ -300,6 +315,86 @@ test("a provider request that never answers fails the attempt with GATEWAY_TIMEO
 
   assert.equal(attempt.status, "failed");
   assert.equal(attempt.failureCode, "GATEWAY_TIMEOUT");
+});
+
+/** A server on the same CMS with other adapters or another CMS client. */
+const serverWith = (adapters, cms = createServiceClient(payload, serviceToken)) =>
+  createPaymentServer({
+    cms,
+    sealPrivateKeys: [keys.privateKey],
+    callbackUrl: CALLBACK_URL,
+    resultUrl: RESULT_URL,
+    adapters,
+    logger: log.logger,
+    adapterTimeoutMs: 200,
+  });
+
+test("a start that failed needs a new key", async () => {
+  let requests = 0;
+  const flaky = serverWith([
+    defineAdapter({ ...mockDescriptor, capabilities: {} }, { ...baseImpl, request: (ctx) => ((requests += 1) === 1 ? never() : base.request(ctx)) }),
+  ]);
+  const method = await createMethod();
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey: "burnt", expectedPayable: money(1_000_000) };
+
+  await assert.rejects(flaky.start(input), paymentCode("GATEWAY_TIMEOUT"));
+  await assert.rejects(flaky.start(input), (error) => {
+    paymentCode("INVALID_TRANSITION")(error);
+    assert.equal(error.details.status, "failed");
+
+    return true;
+  });
+  assert.equal(requests, 1, "the repeated start did not reach the provider");
+  assert.equal((await flaky.start({ ...input, idempotencyKey: "fresh" })).kind, "redirect");
+});
+
+test("the provider request sees the invoice and its reference; verify and inquiry do not", async () => {
+  const seen = {};
+  const watch = (call, run) => (ctx) => {
+    seen[call] = ctx;
+
+    return run(ctx);
+  };
+  const adapter = defineAdapter(mockDescriptor, {
+    ...baseImpl,
+    request: watch("request", base.request),
+    verify: watch("verify", base.verify),
+    inquiry: watch("inquiry", async () => ({ status: "pending" })),
+  });
+  const watched = serverWith([adapter]);
+  const method = await createMethod();
+  const invoice = await newInvoice({ ref: { type: "order", id: "o-1" } });
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey: "ref", expectedPayable: money(1_000_000) };
+  const { attemptId } = await watched.start(input);
+
+  assert.deepEqual(seen.request.invoice, { id: invoice.id, ref: { type: "order", id: "o-1" } });
+
+  await setAttemptColumns(attemptId, { updatedAt: new Date(Date.now() - 3_600_000).toISOString() });
+  await watched.worker({ intervalMs: 3_600_000 }).tick();
+  assert.ok(seen.inquiry);
+  assert.equal("invoice" in seen.inquiry, false);
+
+  await watched.handleCallback(attemptId, new Request(`${CALLBACK_URL}/${attemptId}?status=success&authority=mock-${attemptId}`));
+  assert.ok(seen.verify);
+  assert.equal("invoice" in seen.verify, false);
+
+  // A CMS from before `ref` does not send it.
+  const cms = createServiceClient(payload, serviceToken);
+  const older = {
+    payment: {
+      ...cms.payment,
+      startAttempt: async (...args) => {
+        const { ref: _, ...answer } = await cms.payment.startAttempt(...args);
+
+        return answer;
+      },
+    },
+  };
+  const other = await newInvoice();
+
+  await serverWith([adapter], older).start({ ...input, invoiceId: other.id });
+  assert.deepEqual(seen.request.invoice, { id: other.id });
 });
 
 test("a verify timeout redirects status=pending and leaves the attempt verifying", async () => {
@@ -492,6 +587,29 @@ test("listMethods marks a timed-out eligibility check unavailable and strips cre
   assert.equal(byTitle["C eligible"].available, true);
   for (const method of listed.methods) assert.equal("sealedCredentials" in method, false);
   assert.equal(listed.invoice.id, invoice.id);
+});
+
+test("a method whose type has no adapter here is listed as unavailable", async () => {
+  await payload.delete({ collection: "payment-methods", where: { id: { exists: true } } });
+  await createMethod({ title: "A mock" });
+  await createMethod({ title: "B mock" });
+  await createMethod({ type: "mock-eligible", title: "C eligible" });
+  await createMethod({ type: "mock-hang", title: "D hang" });
+  await cardMethod("E card");
+
+  const invoice = await newInvoice();
+  const before = log.entries.length;
+  const listed = await serverWith([hangingAdapter]).listMethods({ invoiceId: invoice.id, ownerId });
+
+  assert.deepEqual(
+    listed.methods.map((m) => [m.title, m.available]),
+    [["A mock", false], ["B mock", false], ["C eligible", false], ["D hang", true], ["E card", true]],
+  );
+
+  const warnings = log.entries.slice(before).filter((entry) => entry.level === "warn");
+
+  assert.deepEqual(warnings.map((entry) => entry.event), ["payment.method.adapter_missing"]);
+  assert.deepEqual(warnings[0].providers, ["mock", "mock-eligible"]);
 });
 
 test("listMethods refuses another owner with NOT_OWNER", async () => {

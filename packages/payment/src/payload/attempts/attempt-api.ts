@@ -3,11 +3,11 @@ import type { PayloadRequest, Where } from "payload";
 import { touchRow } from "@nexload-sdk/payload-db";
 
 import type { Redirect } from "../../adapter/types.js";
+import type { StoredMoney } from "../invoices/invoice-api.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { type AttemptStatus, sourcesOf } from "../../core/status.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
-import { assertPayable, type Invoice, type StoredMoney } from "../invoices/invoice-api.js";
 
 export type StoredCard = { number?: string | null; holderName?: string | null; bankName?: string | null };
 
@@ -16,7 +16,7 @@ export type StoredAttempt = {
   id: string | number;
   invoice: string | number;
   method?: string | number | null;
-  methodSnapshot: { type: string; title: string; adjustmentPercent: number };
+  methodSnapshot: { type: string; title: string; adjustmentPercent: number; mode?: "sandbox" | "live" | null };
   baseAmount: StoredMoney;
   adjustmentAmount: StoredMoney;
   payableAmount: StoredMoney;
@@ -36,6 +36,11 @@ export type StoredAttempt = {
   submittedAt?: string | null;
   updatedAt: string;
 };
+
+/** The mode the payment was started in, whatever its method says now. An attempt from before the column uses its method. */
+export function modeOf(attempt: StoredAttempt, method: { mode: "sandbox" | "live" }): "sandbox" | "live" {
+  return attempt.methodSnapshot.mode ?? method.mode;
+}
 
 async function findOne(req: PayloadRequest, where: Record<string, unknown>): Promise<StoredAttempt | undefined> {
   const found = await req.payload.find({
@@ -129,23 +134,6 @@ export async function addProviderRef(
 /** The attempt holding `idempotencyKey` on `invoiceId`, if any (the stored unique `idempotencyScope`). */
 export function findAttemptByIdempotencyKey(req: PayloadRequest, invoiceId: string, idempotencyKey: string): Promise<StoredAttempt | undefined> {
   return findOne(req, { idempotencyScope: { equals: `${invoiceId}:${idempotencyKey}` } });
-}
-
-/** Whether any attempt on the invoice is waiting for card-to-card review. */
-export async function hasAttemptAwaitingReview(req: PayloadRequest, invoiceId: string): Promise<boolean> {
-  return (await findOne(req, { and: [{ invoice: { equals: invoiceId } }, { status: { equals: "awaiting-review" } }] })) !== undefined;
-}
-
-/**
- * Throws unless the invoice may take a new provider payment now: `REVIEW_PENDING` while a
- * card-to-card submission awaits review (one path at a time, spec 7.3), else `INVOICE_NOT_OPEN`
- * or `INVOICE_EXPIRED`.
- */
-export async function assertPaymentPathOpen(req: PayloadRequest, invoice: Invoice): Promise<void> {
-  if (invoice.status === "awaiting-review" || (await hasAttemptAwaitingReview(req, invoice.id))) {
-    throw new PaymentError("REVIEW_PENDING", { invoiceId: invoice.id });
-  }
-  assertPayable(invoice);
 }
 
 /** Whether the attempt's TTL has run out. Expiring it is the reconciler's job; callers only refuse. */

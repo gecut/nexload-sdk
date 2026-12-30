@@ -30,6 +30,7 @@ const errorDefinitions: Record<PaymentErrorCode, ErrorDefinition> = {
   PRICE_CHANGED: { message: "Payable amount changed.", status: 409 },
   IDEMPOTENCY_CONFLICT: { message: "Idempotency key was used with different parameters.", status: 409 },
   REVIEW_PENDING: { message: "Payment is awaiting review.", status: 409 },
+  VERIFICATION_IN_PROGRESS: { message: "Another payment for this invoice is being verified.", status: 409 },
   NOT_OWNER: { message: "Caller does not own this invoice.", status: 403 },
   ATTEMPT_NOT_FOUND: { message: "Payment attempt not found.", status: 404 },
   INVALID_TRANSITION: { message: "Status transition is not allowed.", status: 409 },
@@ -134,6 +135,8 @@ export const paymentContract = defineCMSOperations({
         items: z.array(InvoiceItemSchema).optional(),
         card: z.object({ number: z.string(), holderName: z.string(), bankName: z.string() }).optional(),
         redirect: RedirectSchema.optional(),
+        // What the invoice is for, as the host set it. Missing when CMS is older than this field.
+        ref: z.object({ type: z.string(), id: z.string() }).optional(),
       }),
       errors: errorsFor(
         "NOT_OWNER",
@@ -143,6 +146,7 @@ export const paymentContract = defineCMSOperations({
         "PRICE_CHANGED",
         "IDEMPOTENCY_CONFLICT",
         "REVIEW_PENDING",
+        "VERIFICATION_IN_PROGRESS",
         "ITEMS_SUM_MISMATCH",
         "INVALID_TRANSITION",
       ),
