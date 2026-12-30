@@ -7,6 +7,30 @@ import type { PaymentEventName } from "../collections/shared.js";
 import { EVENTS_SLUG } from "../collections/events.js";
 import { type EventRuntime, getEventRuntime, type PaymentEvent } from "./runtime.js";
 
+/** The longest time that a commit, and so the answer of an operation, waits for the host's handler. */
+const MAX_DISPATCH_WAIT_MS = 3_000;
+
+/**
+ * Dispatches an event, but waits no longer than `MAX_DISPATCH_WAIT_MS`: a customer's browser waits for the answer of
+ * the operation, and the payment is stored already. A slower handler goes on, and its end is recorded as usual.
+ */
+async function dispatchInline(payload: Payload, eventId: string | number, name: PaymentEventName): Promise<void> {
+  const runtime = getEventRuntime(payload);
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      runtime.logger.warn(
+        { event: "payment.event.dispatch_slow", eventId: String(eventId), eventName: name, limitMs: MAX_DISPATCH_WAIT_MS },
+        "Payment event handler is slow; the operation answers without waiting for it",
+      );
+      resolve();
+    }, MAX_DISPATCH_WAIT_MS);
+  });
+
+  await Promise.race([dispatchEvent(payload, eventId, runtime), limit]);
+  clearTimeout(timer);
+}
+
 /**
  * Inserts a `payment-events` row on the request's transaction, so the event exists exactly when the
  * state change that caused it commits, and schedules its dispatch for after that commit. Returns the
@@ -27,14 +51,29 @@ export async function writeEvent(
   })) as unknown as { id: string | number };
   const eventId = doc.id;
 
-  runAfterCommit(req, `payment-event:${eventId}`, async () => {
-    await dispatchEvent(req.payload, eventId, getEventRuntime(req.payload));
-  });
+  runAfterCommit(req, `payment-event:${eventId}`, () => dispatchInline(req.payload, eventId, name));
 
   return eventId;
 }
 
 const MAX_ERROR_LENGTH = 500;
+const FIRST_RETRY_MS = 60_000;
+const MAX_RETRY_MS = 60 * 60_000;
+/** The failure of a handler that is logged as an error, once. The event is tried again after it too. */
+const ALERT_AT_TRY = 10;
+
+/** When to try again after failure number `tries`: a minute later, then twice as long each time, up to an hour. */
+const nextDispatch = (tries: number) => new Date(Date.now() + Math.min(FIRST_RETRY_MS * 2 ** (tries - 1), MAX_RETRY_MS)).toISOString();
+
+/** The message of what a handler threw. PostgreSQL refuses U+0000, and an object without a prototype has no text. */
+function failureText(failure: unknown): string {
+  try {
+    return String(failure instanceof Error ? failure.message : failure).slice(0, MAX_ERROR_LENGTH).replaceAll("\0", "");
+  } catch {
+    // Handled: the caller logs the failure, with this text.
+    return "unknown";
+  }
+}
 
 type StoredEvent = {
   id: string | number;
@@ -50,8 +89,8 @@ const invoiceIdOf = (invoice: StoredEvent["invoice"]): string =>
 
 /**
  * Hands a stored event to the host's handler (outside any transaction, on a fresh request). On success
- * it sets `dispatchedAt`; on failure it bumps `tries` and keeps the error message (no stack, no
- * payload) so the admin sees it and the redispatch job retries. Delivery is at least once.
+ * it sets `dispatchedAt`; on failure it bumps `tries`, sets `nextDispatchAt` and keeps the error message
+ * (no stack, no payload) so the admin sees it and the redispatch job retries. Delivery is at least once.
  *
  * Never throws: a failing handler must not undo the payment state that caused the event. Returns
  * whether the event is now marked dispatched.
@@ -71,6 +110,8 @@ export async function dispatchEvent(payload: Payload, eventId: string | number, 
     if (!event || event.dispatchedAt) return Boolean(event?.dispatchedAt);
 
     const handler = runtime.handlers[event.name];
+    // A handler can reject without a value, so the value does not say whether it failed.
+    let hasFailed = false;
     let failure: unknown;
 
     if (handler) {
@@ -80,15 +121,16 @@ export async function dispatchEvent(payload: Payload, eventId: string | number, 
           await createLocalReq({}, payload),
         );
       } catch (error) {
+        hasFailed = true;
         failure = error;
       }
     }
 
-    if (failure === undefined) {
+    if (!hasFailed) {
       await payload.update({
         collection: EVENTS_SLUG as never,
         id: eventId,
-        data: { dispatchedAt: new Date().toISOString(), lastError: null } as never,
+        data: { dispatchedAt: new Date().toISOString(), lastError: null, nextDispatchAt: null } as never,
         overrideAccess: true,
         depth: 0,
       });
@@ -96,17 +138,18 @@ export async function dispatchEvent(payload: Payload, eventId: string | number, 
       return true;
     }
 
-    const message = (failure instanceof Error ? failure.message : String(failure)).slice(0, MAX_ERROR_LENGTH);
+    const tries = (event.tries ?? 0) + 1;
+    const lastError = failureText(failure);
 
     // Handled here (event stays undispatched for the redispatch job), so this is the one log for it.
-    log.warn(
-      { err: failure, event: "payment.event.dispatch_failed", eventId: String(eventId), eventName: event.name, tries: (event.tries ?? 0) + 1, outcome: "retry" },
+    log[tries === ALERT_AT_TRY ? "error" : "warn"](
+      { err: failure instanceof Error ? failure : new Error(lastError), event: "payment.event.dispatch_failed", eventId: String(eventId), eventName: event.name, tries, outcome: "retry" },
       "Payment event handler failed; event kept for redispatch",
     );
     await payload.update({
       collection: EVENTS_SLUG as never,
       id: eventId,
-      data: { tries: (event.tries ?? 0) + 1, lastError: message } as never,
+      data: { tries, lastError, nextDispatchAt: nextDispatch(tries) } as never,
       overrideAccess: true,
       depth: 0,
     });

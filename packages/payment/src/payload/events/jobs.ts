@@ -1,4 +1,4 @@
-import type { TaskConfig } from "payload";
+import type { TaskConfig, Where } from "payload";
 
 import { EVENTS_SLUG } from "../collections/events.js";
 import { dispatchEvent } from "./events.js";
@@ -9,10 +9,25 @@ export const REDISPATCH_TASK_SLUG = "payment-redispatch-events";
 const MIN_AGE_MS = 60_000;
 const BATCH_SIZE = 50;
 
+/** The events that are due: their next time has come, or they have none and their last change is over 60 s old. */
+function dueAt(now: number): Where {
+  return {
+    and: [
+      { dispatchedAt: { exists: false } },
+      {
+        or: [
+          { nextDispatchAt: { less_than_equal: new Date(now).toISOString() } },
+          { and: [{ nextDispatchAt: { exists: false } }, { updatedAt: { less_than: new Date(now - MIN_AGE_MS).toISOString() } }] },
+        ],
+      },
+    ],
+  };
+}
+
 /**
- * Internal job (no network): re-dispatches events still undispatched whose last change (creation or
- * failed attempt) is over 60 s old, 50 per run. Fewest tries first, so events that keep failing back off
- * and cannot starve fresh ones. The host schedules it.
+ * Internal job (no network): re-dispatches the undispatched events that are due, 50 per run. An event that fails
+ * again waits twice as long as before, up to an hour, and is never given up. Fewest tries first, so events that keep
+ * failing cannot starve fresh ones. The host schedules it.
  */
 export function redispatchEventsTask(): TaskConfig {
   return {
@@ -21,10 +36,9 @@ export function redispatchEventsTask(): TaskConfig {
     handler: async ({ req }) => {
       const { payload } = req;
       const runtime = getEventRuntime(payload);
-      const cutoff = new Date(Date.now() - MIN_AGE_MS).toISOString();
       const pending = await payload.find({
         collection: EVENTS_SLUG as never,
-        where: { and: [{ dispatchedAt: { exists: false } }, { updatedAt: { less_than: cutoff } }] },
+        where: dueAt(Date.now()),
         sort: ["tries", "createdAt"],
         limit: BATCH_SIZE,
         pagination: false,
