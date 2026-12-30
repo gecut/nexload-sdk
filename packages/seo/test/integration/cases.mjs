@@ -9,6 +9,53 @@ function sleep(ms) {
 }
 
 /**
+ * Clears both dates in the row and in all its versions, without a hook. That is the state of a document that is older
+ * than the plugin.
+ */
+async function undate(payload, collection, id) {
+  const none = { publishedAt: null, contentUpdatedAt: null };
+
+  await payload.db.updateOne({ collection, id, data: { ...none, updatedAt: null } });
+
+  if (!payload.collections[collection].config.versions) {
+    return;
+  }
+
+  const { docs } = await payload.db.findVersions({ collection, where: { parent: { equals: id } }, pagination: false });
+
+  for (const { id: versionId, version } of docs) {
+    await payload.db.updateVersion({
+      collection,
+      id: versionId,
+      versionData: { version: { ...version, ...none } },
+    });
+  }
+}
+
+/** The script of the docs that fills `publishedAt` of the published posts that have none. */
+async function backfillPublishedAt(payload, originalDate) {
+  for (;;) {
+    const { docs } = await payload.find({
+      collection: "posts",
+      where: { and: [{ publishedAt: { exists: false } }, { _status: { equals: "published" } }] },
+      depth: 0,
+      limit: 100,
+      overrideAccess: true,
+    });
+    if (docs.length === 0) break;
+    for (const post of docs) {
+      await payload.db.updateOne({
+        collection: "posts",
+        id: post.id,
+        // `updatedAt: null` keeps the stored value. Without it, the database sets the current time.
+        data: { publishedAt: originalDate(post), updatedAt: null },
+        returning: false,
+      });
+    }
+  }
+}
+
+/**
  * The integration cases of the plugin. Each database runs all of them.
  *
  * `open(options?)` boots Payload on an empty database and resolves to `{ payload, close }`. It takes `transactions`
@@ -216,9 +263,19 @@ export async function runSeoCases(t, open) {
       assert.ok(republished.contentUpdatedAt > updatedContentUpdatedAt);
     });
 
-    await t.test("input timestamps are ignored", async () => {
+    const IMPORTED = "2019-03-01T00:00:00.000Z";
+    const dates = ({ publishedAt, contentUpdatedAt }) => ({ publishedAt, contentUpdatedAt });
+    const editor = await payload.create({
+      collection: "users",
+      data: { email: "editor@shop.example", password: "test-password-1234", roles: [] },
+    });
+    const asEditor = { overrideAccess: false, user: { ...editor, collection: "users" } };
+
+    await t.test("input timestamps of a caller without overrideAccess are ignored", async () => {
+      const before = new Date().toISOString();
       const created = await payload.create({
         collection: "posts",
+        ...asEditor,
         data: {
           title: "Input TS",
           slug: "input-ts",
@@ -230,6 +287,186 @@ export async function runSeoCases(t, open) {
 
       assert.notEqual(created.publishedAt, "2000-01-01T00:00:00.000Z");
       assert.notEqual(created.contentUpdatedAt, "2000-01-01T00:00:00.000Z");
+      assert.ok(created.publishedAt >= before);
+      assert.equal(created.contentUpdatedAt, created.publishedAt);
+
+      const updated = await payload.update({
+        collection: "posts",
+        id: created.id,
+        ...asEditor,
+        data: { publishedAt: IMPORTED, contentUpdatedAt: IMPORTED, _status: "published" },
+      });
+
+      assert.deepEqual(dates(updated), dates(created));
+    });
+
+    await t.test("a trusted create keeps the date of an imported document", async () => {
+      const created = await payload.create({
+        collection: "posts",
+        data: { title: "Imported", slug: "imported", publishedAt: IMPORTED, _status: "published" },
+      });
+
+      assert.deepEqual(dates(created), { publishedAt: IMPORTED, contentUpdatedAt: IMPORTED });
+
+      const page = await payload.create({
+        collection: "pages",
+        data: { title: "Imported", slug: "imported-page", publishedAt: new Date(IMPORTED) },
+      });
+
+      assert.deepEqual(dates(page), { publishedAt: IMPORTED, contentUpdatedAt: IMPORTED });
+    });
+
+    await t.test("an invalid date of a trusted create is refused", async () => {
+      await assert.rejects(
+        () =>
+          payload.create({
+            collection: "posts",
+            data: { title: "Invalid", slug: "invalid-date", publishedAt: "no date", _status: "published" },
+          }),
+        (err) => err?.name === "ValidationError" && err.data?.errors?.[0]?.path === "publishedAt",
+      );
+    });
+
+    await t.test("an imported draft keeps its date when a user publishes it", async () => {
+      const draft = await payload.create({
+        collection: "posts",
+        draft: true,
+        data: { title: "Imported draft", slug: "imported-draft", publishedAt: IMPORTED },
+      });
+
+      assert.deepEqual(dates(draft), { publishedAt: IMPORTED, contentUpdatedAt: null });
+
+      const published = await payload.update({
+        collection: "posts",
+        id: draft.id,
+        ...asEditor,
+        data: { _status: "published" },
+      });
+
+      assert.deepEqual(dates(published), { publishedAt: IMPORTED, contentUpdatedAt: IMPORTED });
+    });
+
+    await t.test("an older published document gets its createdAt at the next public save", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Older", slug: "older", _status: "published" },
+      });
+      await undate(payload, "posts", post.id);
+      await sleep(10);
+
+      // `contentUpdatedAt` stays empty until a freshness field changes.
+      const saved = await payload.update({
+        collection: "posts",
+        id: post.id,
+        ...asEditor,
+        data: { meta: { description: "Older" }, _status: "published" },
+      });
+
+      assert.deepEqual(dates(saved), { publishedAt: post.createdAt, contentUpdatedAt: null });
+
+      const page = await payload.create({ collection: "pages", data: { title: "Older", slug: "older-page" } });
+      await undate(payload, "pages", page.id);
+      await sleep(10);
+
+      const savedPage = await payload.update({
+        collection: "pages",
+        id: page.id,
+        ...asEditor,
+        data: { title: "Older page" },
+      });
+
+      assert.equal(savedPage.publishedAt, page.createdAt);
+    });
+
+    await t.test("a trusted update dates an older document once", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Given", slug: "given", _status: "published" },
+      });
+      await undate(payload, "posts", post.id);
+
+      const given = await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: { publishedAt: IMPORTED, _status: "published" },
+      });
+      assert.equal(given.publishedAt, IMPORTED);
+
+      const again = await payload.update({
+        collection: "posts",
+        id: post.id,
+        data: { publishedAt: "2020-01-01T00:00:00.000Z", _status: "published" },
+      });
+      assert.equal(again.publishedAt, IMPORTED);
+    });
+
+    await t.test("a copy of a published document starts without dates", async () => {
+      const original = await payload.create({
+        collection: "posts",
+        data: { title: "Original", slug: "original", publishedAt: IMPORTED, _status: "published" },
+      });
+
+      for (const caller of [{}, asEditor]) {
+        const copy = await payload.duplicate({ collection: "posts", id: original.id, draft: true, ...caller });
+
+        assert.equal(copy._status, "draft");
+        assert.deepEqual(dates(copy), { publishedAt: null, contentUpdatedAt: null });
+
+        const before = new Date().toISOString();
+        const published = await payload.update({
+          collection: "posts",
+          id: copy.id,
+          data: { slug: `copy-${copy.id}`, _status: "published" },
+        });
+
+        assert.ok(published.publishedAt >= before);
+        assert.equal(published.contentUpdatedAt, published.publishedAt);
+      }
+    });
+
+    await t.test("the backfill script dates only published posts without a date", async () => {
+      const create = (slug, data = { _status: "published" }) =>
+        payload.create({ collection: "posts", draft: data._status !== "published", data: { title: slug, slug, ...data } });
+      const older = await create("bf-older");
+      const pending = await create("bf-pending");
+      const draft = await create("bf-draft", { _status: "draft" });
+      const datedPost = await create("bf-dated");
+
+      await payload.update({
+        collection: "posts",
+        id: pending.id,
+        data: { title: "Pending title" },
+        draft: true,
+      });
+      await undate(payload, "posts", older.id);
+      await undate(payload, "posts", pending.id);
+
+      const read = (id, draft = false) => payload.findByID({ collection: "posts", id, draft, depth: 0 });
+      const all = [older, pending, draft, datedPost];
+      const rowsBefore = await Promise.all(all.map(({ id }) => read(id)));
+      const pendingBefore = await read(pending.id, true);
+      assert.equal(pendingBefore.title, "Pending title");
+      assert.equal(pendingBefore._status, "draft");
+
+      await sleep(10);
+      const oldSystem = { [older.id]: IMPORTED };
+      await backfillPublishedAt(payload, (post) => oldSystem[post.id] ?? post.createdAt);
+
+      assert.deepEqual(await Promise.all(all.map(({ id }) => read(id))), [
+        { ...rowsBefore[0], publishedAt: IMPORTED },
+        { ...rowsBefore[1], publishedAt: pending.createdAt },
+        rowsBefore[2],
+        rowsBefore[3],
+      ]);
+      assert.deepEqual(await read(pending.id, true), pendingBefore);
+
+      const saved = await payload.update({
+        collection: "posts",
+        id: older.id,
+        ...asEditor,
+        data: { title: "bf-older 2", _status: "published" },
+      });
+      assert.equal(saved.publishedAt, IMPORTED);
     });
 
     await t.test("collection without drafts stamps on create", async () => {

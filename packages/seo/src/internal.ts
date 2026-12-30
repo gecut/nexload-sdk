@@ -1,3 +1,4 @@
+export { resolvePublicDates } from "./payload/dates.js";
 export {
   assertSiteUrl,
   canonicalUrlOf,

@@ -8,25 +8,30 @@ import { validateCanonicalInput } from "../url.js";
 
 const META_GROUP_CLASS = "nexload-seo-meta";
 
+/**
+ * Only a caller with `overrideAccess` may give a date, for example an import. Payload drops the value of every other
+ * caller. A copy of a document starts without dates, because it was never public itself.
+ */
+function createPublicationField(name: "publishedAt" | "contentUpdatedAt"): Field {
+  return {
+    name,
+    type: "date",
+    access: {
+      create: () => false,
+      update: () => false,
+    },
+    admin: {
+      readOnly: true,
+      position: "sidebar",
+    },
+    hooks: {
+      beforeDuplicate: [() => null],
+    },
+  };
+}
+
 function createPublicationFields(): Field[] {
-  return [
-    {
-      name: "publishedAt",
-      type: "date",
-      admin: {
-        readOnly: true,
-        position: "sidebar",
-      },
-    },
-    {
-      name: "contentUpdatedAt",
-      type: "date",
-      admin: {
-        readOnly: true,
-        position: "sidebar",
-      },
-    },
-  ];
+  return [createPublicationField("publishedAt"), createPublicationField("contentUpdatedAt")];
 }
 
 function createExtraMetaFields(siteUrl: string): Field[] {

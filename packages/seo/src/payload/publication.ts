@@ -11,9 +11,11 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { logger } from "@nexload-sdk/logger";
 
+import type { PublicationWriteKind } from "./dates.js";
 import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options.js";
 
 import { toRedirectKey } from "../url.js";
+import { resolvePublicDates } from "./dates.js";
 import { writeRedirect } from "./redirects.js";
 
 let defaultLogger: Logger | undefined;
@@ -21,8 +23,6 @@ let defaultLogger: Logger | undefined;
 function getDefaultLogger(): Logger {
   return (defaultLogger ??= logger.child({ module: "payload-seo" }));
 }
-
-export type PublicationWriteKind = "draft-only" | "publish" | "public-update";
 
 export type PublicationHandoff = {
   kind: PublicationWriteKind;
@@ -190,14 +190,19 @@ function createPublicationBeforeChange(
       );
     }
 
-    const now = new Date().toISOString();
-    const prevPublishedAt =
-      typeof previousPublic?.publishedAt === "string" ? previousPublic.publishedAt : null;
-    const prevContentUpdatedAt =
-      typeof previousPublic?.contentUpdatedAt === "string" ? previousPublic.contentUpdatedAt : null;
+    const wasPublic =
+      previousPublic !== null && (!hasDrafts || previousPublic._status === "published");
 
-    incoming.publishedAt = kind === "publish" ? (prevPublishedAt ?? now) : prevPublishedAt;
-    incoming.contentUpdatedAt = kind === "publish" ? now : prevContentUpdatedAt;
+    Object.assign(
+      incoming,
+      resolvePublicDates({
+        kind,
+        wasPublic,
+        stored: previousPublic,
+        incoming,
+        now: new Date().toISOString(),
+      }),
+    );
 
     const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
 
@@ -205,7 +210,10 @@ function createPublicationBeforeChange(
       const handoff: PublicationHandoff = { kind };
 
       if (kind === "public-update") {
-        handoff.previousContentUpdatedAt = prevContentUpdatedAt;
+        handoff.previousContentUpdatedAt =
+          typeof previousPublic?.contentUpdatedAt === "string"
+            ? previousPublic.contentUpdatedAt
+            : null;
 
         if (freshness.length > 0) {
           const previousFreshnessValues: Record<string, unknown> = {};
