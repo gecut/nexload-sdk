@@ -48,7 +48,7 @@ test("formatNumber is deterministic", () => {
   assert.equal(formatNumber(1234567), "۱٬۲۳۴٬۵۶۷");
   assert.equal(formatNumber(1234567, { digits: "latin" }), "1,234,567");
   assert.equal(formatNumber(1234.5, { fractionDigits: 2 }), "۱٬۲۳۴٫۵۰");
-  assert.equal(formatNumber(-1000, { grouping: false }), "-۱۰۰۰");
+  assert.equal(formatNumber(-1000, { grouping: false }), "\u200e\u2212۱۰۰۰");
   assert.equal(formatNumber(0.25), "۰٫۲۵");
   for (const value of [NaN, Infinity, -Infinity, 1e21, -1e21, "bad", null, undefined]) assert.throws(() => formatNumber(value), RangeError);
   assert.equal(formatNumber(1e-21, { digits: "latin" }), "0.000000000000000000001");
@@ -115,4 +115,52 @@ test("normalizeNumberText keeps the written digits", () => {
   assert.equal(normalizeNumberText(12.5), "12.5");
   for (const input of ["", "125,5", "5.", ".5", "1.2.3", NaN, 1e21, null, undefined])
     assert.equal(normalizeNumberText(input), null, String(input));
+});
+test("a negative Persian number carries its sign on the left, a zero carries none", () => {
+  assert.equal(formatNumber(-5), "\u200e\u2212۵");
+  assert.equal(formatNumber(-1234.5, { fractionDigits: 2 }), "\u200e\u2212۱٬۲۳۴٫۵۰");
+  assert.equal(formatNumber(-1234, { digits: "latin" }), "-1,234");
+  assert.equal(formatNumber(-0.4, { fractionDigits: 0 }), "۰");
+  assert.equal(formatNumber(-0.4, { fractionDigits: 0, digits: "latin" }), "0");
+  assert.equal(formatNumber(-0, { fractionDigits: 1 }), "۰٫۰");
+  assert.equal(formatNumber(-0.04, { fractionDigits: 2, digits: "latin" }), "-0.04");
+  assert.equal(formatNumber(-1e-7, { digits: "latin" }), "-0.0000001");
+  for (const value of [-5, -1234.5, -1234567, 0.25])
+    assert.equal(parseNumber(formatNumber(value)), value);
+});
+test("minimumIntegerDigits pads before grouping", () => {
+  assert.equal(formatNumber(1, { minimumIntegerDigits: 2 }), "۰۱");
+  assert.equal(formatNumber(12, { minimumIntegerDigits: 2 }), "۱۲");
+  assert.equal(formatNumber(123, { minimumIntegerDigits: 2 }), "۱۲۳");
+  assert.equal(formatNumber(-1, { minimumIntegerDigits: 2, digits: "latin" }), "-01");
+  assert.equal(formatNumber(-0.4, { minimumIntegerDigits: 2, fractionDigits: 0, digits: "latin" }), "00");
+  assert.equal(formatNumber(1.5, { minimumIntegerDigits: 4, digits: "latin" }), "0,001.5");
+  assert.equal(formatNumber(1, { minimumIntegerDigits: 21, grouping: false, digits: "latin" }), "1".padStart(21, "0"));
+  for (const minimumIntegerDigits of [0, 22, 1.5, NaN])
+    assert.throws(() => formatNumber(1, { minimumIntegerDigits }), RangeError);
+});
+test("fractionDigits builds one formatter per value", () => {
+  const original = Intl.NumberFormat;
+  let built = 0;
+
+  Intl.NumberFormat = new Proxy(original, {
+    construct(target, args) {
+      built++;
+
+      return new target(...args);
+    },
+  });
+  try {
+    formatNumber(1.5, { fractionDigits: 3 });
+    built = 0;
+    for (let i = 0; i < 100; i++) formatNumber(i / 7, { fractionDigits: 3 });
+    assert.equal(formatNumber(1.5, { fractionDigits: 3.7, digits: "latin" }), "1.500");
+    assert.equal(built, 0);
+    formatNumber(1.5, { fractionDigits: 100 });
+    for (let round = 0; round < 2; round++)
+      for (const fractionDigits of [101, 100.5, -1, -0.5, NaN])
+        assert.throws(() => formatNumber(1, { fractionDigits }), RangeError, String(fractionDigits));
+  } finally {
+    Intl.NumberFormat = original;
+  }
 });

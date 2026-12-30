@@ -74,7 +74,10 @@ export function parseNumber(input: string | number | null | undefined): number |
 export type NumberFormatOptions = {
   digits?: "persian" | "latin";
   grouping?: boolean;
+  /** Exact number of decimals, 0 to 100. The value is rounded. */
   fractionDigits?: number;
+  /** Shortest integer part, an integer from 1 to 21. Zeros fill it from the left, before grouping. */
+  minimumIntegerDigits?: number;
 };
 function decimalString(value: number): string {
   const text = String(value);
@@ -92,6 +95,35 @@ function decimalString(value: number): string {
 
   return negative ? `-${unsigned}` : unsigned;
 }
+// `Intl` refuses a key outside 0 to 100, so this holds at most 101 formatters.
+const fractionFormatters = new Map<number, Intl.NumberFormat>();
+function fractionFormatter(fractionDigits: number): Intl.NumberFormat {
+  // `Intl` rounds down too, but only after its range check: 100.5 stays refused.
+  const digits = fractionDigits > 100 ? fractionDigits : Math.floor(fractionDigits);
+  let formatter = fractionFormatters.get(digits);
+
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("en-US", {
+      useGrouping: false,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    fractionFormatters.set(digits, formatter);
+  }
+
+  return formatter;
+}
+/**
+ * Writes a number with Persian digits and grouping, or with `digits: "latin"`
+ * for text that a machine reads.
+ *
+ * A negative Persian number starts with U+200E U+2212, so that the sign stays on
+ * the left of the digits in right-to-left text; `parseNumber` reads it back.
+ * Latin output starts with `-`. A number that is shown as zero has no sign.
+ *
+ * Throws `RangeError` for text that `parseNumber` refuses, for a number that is
+ * not finite or not below 1e21, and for an option outside its range.
+ */
 export function formatNumber(
   value: string | number | null | undefined,
   options: NumberFormatOptions = {},
@@ -99,13 +131,14 @@ export function formatNumber(
   const parsed = typeof value === "number" ? value : parseNumber(value);
 
   if (parsed === null || !Number.isFinite(parsed) || Math.abs(parsed) >= 1e21) throw new RangeError("Invalid number");
-  const f = options.fractionDigits;
-  const raw = f === undefined ? decimalString(parsed) : new Intl.NumberFormat("en-US", {
-    useGrouping: false,
-    minimumFractionDigits: f,
-    maximumFractionDigits: f,
-  }).format(parsed);
-  const [integer = "", fraction] = raw.split(".");
+  const { fractionDigits, minimumIntegerDigits = 1 } = options;
+
+  if (!Number.isInteger(minimumIntegerDigits) || minimumIntegerDigits < 1 || minimumIntegerDigits > 21)
+    throw new RangeError("Invalid minimumIntegerDigits");
+  const raw = fractionDigits === undefined ? decimalString(parsed) : fractionFormatter(fractionDigits).format(parsed);
+  const negative = raw.startsWith("-") && /[1-9]/.test(raw);
+  const [digits = "", fraction] = raw.replace("-", "").split(".");
+  const integer = digits.padStart(minimumIntegerDigits, "0");
   const persian = options.digits !== "latin";
   const grouped =
     options.grouping === false
@@ -114,5 +147,7 @@ export function formatNumber(
   const result =
     grouped + (fraction === undefined ? "" : (persian ? "٫" : ".") + fraction);
 
-  return persian ? toPersianDigits(result) : result;
+  if (!persian) return negative ? `-${result}` : result;
+
+  return (negative ? "\u200e\u2212" : "") + toPersianDigits(result);
 }
