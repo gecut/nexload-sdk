@@ -11,3 +11,7 @@ catalog:
   payload: ^3.85.0
   prettier: ^3.10.3
   typescript: 6.0.3
+
+overrides:
+  # Starlight 0.43 asks for an older minor than Astro 7 and its MDX integration use. Remove this when Starlight moves.
+  '@astrojs/starlight>@astrojs/markdown-satteri': ^0.5.1

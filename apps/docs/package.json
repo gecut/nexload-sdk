@@ -22,17 +22,17 @@
     "@nexload-sdk/healthcheck": "workspace:*",
     "@nexload-sdk/healthcheck-otel": "workspace:*",
     "@nexload-sdk/healthcheck-prometheus": "workspace:*",
-    "@astrojs/starlight": "^0.40.0",
-    "astro": "^6.4.8"
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.4"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1",
-    "@astrojs/check": "^0.9.9",
+    "@playwright/test": "1.66.1",
+    "@astrojs/check": "^0.9.12",
     "@nexload-sdk/typescript-config": "workspace:*",
     "mdast-util-to-markdown": "^2.1.2",
     "remark-mdx": "^3.1.1",
     "remark-parse": "^11.0.0",
-    "starlight-theme-flexoki": "^0.2.2",
+    "starlight-theme-flexoki": "^0.3.0",
     "typescript": "catalog:",
     "unified": "^11.0.5",
     "zod": "4.4.3"

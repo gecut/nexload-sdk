@@ -37,6 +37,8 @@ for (const pkg of packagePaths) {
 export default defineConfig({
   site: "https://gecut.github.io",
   base: docsBase,
+  // Keep the space between inline elements. The default of Astro 7 joins their text.
+  compressHTML: true,
   redirects: {
     "/getting-started/": `${docsBase}/start/choose-a-package/`,
     "/concepts/liveness-readiness-startup/": `${docsBase}/packages/healthcheck/core/guides/`,

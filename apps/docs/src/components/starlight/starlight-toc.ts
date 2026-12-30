@@ -38,8 +38,6 @@ export class StarlightTOC extends HTMLElement {
 
 		/** Walk up the DOM to find the nearest heading. */
 		const getElementHeading = (el: Element | null): HTMLHeadingElement | null => {
-			if (!el) return null;
-			const origin = el;
 			while (el) {
 				// Short circuit if we reach the top-level content container or one of the other containers in main.
 				if (el.matches('.sl-markdown-content, main > *')) {
@@ -49,17 +47,14 @@ export class StarlightTOC extends HTMLElement {
 				// Find the first heading that is a child of this element, and return it if there is one.
 				const childHeading = el.querySelector<HTMLHeadingElement>(this.tocHeadingSelector);
 				if (childHeading) return childHeading;
-				// Assign the previous sibling’s last, most deeply nested child to el.
-				el = el.previousElementSibling;
-				while (el?.lastElementChild) {
-					el = el.lastElementChild;
+				// Go to the previous sibling's last, most deeply nested child, or up when there is no sibling.
+				let previous = el.previousElementSibling;
+				while (previous?.lastElementChild) {
+					previous = previous.lastElementChild;
 				}
-				// Look for headings amongst siblings.
-				const h = getElementHeading(el);
-				if (h) return h;
+				el = previous ?? el.parentElement;
 			}
-			// Walk back up the parent.
-			return getElementHeading(origin.parentElement);
+			return null;
 		};
 
 		/** Handle intersections and set the current link to the heading for the current intersection. */
