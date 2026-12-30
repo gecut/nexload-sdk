@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { BlocksFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import { ValidationError } from "payload";
+import { text } from "payload/shared";
 import { z } from "zod";
 
 import { field } from "../../dist/index.js";
@@ -178,6 +179,67 @@ test("a rule in the factory option is reported with the others, a validate aroun
   assert.deepEqual(others, []);
   assert.equal(error.path, "code");
   assert.notEqual(error.message, "Only digits");
+});
+
+test("a validate of the host replaces the checks of Payload, a rule in the schema keeps them", async () => {
+  const reserved = "Choose another code.";
+  const isFree = (value) => value !== "0" || reserved;
+  const own = field.text({ required: true, trim: true, payload: { validate: isFree } });
+  const empty = [{}, { code: null }, { code: "" }];
+
+  // As with a native field: nobody asks for the value any more, unless the function of the host does.
+  for (const data of empty) {
+    const { code = null } = await writeDocument({ fields: compiled({ code: own }), data });
+
+    assert.equal(code, data.code ?? null);
+  }
+
+  const asksPayload = (value, options) => {
+    const answer = isFree(value);
+
+    return answer === true ? text(value, options) : answer;
+  };
+
+  for (const definition of [
+    field.text({ required: true, trim: true, payload: { validate: asksPayload } }),
+    field.text({ required: true, trim: true, schema: (schema) => schema.refine((value) => value !== "0", reserved) }),
+  ]) {
+    const messageOf = async (data) => (await errorsOf({ fields: compiled({ code: definition }), data })).map(({ message }) => message);
+
+    for (const data of empty) assert.deepEqual(await messageOf(data), ["en:validation:required"]);
+    assert.deepEqual(await messageOf({ code: " 0 " }), [reserved]);
+    assert.equal((await writeDocument({ fields: compiled({ code: definition }), data: { code: " 1 " } })).code, "1");
+  }
+});
+
+test("the configuration of Zod gives the words of a canonical message, but not those of a date bound", async () => {
+  const before = z.config().customError;
+  const minimum = "2026-01-01T00:00:00Z";
+  const fields = compiled({
+    code: field.text({ pattern: tenDigits }),
+    bounded: field.date({ minimum, maximum: "2026-12-31T23:59:59Z" }),
+    own: field.date({ schema: (schema) => schema.refine((value) => Date.parse(value) >= Date.parse(minimum), "Too early") }),
+  });
+  const messagesOf = async (data) => Object.fromEntries(
+    (await errorsOf({ fields, data })).map(({ message, path }) => [path, message]),
+  );
+
+  z.config({ customError: () => "Translated" });
+  try {
+    const early = "2025-01-01T00:00:00Z";
+
+    assert.deepEqual(
+      await messagesOf({ code: "x", bounded: early, own: early }),
+      { code: "Translated", bounded: "Date is before minimum", own: "Too early" },
+    );
+    assert.deepEqual(
+      await messagesOf({ code: "x", bounded: "2027-01-01T00:00:00Z", own: new Date("nope") }),
+      { code: "Translated", bounded: "Date is after maximum", own: "Invalid date" },
+    );
+    assert.equal((await messagesOf({ bounded: "2026-01-01" })).bounded, "Translated");
+  } finally {
+    z.config({ customError: before });
+  }
 });
 
 test("the default validate of Payload still runs", async () => {

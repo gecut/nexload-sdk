@@ -176,7 +176,8 @@ test("a string that is not an ISO datetime gives one format issue and never thro
     bounded: field.date(bounds).schema,
   };
 
-  for (const value of ["garbage", "", "2026-01-01"]) {
+  // Zod 4.4 and earlier accept a datetime without seconds.
+  for (const value of ["garbage", "", "2026-01-01", "2026-01-01T10:00Z", "2026-01-01T10:00+03:30"]) {
     for (const [label, schema] of Object.entries(schemas)) {
       assert.deepEqual(
         issuesOf(schema, value).map(({ code, format }) => [code, format]),
