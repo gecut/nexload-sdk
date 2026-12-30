@@ -82,9 +82,9 @@
       "id": 8,
       "category": "breaking_change_encoded_output_leak_prevention",
       "prompt": "A handler returns an object containing passwordHash and internalTenantId not defined in the z.object output schema. Explain what the client receives.",
-      "expected_output": "Handler returns z.output<output> and server encodes via z.encodeAsync, stripping unmodeled keys.",
+      "expected_output": "Handler returns z.output<output> and server encodes with the output schema, stripping unmodeled keys.",
       "expectations": [
-        "Explains the handler returns z.output<output> and the server encodes with z.encodeAsync.",
+        "Explains the handler returns z.output<output> and the server encodes with the output schema.",
         "Standard z.object encoding automatically strips unrecognized keys (passwordHash, internalTenantId).",
         "The client receives only modeled keys, preventing sensitive internal leaks without manual filtering."
       ]
@@ -98,6 +98,61 @@
         "States that operations do not provide automatic transactions; multi-step transactions must be managed explicitly via Payload's transaction API.",
         "Explains that Payload 3 Local API calls run with overrideAccess: true by default.",
         "Requires passing overrideAccess: false and req to Local API calls when user-scoped permissions must be enforced."
+      ]
+    },
+    {
+      "id": 10,
+      "category": "breaking_change_one_endpoint_per_set",
+      "prompt": "A test finds its endpoint with endpoints.find((e) => e.path === \"/operations/orders/create\") and gets undefined after the upgrade to 3.0.",
+      "expected_output": "A set is one POST and one OPTIONS endpoint with a path pattern; the test sends a request through handleEndpoints.",
+      "expectations": [
+        "Explains the path pattern <basePath>/:operation(...).",
+        "Calls handleEndpoints from payload with a Request.",
+        "Does not rebuild one endpoint per operation."
+      ]
+    },
+    {
+      "id": 11,
+      "category": "breaking_change_undeclared_errors",
+      "prompt": "A handler throws new CMSOperationError({ code: \"BAD_REQUEST\", defined: false, status: 400, ... }) and the caller now gets 500.",
+      "expected_output": "Declare the error in the contract and throw errors.X().",
+      "expectations": [
+        "Explains that only declared errors keep their status.",
+        "Adds the error to the contract and uses the factory.",
+        "Does not weaken the error boundary."
+      ]
+    },
+    {
+      "id": 12,
+      "category": "body_limit_per_operation",
+      "prompt": "Only returns.create receives photos of up to 20 MB as base64. How should maxBodyBytes be set?",
+      "expected_output": "The default stays, and maxBodyBytes.overrides raises the limit of returns.create.",
+      "expectations": [
+        "Uses { default, overrides: { returns: { create } } } in one endpoint set.",
+        "Counts the size of the base64 text, about a third more than the file.",
+        "Keeps the default limit for the other operations."
+      ]
+    },
+    {
+      "id": 13,
+      "category": "observer_and_failure_log",
+      "prompt": "The host wraps the whole handler tree to log duration and outcome, and each failure is logged twice.",
+      "expected_output": "Replace the wrapper by onSettled with logFailures: false.",
+      "expectations": [
+        "Uses onSettled, which also sees denied access and invalid input.",
+        "Sets logFailures: false only because the observer logs failures itself.",
+        "Logs error only for INTERNAL_SERVER_ERROR and otherwise code and status, because error can hold data."
+      ]
+    },
+    {
+      "id": 14,
+      "category": "access_reads_body",
+      "prompt": "An access function calls await req.json() to compare the owner of an order, and every allowed call answers 500.",
+      "expected_output": "Access must not read the body; the ownership check belongs in the handler.",
+      "expectations": [
+        "Explains that access runs before the body is parsed and must not consume it.",
+        "Moves the check to the handler with a declared error.",
+        "Mentions that req.clone() buffers without maxBodyBytes if it offers it."
       ]
     }
   ]

@@ -40,15 +40,16 @@ What it is not:
 
 - **Strict bundle boundaries:** Contracts (`./contract`), errors (`./errors`), and the standalone client (`./client`) never import `payload` or `@payloadcms/sdk`.
 - **Fail-closed access control:** `createPayloadEndpoints` requires `access.default` and throws `TypeError: createPayloadEndpoints requires access.default.` at config time if omitted. The predicate receives `{ req, operation }`.
-- **Codec-safe wire model:** Handlers return `z.output<output>` and the server encodes via `z.encodeAsync`, dropping unknown `z.object` keys so internal fields never leak.
-- **Transforms run once on the server:** Clients pre-validate and send `z.input` over JSON; server `safeParseAsync` applies defaults and transforms once.
+- **Codec-safe wire model:** Handlers return `z.output<output>` and the server encodes it with the output schema, dropping unknown `z.object` keys so internal fields never leak.
+- **Transforms run once on the server:** Clients pre-validate and send `z.input` over JSON; the server applies defaults and transforms once.
+- **Failures say what happened:** A caller gets a declared error with its data, or the real HTTP status. An undeclared error of a handler stays in the server log.
 
 ```mermaid
 flowchart LR
-  C["Client: pre-validate z.input"] -->|"JSON POST (<= maxBodyBytes)"| S["Server: access check + safeParseAsync"]
+  C["Client: pre-validate z.input"] -->|"JSON POST (<= maxBodyBytes)"| S["Server: access check + input schema"]
   S --> H["Handler: returns z.output"]
-  H -->|"z.encodeAsync (drops unknown keys)"| W["JSON Response"]
-  W -->|"z.decodeAsync"| R["Client: typed output or defined error"]
+  H -->|"encode (drops unknown keys)"| W["JSON Response"]
+  W -->|"decode"| R["Client: typed output or defined error"]
 ```
 
 ## Install
@@ -89,11 +90,26 @@ export const appOperations = defineCMSOperations({
 
 | Value | Wire behavior |
 | --- | --- |
-| Input | Client pre-validates with `safeParseAsync` for a fast 422, then sends input over JSON; server parses it. |
-| Output | Server encodes with `z.encodeAsync`; client decodes with `z.decodeAsync`. |
-| Defined error data | Server encodes with `z.encodeAsync`; client decodes with `z.decodeAsync`. |
+| Input | Client pre-validates for a fast 422, then sends the original input over JSON; server parses it. |
+| Output | Server encodes with the output schema; client decodes with it. |
+| Defined error data | Server encodes with the `data` schema; client decodes with it. |
 
 Codec-safe output and error schemas include plain schemas, checks and overwrites such as `z.string().trim()`, and bidirectional `z.codec()` schemas.
+
+Schemas run synchronously. When a refinement, transform or codec of an operation returns a promise, say so with `async: true`:
+
+```ts
+import { operation } from "@nexload-sdk/payload-operations/contract";
+import { z } from "zod";
+
+export const redeemCoupon = operation({
+  async: true,
+  input: z.object({ code: z.string().refine(async (code) => hasValidChecksum(code)) }),
+  output: z.object({ percent: z.number() }),
+});
+```
+
+Without it, the call fails, and the error on the client or the log on the server says `Operation "coupons.redeem" has an asynchronous schema. Set async: true in operation().`
 
 ### Mounting server endpoints (`./server`)
 
@@ -104,7 +120,7 @@ import { appOperations } from "./operations";
 
 const operationEndpoints = createPayloadEndpoints({
   operations: appOperations,
-  basePath: "/api/operations",
+  basePath: "/operations", // the default
   access: {
     default: ({ req }) => Boolean(req.user),
     overrides: {
@@ -127,6 +143,10 @@ export default buildConfig({
 });
 ```
 
+Payload removes its API route (`/api`) before it looks for an endpoint. So `basePath` does not contain `/api`, and the `baseURL` of a client does. `basePath` must not start with the slug of a collection, because Payload then looks only at the endpoints of that collection.
+
+The result is two Payload endpoints for the whole set, one `POST` and one `OPTIONS`, with a path such as `/operations/:operation(inventory/checkStock)`. To call an operation in a test, send a request through `handleEndpoints` from `payload`.
+
 When `access` returns `false`, unauthenticated requests receive `401 UNAUTHORIZED` and authenticated requests receive `403 FORBIDDEN`.
 
 ### Pure RPC client (`./client`)
@@ -139,8 +159,8 @@ import { isDefinedError, safe } from "@nexload-sdk/payload-operations";
 import { appOperations } from "./operations";
 
 const client = createOperationsClient({
-  baseURL: "https://cms.example.com",
-  basePath: "/api/operations",
+  baseURL: "https://cms.example.com/api",
+  basePath: "/operations", // the same as on the server
   operations: appOperations,
 });
 
@@ -155,6 +175,30 @@ if (isDefined && isDefinedError(error, "OUT_OF_STOCK")) {
 }
 ```
 
+`error.code` with `isDefined` set to `false` is not an answer of the contract: a wrong URL gives `NOT_FOUND` too. Check `isDefined` or `isDefinedError` before you read a code as a business answer. [Errors of a call](https://gecut.github.io/nexload-sdk/packages/payload-operations/guides/#errors-of-a-call) lists the codes.
+
+### Cached functions of Next.js
+
+An error loses its class, code and data when it leaves a `"use cache"` function. `toResult` turns a declared error into plain data and throws every other error, so the cache never stores a timeout or an outage:
+
+```ts
+import { toResult } from "@nexload-sdk/payload-operations";
+
+export async function getStock(sku: string) {
+  "use cache";
+
+  return toResult(client.inventory.checkStock({ sku }));
+}
+
+const stock = await getStock("ITEM-1");
+
+if (stock.ok) {
+  stock.data.available;
+} else if (stock.error.code === "OUT_OF_STOCK") {
+  stock.error.data.available;
+}
+```
+
 ### Integrated CMS client (`./cms`)
 
 Shares transport and credentials between native `PayloadSDK` and custom operations:
@@ -166,17 +210,22 @@ import { appOperations } from "./operations";
 
 const cms = createCMSClient({
   operations: appOperations,
-  basePath: "/api/operations",
   payload: {
-    baseURL: "https://cms.example.com",
+    baseURL: "https://cms.example.com/api",
     baseInit: { credentials: "include" },
   },
-  plugins: [timeoutPlugin({ timeout: 5000 })],
+  plugins: [
+    timeoutPlugin({
+      timeout: ({ operation }) => (operation?.name === "reports.export" ? 60_000 : 5_000),
+    }),
+  ],
 });
 
 const posts = await cms.payload.find({ collection: "posts" });
 const stock = await cms.operations.inventory.checkStock({ sku: "ITEM-1" });
 ```
+
+`timeout` is a number of milliseconds or a function of the request. It covers the whole call, the response body included.
 
 ### Bidirectional `Date` handling with `z.codec`
 
@@ -199,9 +248,9 @@ export const orderOperation = operation({
 
 | Subpath | Key exports | Target |
 | --- | --- | --- |
-| `@nexload-sdk/payload-operations` | `defineCMSOperations`, `operation`, `safe`, `isDefinedError`, `isTimeoutError`, contract & error types | Universal |
+| `@nexload-sdk/payload-operations` | `defineCMSOperations`, `operation`, `safe`, `toResult`, `isDefinedError`, `isTimeoutError`, contract & error types | Universal |
 | `@nexload-sdk/payload-operations/contract` | `defineCMSOperations`, `operation`, contract types | Universal |
-| `@nexload-sdk/payload-operations/errors` | `CMSOperationError`, `isCMSOperationError`, `isDefinedError`, `safe`, error types | Universal |
+| `@nexload-sdk/payload-operations/errors` | `CMSOperationError`, `isCMSOperationError`, `isDefinedError`, `safe`, `toResult`, error types | Universal |
 | `@nexload-sdk/payload-operations/client` | `createOperationsClient`, `defineClientPlugin`, client transport types | Universal |
 | `@nexload-sdk/payload-operations/cms` | `createCMSClient`, `createPayloadFetchAdapter`, CMS client types | Universal (requires `@payloadcms/sdk`) |
 | `@nexload-sdk/payload-operations/plugins/timeout` | `timeoutPlugin`, `isTimeoutError`, `TimeoutPluginOptions` | Universal |
@@ -216,10 +265,21 @@ export const orderOperation = operation({
 | `operations` | `CMSOperationsTree` | Required | Operations contract tree from `defineCMSOperations` |
 | `handlers` | `CMSOperationHandlers` | Required | Server handler implementations matching `operations` |
 | `access` | `{ default: CMSOperationAccess; overrides?: ... }` | Required (`access.default`) | Default access predicate and optional per-operation overrides |
-| `basePath` | `string` | `"/operations"` | Base URL path where endpoints are mounted |
-| `maxBodyBytes` | `number` | `1_048_576` (1 MiB) | Maximum request body size; larger payloads return `413 PAYLOAD_TOO_LARGE` |
+| `basePath` | `string` | `"/operations"` | Path of the endpoints below Payload's API route |
+| `maxBodyBytes` | `number \| { default?, overrides? }` | `1_048_576` (1 MiB) | Maximum request body size; larger payloads return `413 PAYLOAD_TOO_LARGE` |
+| `onSettled` | `(event: CMSOperationSettledEvent) => void \| Promise<void>` | none | Called once for each call of an operation |
+| `logFailures` | `boolean` | `true` | Log each `500 INTERNAL_SERVER_ERROR`; `false` needs `onSettled` |
 
-`maxBodyBytes` must be a positive integer; for example, set `maxBodyBytes: 5_242_880` for 5 MiB. The server checks `Content-Length` before buffering and counts bytes while streaming. Invalid values throw `TypeError("maxBodyBytes must be a positive integer.")`.
+Each limit of `maxBodyBytes` is a positive integer. `overrides` has the shape of the operations, and an operation without an override gets `default`:
+
+```ts
+maxBodyBytes: {
+  default: 1_048_576,
+  overrides: { returns: { create: 21_000_000 } },
+},
+```
+
+The server checks `Content-Length` before buffering and counts bytes while streaming. A body must have the media type `application/json`; parameters such as `charset=utf-8` are allowed.
 
 ## Runtime and compatibility
 
@@ -230,20 +290,60 @@ export const orderOperation = operation({
 
 ## Observability
 
-Unexpected failures answer `500 INTERNAL_SERVER_ERROR` with a generic body. This covers a throwing handler, a throwing access function, and an output that fails its schema. Each one is logged once through `req.payload.logger.error` with the event `payload_operations.operation.failed`, the fields `err` (the original thrown value), `operation` (the operation name) and `outcome: "failure"`, and the message `Operation failed`. With `payloadLoggerPlugin()` or `nexloadPreset()` this is the `@nexload-sdk/logger` output. Expected outcomes (input validation, denied access, defined errors, and other 4xx responses) are not logged. If `req.payload.logger` is missing or throws, the response is unchanged.
+Unexpected failures answer `500 INTERNAL_SERVER_ERROR` with a generic body. This covers a throwing handler or access function, an error that the contract does not declare, and an output that fails its schema or that JSON cannot hold. Each one is logged once through `req.payload.logger.error` with the event `payload_operations.operation.failed`, the fields `err` (the original failure), `operation` (the operation name) and `outcome: "failure"`, and the message `Operation failed`. With `payloadLoggerPlugin()` or `nexloadPreset()` this is the `@nexload-sdk/logger` output. Expected outcomes (input validation, denied access, declared errors, and other 4xx responses) are not logged. If `req.payload.logger` is missing or throws, the response is unchanged.
+
+`onSettled` sees every call once, refused ones included, for durations, metrics or your own log:
+
+```ts
+import { logger } from "@nexload-sdk/logger";
+
+const log = logger.child({ module: "cms-operations" });
+
+createPayloadEndpoints({
+  operations: appOperations,
+  access,
+  handlers,
+  logFailures: false, // this observer logs the failures
+  onSettled: ({ code, durationMs, error, operation, status }) => {
+    const fields = { code, durationMs, event: "cms.operation.settled", operation: operation.name, status };
+
+    if (code === "INTERNAL_SERVER_ERROR") {
+      log.error({ ...fields, err: error, outcome: "failure" }, "CMS operation failed");
+    } else {
+      log.info({ ...fields, outcome: code === undefined ? "success" : "failure" }, "CMS operation settled");
+    }
+  },
+});
+```
+
+For another code than `INTERNAL_SERVER_ERROR`, `error` is the error of the response with its `data`, so log `code` and `status` and not the error. The response does not wait for the observer. An observer that fails is logged as `payload_operations.observer.failed` and changes nothing.
 
 ## Caveats
 
 > [!WARNING]
-> Unidirectional `.transform()` calls in `output` or defined-error `data` schemas cannot be inverted by `z.encodeAsync` and cause the server to return `500 INTERNAL_SERVER_ERROR`. Use `.overwrite()` or `z.codec()` instead.
+> Unidirectional `.transform()` calls in `output` or defined-error `data` schemas cannot be encoded and cause the server to return `500 INTERNAL_SERVER_ERROR`. Use `.overwrite()` or `z.codec()` instead.
 
 > [!CAUTION]
 > Inside server handlers, `req.payload` Local API calls default to `overrideAccess: true` in Payload 3. Pass `{ overrideAccess: false, req }` explicitly when collection-level access control must be enforced for the caller.
 
 > [!NOTE]
-> `z.object` drops unrecognized keys during `z.encodeAsync`. This prevents extra properties such as password hashes or internal IDs from leaking. Use `z.looseObject(...)` or `.passthrough()` if you intentionally want extra properties preserved on the wire.
+> `z.object` drops unrecognized keys when the server encodes it. This prevents extra properties such as password hashes or internal IDs from leaking. Use `z.looseObject(...)` or `.passthrough()` if you intentionally want extra properties preserved on the wire.
+
+> [!IMPORTANT]
+> An access function must not read the request body: do not call `req.json()` or `req.text()` in it, because the call then fails with 500. Check the input in the handler. `req.clone()` works, but it buffers the body without `maxBodyBytes`.
 
 ## Migration
+
+### From 2.x to 3.0
+
+- Set `async: true` on each operation with an asynchronous refinement, transform or codec.
+- Update `@nexload-sdk/payload-operations`, `@nexload-sdk/payment` and `@nexload-sdk/sms` of an application together. API and CMS can deploy in any order, because the JSON on the wire is the same.
+- Find an operation in tests through `handleEndpoints` from `payload`, not by the path of its endpoint.
+- Declare every error that a caller must see. An undeclared `CMSOperationError` of a handler is now a logged 500.
+- Check `isDefinedError` before you compare `error.code`. A failed call now has the code of its HTTP status and not always `INTERNAL_SERVER_ERROR`.
+- `safe()` rejects with the errors that Next.js throws for `redirect()`, `notFound()` and a stopped prerender.
+
+[Migrating to 3.0](https://gecut.github.io/nexload-sdk/packages/payload-operations/guides/#migrating-to-30) has each change with its code.
 
 ### From 1.x to 2.0
 

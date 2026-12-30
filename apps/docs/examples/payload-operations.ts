@@ -1,9 +1,11 @@
+import { logger } from "@nexload-sdk/logger";
 import {
   defineCMSOperations,
   isDefinedError,
   isTimeoutError,
   operation,
   safe,
+  toResult,
 } from "@nexload-sdk/payload-operations";
 import {
   defineClientPlugin,
@@ -176,7 +178,9 @@ export type CreateOrderOutput = InferOperationOutput<typeof appOperations.orders
 // 2. Server Endpoints Assembly (Mounted in payload.config.ts)
 // ============================================================================
 
-const basePath = "/api/operations";
+// Payload adds its API route, so the endpoints answer below /api/operations.
+const basePath = "/operations";
+const log = logger.child({ module: "cms-operations" });
 
 export const appEndpoints = createPayloadEndpoints({
   access: {
@@ -288,6 +292,21 @@ export const appEndpoints = createPayloadEndpoints({
       },
     },
   },
+  // This observer logs failures itself.
+  logFailures: false,
+  maxBodyBytes: {
+    default: 1_048_576,
+    overrides: { orders: { create: 5_242_880 } },
+  },
+  onSettled: ({ code, durationMs, error, operation: { name }, status }) => {
+    const fields = { code, durationMs, event: "cms.operation.settled", operation: name, status };
+
+    if (code === "INTERNAL_SERVER_ERROR") {
+      log.error({ ...fields, err: error, outcome: "failure" }, "CMS operation failed");
+    } else {
+      log.info({ ...fields, outcome: code === undefined ? "success" : "failure" }, "CMS operation settled");
+    }
+  },
   operations: appOperations,
 });
 
@@ -343,10 +362,12 @@ export const cmsClient = createCMSClient({
       credentials: "include",
       headers: { "X-Client-App": "web-storefront" },
     },
-    baseURL: "https://cms.example.com",
+    baseURL: "https://cms.example.com/api",
   },
   plugins: [
-    timeoutPlugin({ timeout: 8_000 }),
+    timeoutPlugin({
+      timeout: (request) => (request.operation?.name === "orders.create" ? 20_000 : 8_000),
+    }),
     authBearerPlugin(() => currentToken),
     metricsTracingPlugin,
   ],
@@ -418,4 +439,17 @@ export async function createOrderAction(input: CreateOrderInput) {
     status: 200,
     totalCents: order.totalCents,
   };
+}
+
+// Pattern 3: Declared errors as plain data from a cached function; an outage is thrown and never cached
+export async function getStock(sku: string) {
+  "use cache";
+
+  return toResult(cmsClient.operations.inventory.checkStock({ sku }));
+}
+
+export async function describeStock(sku: string) {
+  const stock = await getStock(sku);
+
+  return stock.ok ? `${stock.data.available} available` : stock.error.message;
 }
