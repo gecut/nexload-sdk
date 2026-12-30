@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { toSeoDocument, toSeoSite } from "../../dist/index.js";
 import { createSitemap } from "../../dist/next/index.js";
+
+const require = createRequire(import.meta.url);
 
 function makeSite(overrides = {}) {
   return toSeoSite(
@@ -69,6 +72,7 @@ test("one failing source keeps the rest", async () => {
   const sitemap = createSitemap({
     site: makeSite(),
     logger,
+    onSourceError: "skip",
     sources: {
       a: async () => ({
         docs: [makeDoc(1, "/a-1")],
@@ -102,6 +106,7 @@ test("all failing sources throw", async () => {
   const sitemap = createSitemap({
     site: makeSite(),
     logger,
+    onSourceError: "skip",
     sources: {
       a: async () => {
         throw new Error("a failed");
@@ -250,6 +255,7 @@ test("a never-ending source fails after 1000 pages", async () => {
   const sitemap = createSitemap({
     site: makeSite(),
     logger,
+    onSourceError: "skip",
     sources: {
       ok: async () => ({
         docs: [makeDoc(1, "/ok")],
@@ -500,4 +506,191 @@ test("writes page and image URLs with their legal characters and host", async ()
     "https://cdn.example/a.jpg",
     "https://img.example/rs:fill:300/a.jpg@webp",
   ]);
+});
+
+test("a failed source fails the sitemap by default", async () => {
+  const { logger, entries } = createTestLogger();
+  const boom = new Error("boom");
+
+  for (const onSourceError of [undefined, "throw"]) {
+    const sitemap = createSitemap({
+      site: makeSite(),
+      logger,
+      onSourceError,
+      sources: {
+        static: async () => ({ docs: [makeDoc(1, "/")], hasNextPage: false }),
+        posts: async () => {
+          throw boom;
+        },
+      },
+    });
+
+    await assert.rejects(
+      () => sitemap(),
+      (error) => error.message === "Sitemap sources failed: posts" && error.cause === boom,
+    );
+  }
+
+  // The caller gets the error, so nothing is logged.
+  assert.equal(entries.length, 0);
+});
+
+test("two failed sources are both named, in declaration order", async () => {
+  const errorA = new Error("a failed");
+  const errorB = new Error("b failed");
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      a: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        throw errorA;
+      },
+      ok: async () => ({ docs: [makeDoc(1, "/")], hasNextPage: false }),
+      b: async () => {
+        throw errorB;
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => sitemap(),
+    (error) => {
+      assert.equal(error.message, "Sitemap sources failed: a, b");
+      assert.ok(error.cause instanceof AggregateError);
+      assert.deepEqual(error.cause.errors, [errorA, errorB]);
+      assert.equal(error.cause.errors[0], errorA);
+
+      return true;
+    },
+  );
+});
+
+test("a disabled source does not fail the sitemap", async () => {
+  const sitemap = createSitemap({
+    site: makeSite({ disabledSources: ["posts"] }),
+    sources: {
+      static: async () => ({ docs: [makeDoc(1, "/")], hasNextPage: false }),
+      posts: async () => {
+        throw new Error("boom");
+      },
+    },
+  });
+
+  assert.equal((await sitemap()).length, 1);
+});
+
+test("a source that throws synchronously is a failed source", async () => {
+  const boom = new Error("boom");
+  const sources = {
+    posts: () => {
+      throw boom;
+    },
+    static: async () => ({ docs: [makeDoc(1, "/")], hasNextPage: false }),
+  };
+
+  await assert.rejects(
+    () => createSitemap({ site: makeSite(), sources })(),
+    (error) => error.message === "Sitemap sources failed: posts" && error.cause === boom,
+  );
+
+  const { logger, entries } = createTestLogger();
+  const skipping = createSitemap({ site: makeSite(), logger, sources, onSourceError: "skip" });
+
+  assert.equal((await skipping()).length, 1);
+  assert.equal(entries.length, 1);
+});
+
+test("an unknown onSourceError is refused at once", () => {
+  for (const onSourceError of ["ignore", "", null, true]) {
+    assert.throws(
+      () => createSitemap({ site: makeSite(), sources: {}, onSourceError }),
+      (error) => error instanceof TypeError && error.message.includes("onSourceError"),
+    );
+  }
+});
+
+test("sources run at the same time and merge in declaration order", { timeout: 5000 }, async () => {
+  const started = { first: Promise.withResolvers(), second: Promise.withResolvers() };
+  const finished = [];
+  const secondFinished = Promise.withResolvers();
+
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      first: async () => {
+        started.first.resolve();
+        await started.second.promise;
+        await secondFinished.promise;
+        finished.push("first");
+
+        return {
+          docs: [
+            makeDoc(1, "/shared", { contentUpdatedAt: "2026-01-01T00:00:00.000Z" }),
+            makeDoc(2, "/first"),
+          ],
+          hasNextPage: false,
+        };
+      },
+      second: async () => {
+        started.second.resolve();
+        await started.first.promise;
+        finished.push("second");
+        secondFinished.resolve();
+
+        return {
+          docs: [
+            makeDoc(3, "/second"),
+            makeDoc(4, "/shared", { contentUpdatedAt: "2026-02-02T00:00:00.000Z" }),
+          ],
+          hasNextPage: false,
+        };
+      },
+    },
+  });
+
+  const entries = await sitemap();
+
+  assert.deepEqual(finished, ["second", "first"]);
+  assert.deepEqual(
+    entries.map((entry) => entry.url),
+    ["https://shop.example/shared", "https://shop.example/first", "https://shop.example/second"],
+  );
+  assert.equal(entries[0].lastModified, "2026-01-01T00:00:00.000Z");
+});
+
+test("says when the sitemap is over the limit of 50,000 URLs", async () => {
+  const docs = Array.from({ length: 50001 }, (_, i) => makeDoc(i + 1, `/u/${i + 1}`));
+
+  for (const [count, message] of [
+    [50000, "Sitemap is close to the 50,000 URL limit"],
+    [50001, "Sitemap is over the 50,000 URL limit"],
+  ]) {
+    const { logger, entries: logEntries } = createTestLogger();
+    const sitemap = createSitemap({
+      site: makeSite(),
+      logger,
+      sources: { big: async () => ({ docs: docs.slice(0, count), hasNextPage: false }) },
+    });
+
+    assert.equal((await sitemap()).length, count);
+    assert.equal(logEntries.length, 1);
+    assert.equal(logEntries[0].event, "seo.sitemap.size_warning");
+    assert.equal(logEntries[0].level, "warn");
+    assert.equal(logEntries[0].count, count);
+    assert.equal(logEntries[0].msg, message);
+  }
+});
+
+test("Next.js writes the entries as XML with one escape", async () => {
+  const {
+    resolveRouteData,
+  } = require("next/dist/build/webpack/loaders/metadata/resolve-route-data.js");
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: { pages: async () => ({ docs: [makeDoc(1, "/a?x=1&y=2")], hasNextPage: false }) },
+  });
+  const xml = resolveRouteData(await sitemap(), "sitemap");
+
+  assert.ok(xml.includes("<loc>https://shop.example/a?x=1&amp;y=2</loc>"), xml);
+  assert.equal(xml.split("&").length, 2);
 });
