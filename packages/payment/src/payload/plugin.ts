@@ -72,8 +72,15 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       [INVOICES_SLUG]: refundEndpoints(adminOptions),
       [TASKS_SLUG]: taskRetryEndpoints(adminOptions),
     };
+    const { receiptUploadCollection } = options;
+
+    // Without the guard a receipt has no owner, and each submit with one would fail after the customer sent the money.
+    if (receiptUploadCollection !== undefined && !config.collections?.some(({ slug }) => slug === receiptUploadCollection)) {
+      throw new TypeError(`paymentPlugin: receiptUploadCollection "${receiptUploadCollection}" is not a collection. Add it before paymentPlugin.`);
+    }
+
     const hostCollections = (config.collections ?? []).map((collection) =>
-      collection.slug === options.receiptUploadCollection
+      collection.slug === receiptUploadCollection
         ? guardReceiptCollection(collection, { isAdmin: options.isAdmin, ownerCollection: options.ownerCollection })
         : collection,
     );
