@@ -61,20 +61,25 @@ pnpm add @nexload-sdk/payload-revalidate next
 Create a single `revalidator` instance in your Payload server and share it across collections, globals, and jobs.
 
 ```ts
+// lib/revalidator.ts
 import { createRevalidator } from "@nexload-sdk/payload-revalidate";
 
+// `next build` of the CMS loads this file too, and needs no secret or URL.
+const isBuild = process.env.NEXT_PHASE === "phase-production-build";
 const secret = process.env.WEB_REVALIDATION_SECRET;
-if (!secret) {
-  throw new Error("WEB_REVALIDATION_SECRET is required");
-}
+
+if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
 
 export const revalidator = createRevalidator({
+  enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
 });
 ```
 
-If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
+A Payload CMS is a Next.js app, and `next build` loads its config with this file. Without the `isBuild` check the build stops when its environment has no secret or no `WEB_URL`. During the build the revalidator is off, so a write in the build sends nothing.
+
+If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so in signed mode throw on the server when it is missing, as above. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
 
 ### `RevalidatorOptions`
 

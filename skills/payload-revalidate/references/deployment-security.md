@@ -29,24 +29,28 @@ If your app has pages with `generateStaticParams`, do one of the two:
 
 | Mode | Sender (`createRevalidator`) | Receiver (`createRevalidateHandler`) | When to use |
 | --- | --- | --- | --- |
-| Signed | `{ url, secret }` (after failing fast if `WEB_REVALIDATION_SECRET` is missing or empty) | `{ secret }` or `string[]`, created when the first request comes (see below) | Publicly reachable Next.js app or separate hosts. |
+| Signed | `{ url, secret }` (throws on the server if `WEB_REVALIDATION_SECRET` is missing or empty, off in `next build`) | `{ secret }` or `string[]`, created when the first request comes (see below) | Publicly reachable Next.js app or separate hosts. |
 | Unsigned | `{ url }` (leave `secret` out; still sends `x-revalidate-timestamp`) | `{ allowUnsigned: true }` (no signature or timestamp check) | Private Docker-internal network where the public reverse proxy blocks `/api/revalidate`. |
 
-In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when it is missing or empty, then pass the defined string to `createRevalidator`:
+In signed mode, throw on the server when `WEB_REVALIDATION_SECRET` is missing or empty, but not in `next build` of the CMS:
 
 ```ts
 import { createRevalidator } from "@nexload-sdk/payload-revalidate";
 
+// `next build` of the CMS loads this file too, and needs no secret or URL.
+const isBuild = process.env.NEXT_PHASE === "phase-production-build";
 const secret = process.env.WEB_REVALIDATION_SECRET;
-if (!secret) {
-  throw new Error("WEB_REVALIDATION_SECRET is required");
-}
+
+if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
 
 export const revalidator = createRevalidator({
+  enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
 });
 ```
+
+A Payload CMS is a Next.js app, and `next build` loads its config with this file. Without the `isBuild` check the build stops when its environment has no secret or no `WEB_URL`. During the build the revalidator is off, so a write in the build sends nothing.
 
 Leave `secret` out only when the receiver uses `allowUnsigned: true`.
 

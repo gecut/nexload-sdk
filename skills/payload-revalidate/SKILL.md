@@ -49,7 +49,7 @@ Treat package implementation and README as authoritative:
 
 ```
 1. Sender setup (@nexload-sdk/payload-revalidate):
-   ├── Signed mode    ──► Read WEB_REVALIDATION_SECRET, throw at startup when it is missing or empty, then share one createRevalidator({ url: process.env.WEB_URL, secret })
+   ├── Signed mode    ──► Share one createRevalidator({ enabled: !isBuild, url: process.env.WEB_URL, secret }), with isBuild = process.env.NEXT_PHASE === "phase-production-build". Throw when WEB_REVALIDATION_SECRET is missing or empty and isBuild is false: next build of the CMS loads this file without the secret
    ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true and the public reverse proxy blocks /api/revalidate
    └── Disabled env   ──► enabled: false (nothing is sent; url not required)
 
@@ -115,7 +115,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **`versions.maxPerDoc`** below the number of draft saves since the last publish loses the old tags (`revalidate.version.pruned`).
 - **`localizeStatus: true`:** It is not guaranteed that the hook finds the last public document. A tag with the `id` alone does not help, because a write without a public document sends nothing.
 - **`locale: "all"`:** A localized `slug` is an object there, so tags with the slug do not expire on their own. Tags with the `id` do, also after a rename. Use them or `rules.expire`.
-- **Optional sender `secret`:** A missing `WEB_REVALIDATION_SECRET` makes the CMS send unsigned requests, which a signed receiver rejects with `401`. Hooks only log that. Fail at startup.
+- **Optional sender `secret`:** A missing `WEB_REVALIDATION_SECRET` makes the CMS send unsigned requests, which a signed receiver rejects with `401`. Hooks only log that. Throw on the server, but not in `next build`.
 - **After a tag expired once,** the next visitor waits at each later change of it, until 1,000 newer tags have expired.
 - **Reading side:** 128 tags in one `cacheTag()` call and 256 characters in one tag. Next.js leaves out the others.
 - **No durable delivery or fan-out:** What waits lives in memory, and each `createRevalidator` has one `url`. A script without `process.exit()` stays alive for about 60 s when the web app is down.
@@ -123,7 +123,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 
 ## Review checklist for consumer setup
 
-1. Is one `createRevalidator` shared, and does startup fail when `WEB_REVALIDATION_SECRET` is missing in signed mode?
+1. Is one `createRevalidator` shared, does the server throw when `WEB_REVALIDATION_SECRET` is missing in signed mode, and does `next build` of the CMS work without the secret and `WEB_URL`?
 2. Is `afterCommitPlugin()` installed (directly or through `nexloadPreset()`)?
 3. Are existing `afterChange` and `afterDelete` hooks kept with a spread?
 4. Do the tags hold the `id` or `slug` between separators? If the URL comes from another field, does `rules.expire` name its tag? Are shared tags free of bare IDs and slugs of other things?

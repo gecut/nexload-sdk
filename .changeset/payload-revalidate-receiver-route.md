@@ -2,7 +2,9 @@
 "@nexload-sdk/payload-revalidate": major
 ---
 
-The documented receiver route no longer stops `next build` when the build environment has no `WEB_REVALIDATION_SECRET`. `next build` loads each route file, and `createRevalidateHandler` throws without a secret. The package code is the same, so change the route of your web app:
+The documented receiver route and sender file no longer stop `next build` when the build environment has no `WEB_REVALIDATION_SECRET`. `next build` loads each route file, and with it the Payload config. The package code is the same, so change both files.
+
+The route of your web app, because `createRevalidateHandler` throws without a secret:
 
 ```ts
 // before: app/api/revalidate/route.ts
@@ -32,3 +34,39 @@ export async function POST(request: Request): Promise<Response> {
 ```
 
 A server without the secret answers `500` and changes nothing. There is nothing to change in a route that already reads the secret in the request, or that uses `allowUnsigned: true`.
+
+The sender file of your CMS, because it throws without the secret and `createRevalidator` throws without a `url`:
+
+```ts
+// before: lib/revalidator.ts
+import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+
+const secret = process.env.WEB_REVALIDATION_SECRET;
+if (!secret) {
+  throw new Error("WEB_REVALIDATION_SECRET is required");
+}
+
+export const revalidator = createRevalidator({
+  url: process.env.WEB_URL,
+  secret,
+});
+```
+
+```ts
+// after
+import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+
+// `next build` of the CMS loads this file too, and needs no secret or URL.
+const isBuild = process.env.NEXT_PHASE === "phase-production-build";
+const secret = process.env.WEB_REVALIDATION_SECRET;
+
+if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+export const revalidator = createRevalidator({
+  enabled: !isBuild,
+  url: process.env.WEB_URL,
+  secret,
+});
+```
+
+A CMS server without the secret still throws. There is nothing to change when your CMS build has both values or already skips this check.
