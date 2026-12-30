@@ -32,6 +32,22 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
   const options = resolvePaymentOptions(pluginOptions);
   const access = createAccess(options);
   const log = options.logger;
+  // Built here, so that a wrong `logFailures` fails where the host wrote it.
+  const endpoints = createPayloadEndpoints({
+    operations: paymentContract,
+    access: {
+      default: async ({ req, operation }) => {
+        if (await hasServiceToken(req, options.serviceToken)) return true;
+
+        log.warn({ event: "payment.service_token.rejected", operation: operation.name }, "Payment operation rejected: missing or wrong service token");
+
+        return false;
+      },
+    },
+    handlers: createOperationHandlers(options),
+    ...(pluginOptions.logFailures === undefined ? {} : { logFailures: pluginOptions.logFailures }),
+    ...(pluginOptions.onSettled === undefined ? {} : { onSettled: pluginOptions.onSettled }),
+  });
 
   return (config) => {
     const context: CollectionContext = {
@@ -76,19 +92,6 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
 
       return extra ? { ...built, endpoints: [...(built.endpoints || []), ...extra] } : built;
     });
-    const endpoints = createPayloadEndpoints({
-      operations: paymentContract,
-      access: {
-        default: async ({ req, operation }) => {
-          if (await hasServiceToken(req, options.serviceToken)) return true;
-
-          log.warn({ event: "payment.service_token.rejected", operation: operation.name }, "Payment operation rejected: missing or wrong service token");
-
-          return false;
-        },
-      },
-      handlers: createOperationHandlers(options),
-    });
 
     // Events are dispatched after commit (`runAfterCommit`). Installing it twice is a no-op, so a host
     // that also adds `afterCommitPlugin()` is fine.
@@ -97,7 +100,7 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       collections: [...hostCollections, ...paymentCollections],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
       custom: { ...config.custom, [EVENT_RUNTIME_KEY]: { handlers: options.events, logger: log } },
-      jobs: { ...config.jobs, tasks: [...(config.jobs?.tasks ?? []), redispatchEventsTask(), reviewOverdueTask(log)] },
+      jobs: { ...config.jobs, tasks: [...(config.jobs?.tasks ?? []), redispatchEventsTask(options.redispatchSchedule), reviewOverdueTask(log, options.reviewOverdueSchedule)] },
     });
   };
 }

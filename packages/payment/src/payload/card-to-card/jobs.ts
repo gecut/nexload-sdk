@@ -5,6 +5,7 @@ import type { Logger } from "@nexload-sdk/logger";
 import { claimUnset, withTransaction } from "@nexload-sdk/payload-db";
 
 import type { StoredAttempt } from "../attempts/attempt-api.js";
+import type { TaskSchedule } from "../options.js";
 
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
@@ -60,10 +61,11 @@ async function notifyOverdue(req: PayloadRequest, attempt: Pending, hours: numbe
  * Internal job (no network): writes `onCardToCardReviewOverdue` once for each card-to-card attempt
  * still `awaiting-review` past its method's `reviewDeadlineHours`, counted from submission (spec
  * 7.3 step 4). Methods without a deadline never alert. It scans every unnotified submission under
- * review, a human review queue that stays small. The host schedules it.
+ * review, a human review queue that stays small. It runs on `schedule`, or when the host queues it.
  */
-export function reviewOverdueTask(logger: Logger): TaskConfig {
+export function reviewOverdueTask(logger: Logger, schedule: TaskSchedule): TaskConfig {
   return {
+    ...schedule,
     slug: REVIEW_OVERDUE_TASK_SLUG,
     label: "Alert overdue card-to-card reviews",
     handler: async ({ req }) => {

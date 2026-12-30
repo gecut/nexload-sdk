@@ -1,4 +1,6 @@
-import type { PayloadRequest } from "payload";
+import type { PayloadRequest, TaskConfig } from "payload";
+
+import type { CMSOperationSettledEvent } from "@nexload-sdk/payload-operations/server";
 
 import { type Logger, logger as rootLogger } from "@nexload-sdk/logger";
 import { money, type Money } from "@nexload-sdk/persian";
@@ -11,12 +13,26 @@ import { CARD_TO_CARD_TYPE, type PaymentEventName } from "./collections/shared.j
 
 export { type PaymentEventName, paymentEventNames } from "./collections/shared.js";
 
+/**
+ * An event as a handler gets it. The shape of `payload` depends on the name. Two of them decide about money:
+ * - `onAttemptFailed` has `attemptId` and `failureCode`. With `AMOUNT_MISMATCH` the provider holds an amount that nobody agreed to, and
+ *   the payload has `expectedAmount` and `verifiedAmount` (`null` when the provider named none). This event also comes
+ *   for an attempt that had already ended, once per attempt.
+ * - `onInvoicePaidLate` has `attemptId`, `methodType`, `amount`, `invoiceStatus` and `cancelQueued`. When `cancelQueued`
+ *   is true the engine already asks the provider to cancel, so do not give the money back yourself.
+ */
 export type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };
 
 export type PaymentEventHandlers = Record<
   PaymentEventName,
   (event: PaymentEvent, req: PayloadRequest) => Promise<void> | void
 >;
+
+/** The value of `schedule` of a Payload task. */
+type Schedules = NonNullable<TaskConfig["schedule"]>;
+
+/** The part of a task config that schedules it. Empty without a schedule, because Payload adds a global and a column for any. */
+export type TaskSchedule = Pick<TaskConfig, "schedule">;
 
 export type PaymentPluginOptions = {
   /** SPKI PEM of the API's seal public key. CMS seals credentials with it and can never open them. */
@@ -41,6 +57,21 @@ export type PaymentPluginOptions = {
   attemptTtlMs?: number;
   overdueDeliveryMs?: number;
   events?: Partial<PaymentEventHandlers>;
+  /**
+   * When Payload queues the tasks of the plugin. Default none: the host queues them itself. A schedule makes Payload add
+   * the global `payload-jobs-stats` and the field `meta` of `payload-jobs`, which needs a migration. The jobs still run
+   * only where the host runs its queue, for example with `jobs.autoRun`.
+   */
+  schedules?: {
+    /** `REDISPATCH_TASK_SLUG`: gives events that no handler took yet to their handler again. Each minute is a good value. */
+    redispatchEvents?: Schedules;
+    /** `REVIEW_OVERDUE_TASK_SLUG`: reports card-to-card submissions that wait longer than their method allows. */
+    reviewOverdue?: Schedules;
+  };
+  /** Called after each call of a payment operation, also for a refused one. The response does not wait for it. */
+  onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void;
+  /** Log each internal failure of an operation through Payload's logger. Default true; `false` needs `onSettled`. */
+  logFailures?: boolean;
   logger?: Logger;
 };
 
@@ -57,12 +88,16 @@ export type ResolvedPaymentOptions = Readonly<{
   attemptTtlMs: number;
   overdueDeliveryMs: number;
   events: Partial<PaymentEventHandlers>;
+  redispatchSchedule: TaskSchedule;
+  reviewOverdueSchedule: TaskSchedule;
   logger: Logger;
 }>;
 
 const DEFAULT_ATTEMPT_TTL_MS = 30 * 60 * 1000;
 const DEFAULT_OVERDUE_DELIVERY_MS = 7 * 24 * 60 * 60 * 1000;
 const MIN_SERVICE_TOKEN_LENGTH = 32;
+
+const toSchedule = (schedule: Schedules | undefined): TaskSchedule => (schedule && schedule.length > 0 ? { schedule } : {});
 
 /** Validates plugin options at config time and fills in defaults. Throws `TypeError` on misconfiguration. */
 export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPaymentOptions {
@@ -114,6 +149,8 @@ export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPa
     attemptTtlMs,
     overdueDeliveryMs,
     events: { ...options.events },
+    redispatchSchedule: toSchedule(options.schedules?.redispatchEvents),
+    reviewOverdueSchedule: toSchedule(options.schedules?.reviewOverdue),
     logger: (options.logger ?? rootLogger).child({ module: "payment.payload" }),
   });
 }
