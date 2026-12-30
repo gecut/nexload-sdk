@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { formatJalali } from "@nexload-sdk/persian/date";
 
+import { readElement } from "../support/html.mjs";
 import { readRecipe } from "../support/recipes.mjs";
 import { startWeb, until } from "../support/web.mjs";
 
@@ -27,13 +28,6 @@ async function builtFiles(matches) {
   for (const file of files) if (matches(file, await readFile(path.join(buildFolder, file), "utf8"))) matched.push(file);
 
   return matched;
-}
-
-/** The text of the element with this id, without the tags in it. */
-function readElement(html, id) {
-  const [, tag, rest] = new RegExp(`<(\\w+)[^>]*\\bid="${id}"[^>]*>([\\s\\S]*)`, "u").exec(html) ?? [];
-
-  return rest?.slice(0, rest.indexOf(`</${tag}>`)).replaceAll(/<[^>]*>/gu, "");
 }
 
 export async function run(t, { buildLog }) {
