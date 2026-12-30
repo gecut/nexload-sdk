@@ -209,6 +209,66 @@ test("withTransaction commits an owned transaction and rolls back on throw", asy
   assert.deepEqual(bad.events, ["begin", "rollback"]);
 });
 
+const ROLLED_BACK = { name: "Error", message: /rolled back before its commit/ };
+
+test("withTransaction rejects when its transaction ended inside work", async () => {
+  const ways = {
+    "Payload forgot it": (req) => {
+      delete req.transactionID;
+    },
+    "another one took its place": (req) => {
+      req.transactionID = "t2";
+    },
+    "its session has ended": (req) => {
+      delete req.payload.db.sessions.t1;
+    },
+  };
+
+  for (const [name, change] of Object.entries(ways)) {
+    const { req, events } = txnReq([]);
+    await assert.rejects(withTransaction(req, async () => change(req)), ROLLED_BACK, name);
+    assert.deepEqual(events, ["begin", "rollback"], name);
+    // A transaction of someone else stays on the request.
+    assert.equal(req.transactionID, name === "another one took its place" ? "t2" : undefined, name);
+  }
+});
+
+test("withTransaction rejects with the cause when the database refuses a statement before the commit", async () => {
+  const { req, events } = txnReq([]);
+  const refusal = new Error("current transaction is aborted");
+  req.payload.db.sessions.t1.db.execute = async () => {
+    throw refusal;
+  };
+  await assert.rejects(withTransaction(req, async () => "done"), (error) => {
+    assert.match(error.message, ROLLED_BACK.message);
+    assert.equal(error.cause, refusal);
+    return true;
+  });
+  assert.deepEqual(events, ["begin", "rollback"]);
+  assert.equal(req.transactionID, undefined);
+});
+
+test("withTransaction commits on an adapter that lists no sessions", async () => {
+  const { req, events } = txnReq([]);
+  delete req.payload.db.sessions;
+  assert.equal(await withTransaction(req, async () => "done"), "done");
+  assert.deepEqual(events, ["begin", "commit"]);
+});
+
+test("a rollback that fails keeps the error of work", async () => {
+  const { req } = txnReq([]);
+  req.payload.db.rollbackTransaction = async () => {
+    throw new Error("connection lost");
+  };
+  await assert.rejects(
+    withTransaction(req, async () => {
+      throw new Error("boom");
+    }),
+    /boom/,
+  );
+  assert.equal(req.transactionID, undefined);
+});
+
 test("withTransaction never commits a joined transaction", async () => {
   const joined = txnReq([]);
   joined.req.transactionID = "t1";

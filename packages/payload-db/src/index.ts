@@ -1,5 +1,10 @@
-import { commitTransaction, type FlattenedField, initTransaction, killTransaction, type PayloadRequest, type Where } from "payload";
+import type { FlattenedField, PayloadRequest, Where } from "payload";
+
 import toSnakeCase from "to-snake-case";
+
+import { openSession, withTransaction } from "./transaction.js";
+
+export { withTransaction } from "./transaction.js";
 
 type Condition = unknown;
 
@@ -151,11 +156,12 @@ export async function claimField(
  * To only bump `updatedAt`, use `touchRow`.
  */
 export async function holdRow(req: PayloadRequest, collection: string, id: string | number, statuses: readonly string[]): Promise<boolean> {
-  const { sessions } = drizzleAdapter(req);
+  drizzleAdapter(req);
+
   // Without adapter transactions, Payload leaves a promise of null here.
   const transactionId = await req.transactionID;
   const assertOpen = (): void => {
-    if (!sessions?.[transactionId ?? ""]?.db) throw new TypeError("holdRow needs an open transaction (req.transactionID).");
+    if (!openSession(req, transactionId ?? "")?.db) throw new TypeError("holdRow needs an open transaction (req.transactionID).");
   };
 
   assertOpen();
@@ -278,25 +284,4 @@ export async function transition<S extends string, TDoc = Record<string, unknown
 
     return doc as TDoc | null;
   });
-}
-
-/**
- * Runs `work` on the request's transaction, opening one when there is none. A transaction this
- * call opened is committed when `work` resolves and rolled back when it throws; a joined one is
- * left to its owner.
- */
-export async function withTransaction<T>(req: PayloadRequest, work: () => Promise<T>): Promise<T> {
-  const ownsTransaction = await initTransaction(req);
-
-  try {
-    const result = await work();
-
-    if (ownsTransaction) await commitTransaction(req);
-
-    return result;
-  } catch (error) {
-    // Roll back; the caller handles and logs the error.
-    if (ownsTransaction) await killTransaction(req);
-    throw error;
-  }
 }

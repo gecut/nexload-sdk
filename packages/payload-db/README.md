@@ -17,11 +17,18 @@ Rule for consumers: no public `.d.ts` may reference `@nexload-sdk/payload-db`. W
 | `claimUnset(req, collection, id, field, value, statuses?)` | Sets `field` only while it is empty, so one caller wins. An empty string counts as set. |
 | `endLease(req, collection, id, claimedAt, data)` | Ends a lease only if the caller still holds it, then applies `data`. |
 | `transition(req, collection, id, from, data)` | Moves `status` from one of `from` to `data.status` and applies `data`. |
-| `withTransaction(req, work)` | Runs `work` on the request's transaction, opening and committing one when there is none. |
+| `withTransaction(req, work)` | Runs `work` on the request's transaction, opening and committing one when there is none. Rejects when that transaction was rolled back before its commit. |
 
 Every helper runs on the request's transaction when there is one. Any other database adapter throws a `TypeError`.
 
 `field` is a column key: the `status` of a group `delivery` is `delivery_status`. A field that the collection does not store as one column of its table (unknown, localized, `hasMany`, `array`, `blocks`, a relationship to several collections) throws a `TypeError`. Only `touchRow`, `holdRow`, `endLease` and `transition` change `updatedAt`.
+
+### How `withTransaction` ends
+
+- The call that opened the transaction (the owner) commits it when `work` resolves and rolls it back when `work` throws. Calls on the same request join it. The owner first waits for all of them, so do not await the owner inside a joined call.
+- A joined call neither commits nor rolls back. What it wrote is stored only when the owner commits.
+- Payload rolls the transaction back when one of its operations fails, and Postgres when a statement fails. The owner then rejects, even if `work` caught the error. What `work` writes after such an error can be stored on its own, so let the error of a database call leave `work`.
+- A transaction that Payload itself opened, for example around the hooks of an operation, does not wait for the calls that join it.
 
 ## Runtime constraints
 
