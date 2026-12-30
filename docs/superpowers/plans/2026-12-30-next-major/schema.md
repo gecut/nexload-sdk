@@ -259,6 +259,8 @@ The hook normalizes. When the value does not parse, it returns the value unchang
 | does not parse | `issuesMessage` |
 | parses | own, with the parsed value |
 
+*Changed in review:* the guard never asks a condition, because a hook of another field can have changed its input. It throws on its own whenever `validate` was replaced, the field or a container around it has an `admin.condition`, or the field is not below the fields of the collection (a block of a rich text). There is no `subtreeIssues`: each field has its own guard.
+
 The guard is the last `beforeChange` hook of the field. It returns at once when `field.validate` is ours and the field has no `admin.condition`. Otherwise it reports what `validate` will not: when `field.validate` was replaced, the issues of this field; when its own condition (same arguments as Payload: `data`, `siblingData`, `{ blockData, operation, path, user }`) hides it, `subtreeIssues`. It passes `null` and `undefined`, and passes everything when `data._status === "draft"`, drafts are on and `drafts.validate` is off for `collection ?? global`. It throws a `ValidationError` with `resolveLabel` and `req.t`.
 
 A field without a canonical schema gets no hook, no guard and keeps its own `validate` by identity.
@@ -415,6 +417,7 @@ Finding schema-17 and the documentation half of schema-2.
 - [ ] **Step 1: Correct every statement that is now false.** Search for `z })`, `context.z`, "No inline Admin", "native `validate` remains", "hooks throw", "Not an inline Admin UI", "minimal, standard, rich", "pending", and read each page once against `src`. The foundation removed the "pending" notices from the READMEs; check that none is left in ours. Replace the architecture invariant "Native `validate` remains untouched" with the table of Task 5.
 - [ ] **Step 2: Add what is new.**
   - `payload-schema`: import Zod with `import * as z from "zod"` in browser code, also in the application, because one `import { z }` brings all locales back; the measured sizes; how errors are reported, drafts, hidden fields, a replaced `validate` and how to extend the compiled one instead; the message language comes from `z.config()` of the host; a transform must be idempotent, and a tighter rule needs a data migration; empty values become `null`; length counts UTF-16 units; datetimes need seconds; optional empty arrays pass `minRows`; `blockReferences` needs `field.native`; `inspect().fields.x.blocks`.
+  - `payload-schema`, limits of the reports: a field that has an `admin.condition` on itself or on a container around it, a field in a block of a rich text and a field with a replaced `validate` are refused one at a time, not together with the others, and the label is the one of the field alone (`D`, not `Group > D`). A stored wrong value in such a field does not block a write that leaves a draft behind; publishing refuses it.
   - `payload-editor`: `translations`, with the rule that every editor of one config needs the same value; `lexical`; `isPayloadEditorConfigError`; the undefined preset.
 - [ ] **Step 3: Write the changesets**, with one before and after for every row:
 
@@ -426,7 +429,7 @@ Finding schema-17 and the documentation half of schema-2.
 | Hooks of the collection | see only checked values | `beforeValidate` and `beforeChange` of the collection can see a wrong value, as with native fields; the write is refused after them |
 | Drafts | a wrong value is refused | stored, unless `drafts.validate` is on; publishing refuses it. Code that reads drafts accepts unfinished values |
 | Trash | a stored wrong value blocks it | allowed |
-| Replaced `validate` | the canonical check is separate | still enforced, but reported alone; call the compiled `validate` in yours to report it with the others |
+| Replaced `validate`, or a condition on the field or around it | the canonical check is separate | still enforced, but reported alone; with a replaced `validate`, call the compiled `validate` in yours to report it with the others |
 | Cleared optional text, textarea, slug, date | `""` stored, or refused by a pattern | `null`; old rows keep `""` until the next write |
 | Slug | `"---"` parses to `""` | refused; a static default of `""` fails in `defineEntity` |
 | Array bounds | not in the derived schema | in it; a static default outside the bounds fails in `defineEntity` |
