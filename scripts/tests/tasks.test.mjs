@@ -296,12 +296,14 @@ test("every CI job that runs turbo restores its cache first", () => {
     assert.ok(position >= 0 && position < job.steps.findIndex(isTurboRun), id);
 
     const { key, "restore-keys": prefix } = job.steps[position].with;
-    const node = job.steps.find(({ uses }) => uses?.startsWith("actions/setup-node@")).with["node-version"];
+    const setup = job.steps.findIndex(({ uses }) => uses?.startsWith("actions/setup-node@"));
 
-    // Turbo does not hash the version of Node. Of jobs that share a key, only the first one saves its results.
-    assert.ok(prefix.includes(`-node${node}-`), `${id}: Node in ${prefix}`);
+    // Turbo does not hash the version of Node, so the key holds the installed one: a new release of a major runs all
+    // tests again. Of jobs that share a key, only the first one saves its results.
+    assert.ok(setup >= 0 && setup < position, `${id}: Node before the cache`);
+    assert.ok(prefix.includes(`-node\${{ steps.${job.steps[setup].id}.outputs.node-version }}-`), `${id}: Node in ${prefix}`);
     assert.ok(prefix.includes(`-${name}-`), `${id}: job in ${prefix}`);
-    for (const axis of Object.keys(job.strategy?.matrix ?? {}).filter((word) => word !== "exclude")) assert.ok(prefix.includes(`\${{ matrix.${axis} }}`), `${id}: ${axis} in ${prefix}`);
+    for (const axis of Object.keys(job.strategy?.matrix ?? {}).filter((word) => !["exclude", "node"].includes(word))) assert.ok(prefix.includes(`\${{ matrix.${axis} }}`), `${id}: ${axis} in ${prefix}`);
     assert.equal(key, `${prefix.trim()}\${{ github.sha }}`, id);
   }
 });

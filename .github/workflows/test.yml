@@ -39,6 +39,7 @@ jobs:
           version: 10.26.0
 
       - name: Set up Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -49,8 +50,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-node${{ matrix.node }}-unit-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-node${{ matrix.node }}-unit-
+          key: turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-unit-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-unit-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -123,6 +124,7 @@ jobs:
           version: 10.26.0
 
       - name: Set up Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -133,8 +135,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-node${{ matrix.node }}-integration-${{ matrix.payload }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-node${{ matrix.node }}-integration-${{ matrix.payload }}-
+          key: turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-integration-${{ matrix.payload }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-integration-${{ matrix.payload }}-
 
       - name: Install dependencies
         if: matrix.payload == 'locked'
@@ -146,6 +148,8 @@ jobs:
           node scripts/ci/set-payload-version.mjs ${{ matrix.payload }}
           pnpm install --no-frozen-lockfile
 
+      # Only payment, sms and payload-revalidate run all their cases on both databases. payload-operations and
+      # payload-preset have no Postgres suite, and the other packages have a smaller one than on SQLite.
       - name: Test on SQLite and Postgres
         run: pnpm exec turbo run test:sqlite test:integration test:postgres --filter='!./apps/*' --concurrency=1
 
@@ -163,6 +167,7 @@ jobs:
           version: 10.26.0
 
       - name: Set up Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -173,8 +178,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-node22-consumer-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-node22-consumer-
+          key: turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-consumer-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-consumer-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
