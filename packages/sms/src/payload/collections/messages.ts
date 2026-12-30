@@ -20,6 +20,8 @@ export function messagesCollection({ access }: CollectionContext): CollectionCon
   return {
     slug: MESSAGES_SLUG,
     defaultSort: "-createdAt",
+    // Nobody edits a message in the panel, so a lock protects nothing.
+    lockDocuments: false,
     admin: {
       group: ADMIN_GROUP,
       useAsTitle: "receptor",

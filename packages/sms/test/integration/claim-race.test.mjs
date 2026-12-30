@@ -26,4 +26,5 @@ test("two workers claiming at once never get the same message", async () => {
 
   assert.equal(first.filter((id) => second.includes(id)).length, 0);
   assert.deepEqual([...first, ...second].sort(), [...ids].sort());
+  for (const id of ids) assert.equal((await h.message(id)).claims, 1);
 });

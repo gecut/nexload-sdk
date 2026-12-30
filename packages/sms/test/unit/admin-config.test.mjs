@@ -39,6 +39,10 @@ test("messages: tokens hidden for sensitive rows, retry action, saved filters, r
   assert.ok(collection("sms-messages").endpoints.some((e) => e.method === "post" && e.path === "/:id/retry"));
 });
 
+test("messages: no document locks, because nobody edits a message in the panel", () => {
+  assert.equal(collection("sms-messages").lockDocuments, false);
+});
+
 test("client helpers", () => {
   assert.equal(adminActionUrl({ serverURL: "https://cms.test/", api: "/api" }, "sms-messages", 7, "retry"), "https://cms.test/api/sms-messages/7/retry");
   assert.equal(readErrorCode(401, {}), "SESSION_EXPIRED");
