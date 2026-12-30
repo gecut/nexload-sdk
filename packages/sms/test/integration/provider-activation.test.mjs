@@ -177,6 +177,23 @@ test("one call activates at most one provider", async (t) => {
   });
 });
 
+test("an activation switches the others off, whatever `select` leaves out", async () => {
+  await h.provider();
+
+  for (const select of ["select[title]=true", "select[isActive]=false"]) {
+    const B = await h.provider({ isActive: false });
+    const { status } = await h.rest("PATCH", `/${PROVIDERS}/${B.id}?${select}`, { user: h.admin, body: { isActive: true } });
+
+    assert.equal(status, 200);
+    assert.deepEqual(await active(), [B.id], select);
+  }
+
+  const body = { type: "mock", title: "Created", isActive: true, credentialsInput: { apiKey: "created-secret-key" } };
+  const { body: created } = await h.rest("POST", `/${PROVIDERS}?select[title]=true`, { user: h.admin, body });
+
+  assert.deepEqual(await active(), [created.doc.id], "create");
+});
+
 test("the panel's bulk edit does not offer the active flag", () => {
   const field = h.payload.collections[PROVIDERS].config.fields.find((entry) => entry.name === "isActive");
 

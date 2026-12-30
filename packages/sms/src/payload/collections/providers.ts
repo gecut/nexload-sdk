@@ -91,10 +91,16 @@ function rejectCredentials({ reason, discriminator: type, issues = [] }: Credent
   return refuse("INVALID_CREDENTIALS", { type, issues }, [...fields]);
 }
 
-/** One active provider: activating one deactivates the others on the same request (same transaction). */
+/**
+ * One active provider: activating one deactivates the others on the same request (same transaction). It goes by the data of the
+ * write, because `doc` holds only the fields that the `select` of the request asks for.
+ */
 function deactivateOthers({ logger }: CollectionContext): CollectionAfterChangeHook {
-  return async ({ doc, previousDoc, operation, req }) => {
-    if (doc.isActive !== true || (operation === "update" && (previousDoc as ProviderData)?.isActive === true)) return doc;
+  return async ({ data, doc, previousDoc, operation, req }) => {
+    const written = data as ProviderData;
+    const previous = operation === "update" ? (previousDoc as ProviderData) : undefined;
+
+    if (written?.isActive !== true || previous?.isActive === true) return doc;
 
     await req.payload.update({
       collection: PROVIDERS_SLUG as never,
@@ -104,7 +110,7 @@ function deactivateOthers({ logger }: CollectionContext): CollectionAfterChangeH
       overrideAccess: true,
       depth: 0,
     });
-    logger.info({ event: "sms.provider.activated", providerId: String(doc.id), provider: doc.type }, "SMS provider activated");
+    logger.info({ event: "sms.provider.activated", providerId: String(doc.id), provider: written.type ?? previous?.type }, "SMS provider activated");
 
     return doc;
   };
