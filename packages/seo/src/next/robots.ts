@@ -34,10 +34,49 @@ function addPaths(target: RobotPaths, source: RobotPaths): void {
   target.disallow.push(...source.disallow);
 }
 
-// A crawler prefers an allow to an equal or shorter disallow. So a shared allow must not stand
-// next to a disallow of the agent itself that covers it. A trailing `*` changes nothing in a pattern.
+/** Tells if a robots pattern covers a path: `*` stands for any text, and `$` ends the path. */
+function matchesPattern(path: string, pattern: string): boolean {
+  const isAnchored = pattern.endsWith("$");
+  const [start = "", ...parts] = (isAnchored ? pattern.slice(0, -1) : pattern).split("*");
+
+  if (pattern === "" || !path.startsWith(start)) {
+    return false;
+  }
+
+  let position = start.length;
+
+  for (const part of parts) {
+    const index = path.indexOf(part, position);
+
+    if (index === -1) {
+      return false;
+    }
+    position = index + part.length;
+  }
+
+  const end = parts.at(-1);
+
+  return !isAnchored || (end === undefined ? position === path.length : path.endsWith(end));
+}
+
 function isClosedBy(path: string, disallow: ReadonlyArray<string>): boolean {
-  return disallow.some((closed) => path.startsWith(closed.replace(/\*+$/, "")));
+  const text = path.replace(/\$$/, "");
+
+  return disallow.some((pattern) => matchesPattern(text, pattern));
+}
+
+/**
+ * The shared allows that a named group needs: those that open a part of a shared disallow. A crawler prefers a long
+ * allow to a short disallow, so any other one could only open what the group itself closes.
+ */
+function sharedAllowOf({ userAgent, own }: RobotGroup, shared: RobotPaths): string[] {
+  if (userAgent === "*") {
+    return shared.allow;
+  }
+
+  return shared.allow.filter(
+    (path) => isClosedBy(path, shared.disallow) && !isClosedBy(path, own.disallow),
+  );
 }
 
 function toRobotsRule(group: RobotGroup, shared: RobotPaths): RobotsRule | null {
@@ -50,7 +89,7 @@ function toRobotsRule(group: RobotGroup, shared: RobotPaths): RobotsRule | null 
   const disallow = unique([...shared.disallow, ...own.disallow]);
   const allow = unique([
     ...(group.defaultAllow && !disallow.includes("/") ? ["/"] : []),
-    ...shared.allow.filter((path) => !isClosedBy(path, own.disallow)),
+    ...sharedAllowOf(group, shared),
     ...own.allow,
   ]);
 

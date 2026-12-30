@@ -216,9 +216,59 @@ test("an allow for every crawler does not open what a named rule closes", () => 
   assert.deepEqual(group("PerplexityBot"), { userAgent: "PerplexityBot", disallow: ["/docs", "/"] });
   assert.deepEqual(group("DuckDuckBot"), {
     userAgent: "DuckDuckBot",
-    allow: ["/", "/help", "/docs/open/news"],
+    // "/" and "/help" open nothing that a shared rule closes, so the group does not need them.
+    allow: ["/docs/open/news"],
     disallow: ["/docs", "/docs/open"],
   });
+});
+
+test("a shared allow does not open a path that a named rule closes with a pattern", () => {
+  const bingbot = (everyCrawler, closed) =>
+    createRobots({
+      site: makeSite({
+        rules: [
+          { userAgent: "*", allow: [], disallow: [], ...everyCrawler },
+          { userAgent: "Bingbot", allow: [], disallow: [closed] },
+        ],
+      }),
+    }).rules.find((rule) => rule.userAgent === "Bingbot");
+
+  for (const [allow, closed] of [
+    ["/shop/private/a", "/*/private"],
+    ["/*.css$", "/app"],
+    ["/products/category", "/*?sort="],
+  ]) {
+    assert.deepEqual(bingbot({ allow: [allow] }, closed), { userAgent: "Bingbot", disallow: [closed] });
+  }
+  assert.deepEqual(bingbot({ allow: ["/shop/private/a"], disallow: ["/shop"] }, "/*/private"), {
+    userAgent: "Bingbot",
+    disallow: ["/shop", "/*/private"],
+  });
+});
+
+test("a shared allow stays an exception from a shared pattern in a named group", () => {
+  for (const [allow, disallow] of [
+    ["/shop/private/a", "/*/private"],
+    ["/files/a.pdf", "/*.pdf$"],
+    ["/print$", "/*print$"],
+    ["/print", "/print$"],
+    ["/a/b", "/a/*"],
+  ]) {
+    const { rules } = createRobots({
+      site: makeSite({
+        rules: [
+          { userAgent: "*", allow: [allow], disallow: [disallow] },
+          { userAgent: "Bingbot", allow: [], disallow: ["/tmp"] },
+        ],
+      }),
+    });
+
+    assert.deepEqual(rules.find((rule) => rule.userAgent === "Bingbot"), {
+      userAgent: "Bingbot",
+      allow: [allow],
+      disallow: [disallow, "/tmp"],
+    });
+  }
 });
 
 test("a named allow stays beside a disallow for every crawler", () => {
