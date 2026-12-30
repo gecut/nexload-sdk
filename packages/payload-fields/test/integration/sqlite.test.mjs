@@ -227,11 +227,12 @@ test("SQLite integration with payload-fields v4", async () => {
 
 const never = { admin: { condition: () => false } };
 const storedDate = "2025-09-24T08:30:00.000Z";
-const refuses = (save, paths) => assert.rejects(save, (err) => {
+const refuses = (save, paths, message) => assert.rejects(save, (err) => {
   // Payload names the field in its answer only for an instance of its own class.
   assert.ok(err instanceof ValidationError, String(err));
   assert.equal(err.status, 400);
   assert.deepEqual(err.data.errors.map((error) => error.path), paths);
+  if (message) assert.equal(err.data.errors[0].message, message);
 
   return true;
 });
@@ -392,10 +393,13 @@ test("a save that does not touch an old or a localized value is not refused", as
           fields: [
             { name: "note", type: "text" },
             jalaliDateField({ name: "day", overrides: { localized: true } }),
-            moneyField({ name: "price", currency: "IRT", overrides: { localized: true } }),
             jalaliDateField({ name: "end" }),
           ],
         },
+        ...[
+          ["prices", moneyField({ name: "price", currency: "IRT", overrides: { localized: true } })],
+          ["numbers", { name: "price", type: "number", localized: true }],
+        ].map(([slug, field]) => ({ slug, versions: { drafts: true }, fields: [{ name: "note", type: "text" }, field] })),
       ],
       db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
       localization: { defaultLocale: "fa", locales: ["fa", "en"] },
@@ -445,22 +449,60 @@ test("a save that does not touch an old or a localized value is not refused", as
 
   await t.test('a localized value with `locale: "all"`', async () => {
     const collection = "offers";
-    const { id } = await payload.create({ collection, data: { day: storedDate, price: 5, end: storedDate }, draft: true, locale: "fa" });
-    await payload.update({ collection, id, data: { day: storedDate, price: 6 }, draft: true, locale: "en" });
+    const { id } = await payload.create({ collection, data: { day: storedDate, end: storedDate }, draft: true, locale: "fa" });
+    await payload.update({ collection, id, data: { day: storedDate }, draft: true, locale: "en" });
     const save = (data) => payload.update({ collection, id, data, draft: true, locale: "all" });
+    const read = () => payload.findByID({ collection, id, draft: true, locale: "all" });
 
     const saved = await save({ note: "یادداشت" });
     assert.equal(saved.note, "یادداشت");
     assert.deepEqual(saved.day, { fa: storedDate, en: storedDate });
-    assert.deepEqual(saved.price, { fa: 5, en: 6 });
     assert.deepEqual((await payload.duplicate({ collection, id, draft: true, locale: "all" })).day, saved.day);
-    await save({ day: { fa: "1404/07/03", en: null }, price: { fa: 7, en: null } });
+
+    await save({ day: { fa: "1404/07/03", en: "1404/07/04" } });
+    assert.deepEqual((await read()).day, { fa: "2025-09-25T08:30:00.000Z", en: "2025-09-26T08:30:00.000Z" });
+    await save({ day: { fa: storedDate, en: null } });
+    assert.equal((await payload.findByID({ collection, id, draft: true, locale: "en", fallbackLocale: false })).day ?? null, null);
 
     await refuses(save({ day: { fa: storedDate, en: UNREADABLE_ENTRY } }), ["day"]);
-    await refuses(save({ price: { fa: 7, en: UNREADABLE_ENTRY } }), ["price"]);
-    await refuses(save({ price: { fa: NaN } }), ["price"]);
     // Only a localized field takes one value for each locale.
     await refuses(save({ end: { fa: storedDate } }), ["end"]);
+  });
+
+  // Known limit of Payload 3.90 and later: it takes the values of all locales for one malformed number, also when the
+  // save does not touch the field. If this test fails after an upgrade, look whether Payload has lifted the limit.
+  await t.test('Payload refuses locale "all" on a localized number field', async (t) => {
+    for (const collection of ["prices", "numbers"]) {
+      await t.test(collection, async () => {
+        const { id } = await payload.create({ collection, data: { price: 5 }, draft: true, locale: "fa" });
+        const save = (data, locale = "all") => payload.update({ collection, id, data, draft: true, locale });
+        const read = () => payload.findByID({ collection, id, draft: true, locale: "all" });
+        const refusedByPayload = (data) => refuses(save(data), ["price"], "This field has an invalid input.");
+        await save({ price: 6 }, "en");
+
+        await refusedByPayload({ note: "یادداشت" });
+        await refusedByPayload({ price: { fa: 7, en: 8 } });
+        assert.deepEqual((await read()).price, { fa: 5, en: 6 });
+        assert.equal((await read()).note ?? null, null);
+
+        await save({ note: "یادداشت", price: 7 }, "fa");
+        await save({ price: 8 }, "en");
+        assert.deepEqual((await read()).price, { fa: 7, en: 8 });
+        assert.equal((await read()).note, "یادداشت");
+
+        // A document without an amount reads as null for each locale, so Payload refuses it too.
+        const empty = await payload.create({ collection, data: {}, draft: true });
+        await refuses(payload.update({ collection, id: empty.id, data: { note: "یادداشت" }, draft: true, locale: "all" }), ["price"]);
+      });
+    }
+
+    await t.test("an unreadable amount is still refused by the money field", async () => {
+      const { id } = await payload.create({ collection: "prices", data: { price: 5 }, draft: true, locale: "fa" });
+      const save = (price) => payload.update({ collection: "prices", id, data: { price }, draft: true, locale: "all" });
+
+      await refuses(save({ fa: 7, en: UNREADABLE_ENTRY }), ["price"], "Amount must be an integer.");
+      await refuses(save({ fa: NaN }), ["price"], "Amount must be an integer.");
+    });
   });
 });
 
