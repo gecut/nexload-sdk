@@ -163,6 +163,23 @@ test("the validate of the host gets the parsed value after the canonical check",
   assert.deepEqual(values, ["taken", "ab", null]);
 });
 
+test("a rule in the factory option is reported with the others, a validate around the compiled one alone", async () => {
+  const amount = { amount: field.number({ minimum: 1 }) };
+  const taken = (value) => value !== "1" || "Already taken";
+  const data = (code) => ({ code, amount: 0 });
+  const inOption = compiled({ code: field.text({ pattern: /^\d+$/u, payload: { validate: taken } }), ...amount });
+
+  for (const code of ["x", "1"]) assert.deepEqual(await pathsOf({ fields: inOption, data: data(code) }), ["amount", "code"]);
+
+  const [code, other] = compiled({ code: field.text({ pattern: /^\d+$/u }), ...amount });
+  const around = async (value, options) => (await code.validate(value, options)) === true || "Only digits";
+  const [error, ...others] = await errorsOf({ fields: [{ ...code, validate: around }, other], data: data("x") });
+
+  assert.deepEqual(others, []);
+  assert.equal(error.path, "code");
+  assert.notEqual(error.message, "Only digits");
+});
+
 test("the default validate of Payload still runs", async () => {
   const errors = await errorsOf({
     fields: compiled({
