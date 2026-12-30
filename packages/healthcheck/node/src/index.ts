@@ -23,6 +23,7 @@ import {
 import type { ContainerResourceOptions } from "./cgroup.js";
 
 import { readContainerResourceSnapshot } from "./cgroup.js";
+import { onSignals } from "./signals.js";
 
 export * from "./cgroup.js";
 
@@ -85,26 +86,7 @@ export function nodeRuntimeAdapter (options: ContainerResourceOptions = {}): Run
         availableParallelism: typeof os.availableParallelism === "function" ? os.availableParallelism() : os.cpus().length,
       };
     },
-    onShutdown (
-      signals, callback
-    ) {
-      const handlers = signals.map((signal) => {
-        const handler = () => callback(signal);
-        process.on(
-          signal, handler
-        );
-
-        return { signal, handler, };
-      });
-
-      return () => {
-        for (const { signal, handler, } of handlers) {
-          process.off(
-            signal, handler
-          );
-        }
-      };
-    },
+    onShutdown: onSignals,
   };
 }
 

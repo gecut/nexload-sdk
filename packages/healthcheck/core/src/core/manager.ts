@@ -446,12 +446,16 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
     },
   };
 
-  if (runtime.onShutdown) {
+  const shutdownSignals = options.shutdownSignals ?? [];
+
+  if (shutdownSignals.length > 0) {
+    if (!runtime.onShutdown) {
+      throw invalidConfig("shutdownSignals needs a runtime adapter with onShutdown, such as nodeRuntimeAdapter() of @nexload-sdk/healthcheck-node. Without one, call setShutdownState(true) in the signal handler of the app.");
+    }
+
+    // The manager must hold the returned function: an adapter may drop a callback that nothing holds.
     disposers.push(runtime.onShutdown(
-      [
-        "SIGTERM",
-        "SIGINT"
-      ], (signal) => manager.setShutdownState(
+      shutdownSignals, (signal) => manager.setShutdownState(
         true, signal
       )
     ));

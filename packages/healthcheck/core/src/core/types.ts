@@ -75,6 +75,10 @@ export interface RuntimeAdapter {
   getRuntimeInfo(): RuntimeIdentity
   getMemory?(): RuntimeMemorySnapshot | Promise<RuntimeMemorySnapshot>
   getCpu?(previous?: RuntimeCpuSnapshot): RuntimeCpuSnapshot | Promise<RuntimeCpuSnapshot>
+  /**
+   * Calls back when the process gets one of the signals. Keep the returned function: it ends the
+   * tracking, and an adapter may drop a callback when nothing holds that function any more.
+   */
   onShutdown?(signals: readonly string[], callback: (signal: string) => void): () => void
 }
 
@@ -239,6 +243,12 @@ export interface HealthManagerOptions {
   redaction?: Partial<RedactionPolicy>
   checks?: readonly HealthCheckDefinition[]
   collectors?: readonly MetricCollectorDefinition[]
+  /**
+   * Signals that mark the manager as shutting down, for example `["SIGTERM", "SIGINT"]`. None by default.
+   * Needs a runtime adapter with `onShutdown`, such as `nodeRuntimeAdapter()`. With that adapter a process
+   * without another listener for the signal still ends. An app with its own listener ends the process itself.
+   */
+  shutdownSignals?: readonly string[]
 }
 
 export interface HealthRunOptions {
