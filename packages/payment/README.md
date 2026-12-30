@@ -169,6 +169,8 @@ For the admin panel path, the credentials schema is converted with `z.toJSONSche
 
 Create the payment server and its worker once, when the process starts, not inside a request.
 
+Install `@nexload-sdk/payload-operations` 3 in the API application. Version 2 refuses `paymentContract` with `Invalid operation leaf`, and the package manager does not warn about it, so update it together with this package.
+
 ```ts
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
 import { logger } from "@nexload-sdk/logger";
@@ -430,7 +432,9 @@ Handlers are passed as `events` on the plugin. Each receives `({ name, invoiceId
 
 An attempt that nobody paid and that expires writes no event.
 
-Delivery is at-least-once, so handlers must be idempotent. A failing handler never rolls back payment state. The event keeps its `lastError` (message only), and the redispatch job tries it again after 1 minute, then after twice as long each time, up to an hour. It is never given up. An event with no registered handler is marked dispatched; adding a handler later does not replay old events.
+Delivery is at-least-once, so handlers must be idempotent. A failing handler never rolls back payment state. The event keeps its `lastError`, and the redispatch job tries it again after 1 minute, then after twice as long each time, up to an hour. It is never given up. An event with no registered handler is marked dispatched; adding a handler later does not replay old events.
+
+Every payment admin can read `lastError`. It is the message of the error, at most 500 characters. For a failed database query it is the reason that the database gave, without the values of the query. This holds for a query through Payload and for one through the driver itself, such as `payload.db.pool.query`. An error without a message leaves its code, such as `ECONNREFUSED`, or `unknown`. The text of your own errors is stored as it is, so put no personal data and no secret in it.
 
 Keep handlers short. The operation waits 3 s for the handler of each event and then answers without it, while the handler goes on. The redispatch job waits 30 s. A longer handler counts as a failed try there, but it goes on too, and its success still counts.
 

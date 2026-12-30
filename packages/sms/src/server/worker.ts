@@ -1,7 +1,7 @@
 import { createWorkerLoop, withDeadline } from "@nexload-sdk/plugin-kit/api";
 
 import { isSmsError } from "../core/errors.js";
-import { createPendingReports, type PendingReports, type ReportInput } from "./pending-reports.js";
+import { createPendingReports, MAX_FAILED_REPORTS, type PendingReports, type ReportInput } from "./pending-reports.js";
 import { clipCode, deliver, type DeliveryProvider, immediateResult, MAX_TIMER_MS, type SmsRuntime } from "./runtime.js";
 
 export type SmsWorkerOptions = {
@@ -83,23 +83,37 @@ async function send(runtime: SmsRuntime, provider: DeliveryProvider, message: Cl
   return outcome.kind === "retry" ? { outcome: "retry", code: clipCode(outcome.code) } : immediateResult(outcome);
 }
 
-/** Gives messages back that no provider got, so they are due again at once. One that CMS does not take back waits for its lease. */
-async function release(runtime: SmsRuntime, provider: DeliveryProvider, messages: readonly ClaimedMessage[]): Promise<void> {
-  const failed: { messageId: string; err: unknown }[] = [];
+/**
+ * Gives messages back that no provider got, so they are due again at once. One after another: on SQLite with transactions, two
+ * writes at the same moment can fail as busy. It ends after `MAX_FAILED_REPORTS` failures, or once it took a whole lease. A
+ * message that CMS did not take back waits for its lease.
+ */
+async function release(runtime: SmsRuntime, provider: DeliveryProvider, messages: readonly ClaimedMessage[], leaseMs: number): Promise<void> {
+  const from = performance.now();
+  const open = new Set(messages.map(({ messageId }) => messageId));
+  let failures = 0;
+  let err: unknown;
 
-  await Promise.all(
-    messages.map(async (message) => {
-      try {
-        await runtime.callCms((signal) => runtime.cms.reportMessage(reportFor(provider, message, { outcome: "released" }), { signal }));
-      } catch (err) {
-        // A deleted message needs no release. The others are logged once below.
-        if (!isSmsError(err) || err.code !== "MESSAGE_NOT_FOUND") failed.push({ messageId: message.messageId, err });
+  for (const message of messages) {
+    if (failures === MAX_FAILED_REPORTS || performance.now() - from >= leaseMs) break;
+
+    try {
+      await runtime.callCms((signal) => runtime.cms.reportMessage(reportFor(provider, message, { outcome: "released" }), { signal }));
+      open.delete(message.messageId);
+    } catch (error) {
+      if (isSmsError(error) && error.code === "MESSAGE_NOT_FOUND") {
+        // A deleted message needs no release.
+        open.delete(message.messageId);
+      } else {
+        // Logged once below.
+        failures += 1;
+        err ??= error;
       }
-    }),
-  );
+    }
+  }
 
-  if (failed.length > 0) {
-    runtime.log.warn({ event: "sms.messages.release_failed", failed: failed.length, messageIds: failed.map(({ messageId }) => messageId), err: failed[0]?.err, outcome: "failure" }, "CMS did not take unsent SMS messages back; they wait for their lease");
+  if (open.size > 0) {
+    runtime.log.warn({ event: "sms.messages.release_failed", failed: open.size, messageIds: [...open], ...(failures > 0 ? { err } : {}), outcome: "failure" }, "CMS did not take unsent SMS messages back; they wait for their lease");
   }
 }
 
@@ -147,7 +161,7 @@ async function pass(runtime: SmsRuntime, pending: PendingReports, leaseMs: numbe
   }
 
   counts.skipped = unsent.length;
-  await release(runtime, provider, unsent);
+  await release(runtime, provider, unsent, leaseMs);
 
   // Only final results count as progress. Without any, or after a failed report, the next pass waits the interval.
   return { counts, more: outcome === "success" && messages.length === limit && counts.sent + counts.failed > 0, outcome };

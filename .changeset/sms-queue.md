@@ -11,6 +11,7 @@ End expired and lost messages first, send a sensitive message at most once for e
 | Expired message | ended when it was its turn, and only with an active provider | ended first, also without an active provider; it takes no place in the batch |
 | `nextAttemptAt` of a `sent` or `failed` message | the last time | `null` |
 | Lock of an open message in the panel | a row in `payload_locked_documents` | none; nobody edits a message (`lockDocuments: false`) |
+| Read of `sms-messages` with `select` | only the fields that were asked for | also `sensitive`. `tokens` are shown only for a message that says `sensitive: false`, so a `select` that excludes this field shows none |
 | A step that fails inside the transaction of an operation | could look like success after a rollback | the operation rejects |
 
 New on the wire, both additive: a claimed message can carry `expiresInMs`, and `sms.reportMessage` accepts the outcome `released` for a message that was not sent.
@@ -60,5 +61,6 @@ Messages in the queue go on. A sensitive message that is `claimed` during the up
 
 Fixed:
 
+- A queued sensitive message shows its code in no read, whatever fields the request asks for: REST, GraphQL, the Local API with access control, and the answer of a delete.
 - Tokens of a sensitive message are cleared before the status changes, so an interrupted write cannot leave them in a finished message.
 - One message that cannot be ended, for example because a hook of the host throws, no longer stops the others.

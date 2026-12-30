@@ -41,6 +41,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 | Plain numbers for prices | `money(value, "IRT" | "IRR")` from `@nexload-sdk/persian`, always. |
 | A handler that fulfils twice on redelivery | Events are at-least-once. Key fulfilment on `invoiceId` and make it idempotent. |
 | Throwing in a handler to "undo" the payment | A failing handler never rolls back payment state. The event stays undispatched with `lastError` and the job retries it. |
+| Personal data or a secret in the text of an error that a handler throws | `lastError` stores the text and every payment admin can read it. Only the values of a failed query are cut. |
 | `isAdmin: () => true` or any signed-in user | A real role check, or `(req) => defaultAdminPanelUserAccess({ req })` from `payload` when staff have their own collection. It gates refunds, card review and task retry. |
 | Trusting `ownerId` from the request body for card-to-card | `ownerId` comes from the authenticated session, on the API side. |
 | Letting non-admins update or delete receipts | The plugin guards only `read` on `receiptUploadCollection`. Keep `update` and `delete` admin-only. |

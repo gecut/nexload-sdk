@@ -283,6 +283,46 @@ test("a message handed out again with a known result is reported, not sent", asy
   assert.equal(outbox.length, 1);
 });
 
+test("a claim whose answer is lost does not send a known message again", async (t) => {
+  const clock = createClock(t);
+  const cms = createFakeCms({ messages: queue(5), now: clock.now });
+  const outbox = [];
+  const claim = cms.sms.claimMessages;
+  let down = true;
+  let losesAnswer = false;
+
+  beforeReport(cms, () => { if (down) throw refused(); });
+  cms.sms.claimMessages = async (input, options) => {
+    const answer = await claim(input, options);
+
+    if (losesAnswer) throw new DOMException("CMS did not answer.", "TimeoutError");
+
+    return answer;
+  };
+
+  const worker = serverWith(cms, { adapters: [mockSmsAdapter({ outbox })] }).server.worker();
+
+  // The outage lasts until no result holds up a new claim, and past the lease.
+  for (let failures = 0; failures < 22; failures++) {
+    clock.advance(2_000);
+    losesAnswer = failures > 0;
+    await worker.tick();
+  }
+
+  clock.advance(60_001);
+  await worker.tick();
+  assert.deepEqual(cms.rows.map((row) => row.claims > 1), Array(5).fill(true), "CMS renewed each claim");
+
+  down = false;
+  losesAnswer = false;
+  await worker.tick();
+  clock.advance(60_001);
+  for (let pass = 1; pass <= 2; pass++) await worker.tick();
+  assert.deepEqual(statuses(cms), Array(5).fill("sent"));
+  assert.deepEqual(sendsPerRow(cms, outbox), Array(5).fill(1));
+  assert.equal(worker.status().lastPass.outcome, "success");
+});
+
 test("a known retry spends no second try without a provider call", async (t) => {
   const clock = createClock(t);
   const cms = createFakeCms({ messages: queue(1), now: clock.now });
@@ -446,6 +486,66 @@ test("stop gives unsent messages back", { timeout: 5_000 }, async () => {
     assert.equal(events("sms.worker.reports_lost").length, 0);
     assert.equal(worker.status().lastPass.outcome, "success");
   }
+});
+
+/** A pass over `count` messages that `stop()` meets in the first send. `onRelease(input)` runs ahead of each release. */
+async function stopInFirstSend(cms, onRelease, options) {
+  const mock = mockSmsAdapter();
+  let worker;
+  const send = async (ctx) => {
+    void worker.stop();
+
+    return mock.send(ctx);
+  };
+
+  beforeReport(cms, (input) => (input.result.outcome === "released" ? onRelease(input) : undefined));
+
+  const { server, events } = serverWith(cms, { adapters: [{ ...mock, send }] });
+
+  worker = server.worker(options);
+  await worker.tick();
+
+  return events("sms.messages.release_failed");
+}
+
+test("unsent messages are given back one after another", async () => {
+  const cms = createFakeCms({ messages: queue(9) });
+  let open = 0;
+  let most = 0;
+
+  const failures = await stopInFirstSend(cms, async () => {
+    most = Math.max(most, ++open);
+    await sleep(1);
+    open -= 1;
+  });
+
+  assert.equal(most, 1);
+  assert.deepEqual(statuses(cms), ["sent", ...Array(8).fill("queued")]);
+  assert.deepEqual(failures, []);
+});
+
+test("giving back ends after 3 failures and names every message that waits for its lease", async () => {
+  const cms = createFakeCms({ messages: queue(9) });
+  const tried = [];
+
+  const failures = await stopInFirstSend(cms, ({ messageId }) => {
+    tried.push(messageId);
+    if (messageId !== "3") throw refused();
+  });
+
+  assert.deepEqual(tried, ["2", "3", "4", "5"]);
+  assert.deepEqual(statuses(cms), ["sent", "claimed", "queued", ...Array(6).fill("claimed")]);
+  assert.deepEqual(failures.map(({ level, failed, messageIds }) => [level, failed, messageIds]), [["warn", 7, ["2", "4", "5", "6", "7", "8", "9"]]]);
+});
+
+test("a slow CMS cannot make giving back last longer than one lease", async (t) => {
+  const clock = createClock(t);
+  const cms = createFakeCms({ messages: queue(9), now: clock.now });
+
+  const failures = await stopInFirstSend(cms, () => { clock.advance(20_000); }, { leaseMs: 60_000 });
+
+  assert.deepEqual(statuses(cms), ["sent", ...Array(3).fill("queued"), ...Array(5).fill("claimed")]);
+  assert.deepEqual(failures.map(({ failed, messageIds }) => [failed, messageIds]), [[5, ["5", "6", "7", "8", "9"]]]);
 });
 
 test("start repeats passes, and a full batch is followed at once", { timeout: 5_000 }, async () => {
