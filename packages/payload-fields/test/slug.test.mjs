@@ -67,10 +67,10 @@ test('a slug that a read hook changes is not taken for a free one', async () => 
   assert.match(result, /^ketab-[0-9a-f]{8}$/);
 });
 test('an update looks a slug up only when it could be taken', async () => {
-  const save = async ({ stored = {}, data = {}, query }) => {
+  const save = async ({ stored = {}, data = {}, query, routeParams = { collection: 'posts', id: '7' } }) => {
     const originalDoc = { id: 7, title: 'ketab', slug: 'ketab', ...stored };
     const { result, calls } = await lookUp({
-      taken: ['ketab'], operation: 'update', originalDoc, previousSiblingDoc: originalDoc, data, siblingData: data, value: data.slug ?? originalDoc.slug, req: { query },
+      taken: ['ketab'], operation: 'update', originalDoc, previousSiblingDoc: originalDoc, data, siblingData: data, value: data.slug ?? originalDoc.slug, req: { query, routeParams },
     });
 
     return [result, calls.length];
@@ -96,6 +96,10 @@ test('an update looks a slug up only when it could be taken', async () => {
   assert.deepEqual(await save({ stored: draft, data: { stock: 3 } }), ['ketab-2', 1]);
   for (const query of [undefined, {}, { draft: 'false' }]) {
     assert.deepEqual(await save({ stored: draft, data: { _status: 'draft' }, query }), ['ketab-2', 1]);
+  }
+  // The query of a request is about the document in its address. A hook can save another one in the same request.
+  for (const routeParams of [{ collection: 'posts', id: '8' }, { collection: 'pages', id: '7' }, { collection: 'posts' }, {}, null]) {
+    assert.deepEqual(await save({ stored: draft, data: { stock: 3, _status: 'draft' }, query: draftSave, routeParams }), ['ketab-2', 1]);
   }
 
   // Another slug.

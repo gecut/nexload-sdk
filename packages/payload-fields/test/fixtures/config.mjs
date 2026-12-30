@@ -172,6 +172,8 @@ const fixtures = {
       slug: "posts",
       trash: true,
       versions: { drafts: true },
+      // One case saves through REST, where nobody is signed in.
+      access: { update: () => true },
       fields: [{ name: "title", type: "text" }, { name: "stock", type: "number" }, ...slugField()],
     }],
   }),

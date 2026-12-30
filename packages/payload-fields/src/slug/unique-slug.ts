@@ -10,7 +10,7 @@ type SlugLookup = {
   /** `_status` of the document before the save. A document without drafts, or older than its drafts, has none. */
   storedStatus: unknown
   nextStatus: unknown
-  /** The client asked for a draft save, which writes a version and leaves the row of the document as it is. */
+  /** The client asked for a draft save of this document, which writes a version and leaves the row of the document as it is. */
   draftRequested: boolean
 };
 

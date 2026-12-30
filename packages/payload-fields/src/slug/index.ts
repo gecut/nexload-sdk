@@ -40,15 +40,17 @@ export function slugField (options: SlugFieldOptions = {}): SlugFieldResult {
 
     if (!unique || typeof base !== "string" || !base || !args.req?.payload || !args.collection?.slug || (args.path && (Array.isArray(args.path) ? args.path.length !== 1 || args.path[0] !== name : args.path !== name))) return base;
     const { collection, data, operation, originalDoc, req } = args;
-    // A hook that somebody calls by hand may hold a request without a query.
-    const { query }: Partial<typeof req> = req;
+    // A hook that somebody calls by hand may hold a request without these. They are about the document in the address of
+    // the request, and a hook can save another one in the same request.
+    const { query, routeParams }: Partial<typeof req> = req;
+    const isRequested = routeParams?.collection === collection.slug && String(routeParams.id) === String(originalDoc?.id);
     const mayBeTaken = needsSlugLookup({
       base,
       storedSlug: originalDoc?.[name],
       operation,
       storedStatus: originalDoc?._status,
       nextStatus: data?._status,
-      draftRequested: String(query?.draft) === "true",
+      draftRequested: isRequested && String(query?.draft) === "true",
     });
 
     if (!mayBeTaken) return base;

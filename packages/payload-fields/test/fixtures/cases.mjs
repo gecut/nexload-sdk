@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { toSearchQuery } from "@nexload-sdk/persian/text";
-import { ValidationError } from "payload";
+import { handleEndpoints, ValidationError } from "payload";
 
 import { UNREADABLE_ENTRY } from "../../dist/index.js";
 import { importAdmin } from "../admin-harness.mjs";
@@ -550,16 +550,39 @@ async function slugLookup(t, boot) {
   };
   const create = (title, data) => payload.create({ collection, data: { title, _status: "published", ...data } });
   const update = (id, data, options) => payload.update({ collection, id, data, ...options });
-  // A draft save through REST says so in its query.
-  const draftSave = () => ({ draft: true, req: { query: { draft: "true" } } });
+  // A draft save through REST says so in its query, and its address names the document.
+  const draftRequest = (id) => ({ query: { draft: "true" }, routeParams: { collection, id: String(id) } });
+  const draftSave = (id) => ({ draft: true, req: draftRequest(id) });
 
   await t.test("a save that keeps the slug runs no query", async () => {
     const { id } = await create("keep");
     assert.deepEqual(await counted(update(id, { stock: 1 })), ["keep", 0]);
     assert.deepEqual(await counted(update(id, { title: "keep" })), ["keep", 0]);
     assert.deepEqual(await counted(update(id, { title: "changed" })), ["changed", 1]);
-    assert.deepEqual(await counted(update(id, { title: "draft" }, draftSave())), ["draft", 1]);
-    assert.deepEqual(await counted(update(id, { stock: 2 }, draftSave())), ["draft", 0]);
+    assert.deepEqual(await counted(update(id, { title: "draft" }, draftSave(id))), ["draft", 1]);
+    assert.deepEqual(await counted(update(id, { stock: 2 }, draftSave(id))), ["draft", 0]);
+
+    // The autosave of the Admin.
+    const [key] = [...globalThis._payload].find(([, cached]) => cached.payload === payload);
+    const request = new Request(`http://localhost/api/${collection}/${id}?draft=true&autosave=true`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stock: 3 }),
+    });
+    const answer = async () => {
+      const response = await handleEndpoints({ config: payload.config, payloadInstanceCacheKey: key, request });
+      const { doc } = await response.json();
+      assert.deepEqual([response.status, doc.stock, doc._status], [200, 3, "draft"]);
+
+      return doc;
+    };
+    assert.deepEqual(await counted(answer()), ["draft", 0]);
+  });
+
+  await t.test("a document that a hook saves in the draft request of another one looks its slug up", async () => {
+    const { id } = await create("first nested");
+    assert.equal((await update(id, { title: "nested" }, draftSave(id))).slug, "nested");
+    const other = await create("nested");
+    assert.equal(other.slug, "nested");
+    assert.equal((await update(id, { stock: 1 }, { req: draftRequest(other.id) })).slug, "nested-2");
   });
 
   await t.test("a document in the trash keeps its slug", async () => {
@@ -591,7 +614,7 @@ async function slugLookup(t, boot) {
       const title = `later ${kind}`;
       const wanted = title.replaceAll(" ", "-");
       const { id } = await create(`first ${kind}`);
-      assert.equal((await update(id, { title }, draftSave())).slug, wanted);
+      assert.equal((await update(id, { title }, draftSave(id))).slug, wanted);
       assert.equal((await create(title)).slug, wanted);
       assert.equal((await save(id)).slug, `${wanted}-2`);
     });
