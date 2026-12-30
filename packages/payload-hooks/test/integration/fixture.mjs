@@ -34,6 +34,7 @@ export async function createAfterCommitConfig({
     fields: [
       { name: "title", type: "text" },
       { name: "status", type: "text" },
+      { name: "code", type: "text", unique: true },
     ],
     hooks: {
       afterChange,

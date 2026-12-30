@@ -11,23 +11,7 @@ import {
   isAfterCommitInstalled,
   runAfterCommit,
 } from '../dist/index.js';
-
-function fakePayload() {
-  const calls = [];
-  const db = {
-    commitTransaction: async (id) => {
-      calls.push(['commit', await id]);
-    },
-    rollbackTransaction: async (id) => {
-      calls.push(['rollback', await id]);
-    },
-    destroy: async () => {
-      calls.push(['destroy']);
-    },
-  };
-
-  return { payload: { db }, calls };
-}
+import { deferred, fakePayload } from './fake-payload.mjs';
 
 async function init(payload, options) {
   const config = afterCommitPlugin(options)({});
@@ -723,4 +707,323 @@ test('a later plugin that copies the adapter keeps every callback, once', async 
 
   assert.deepEqual(ran, ['a', 'b']);
   assert.deepEqual(calls, [['commit', 'tx1']]);
+});
+
+const WARNING = {
+  aborted: 'payload-hooks.after_commit.transaction_aborted',
+  dropped: 'payload-hooks.after_commit.callback_dropped',
+};
+
+/** A payload on a stub adapter with sessions, one open transaction, and a list of the callbacks that ran. */
+async function openTransaction(options) {
+  const { logger, entries } = createTestLogger();
+  const { payload, calls, sent } = fakePayload({ sessions: true, ...options });
+  await init(payload, { logger });
+  const { db } = payload;
+  const id = await db.beginTransaction();
+  const ran = [];
+  const register = (key, transactionID = id) =>
+    runAfterCommit({ payload, transactionID }, key, () => {
+      ran.push(key);
+    });
+
+  return { calls, db, entries, id, payload, ran, register, sent };
+}
+
+test('a rollback during COMMIT keeps the callbacks of a transaction that commits', async () => {
+  const commit = deferred();
+  const { db, id, ran, register, sent } = await openTransaction({ onCommit: () => commit.promise });
+  register('a');
+
+  const committing = db.commitTransaction(id);
+  await tick();
+  await db.rollbackTransaction(id);
+  register('b');
+  commit.resolve();
+  await committing;
+
+  assert.deepEqual(ran, ['a', 'b']);
+  assert.deepEqual(sent, ['COMMIT']);
+});
+
+test('a rollback during a COMMIT that fails runs nothing', async () => {
+  const commit = deferred();
+  const { db, id, ran, register } = await openTransaction({ onCommit: () => commit.promise });
+  register('a');
+
+  const committing = db.commitTransaction(id);
+  await tick();
+  await db.rollbackTransaction(id);
+  commit.reject(new Error('commit failed'));
+
+  await assert.rejects(committing, /commit failed/);
+  await tick();
+  assert.deepEqual(ran, []);
+});
+
+test('a rollback while the transaction is probed does not undo the commit', async () => {
+  const probe = deferred();
+  const { db, id, ran, register, sent } = await openTransaction({
+    name: 'postgres',
+    execute: () => probe.promise,
+  });
+  register('a');
+
+  const committing = db.commitTransaction(id);
+  await tick();
+  await db.rollbackTransaction(id);
+  probe.resolve();
+  await committing;
+
+  assert.deepEqual(sent, ['COMMIT']);
+  assert.deepEqual(ran, ['a']);
+});
+
+test('two commits of one ID wait for one COMMIT and run the callbacks once', async () => {
+  const commit = deferred();
+  const { db, id, ran, register, sent } = await openTransaction({ onCommit: () => commit.promise });
+  register('a');
+
+  let settled = 0;
+  const both = [db.commitTransaction(id), db.commitTransaction(id)].map((commits) =>
+    commits.then(() => {
+      settled += 1;
+    }),
+  );
+  await tick();
+  assert.deepEqual(ran, []);
+  assert.equal(settled, 0);
+
+  commit.resolve();
+  await Promise.all(both);
+
+  assert.deepEqual(ran, ['a']);
+  assert.deepEqual(sent, ['COMMIT']);
+});
+
+test('both callers see the failure of the one COMMIT', async () => {
+  const { db, id, ran, register, sent } = await openTransaction({
+    onCommit: async () => {
+      await tick();
+      throw new Error('commit failed');
+    },
+  });
+  register('a');
+
+  const results = await Promise.allSettled([db.commitTransaction(id), db.commitTransaction(id)]);
+
+  assert.deepEqual(
+    results.map(({ reason, status }) => [status, reason?.message]),
+    [['rejected', 'commit failed'], ['rejected', 'commit failed']],
+  );
+  assert.deepEqual(sent, ['COMMIT']);
+  assert.deepEqual(ran, []);
+});
+
+test('a callback can end its own transaction again without a wait for itself', async () => {
+  const { db, id, payload, sent } = await openTransaction();
+  const ran = [];
+  runAfterCommit({ payload, transactionID: id }, 'a', async () => {
+    await db.commitTransaction(id);
+    await db.rollbackTransaction(id);
+    ran.push('a');
+  });
+
+  await db.commitTransaction(id);
+
+  assert.deepEqual(ran, ['a']);
+  assert.deepEqual(sent, ['COMMIT']);
+});
+
+for (const end of ['commitTransaction', 'rollbackTransaction']) {
+  test(`a registration under an ended ID runs at once and stays nowhere (${end})`, async () => {
+    const { db, id, ran, register } = await openTransaction();
+    await db[end](id);
+
+    for (let index = 0; index < 1000; index += 1) register(`late-${index}`);
+    await tick();
+    assert.equal(ran.length, 1000);
+
+    await db.commitTransaction(id);
+    assert.equal(ran.length, 1000);
+  });
+}
+
+test('a registration while its transaction rolls back is dropped, with a warning', async () => {
+  const rollback = deferred();
+  const { db, entries, id, ran, register } = await openTransaction({
+    onRollback: () => rollback.promise,
+  });
+  register('a');
+
+  const rollingBack = db.rollbackTransaction(id);
+  await tick();
+  register('b');
+  rollback.resolve();
+  await rollingBack;
+  await tick();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(
+    entries.map(({ event, key, level, reason }) => ({ event, key, level, reason })),
+    [{ event: WARNING.dropped, key: 'b', level: 'warn', reason: 'rolled_back' }],
+  );
+});
+
+test('a commit without an ID or with an ended one only reaches the adapter', async () => {
+  const { calls, db, id, ran, sent } = await openTransaction();
+  await db.commitTransaction(id);
+
+  await db.commitTransaction(id);
+  await db.commitTransaction(undefined);
+  await db.rollbackTransaction(undefined);
+
+  assert.deepEqual(calls, [['commit', id], ['commit', id], ['commit', undefined], ['rollback', undefined]]);
+  assert.deepEqual(sent, ['COMMIT']);
+  assert.deepEqual(ran, []);
+});
+
+test('an aborted Postgres transaction drops the callbacks and still sends COMMIT', async () => {
+  const aborted = new Error('current transaction is aborted');
+  const { db, entries, id, ran, register, sent } = await openTransaction({
+    name: 'postgres',
+    execute: async () => {
+      throw aborted;
+    },
+  });
+  register('a');
+  register('b');
+
+  await db.commitTransaction(id);
+  await tick();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(sent, ['COMMIT']);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].event, WARNING.aborted);
+  assert.equal(entries[0].level, 'warn');
+  assert.equal(entries[0].callbacks, 2);
+  assert.equal(entries[0].err.message, aborted.message);
+});
+
+test('a registration while the COMMIT of an aborted transaction is sent is dropped, with a warning', async () => {
+  const commit = deferred();
+  const { db, entries, id, ran, register } = await openTransaction({
+    name: 'postgres',
+    execute: async () => {
+      throw new Error('current transaction is aborted');
+    },
+    onCommit: () => commit.promise,
+  });
+  register('a');
+
+  const committing = db.commitTransaction(id);
+  await tick();
+  register('b');
+  commit.resolve();
+  await committing;
+  await tick();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(entries.map(({ event }) => event), [WARNING.aborted, WARNING.dropped]);
+});
+
+test('a lost connection rejects the commit and runs nothing', async () => {
+  const lost = async () => {
+    throw new Error('connection lost');
+  };
+  const { db, id, ran, register } = await openTransaction({ name: 'postgres', execute: lost, onCommit: lost });
+  register('a');
+
+  await assert.rejects(db.commitTransaction(id), /connection lost/);
+  await tick();
+  assert.deepEqual(ran, []);
+});
+
+test('probes a Postgres transaction once, before COMMIT', async () => {
+  const order = [];
+  const { db, id, ran, register } = await openTransaction({
+    name: 'postgres',
+    execute: async (statement) => {
+      order.push(statement);
+    },
+    onCommit: async () => {
+      order.push('COMMIT');
+    },
+  });
+  register('a');
+
+  await db.commitTransaction(id);
+
+  assert.deepEqual(order, ['select 1', 'COMMIT']);
+  assert.deepEqual(ran, ['a']);
+});
+
+test('no probe without callbacks, on other adapters, or without execute', async () => {
+  let probes = 0;
+  const execute = async () => {
+    probes += 1;
+  };
+
+  const empty = await openTransaction({ name: 'postgres', execute });
+  await empty.db.commitTransaction(empty.id);
+
+  for (const options of [{ name: 'sqlite', execute }, { name: 'postgres' }]) {
+    const { db, id, ran, register } = await openTransaction(options);
+    register('a');
+    await db.commitTransaction(id);
+    assert.deepEqual(ran, ['a']);
+  }
+
+  const { payload } = fakePayload({ name: 'postgres' });
+  await init(payload);
+  const ran = [];
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'a', () => {
+    ran.push('a');
+  });
+  await payload.db.commitTransaction('tx1');
+
+  assert.deepEqual(ran, ['a']);
+  assert.equal(probes, 0);
+});
+
+test('a logger that throws does not change the outcome of an aborted transaction', async () => {
+  const { payload, sent } = fakePayload({
+    name: 'postgres',
+    sessions: true,
+    execute: async () => {
+      throw new Error('current transaction is aborted');
+    },
+  });
+  const fail = () => {
+    throw new Error('log down');
+  };
+  await init(payload, { logger: { error: fail, warn: fail } });
+  const id = await payload.db.beginTransaction();
+  const ran = [];
+  runAfterCommit({ payload, transactionID: id }, 'a', () => {
+    ran.push('a');
+  });
+
+  await payload.db.commitTransaction(id);
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(sent, ['COMMIT']);
+});
+
+test('destroy while COMMIT is in flight drops what waited and keeps what comes later', async () => {
+  const commit = deferred();
+  const { db, id, ran, register } = await openTransaction({ onCommit: () => commit.promise });
+  register('a');
+
+  const committing = db.commitTransaction(id);
+  await tick();
+  await db.destroy();
+  register('b');
+  await tick();
+  assert.deepEqual(ran, []);
+  commit.resolve();
+  await committing;
+
+  assert.deepEqual(ran, ['b']);
 });

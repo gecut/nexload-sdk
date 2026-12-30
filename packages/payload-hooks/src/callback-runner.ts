@@ -1,5 +1,19 @@
 import type { AfterCommitCallback, AfterCommitLogger } from "./registry.js";
 
+/** Writes one entry. A logger that throws never changes the result of a transaction. */
+export function logSafe(
+  log: AfterCommitLogger,
+  level: keyof AfterCommitLogger,
+  fields: { event: string; [field: string]: unknown },
+  message: string,
+): void {
+  try {
+    log[level](fields, message);
+  } catch {
+    // There is no other place to report it.
+  }
+}
+
 export async function runSafe(
   log: AfterCommitLogger,
   key: string,
@@ -8,14 +22,12 @@ export async function runSafe(
   try {
     await fn();
   } catch (err) {
-    try {
-      log.error(
-        { event: "payload-hooks.after_commit.callback_failed", key, err },
-        "After-commit callback failed",
-      );
-    } catch {
-      // Never let a failing logger reject the commit.
-    }
+    logSafe(
+      log,
+      "error",
+      { event: "payload-hooks.after_commit.callback_failed", key, err },
+      "After-commit callback failed",
+    );
   }
 }
 
