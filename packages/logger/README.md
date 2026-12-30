@@ -171,7 +171,16 @@ The `err` serializer records the error type, a message capped at 500 characters,
 
 ### Lines that cannot be written
 
-A log call never throws. If a line cannot be written, for example because a getter in its fields throws, the logger writes this line at the same level instead: `event: "logger.write.failed"`, the reason under `err`, and your message. If the destination itself throws, the line is lost. A binding of `child()` that cannot be read or written becomes `"[unable to serialize]"`, and the other bindings stay.
+A log call never throws. If a line cannot be written, for example because a getter in its fields throws, the logger writes this line at the same level instead: `event: "logger.write.failed"`, the reason under `err`, and your message. The line keeps the bindings of the child and the request context.
+
+If that line fails too, the logger tries once more without the part that can be the reason:
+
+- On Node.js and Bun, it leaves out the request context, a mixin, your serializers and your log formatter. The `err` serializer of this package and your redaction paths still apply. If you have a serializer for the message, the line has the message `"Log record could not be written"`.
+- In the browser, it leaves out the bindings of the child.
+
+If the destination itself throws, the line is lost.
+
+A binding of `child()` that cannot be read or written, for example because its serializer throws, becomes `"[unable to serialize]"`, and the other bindings stay. A serializer does not run on this placeholder. If your own redaction censor throws on the placeholder too, the binding is left out.
 
 A call of `logger` or one of its children at a disabled level costs almost nothing: it reads no field and serializes no bindings.
 

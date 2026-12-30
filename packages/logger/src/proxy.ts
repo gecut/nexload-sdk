@@ -43,7 +43,13 @@ export function createProxy(bindings?: LogBindings): Logger {
         resolve(active)[level](objOrMsg instanceof Error ? { err: objOrMsg } : objOrMsg, msg);
       } catch (error) {
         // The hook in the pino options catches a failed line. What is left is a failed child, and the browser.
-        writeFailure((fields, text) => { active[level](fields, text); }, error, typeof objOrMsg === "string" ? objOrMsg : msg);
+        // If the bindings of the child are the reason, the root can still write the line.
+        writeFailure(
+          (fields, text) => { resolve(active)[level](fields, text); },
+          (fields, text) => { active[level](fields, text); },
+          error,
+          typeof objOrMsg === "string" ? objOrMsg : msg,
+        );
       }
     };
   }

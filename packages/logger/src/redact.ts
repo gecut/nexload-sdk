@@ -46,8 +46,8 @@ export type Redactor = {
 };
 
 // Pino shares these two symbols between all of its versions.
-const SERIALIZERS = Symbol.for("pino.serializers");
-const FORMATTERS = Symbol.for("pino.formatters");
+export const SERIALIZERS = Symbol.for("pino.serializers");
+export const FORMATTERS = Symbol.for("pino.formatters");
 
 function hasOwnKey(source: object, keys: readonly string[]): boolean {
   for (const key of keys) {
@@ -424,7 +424,10 @@ export function createRedactor(options: {
     (logger as Record<symbol, unknown>)[symbol] = `${text.slice(0, start)},${clean}`;
   }
 
-  /** Runs `write` with the bindings. If it throws, each binding that `probe` cannot write becomes a placeholder. */
+  /**
+   * Runs `write` with the bindings. If it throws, each binding that `probe` cannot write becomes a placeholder. The
+   * serializers leave the placeholder as it is, see `guard`. A binding is left out if a caller's censor fails on it too.
+   */
   function writeBindings<Result>(
     bindings: Fields, write: (bindings: Fields) => Result, probe: (bindings: Fields) => unknown = write,
   ): Result {
@@ -433,14 +436,21 @@ export function createRedactor(options: {
     } catch (error) {
       if (!isObject(bindings)) throw error;
 
+      const canWrite = (key: string, binding: unknown) => {
+        try {
+          probe({ [key]: binding });
+
+          return true;
+        } catch {
+          return false;
+        }
+      };
       const writable = copyReadable(bindings);
 
       for (const key of Object.keys(writable)) {
-        try {
-          probe({ [key]: writable[key] });
-        } catch {
-          writable[key] = UNSERIALIZABLE;
-        }
+        if (canWrite(key, writable[key])) continue;
+        if (canWrite(key, UNSERIALIZABLE)) writable[key] = UNSERIALIZABLE;
+        else delete writable[key];
       }
 
       // What still throws is not a binding, for example an unknown level in the options of the child.
@@ -521,9 +531,19 @@ export function createRedactor(options: {
 
   function guard(key: string, serializer: (value: unknown) => unknown) {
     const guardedSerializer = (source: unknown) => {
-      const result = serializer(source);
+      // It stands for a value that could not be read or written.
+      if (source === UNSERIALIZABLE) return source;
 
-      if (topKeys.has(key)) return result === undefined ? result : censor;
+      if (topKeys.has(key)) {
+        try {
+          return serializer(source) === undefined ? undefined : censor;
+        } catch {
+          // It got the censor and not the value for which it was made.
+          return censor;
+        }
+      }
+
+      const result = serializer(source);
 
       return isObject(result) ? value(key, result, censorOf(key)) : result;
     };

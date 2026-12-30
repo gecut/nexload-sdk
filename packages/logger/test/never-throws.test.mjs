@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
-import { configureLogger, getPayloadLoggerConfig } from "../dist/index.js";
+import { configureLogger, getPayloadLoggerConfig, withLogContext } from "../dist/index.js";
 import { createTestLogger } from "../dist/testing.js";
 import { payloadPino } from "./siblings.mjs";
 
@@ -113,6 +113,26 @@ for (const kind of Object.keys(kinds)) {
     assert.doesNotMatch(JSON.stringify(entries), /secret-zip/);
   });
 
+  test(`${kind}: a request context that pino cannot censor still leaves a line`, () => {
+    const { logger, entries } = create(kind, { redact: { paths: ["customer.address.zip", "customer.*.geo.lat"] } });
+    const customer = Object.freeze({ address: Object.freeze({ zip: "secret-zip", geo: Object.freeze({ lat: 1 }) }) });
+
+    logger.child({});
+    withLogContext({ traceId: "trace-1234", customer }, () => {
+      logger.error({ event: "a.b.c" }, "original");
+      logger.child({ module: "m" }).error("%s");
+    });
+    logger.info({ event: "a.b.d" }, "after");
+
+    assert.deepEqual(entries.map(({ level, module, event, msg }) => [level, module, event, msg]), [
+      ["error", undefined, "logger.write.failed", "original"],
+      ["error", "m", "logger.write.failed", "%s"],
+      ["info", undefined, "a.b.d", "after"],
+    ]);
+    assert.equal(typeof entries[0].err.message, "string");
+    assert.doesNotMatch(JSON.stringify(entries), /secret-zip/);
+  });
+
   test(`${kind}: a custom wildcard path and a class that shadows a getter`, () => {
     const { logger, entries } = create(kind, { redact: { paths: ["*.iban"] } });
 
@@ -173,6 +193,119 @@ for (const kind of Object.keys(kinds)) {
     assert.ok(writes >= levels.length * 2);
   });
 }
+
+/** Payload's pino with options that a consumer added. It is past its first child, which pino makes alone. */
+function createPayload({ serializers, ...changes } = {}, options = {}) {
+  const entries = [];
+
+  configureLogger({
+    service: "s", level: "trace", force: true, destination: { write: (line) => { entries.push(JSON.parse(line)); } }, ...options,
+  });
+
+  const { options: shared, destination } = getPayloadLoggerConfig();
+  const logger = payloadPino()(
+    { ...shared, ...changes, serializers: { ...shared.serializers, ...serializers } }, destination,
+  );
+
+  logger.child({});
+
+  return { logger, entries };
+}
+
+const readMethod = (request) => ({ method: request.method.toLowerCase() });
+const throwing = () => { throw new Error("serializer"); };
+
+test("a serializer that throws on a binding of a child leaves a placeholder", () => {
+  const { logger, entries } = createPayload({ serializers: { req: readMethod } });
+
+  logger.child({ req: {}, module: "m" }).info("unusable");
+  logger.child({ get req() { throw new Error("getter"); }, module: "m" }).info("unreadable");
+  logger.child({ req: { method: "GET" }, module: "m" }).info("good");
+  logger.child({ id: {}, module: "m" }, { serializers: { id: throwing } }).info("of the child");
+
+  assert.deepEqual(entries.map(({ req, id, module, event, msg }) => [req ?? id, module, event, msg]), [
+    [UNSERIALIZABLE, "m", undefined, "unusable"],
+    [UNSERIALIZABLE, "m", undefined, "unreadable"],
+    [{ method: "get" }, "m", undefined, "good"],
+    [UNSERIALIZABLE, "m", undefined, "of the child"],
+  ]);
+});
+
+test("a serializer that throws on a binding of setBindings leaves a placeholder", () => {
+  for (const bindings of [{ req: {}, module: "m" }, { get req() { throw new Error("getter"); }, module: "m" }]) {
+    const { logger, entries } = createPayload({ serializers: { req: readMethod } });
+
+    logger.setBindings(bindings);
+    logger.info("x");
+
+    assert.deepEqual(entries.map(({ req, module, msg }) => [req, module, msg]), [[UNSERIALIZABLE, "m", "x"]]);
+  }
+});
+
+test("a serializer of a sensitive key that throws does not cost the line", () => {
+  const { logger, entries } = createPayload({ serializers: { body: (body) => body.items.length } });
+
+  logger.child({ body: { items: ["b"] }, module: "m" }).info("binding");
+  logger.info({ body: { items: ["b"] }, event: "a.b.c" }, "field");
+
+  assert.deepEqual(entries.map(({ body, module, event, msg }) => [body, module, event, msg]), [
+    ["[REDACTED]", "m", undefined, "binding"], ["[REDACTED]", undefined, "a.b.c", "field"],
+  ]);
+});
+
+test("a binding is left out if not even the placeholder can be written", () => {
+  const { logger, entries } = createPayload();
+
+  logger.child({ customer: {}, module: "m" }, { redact: { paths: ["customer"], censor: throwing } }).info("x");
+
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].module, "m");
+  assert.equal("customer" in entries[0], false);
+});
+
+test("a throwing err serializer still leaves a line", () => {
+  const { logger, entries } = createPayload({ serializers: { err: throwing } });
+
+  logger.error({ err: new Error("x") }, "original");
+  logger.child({ module: "m" }).error(new Error("message"));
+
+  const { logger: parent, entries: others } = createPayload();
+  parent.child({ module: "m" }, { serializers: { err: throwing } }).error({ err: new Error("x") }, "original");
+
+  assert.deepEqual([...entries, ...others].map(({ level, module, event, msg, err }) => [level, module, event, msg, err.message]), [
+    ["error", undefined, "logger.write.failed", "original", "serializer"],
+    ["error", "m", "logger.write.failed", "message", "serializer"],
+    ["error", "m", "logger.write.failed", "original", "serializer"],
+  ]);
+});
+
+test("a mixin, a log formatter or a serializer of the message that throws still leaves a line", () => {
+  const { options: { formatters } } = getPayloadLoggerConfig();
+
+  for (const [changes, msg] of [
+    [{ mixin: throwing }, "original"],
+    [{ formatters: { ...formatters, log: throwing } }, "original"],
+    // The serializer could censor the message, so the message is not written without it.
+    [{ serializers: { msg: throwing } }, "Log record could not be written"],
+    [{ messageKey: "message", serializers: { message: throwing } }, "Log record could not be written"],
+  ]) {
+    const { logger, entries } = createPayload(changes);
+
+    logger.warn({ event: "a.b.c" }, "original");
+
+    assert.deepEqual(entries.map((entry) => [entry.level, entry.event, entry.msg ?? entry.message, entry.err.message]), [
+      ["warn", "logger.write.failed", msg, "serializer"],
+    ]);
+  }
+});
+
+test("the last attempt of a failed line keeps the paths of the caller", () => {
+  const { logger, entries } = createPayload({ serializers: { err: throwing } }, { redact: { paths: ["err.message"] } });
+
+  logger.error({ err: new Error("x") }, "original");
+
+  assert.deepEqual(entries.map(({ event, err }) => [event, err.message]), [["logger.write.failed", "[REDACTED]"]]);
+});
 
 test("a second configuration does not throw if the destination does", () => {
   configureLogger({ service: "s", force: true, destination: { write() { throw new Error("EPIPE"); } } });
@@ -304,6 +437,24 @@ test("the browser build does not throw either", async (t) => {
   assert.equal(second.msg, "original");
   assert.equal(second.err.message, "getter");
 
+  // A failed line keeps the bindings of its child.
+  browser.logger.child({ module: "m" }).error(withThrowingGetter({ event: "a.b.c" }), "of a child");
+  const third = write.mock.calls[2].arguments[0];
+  assert.deepEqual([third.module, third.event, third.msg], ["m", "logger.write.failed", "of a child"]);
+
   write.mock.mockImplementation(() => { throw new Error("console"); });
   browser.logger.error("x");
+});
+
+test("the browser build writes a failed line without the bindings if they are the reason", async (t) => {
+  const browser = await import("../dist/index.browser.js");
+  const write = t.mock.method(console, "error", () => {});
+  const customer = Object.freeze({ address: Object.freeze({ zip: "secret-zip", geo: Object.freeze({ lat: 1 }) }) });
+
+  browser.configureLogger({ service: "s", force: true, redact: { paths: ["customer.address.zip", "customer.*.geo.lat"] } });
+  browser.logger.child({ module: "m", customer }).error({ event: "a.b.c" }, "original");
+
+  const lines = write.mock.calls.map((call) => call.arguments[0]);
+  assert.deepEqual(lines.map(({ event, msg }) => [event, msg]), [["logger.write.failed", "original"]]);
+  assert.doesNotMatch(JSON.stringify(lines), /secret-zip/);
 });
