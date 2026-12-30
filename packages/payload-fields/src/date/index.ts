@@ -43,14 +43,14 @@ function jalaliStringToIso (value: string, appearance: JalaliPickerAppearance, t
   const match = toEnglishDigits(value.trim()).match(JALALI_STRING);
 
   if (!match) return null;
-  const [, y, m, d, time] = match;
+  const [, y, m, d, time = "00:00"] = match;
 
   if (!parseJalaliDate(`${y}/${m}/${d}`, { timeZone, })) return null;
   const picked = { year: Number(y), month: Number(m), day: Number(d), };
 
   if (appearance === "dayOnly" || appearance === "monthOnly") return toStoredJalaliInstant(picked, appearance, timeZone);
 
-  return parseJalaliDate(`${y}/${m}/${d}`, { timeZone, time: time ?? "00:00", })?.toISOString() ?? null;
+  return parseJalaliDate(`${y}/${m}/${d}`, { timeZone, time, })?.toISOString() ?? null;
 }
 
 /** The ISO form of a Jalali string, any other value as it is; null when the value is no date. */

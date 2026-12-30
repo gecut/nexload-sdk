@@ -39,8 +39,8 @@ function userBinding(userId?: unknown): Record<string, unknown> {
   return userId == null ? {} : { userId };
 }
 
-function normalizeOperations(operations?: AuditOperation[]): AuditOperation[] {
-  return operations ?? DEFAULT_OPERATIONS;
+function normalizeOperations(operations: AuditOperation[] = DEFAULT_OPERATIONS): AuditOperation[] {
+  return operations;
 }
 
 function validateCollectionSlugs(

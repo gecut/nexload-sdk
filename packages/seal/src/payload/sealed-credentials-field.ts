@@ -148,7 +148,7 @@ async function tokenFor(ctx: FieldContext, input: unknown, discriminator: string
  * `siblingData` before Payload moves on; Payload persists `siblingData` after the field hooks.
  */
 function beforeChangeHook(ctx: FieldContext): FieldHook {
-  return async ({ operation, previousSiblingDoc, siblingData }) => {
+  return async ({ operation = "create", previousSiblingDoc, siblingData }) => {
     const data = siblingData as Record<string, unknown>;
     const originalDoc = previousSiblingDoc as Data;
     const input: unknown = data[ctx.inputField];
@@ -158,7 +158,7 @@ function beforeChangeHook(ctx: FieldContext): FieldHook {
     delete data[ctx.flagField];
 
     if (isEmptyInput(input)) {
-      applyEmptyInput(ctx, data, operation ?? "create", originalDoc);
+      applyEmptyInput(ctx, data, operation, originalDoc);
 
       return undefined;
     }

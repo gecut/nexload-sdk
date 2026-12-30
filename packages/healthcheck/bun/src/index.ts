@@ -58,7 +58,7 @@ export function bunRuntimeAdapter (): RuntimeAdapter {
   return {
     name: "bun",
     now: () => performance.now(),
-    uptimeSeconds: () => finitePositive(processLike?.uptime?.()) ?? null,
+    uptimeSeconds: () => finitePositive(processLike?.uptime?.()),
     getRuntimeInfo: () => ({
       name: "bun",
       version: bun?.version,

@@ -118,8 +118,8 @@ type RelationshipValue<TRelationTo, THasMany extends boolean, TIdSchema extends 
 
 const unboundPath = "<unbound>";
 
-function asPayloadExtras (value: object | undefined): Record<string, unknown> {
-  return (value ?? {}) as unknown as Record<string, unknown>;
+function asPayloadExtras (value: object = {}): Record<string, unknown> {
+  return value as unknown as Record<string, unknown>;
 }
 
 function withDefaults (

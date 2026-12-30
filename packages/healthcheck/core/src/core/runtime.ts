@@ -103,7 +103,7 @@ export function genericRuntimeAdapter (): RuntimeAdapter {
     name: runtimeInfo().name,
     now,
     uptimeSeconds () {
-      return finitePositive(getProcess()?.uptime?.()) ?? null;
+      return finitePositive(getProcess()?.uptime?.());
     },
     getRuntimeInfo: runtimeInfo,
     getMemory: memorySnapshot,

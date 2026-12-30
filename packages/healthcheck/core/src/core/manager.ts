@@ -47,9 +47,9 @@ function asError (value: unknown): Error {
 }
 
 function shouldRetry (
-  status: string, retryOn?: readonly string[]
+  status: string, retryOn: readonly string[] = ["unhealthy"]
 ): boolean {
-  return (retryOn ?? ["unhealthy"]).includes(status);
+  return retryOn.includes(status);
 }
 
 function retryDelay (

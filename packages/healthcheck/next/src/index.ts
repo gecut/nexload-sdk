@@ -100,11 +100,11 @@ function cidrContains (
   cidr: string, ip: string
 ): boolean {
   const [
-    range,
+    range = "",
     bitsRaw
   ] = cidr.split("/");
   const bits = Number(bitsRaw);
-  const rangeNumber = ipToNumber(range ?? "");
+  const rangeNumber = ipToNumber(range);
   const ipNumber = ipToNumber(ip);
 
   if (rangeNumber === null || ipNumber === null || !Number.isInteger(bits) || bits < 0 || bits > 32) {
@@ -118,12 +118,12 @@ function cidrContains (
 
 function isValidCidr (cidr: string): boolean {
   const [
-    range,
+    range = "",
     bitsRaw
   ] = cidr.split("/");
   const bits = Number(bitsRaw);
 
-  return ipToNumber(range ?? "") !== null
+  return ipToNumber(range) !== null
     && Number.isInteger(bits)
     && bits >= 0
     && bits <= 32;

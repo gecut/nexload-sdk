@@ -123,7 +123,7 @@ async function readPreviousPublicDoc(args: {
     req,
   });
 
-  return (doc as Record<string, unknown> | null) ?? null;
+  return (doc as Record<string, unknown> | null | undefined) ?? null;
 }
 
 // Known limitation: Payload 3.86's `restoreVersionLocal` (`payload.restoreVersion`) drops `options.draft`,
