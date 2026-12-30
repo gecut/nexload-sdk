@@ -335,7 +335,8 @@ test("robots names the files of a split sitemap", () => {
 - [ ] **Step 4: Fix the text of the backfill script** that the test runs and the docs show:
 
 ```ts
-const originalDate = (post: { createdAt: string }) => post.createdAt; // or the date of your old system
+// Or the date of your old system. It must return a date for every post, or the loop does not end.
+const originalDate = (post: { createdAt: string }) => post.createdAt;
 
 for (;;) {
   const { docs } = await payload.find({
@@ -347,7 +348,13 @@ for (;;) {
   });
   if (docs.length === 0) break;
   for (const post of docs) {
-    await payload.db.updateOne({ collection: "posts", id: post.id, data: { publishedAt: originalDate(post) }, returning: false });
+    await payload.db.updateOne({
+      collection: "posts",
+      id: post.id,
+      // `updatedAt: null` keeps the stored value. Without it, the database sets the current time.
+      data: { publishedAt: originalDate(post), updatedAt: null },
+      returning: false,
+    });
   }
 }
 ```
