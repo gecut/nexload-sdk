@@ -10,6 +10,7 @@ await buildPackage({
     "src/admin/formatted-cell.tsx",
     "src/slug/index.ts",
     "src/search/index.ts",
+    "src/date/date-text.ts",
     "src/date/index.ts",
     "src/money/index.ts",
     "src/admin/slug-field.tsx",

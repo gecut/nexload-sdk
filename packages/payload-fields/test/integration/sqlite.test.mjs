@@ -12,6 +12,7 @@ import {
   iranAddressField,
   iranMobileField,
   jalaliDateField,
+  jalaliDateRangeField,
   moneyField,
   nationalCodeField,
   payloadFieldsPlugin,
@@ -670,4 +671,66 @@ test("money text from a client is stored exactly or refused, in every kind of sa
     await refuses(save("125,5"), ["layout.0.price"], "Amount must be an integer.");
     assert.equal((await save("125,000")).layout[0].price, 125000);
   });
+});
+
+test("date text from a client is stored in the time zone of its field, in every kind of save", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-date-text-test-"));
+  const fields = () => [
+    jalaliDateField({ name: "day", max: "1404/07/02" }),
+    jalaliDateField({ name: "month", pickerAppearance: "monthOnly" }),
+    jalaliDateField({ name: "moment", pickerAppearance: "dayAndTime", timeZone: "America/New_York" }),
+    jalaliDateRangeField({ pickerAppearance: "dayAndTime" }),
+  ];
+
+  await separateBootOutput();
+
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [{ slug: "events", versions: { drafts: true }, fields: fields() }],
+      globals: [{ slug: "season", versions: { drafts: true }, fields: fields() }],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  const collection = "events";
+  const { id } = await payload.create({ collection, data: {} });
+  const saves = {
+    create: (data, draft) => payload.create({ collection, data, draft }),
+    update: (data, draft) => payload.update({ collection, id, data, draft }),
+    updateGlobal: (data, draft) => payload.updateGlobal({ slug: "season", data, draft }),
+  };
+
+  for (const [kind, save] of Object.entries(saves)) {
+    for (const draft of [false, true]) {
+      await t.test(`${kind}${draft ? " of a draft" : ""}`, async () => {
+        const { day, month, moment, startsAt, endsAt } = await save({
+          day: "2025-09-24T23:30",
+          month: "1404-07-18",
+          moment: "2025-09-24T10:00",
+          startsAt: "2025-09-24T10:00",
+          endsAt: "2025-09-24T06:30:00.000Z",
+        }, draft);
+
+        assert.deepEqual({ day, month, moment, startsAt, endsAt }, {
+          day: "2025-09-24T08:30:00.000Z",
+          month: "2025-09-23T08:30:00.000Z",
+          moment: "2025-09-24T14:00:00.000Z",
+          startsAt: "2025-09-24T06:30:00.000Z",
+          endsAt: "2025-09-24T06:30:00.000Z",
+        });
+        assert.equal((await save({ day: "1404-07-02" }, draft)).day, "2025-09-24T08:30:00.000Z");
+        await refuses(save({ day: "1404-13-01" }, draft), ["day"], "Invalid date.");
+      });
+    }
+    await refuses(save({ day: "2025-09-25" }, false), ["day"], "Date exceeds the maximum.");
+    await refuses(save({ startsAt: "2025-09-24T10:01", endsAt: "2025-09-24T10:00" }, false), ["endsAt"]);
+  }
 });

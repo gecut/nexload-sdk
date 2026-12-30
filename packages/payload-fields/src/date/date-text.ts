@@ -1,0 +1,96 @@
+import {
+  formatJalaliPattern, jalaliMonthLength, jalaliToGregorian, parseJalaliDate, toJalali, toValidDate
+} from "@nexload-sdk/persian/date";
+import { toEnglishDigits } from "@nexload-sdk/persian/digits";
+
+import type { JalaliDateValue } from "./format-date.js";
+import type { JalaliPickerAppearance } from "./picker-types.js";
+
+import { toStoredJalaliInstant } from "./stored-instant.js";
+
+type JalaliDay = { year: number, month: number, day: number };
+
+/** `absolute`: the text names its instant itself, with `Z` or an offset. Any other text is read in the time zone of the field. */
+type DateText = { instant: Date, hasTime: boolean, absolute: boolean };
+
+const JALALI_TEXT = /^(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?:\s+(\d{1,2}:\d{2}))?$/;
+const TIME_WITH_ZONE = /[T ].*(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
+const DATE_ONLY_LENGTH = "2025-09-24".length;
+
+/** With dashes a date is Jalali only without a time and in a year that people write as a Jalali one. An ISO date-time stays Gregorian. */
+function isJalali (year: number, separator: string | undefined, time: string | undefined): boolean {
+  return separator === "/" || (!time && year >= 1200 && year <= 1599);
+}
+
+function readDateText (value: string, timeZone: string): DateText | null {
+  const text = toEnglishDigits(value.trim());
+  const [, year, separator, month, day, time] = text.match(JALALI_TEXT) ?? [];
+
+  if (year && isJalali(Number(year), separator, time)) {
+    const instant = parseJalaliDate(`${year}/${month}/${day}`, { timeZone, time: time ?? "00:00", });
+
+    return instant && { instant, hasTime: Boolean(time), absolute: false, };
+  }
+  const instant = toValidDate(text, { timeZone, });
+
+  return instant && { instant, hasTime: text.length > DATE_ONLY_LENGTH, absolute: TIME_WITH_ZONE.test(text), };
+}
+
+/** The Jalali day of the instant; null outside the years that the Jalali calendar covers. */
+function jalaliDay (instant: Date, timeZone: string): JalaliDay | null {
+  return formatJalaliPattern(instant, "yyyy", { timeZone, }) === null ? null : toJalali(instant, { timeZone, });
+}
+
+function storesOnlyDays (appearance: JalaliPickerAppearance): boolean {
+  return appearance === "dayOnly" || appearance === "monthOnly";
+}
+
+/**
+ * The value that a field stores: ISO text for date text, any other date as it is, null when the value is no date.
+ * Text without an offset belongs to the time zone of the field, never to that of the server.
+ */
+export function toStorableDate (value: unknown, appearance: JalaliPickerAppearance, timeZone: string): unknown {
+  if (typeof value !== "string") return toValidDate(value as JalaliDateValue) ? value : null;
+  const read = readDateText(value, timeZone);
+
+  if (!read) return null;
+  const { absolute, instant, } = read;
+
+  // `new Date`, which the database adapters use, cannot read every form that is accepted here.
+  if (absolute) return Date.parse(value) === instant.getTime() ? value : instant.toISOString();
+  const day = storesOnlyDays(appearance) ? jalaliDay(instant, timeZone) : null;
+
+  return day ? toStoredJalaliInstant(day, appearance, timeZone) : instant.toISOString();
+}
+
+/** The first or the last millisecond of a Jalali day, or of its Jalali month for `monthOnly`. */
+export function dayEdge (
+  picked: JalaliDay, edge: "start" | "end", appearance: JalaliPickerAppearance, timeZone: string
+): Date {
+  const { year, month, } = picked;
+  const day = appearance !== "monthOnly" ? picked.day : edge === "start" ? 1 : jalaliMonthLength(year, month);
+  const gregorian = jalaliToGregorian(year, month, day);
+  // A day of 23 or 25 hours ends where the next one starts.
+  const date = new Date(Date.UTC(gregorian.year, gregorian.month - 1, gregorian.day + (edge === "end" ? 1 : 0)));
+  const midnight = toValidDate(date.toISOString().slice(0, DATE_ONLY_LENGTH), { timeZone, });
+
+  if (!midnight) throw new RangeError("Invalid time zone.");
+
+  return edge === "end" ? new Date(midnight.getTime() - 1) : midnight;
+}
+
+/** The instant of a `min` ("start") or `max` ("end"); null when the text is no date. */
+export function resolveBound (
+  text: string, edge: "start" | "end", appearance: JalaliPickerAppearance, timeZone: string
+): Date | null {
+  const read = readDateText(text, timeZone);
+
+  if (!read) return null;
+  const { absolute, hasTime, instant, } = read;
+
+  // A field that stores only days has no use for the time of a bound.
+  if (absolute || (hasTime && !storesOnlyDays(appearance))) return instant;
+  const day = jalaliDay(instant, timeZone);
+
+  return day ? dayEdge(day, edge, appearance, timeZone) : instant;
+}
