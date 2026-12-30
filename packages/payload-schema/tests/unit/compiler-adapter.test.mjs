@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { defineEntity, field, isPayloadSchemaError } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
+import { compiled, writeDocument } from "../fixtures/write.mjs";
 
 test("consumer beforeValidate hooks run before the canonical adapter", async () => {
   const calls = [];
@@ -32,9 +33,14 @@ test("the adapter passes undefined and maps Zod issues to Payload ValidationErro
 
   assert.equal(await hook({ value: undefined, path: ["gallery", 0, "alt"], req: {} }), undefined);
   await assert.rejects(
-    Promise.resolve().then(() => hook({ value: "x", path: ["gallery", 0, "alt"], req: {} })),
+    writeDocument({
+      fields: compiled({ gallery: field.array({ fields: { alt: field.text({ minLength: 3 }) } }) }),
+      data: { gallery: [{ alt: "x" }] },
+    }),
     (error) => error instanceof ValidationError
-      && error.data.errors[0].path === "gallery.0.alt",
+      && error.data.errors.length === 1
+      && error.data.errors[0].path === "gallery.0.alt"
+      && error.data.errors[0].message === "Too small: expected string to have >=3 characters",
   );
 });
 

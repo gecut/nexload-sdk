@@ -16,13 +16,15 @@ test("a canonical text field compiles and derives schemas through the public int
 
   assert.equal(entity.fields.title.schema.parse("  Chair  "), "Chair");
   const compiled = payloadFields(entity).field("title");
-  assert.deepEqual({ ...compiled, hooks: undefined }, {
+  assert.deepEqual({ ...compiled, hooks: undefined, validate: undefined }, {
     name: "title",
     type: "text",
     required: true,
     minLength: 3,
     hooks: undefined,
+    validate: undefined,
   });
+  assert.equal(typeof compiled.validate, "function");
   assert.equal(compiled.hooks.beforeValidate.length, 1);
   assert.equal(typeof compiled.hooks.beforeValidate[0], "function");
 

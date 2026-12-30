@@ -13,7 +13,7 @@ import { compileField } from "./compile-field.js";
 
 /**
  * Compiles an entity created by `defineEntity()` into Payload field configs.
- * Node / Payload config only: the compiled fields carry hooks that throw Payload's `ValidationError`.
+ * Node / Payload config only: the compiled fields carry a `validate` and hooks that need Payload at run time.
  */
 export function payloadFields<TFields extends EntityFieldMap> (
   entity: EntityDefinition<string, TFields, AnyCanonicalSchema>

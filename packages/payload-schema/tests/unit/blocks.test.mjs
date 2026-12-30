@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { defineEntity, field, isPayloadSchemaError } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
+import { writeDocument } from "../fixtures/write.mjs";
 
 test("field.blocks compilation and canonical hooks", () => {
   const entity = defineEntity({
@@ -218,33 +219,26 @@ test("blocks field runtime container hook validates array and blockType, preserv
   const containerResult = await containerHook({ value: invalidChildRow, path: ["layout"], req: {} });
   assert.deepEqual(containerResult, invalidChildRow);
 
-  await assert.rejects(
-    async () => containerHook({ value: [{ blockType: "nope", title: "x" }], path: ["layout"], req: {} }),
-    (error) => error instanceof ValidationError,
-  );
+  const refusals = [
+    [[{ blockType: "nope", title: "x" }], "en:validation:invalidBlock"],
+    ["not-an-array", "en:validation:invalidInput"],
+    [[], "Too small: expected array to have >=1 items"],
+    [
+      [{ blockType: "hero", title: "1" }, { blockType: "hero", title: "2" }, { blockType: "hero", title: "3" }],
+      "Too big: expected array to have <=2 items",
+    ],
+  ];
 
-  await assert.rejects(
-    async () => containerHook({ value: "not-an-array", path: ["layout"], req: {} }),
-    (error) => error instanceof ValidationError,
-  );
-
-  await assert.rejects(
-    async () => containerHook({ value: [], path: ["layout"], req: {} }),
-    (error) => error instanceof ValidationError,
-  );
-
-  await assert.rejects(
-    async () => containerHook({
-      value: [
-        { blockType: "hero", title: "1" },
-        { blockType: "hero", title: "2" },
-        { blockType: "hero", title: "3" },
-      ],
-      path: ["layout"],
-      req: {},
-    }),
-    (error) => error instanceof ValidationError,
-  );
+  for (const [value, message] of refusals) {
+    await assert.rejects(
+      writeDocument({ fields: payloadFields(entity).all(), data: { layout: value } }),
+      (error) => {
+        assert.ok(error instanceof ValidationError);
+        assert.deepEqual(error.data.errors.map((issue) => [issue.path, issue.message]), [["layout", message]]);
+        return true;
+      },
+    );
+  }
 });
 
 test("blocks definition-time validation errors", () => {
@@ -363,7 +357,7 @@ test("schema-less block child makes blocks canonical schema undefined and blocks
   );
 });
 
-test("two blocks with same child name report distinct fieldPath values in error data", async () => {
+test("two blocks with same child name report the path of their own row", async () => {
   const entity = defineEntity({
     name: "Page",
     fields: {
@@ -384,21 +378,16 @@ test("two blocks with same child name report distinct fieldPath values in error 
     },
   });
 
-  const compiled = payloadFields(entity).field("layout");
-  const heroBlock = compiled.blocks.find((b) => b.slug === "hero");
-  const quoteBlock = compiled.blocks.find((b) => b.slug === "quote");
-
-  const heroTextHook = heroBlock.fields.find((f) => f.name === "text").hooks.beforeValidate.at(-1);
-  const quoteTextHook = quoteBlock.fields.find((f) => f.name === "text").hooks.beforeValidate.at(-1);
-
   await assert.rejects(
-    async () => heroTextHook({ value: 123, path: [], req: {} }),
-    (error) => error instanceof ValidationError && error.data?.errors?.[0]?.path === "layout.hero.text",
-  );
-
-  await assert.rejects(
-    async () => quoteTextHook({ value: 123, path: [], req: {} }),
-    (error) => error instanceof ValidationError && error.data?.errors?.[0]?.path === "layout.quote.text",
+    writeDocument({
+      fields: payloadFields(entity).all(),
+      data: { layout: [{ blockType: "hero", text: 123 }, { blockType: "quote", text: 123 }] },
+    }),
+    (error) => {
+      assert.ok(error instanceof ValidationError);
+      assert.deepEqual(error.data.errors.map(({ path }) => path).sort(), ["layout.0.text", "layout.1.text"]);
+      return true;
+    },
   );
 });
 

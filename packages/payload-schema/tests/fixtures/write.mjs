@@ -20,6 +20,7 @@ export function compiled(fields) {
  * Returns the data that Payload would store, or throws the `ValidationError` that it would answer with.
  */
 export async function writeDocument({
+  blocks = [],
   fields,
   data,
   doc = {},
@@ -29,10 +30,12 @@ export async function writeDocument({
   language = "en",
   locale = null,
   localization,
+  trash = false,
 }) {
   const config = await buildConfig({
     secret: "payload-schema-write-secret-0000000000000000",
-    collections: [{ slug, fields, ...(drafts === undefined ? {} : { versions: { drafts } }) }],
+    blocks,
+    collections: [{ slug, fields, trash, ...(drafts === undefined ? {} : { versions: { drafts } }) }],
     ...(localization === undefined ? {} : { localization }),
     telemetry: false,
     typescript: { autoGenerate: false },
@@ -41,10 +44,14 @@ export async function writeDocument({
   const t = (key) => `${language}:${key}`;
   const i18n = { language, fallbackLanguage: "en", t };
   const collections = Object.fromEntries(config.collections.map((entry) => [entry.slug, { config: entry }]));
-  const req = { context: {}, i18n, locale, payload: { collections, config, logger: console }, t };
+  const sharedBlocks = Object.fromEntries(config.blocks.map((block) => [block.slug, block]));
+  const req = { context: {}, i18n, locale, payload: { blocks: sharedBlocks, collections, config, logger: console }, t };
   const incoming = structuredClone(data);
   const stored = structuredClone(doc);
   const skipValidation = draft && !drafts?.validate;
+  // As in `updateDocument`: a write that moves a document to the trash or back validates only the fields that it sends.
+  const movesInTrash = trash && (data.deletedAt || (doc.deletedAt && data._status !== "published"));
+  const submittedTopLevelFieldNames = movesInTrash ? new Set(Object.keys(data)) : undefined;
 
   if (draft) incoming._status = "draft";
 
@@ -79,6 +86,7 @@ export async function writeDocument({
     siblingData: incoming,
     siblingDocWithLocales: stored,
     skipValidation,
+    submittedTopLevelFieldNames,
   });
 
   if (errors.length > 0) throw new ValidationError({ collection: slug, errors, req }, t);

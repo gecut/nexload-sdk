@@ -264,9 +264,23 @@ test("relationshipIdSchema reaches relationships in groups, arrays and blocks", 
   ];
 
   for (const compiledField of nested) {
-    await assert.rejects(async () => hookOf(compiledField)({ value: 1, path: ["owner"], req: {} }), ValidationError);
     assert.equal(await hookOf(compiledField)({ value: id, path: ["owner"], req: {} }), id);
   }
+
+  await assert.rejects(
+    writeDocument({
+      fields: payload.all(),
+      data: Object.fromEntries(Object.entries(relationshipValues).map(([name, valueOf]) => [name, valueOf("one")])),
+    }),
+    (error) => {
+      assert.ok(error instanceof ValidationError);
+      assert.deepEqual(
+        error.data.errors.map(({ message, path }) => [path, message]).sort(),
+        ["array.0.owner", "group.owner", "layout.0.owner", "owner"].map((path) => [path, "Invalid UUID"]),
+      );
+      return true;
+    },
+  );
 });
 
 test("the fields of an entity take the ID schema of the next entity that has one", () => {

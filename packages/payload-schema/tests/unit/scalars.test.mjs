@@ -108,42 +108,18 @@ test("date field runtime hook accepts Date objects, converts to UTC ISO, and enf
     await boundedHook({ value: new Date("2026-06-15T12:00:00Z"), path: ["boundedAt"], req: {} }),
     "2026-06-15T12:00:00.000Z",
   );
-  await assert.rejects(
-    async () => {
-      await boundedHook({ value: new Date("2025-06-15T12:00:00Z"), path: ["boundedAt"], req: {} });
-    },
+  const refuse = (name, value, message) => assert.rejects(
+    writeDocument({ fields: [fields.field(name)], data: { [name]: value } }),
     (error) => {
       assert.equal(error?.name, "ValidationError");
-      const issue = error.data?.errors?.find((e) => e.path === "boundedAt");
-      assert.ok(issue, "expected error at boundedAt");
-      assert.equal(issue.message, "Date is before minimum");
+      assert.deepEqual(error.data.errors.map((issue) => [issue.path, issue.message]), [[name, message]]);
       return true;
     },
   );
-  await assert.rejects(
-    async () => {
-      await boundedHook({ value: new Date("2027-06-15T12:00:00Z"), path: ["boundedAt"], req: {} });
-    },
-    (error) => {
-      assert.equal(error?.name, "ValidationError");
-      const issue = error.data?.errors?.find((e) => e.path === "boundedAt");
-      assert.ok(issue, "expected error at boundedAt");
-      assert.equal(issue.message, "Date is after maximum");
-      return true;
-    },
-  );
-  await assert.rejects(
-    async () => {
-      await boundedHook({ value: new Date("2026-07-15T12:00:00Z"), path: ["boundedAt"], req: {} });
-    },
-    (error) => {
-      assert.equal(error?.name, "ValidationError");
-      const issue = error.data?.errors?.find((e) => e.path === "boundedAt");
-      assert.ok(issue, "expected error at boundedAt");
-      assert.equal(issue.message, "must be June");
-      return true;
-    },
-  );
+
+  await refuse("boundedAt", new Date("2025-06-15T12:00:00Z"), "Date is before minimum; must be June");
+  await refuse("boundedAt", new Date("2027-06-15T12:00:00Z"), "Date is after maximum; must be June");
+  await refuse("boundedAt", new Date("2026-07-15T12:00:00Z"), "must be June");
 
   // Point 1: Nullable date hook handles null
   assert.equal(
@@ -155,52 +131,12 @@ test("date field runtime hook accepts Date objects, converts to UTC ISO, and enf
     "2026-01-01T00:00:00.000Z",
   );
 
-  // Point 2: Invalid Date rejected with "Invalid date"
-  await assert.rejects(
-    async () => {
-      await publishedHook({ value: new Date("nope"), path: ["publishedAt"], req: {} });
-    },
-    (error) => {
-      assert.equal(error?.name, "ValidationError");
-      const issue = error.data?.errors?.find((e) => e.path === "publishedAt");
-      assert.ok(issue, "expected error at publishedAt");
-      assert.equal(issue.message, "Invalid date");
-      return true;
-    },
-  );
-
-  // Nullable date hook still rejects new Date("nope") with "Invalid date"
-  await assert.rejects(
-    async () => {
-      await optionalHook({ value: new Date("nope"), path: ["optionalAt"], req: {} });
-    },
-    (error) => {
-      assert.equal(error?.name, "ValidationError");
-      const issue = error.data?.errors?.find((e) => e.path === "optionalAt");
-      assert.ok(issue, "expected error at optionalAt");
-      assert.equal(issue.message, "Invalid date");
-      return true;
-    },
-  );
+  // Point 2: Invalid Date rejected with "Invalid date", also by a nullable date
+  await refuse("publishedAt", new Date("nope"), "Invalid date");
+  await refuse("optionalAt", new Date("nope"), "Invalid date");
 
   // Spoofed Date object rejected as ValidationError, not TypeError
-  await assert.rejects(
-    async () => {
-      await publishedHook({
-        value: { [Symbol.toStringTag]: "Date" },
-        path: ["publishedAt"],
-        req: {},
-      });
-    },
-    (error) => {
-      assert.equal(error?.name, "ValidationError");
-      assert.notEqual(error?.name, "TypeError");
-      const issue = error.data?.errors?.find((e) => e.path === "publishedAt");
-      assert.ok(issue, "expected error at publishedAt");
-      assert.equal(issue.message, "Invalid input: expected string, received object");
-      return true;
-    },
-  );
+  await refuse("publishedAt", { [Symbol.toStringTag]: "Date" }, "Invalid input: expected string, received object");
 
   // Point 3: Canonical schema rejects Date objects and accepts only ISO strings
   const derived = entity.schema(({ pick }) => pick(["publishedAt"]));
