@@ -21,6 +21,19 @@ test("options are validated", () => {
   assert.throws(() => createSmsServer({ ...valid, adapterTimeoutMs: 0 }), TypeError);
 });
 
+test("a time that a timer cannot hold is refused", () => {
+  for (const name of ["adapterTimeoutMs", "cmsTimeoutMs"]) {
+    for (const value of [0, -1, Number.NaN, Infinity, 2 ** 31, "5000"]) {
+      assert.throws(() => createSmsServer({ ...valid, [name]: value }), (error) => error instanceof TypeError && error.message.includes(name), `${name} ${value}`);
+    }
+
+    assert.doesNotThrow(() => createSmsServer({ ...valid, [name]: 2 ** 31 - 1 }));
+  }
+
+  for (const value of [-1, Number.NaN, 2 ** 31, "0"]) assert.throws(() => createSmsServer({ ...valid, recordWaitMs: value }), /recordWaitMs/, String(value));
+  for (const value of [0, 1, 2 ** 31 - 1, Infinity]) assert.doesNotThrow(() => createSmsServer({ ...valid, recordWaitMs: value }));
+});
+
 test("one SmsError class across entries", async () => {
   const server = await import("../../dist/server/index.js");
 

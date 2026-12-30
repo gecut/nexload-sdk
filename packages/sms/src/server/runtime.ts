@@ -24,6 +24,11 @@ export type SmsRuntime = {
   log: Logger;
   fetch: typeof fetch;
   adapterTimeoutMs: number;
+  /**
+   * Runs one CMS operation with a deadline; pass `signal` on, it ends the request. A defined error becomes an `SmsError`. A call
+   * past the deadline rejects with a `TimeoutError` (`isAbortLike`), and CMS may still have finished it.
+   */
+  callCms: <T>(operation: (signal: AbortSignal) => Promise<T>) => Promise<T>;
 };
 
 export type DeliveryProvider = { providerId: string; providerType: string; sender?: string | undefined; sealedCredentials: string | null };
@@ -58,8 +63,10 @@ export function immediateResult(outcome: SendOutcome): { outcome: "sent"; provid
   };
 }
 
-/** Awaits a CMS operation, translating its defined errors to `SmsError`. */
-export const callCms = createCmsCaller(toSmsError);
+/** `SmsRuntime.callCms` with a deadline of `timeoutMs` for each call. */
+export function createCallCms(timeoutMs: number): SmsRuntime["callCms"] {
+  return createCmsCaller(toSmsError, { timeoutMs, onTimeout: (ms) => new DOMException(`CMS did not answer within ${ms} ms.`, "TimeoutError") });
+}
 
 /**
  * Runs `run` with an `AbortSignal` that fires after `ms` and rejects with `PROVIDER_TIMEOUT` at that

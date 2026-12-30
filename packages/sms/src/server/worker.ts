@@ -1,7 +1,7 @@
-import { createWorkerLoop } from "@nexload-sdk/plugin-kit/api";
+import { createWorkerLoop, isAbortLike } from "@nexload-sdk/plugin-kit/api";
 
 import { isSmsError } from "../core/errors.js";
-import { callCms, clipCode, deliver, immediateResult, type SmsRuntime } from "./runtime.js";
+import { clipCode, deliver, immediateResult, type SmsRuntime } from "./runtime.js";
 
 export type SmsWorkerOptions = { intervalMs?: number; leaseMs?: number };
 
@@ -32,24 +32,25 @@ type ReportInput = Parameters<SmsRuntime["cms"]["reportMessage"]>[0];
 /**
  * Reports a result to CMS. The provider has accepted a `sent` message, so when CMS refuses the report because of the provider
  * data (validation, size, a value that cannot be serialized) it is reported once more without it: a lost report would get the
- * message sent again when its lease runs out. A defined CMS error (message gone) is not retried.
+ * message sent again when its lease runs out. A defined CMS error (message gone) is not retried, and neither is a call without an
+ * answer: CMS did not refuse that one.
  */
 async function report(runtime: SmsRuntime, input: ReportInput): Promise<{ status: string }> {
   try {
-    return await callCms(runtime.cms.reportMessage(input));
+    return await runtime.callCms((signal) => runtime.cms.reportMessage(input, { signal }));
   } catch (error) {
-    if (isSmsError(error) || input.result.outcome !== "sent" || input.result.providerData === undefined) throw error;
+    if (isSmsError(error) || isAbortLike(error) || input.result.outcome !== "sent" || input.result.providerData === undefined) throw error;
 
     runtime.log.warn({ event: "sms.message.report_retried", messageId: input.messageId, err: error, outcome: "retry" }, "CMS refused the SMS report; reporting again without the provider data");
 
     const { providerData: _dropped, ...result } = input.result;
 
-    return callCms(runtime.cms.reportMessage({ ...input, result }));
+    return runtime.callCms((signal) => runtime.cms.reportMessage({ ...input, result }, { signal }));
   }
 }
 
 async function pass(runtime: SmsRuntime, leaseMs: number, shouldStop: () => boolean): Promise<PassCounts> {
-  const { provider, messages } = await callCms(runtime.cms.claimMessages({ limit: batchSize(leaseMs, runtime.adapterTimeoutMs), leaseMs }));
+  const { provider, messages } = await runtime.callCms((signal) => runtime.cms.claimMessages({ limit: batchSize(leaseMs, runtime.adapterTimeoutMs), leaseMs }, { signal }));
   const counts: PassCounts = { claimed: messages.length, sent: 0, failed: 0, retry: 0, skipped: 0 };
 
   if (provider === null) return counts;
