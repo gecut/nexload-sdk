@@ -385,20 +385,30 @@ A write without a transaction behaves the same with or without the plugin. `flus
 
 ## Receiver
 
-Mount `createRevalidateHandler` at `app/api/revalidate/route.ts` in your Next.js App Router app:
+Mount `createRevalidateHandler` at `app/api/revalidate/route.ts` in your Next.js App Router app. Use signed mode when the web app is public or on another host:
 
 ```ts
-// Signed mode (publicly reachable Next.js or separate hosts)
 import { createRevalidateHandler } from "@nexload-sdk/payload-revalidate/next";
 
-export const POST = createRevalidateHandler({
-  secret: process.env.WEB_REVALIDATION_SECRET,
-});
+let handler: ReturnType<typeof createRevalidateHandler> | undefined;
+
+// `next build` loads this file, so the secret is read when the first request comes.
+export async function POST(request: Request): Promise<Response> {
+  const secret = process.env.WEB_REVALIDATION_SECRET;
+
+  if (!secret) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+  handler ??= createRevalidateHandler({ secret });
+
+  return handler(request);
+}
 ```
+
+A server without the secret answers `500` and changes nothing, and the CMS logs the failed request. Do not call `createRevalidateHandler({ secret })` at the top of the file: `next build` loads it, and the build stops when its environment has no secret.
 
 During secret rotation, pass an array of secrets (`secret: [newSecret, oldSecret]`); the receiver accepts a valid signature from any listed key.
 
-For private Docker-internal deployments where `/api/revalidate` is blocked at the public reverse proxy:
+For private Docker-internal deployments where `/api/revalidate` is blocked at the public reverse proxy, no secret is read, so the handler can be the export:
 
 ```ts
 import { createRevalidateHandler } from "@nexload-sdk/payload-revalidate/next";

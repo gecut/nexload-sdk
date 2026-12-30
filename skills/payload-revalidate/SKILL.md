@@ -90,7 +90,7 @@ Treat package implementation and README as authoritative:
    └── End of a script, shutdown, test ──► if (!(await revalidator.flush({ timeoutMs }))) report it
 
 7. Receiver (@nexload-sdk/payload-revalidate/next at app/api/revalidate/route.ts):
-   ├── Signed mode (publicly reachable Next.js) ──► createRevalidateHandler({ secret }) or secret: [newSecret, oldSecret]
+   ├── Signed mode (publicly reachable Next.js) ──► read the secret inside POST, throw when it is missing, and keep one createRevalidateHandler({ secret }) (or secret: [newSecret, oldSecret]) in a variable of the file. Not at the top of the file: next build loads it without the secret
    ├── Unsigned mode (private network + proxy block) ──► createRevalidateHandler({ allowUnsigned: true }); no signature or timestamp check
    └── Several replicas ──► shared cache handler, or one revalidator for each replica
 ```
@@ -133,7 +133,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 8. Does each raw SQL write call `enqueue(req, …)`, and does no `runAfterCommit` callback await `send()`?
 9. Do `send()` and `flush()` stay out of hooks and open transactions? Do scripts and shutdown handlers check the result of `flush()`?
 10. Does the web app have pages with `generateStaticParams`? Is `partialPrefetching: true` set without a typed pattern, or unset with one?
-11. Does `app/api/revalidate/route.ts` use the Node.js runtime, pass either `secret` or `allowUnsigned: true`, stay out of `proxy.ts`, and is it blocked at the public proxy in unsigned mode?
+11. Does `app/api/revalidate/route.ts` use the Node.js runtime, pass either `secret` (read when a request comes, not at the top of the file) or `allowUnsigned: true`, stay out of `proxy.ts`, and is it blocked at the public proxy in unsigned mode?
 12. Do tests use `createTestRevalidator` with `await revalidator.flush()`, and check `expire` after a removal?
 
 ## Reference routing

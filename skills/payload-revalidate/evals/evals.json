@@ -5,14 +5,14 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Wire @nexload-sdk/payload-revalidate between a localized Payload CMS app (collections: 'products' with an existing afterChange hook and localized slugs; global: 'site-settings') and a Next.js App Router storefront in signed mode.",
-      "expected_output": "Reads WEB_REVALIDATION_SECRET and fails fast at startup when missing or empty before creating a shared createRevalidator({ url: process.env.WEB_URL, secret }) (leaving secret out only when the receiver uses allowUnsigned: true), spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts POST export that reads WEB_REVALIDATION_SECRET, throws when missing, and passes a defined secret string to createRevalidateHandler (which also throws TypeError at creation if secret is undefined).",
+      "expected_output": "Reads WEB_REVALIDATION_SECRET and fails fast at startup when missing or empty before creating a shared createRevalidator({ url: process.env.WEB_URL, secret }) (leaving secret out only when the receiver uses allowUnsigned: true), spread composition of hooks() and globalHooks() with locale-scoped tags built from doc.id, and an app/api/revalidate/route.ts with a POST function that reads WEB_REVALIDATION_SECRET when a request comes, throws when it is missing, and creates one createRevalidateHandler with the defined string, so that next build works without the secret.",
       "expectations": [
         "Reads process.env.WEB_REVALIDATION_SECRET at sender startup, fails fast (throws) when it is missing or empty, and passes the defined string to a single shared createRevalidator({ url: process.env.WEB_URL, secret }) instead of passing string | undefined.",
         "Notes that sender secret is optional (so a missing or empty WEB_REVALIDATION_SECRET silently sends unsigned requests that a signed receiver rejects with 401 and hooks only log) and that secret should be left out only when the receiver uses allowUnsigned: true.",
         "Composes products hooks by spreading existing afterChange alongside ...productHooks.afterChange and including ...productHooks.afterDelete.",
         "Builds locale-scoped tags across ctx.locales using a non-localized identifier (doc.id) rather than assuming a single locale slug.",
         "Attaches site-settings via revalidator.globalHooks('site-settings', ...).afterChange.",
-        "In app/api/revalidate/route.ts (Node.js runtime without runtime = 'edge'), reads process.env.WEB_REVALIDATION_SECRET, throws (fails fast) when it is missing, and passes the defined string to export const POST = createRevalidateHandler({ secret }) instead of passing string | undefined (noting createRevalidateHandler also throws TypeError at creation when secret is undefined)."
+        "In app/api/revalidate/route.ts (Node.js runtime without runtime = 'edge'), reads process.env.WEB_REVALIDATION_SECRET inside the POST function, throws there when it is missing, and keeps one createRevalidateHandler({ secret }) with the defined string for later requests. Does not read the secret, throw or call createRevalidateHandler({ secret }) at the top of the file, because next build loads it and stops when the build environment has no secret."
       ]
     },
     {

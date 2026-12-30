@@ -25,11 +25,11 @@ If your app has pages with `generateStaticParams`, do one of the two:
 
 ## Signed Mode vs Unsigned Mode
 
-`createRevalidateHandler` enforces an exclusive union: pass either `secret` or `allowUnsigned: true`, never both and never `secret: undefined` or `allowUnsigned: false` (throws `TypeError` at route initialization). On the sender, `secret` is optional, so a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure).
+`createRevalidateHandler` enforces an exclusive union: pass either `secret` or `allowUnsigned: true`, never both and never `secret: undefined` or `allowUnsigned: false` (throws `TypeError` when the handler is created). On the sender, `secret` is optional, so a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure).
 
 | Mode | Sender (`createRevalidator`) | Receiver (`createRevalidateHandler`) | When to use |
 | --- | --- | --- | --- |
-| Signed | `{ url, secret }` (after failing fast if `WEB_REVALIDATION_SECRET` is missing or empty) | `{ secret }` or `string[]` (after failing fast if `WEB_REVALIDATION_SECRET` is missing or empty) | Publicly reachable Next.js app or separate hosts. |
+| Signed | `{ url, secret }` (after failing fast if `WEB_REVALIDATION_SECRET` is missing or empty) | `{ secret }` or `string[]`, created when the first request comes (see below) | Publicly reachable Next.js app or separate hosts. |
 | Unsigned | `{ url }` (leave `secret` out; still sends `x-revalidate-timestamp`) | `{ allowUnsigned: true }` (no signature or timestamp check) | Private Docker-internal network where the public reverse proxy blocks `/api/revalidate`. |
 
 In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when it is missing or empty, then pass the defined string to `createRevalidator`:
@@ -50,6 +50,29 @@ export const revalidator = createRevalidator({
 
 Leave `secret` out only when the receiver uses `allowUnsigned: true`.
 
+The receiver reads the secret when a request comes, in `app/api/revalidate/route.ts`:
+
+```ts
+import { createRevalidateHandler } from "@nexload-sdk/payload-revalidate/next";
+
+let handler: ReturnType<typeof createRevalidateHandler> | undefined;
+
+// `next build` loads this file, so the secret is read when the first request comes.
+export async function POST(request: Request): Promise<Response> {
+  const secret = process.env.WEB_REVALIDATION_SECRET;
+
+  if (!secret) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+  handler ??= createRevalidateHandler({ secret });
+
+  return handler(request);
+}
+```
+
+- `next build` loads the route file. A throw or `createRevalidateHandler({ secret })` at the top of the file stops the build when its environment has no secret.
+- A server without the secret answers `500` and changes nothing, and the CMS logs the failed request.
+- `createRevalidateHandler({ allowUnsigned: true })` reads no secret, so it can be the export: `export const POST = createRevalidateHandler({ allowUnsigned: true });`.
+
 ### Signed Mode Verification Details
 
 - Sender signs `` `${timestamp}.${rawBody}` `` using HMAC-SHA256 encoded as base64url (no padding) in `x-revalidate-signature` (`SIGNATURE_HEADER`) alongside Unix seconds in `x-revalidate-timestamp` (`TIMESTAMP_HEADER`).
@@ -64,7 +87,7 @@ During zero-downtime key rotation, configure the receiver with an array of valid
 2. Switch the Payload CMS sender (`WEB_REVALIDATION_SECRET`) to `newSecret`.
 3. Remove `oldSecret` from the receiver once the old key is no longer in flight.
 
-Passing an empty array (`[]`) or an array containing empty/non-string entries throws `TypeError` at handler startup.
+Passing an empty array (`[]`) or an array containing empty/non-string entries throws `TypeError` when the handler is created.
 
 ## Reverse Proxy Blocking (`allowUnsigned: true`)
 
