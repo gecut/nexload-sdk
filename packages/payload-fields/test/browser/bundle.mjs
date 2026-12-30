@@ -17,6 +17,8 @@ const uiModule = [
   reexport("FieldLabel", `${ui}fields/FieldLabel/index.js`),
   reexport("FieldError", `${ui}fields/FieldError/index.js`),
   reexport("FieldDescription", `${ui}fields/FieldDescription/index.js`),
+  reexport("TextInput", `${ui}fields/Text/Input.js`),
+  reexport("Button", `${ui}elements/Button/index.js`),
   reexport("ConfigProvider, useConfig", `${ui}providers/Config/index.js`),
   reexport("ServerFunctionsProvider", `${ui}providers/ServerFunctions/index.js`),
   reexport("UploadHandlersProvider", `${ui}providers/UploadHandlers/index.js`),

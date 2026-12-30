@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test, { after, before } from "node:test";
 
-import { jalaliDateField, moneyField, UNREADABLE_ENTRY, withJalaliDates } from "../../dist/index.js";
+import { jalaliDateField, moneyField, slugField, UNREADABLE_ENTRY, withJalaliDates } from "../../dist/index.js";
 import { bundleAdmin } from "./bundle.mjs";
 
 function findPlaywright() {
@@ -228,6 +228,27 @@ for (const { dir, lang } of [{ dir: "rtl", lang: "fa" }, { dir: "ltr", lang: "en
       await press(page, page.locator(enabledDays).last());
       await settle(page, () => page.locator("#field-day").inputValue(), shown("1404/10/20"));
       assert.equal(await formValue(page, "day"), "2026-01-10T08:30:00.000Z");
+    });
+
+    await t.test("the elements that the style and the tests of a host select are there", async (t) => {
+      const amount = (name, value, admin = {}) => clientField(moneyField({ name, currency: "IRT", overrides: { admin } }), "Field", value);
+      const page = await open(t, mode, {
+        fields: [
+          amount("price", 1000, { className: "wide", width: "50%" }), amount("wrong", UNREADABLE_ENTRY), amount("locked", 1000, { readOnly: true }),
+          clientField(jalaliDateField({ name: "day" }), "Field", "2026-01-01T08:30:00.000Z"), clientField(jalaliDateField({ name: "wrongDay" }), "Field", UNREADABLE_ENTRY),
+          clientField(slugField()[0], "Field", "winter-hat"),
+        ],
+      });
+      const selectors = [
+        ".money-field > input#field-price", ".money-field > input + span", '.money-field > p#field-wrong-unreadable[role="alert"]', ".money-field.wide",
+        ".money-field > #field-locked.money-field__text + span.money-field__currency",
+        "#field-day.jalali-date-field__input", '.jalali-date-field > p#field-wrongDay-invalid[role="alert"]', ".jalali-date-field__clear",
+        ".slug-field-component > div > #field-slug.slug-field-component__text", ".slug-field-component .btn",
+      ];
+
+      assert.deepEqual(await page.evaluate((all) => all.filter((selector) => !document.querySelector(selector)), selectors), []);
+      assert.equal(await page.locator(".money-field.wide").evaluate((field) => getComputedStyle(field).getPropertyValue("--field-width")), "50%");
+      assert.equal(await page.locator(".jalali-date-field__input:read-only").count(), 0);
     });
 
     await t.test("a style of the host wins over the calendar", async (t) => {

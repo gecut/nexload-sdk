@@ -5,12 +5,13 @@ import { AppRouterContext, en, fa, SearchParamsContext } from "virtual:next";
 
 import { JalaliDateFieldComponent } from "../../dist/admin/jalali-date-field.js";
 import { MoneyFieldComponent } from "../../dist/admin/money-field.js";
+import { SlugFieldComponent } from "../../dist/admin/slug-field.js";
 import { FilterPage } from "./filter-app.jsx";
 
 /** The check writes it before this script runs: the fields with the props that their factories give. */
 const { fixture } = window;
 const language = document.documentElement.lang;
-const components = { date: JalaliDateFieldComponent, number: MoneyFieldComponent };
+const components = { date: JalaliDateFieldComponent, number: MoneyFieldComponent, text: SlugFieldComponent };
 
 const router = { back() {}, forward() {}, prefetch() {}, push() {}, refresh() {}, replace: (url) => window.history.replaceState(null, "", url) };
 const searchParams = new URLSearchParams(window.location.search);
