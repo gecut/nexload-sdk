@@ -77,12 +77,18 @@ export function installAfterCommit(
     }
   };
 
-  const flush = async (state: TransactionState): Promise<void> => {
+  const flush = async (
+    id: TransactionId,
+    state: TransactionState,
+  ): Promise<void> => {
     // A callback that registers another one during the loop adds it to the same Map, so the loop reaches it.
     for (const [key, fn] of state.callbacks) {
       state.started.add(key);
       await runSafe(log, key, fn);
     }
+
+    // In the same turn as the end of the loop: a registration after it must not reach a Map that nobody reads.
+    transactions.end(id);
   };
 
   db.commitTransaction = async (incomingId) => {
@@ -104,10 +110,12 @@ export function installAfterCommit(
 
     try {
       await state.committed;
-      await flush(state);
-    } finally {
+    } catch (error) {
       transactions.end(id);
+      throw error;
     }
+
+    await flush(id, state);
   };
 
   db.rollbackTransaction = async (incomingId) => {

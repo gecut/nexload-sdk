@@ -720,11 +720,13 @@ async function openTransaction(options) {
   const { payload, calls, sent } = fakePayload({ sessions: true, ...options });
   await init(payload, { logger });
   const { db } = payload;
-  const id = await db.beginTransaction();
+  const id = await db.beginTransaction?.();
   const ran = [];
-  const register = (key, transactionID = id) =>
+  const register = (key, transactionID = id, work = () => {}) =>
     runAfterCommit({ payload, transactionID }, key, () => {
       ran.push(key);
+
+      return work();
     });
 
   return { calls, db, entries, id, payload, ran, register, sent };
@@ -1026,4 +1028,88 @@ test('destroy while COMMIT is in flight drops what waited and keeps what comes l
   await committing;
 
   assert.deepEqual(ran, ['b']);
+});
+
+test('a caller that waited for the COMMIT of another one can register at any time after it', async () => {
+  for (let turns = 0; turns <= 10; turns += 1) {
+    const { db, id, ran, register } = await openTransaction({ onCommit: () => tick() });
+    register('a');
+
+    const first = db.commitTransaction(id);
+    await db.commitTransaction(id);
+    for (let turn = 0; turn < turns; turn += 1) await null;
+    register('late');
+    await first;
+    await tick();
+
+    assert.deepEqual(ran, ['a', 'late'], `after ${turns} microtasks`);
+  }
+});
+
+// The end of a flush takes some microtasks, and a registration can fall on each of them.
+for (const waiting of [[], ['a']]) {
+  test(`no registration around the end of a flush is lost (${waiting.length} waiting)`, async () => {
+    for (let turns = 0; turns <= 20; turns += 1) {
+      const { db, id, ran, register } = await openTransaction();
+
+      for (const key of waiting) register(key);
+
+      const committing = db.commitTransaction(id);
+
+      for (let turn = 0; turn < turns; turn += 1) await null;
+      register('late');
+      await committing;
+      await tick();
+
+      assert.deepEqual(ran, [...waiting, 'late'], `after ${turns} microtasks`);
+    }
+  });
+}
+
+test('work that a callback does not wait for can register at any time', async () => {
+  for (let turns = 0; turns <= 10; turns += 1) {
+    const { db, id, ran, register } = await openTransaction();
+    register('a', id, () => {
+      void (async () => {
+        for (let turn = 0; turn < turns; turn += 1) await null;
+        register('late');
+      })();
+    });
+
+    await db.commitTransaction(id);
+    await tick();
+
+    assert.deepEqual(ran, ['a', 'late'], `after ${turns} microtasks`);
+  }
+});
+
+// Without `sessions` the adapter does not tell that the ID has ended, so the callback waits for the next commit.
+test('a flush that ends keeps a new transaction with the same ID', async () => {
+  for (let turns = 0; turns <= 20; turns += 1) {
+    const { db, ran, register } = await openTransaction({ sessions: false });
+    register('a', 'tx1');
+
+    const first = db.commitTransaction('tx1');
+
+    for (let turn = 0; turn < turns; turn += 1) await null;
+    register('b', 'tx1');
+    await first;
+    await db.commitTransaction('tx1');
+
+    assert.deepEqual(ran, ['a', 'b'], `after ${turns} microtasks`);
+  }
+});
+
+test('a callback that is registered after a destroy during the flush still runs', async () => {
+  const { db, id, ran, register } = await openTransaction();
+  register('a', id, async () => {
+    await db.destroy();
+    register('c');
+  });
+  register('b');
+
+  await db.commitTransaction(id);
+  await tick();
+
+  assert.deepEqual(ran, ['a', 'c']);
 });
