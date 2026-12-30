@@ -199,7 +199,7 @@ test("defined-error response: data is decoded (Date codec)", async () => {
   );
 });
 
-test("defined-error response: data decode mismatch rejects with INTERNAL_SERVER_ERROR", async () => {
+test("defined-error response: data decode mismatch keeps the HTTP status but is not a defined error", async () => {
   const dateCodec = createDateCodec();
 
   const operations = defineCMSOperations({
@@ -245,8 +245,8 @@ test("defined-error response: data decode mismatch rejects with INTERNAL_SERVER_
     async () => client.sensitiveAction({}),
     (error) => {
       assert.ok(isCMSOperationError(error));
-      assert.equal(error.code, "INTERNAL_SERVER_ERROR");
-      assert.equal(error.status, 500);
+      assert.equal(error.code, "UNAUTHORIZED");
+      assert.equal(error.status, 401);
       assert.equal(error.defined, false);
       return true;
     }
