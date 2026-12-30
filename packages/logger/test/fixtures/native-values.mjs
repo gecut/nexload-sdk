@@ -83,6 +83,14 @@ for (const path of ["value.*", "value.authorization", "*.authorization"]) {
   assert.deepEqual(written, typeof new Headers().toJSON === "function" ? { authorization: "[REDACTED]" } : {});
 }
 
+// Methods that a loop finds are no properties of the value.
+function Order() {
+  this.id = 1;
+}
+Order.prototype.total = () => 2;
+assert.deepEqual(field(new Order(), { redact: { paths: ["value.*"] } }), { id: "[REDACTED]" });
+assert.deepEqual(field(new Order(), { redact: { paths: ["value.name"] } }), { id: 1 });
+
 // JSON reads `toJSON` once. A second one on the result must not bring a value back.
 assert.doesNotMatch(line({ value: { toJSON: () => ({ id: 1, toJSON: () => ({ phone: SECRET }) }) } }), /s3cret/);
 

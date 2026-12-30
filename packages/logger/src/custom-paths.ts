@@ -98,7 +98,10 @@ export function pathsOf(logger: object): LoggerPaths | undefined {
 
 const knownGetters = new WeakMap<object, boolean>();
 
-/** Whether an instance inherits getters. */
+/**
+ * Whether an instance inherits getters, or methods that a loop finds, such as those of `Headers`. Pino writes the censor
+ * of a wildcard path under the names of such methods. A copy of the own properties does not have them.
+ */
 export function hasGetters(source: object): boolean {
   const prototype = Object.getPrototypeOf(source) as object | null;
 
@@ -107,8 +110,11 @@ export function hasGetters(source: object): boolean {
   let result = knownGetters.get(prototype);
 
   if (result === undefined) {
-    result = Reflect.ownKeys(prototype).some((name) => Object.getOwnPropertyDescriptor(prototype, name)?.get) ||
-      hasGetters(prototype);
+    result = Reflect.ownKeys(prototype).some((name) => {
+      const property = Object.getOwnPropertyDescriptor(prototype, name);
+
+      return property?.get !== undefined || property?.enumerable === true;
+    }) || hasGetters(prototype);
     knownGetters.set(prototype, result);
   }
 
