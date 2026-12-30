@@ -205,6 +205,36 @@ function collectRuleTargets<D extends Record<string, unknown>>(input: {
   return { ...targets, expire: [...ownTags, ...targets.expire] };
 }
 
+/** Adds the valid targets to the batch of the request and warns about the others. */
+function addTargets(input: {
+  req: PayloadRequest;
+  targets: Targets;
+  meta: BatchMeta;
+  batcher: ReturnType<typeof createBatcher>;
+  log: Logger;
+}): void {
+  const { req, targets, meta, batcher, log } = input;
+  const { batch, invalid } = normalizeTargets(targets);
+
+  if (invalid.length > 0) {
+    log.warn(
+      {
+        event: "revalidate.target.dropped",
+        ...meta,
+        invalid,
+        outcome: "dropped",
+      },
+      "invalid revalidate target dropped",
+    );
+  }
+
+  if (batch.tags.length === 0 && batch.paths.length === 0) {
+    return;
+  }
+
+  batcher.add(req, batch, meta);
+}
+
 async function processHook<D extends Record<string, unknown>>(input: {
   operation: "create" | "update" | "delete";
   doc: D;
@@ -255,25 +285,8 @@ async function processHook<D extends Record<string, unknown>>(input: {
     rules,
     globalSlug: meta.global,
   });
-  const { batch, invalid } = normalizeTargets(rawTargets);
 
-  if (invalid.length > 0) {
-    log.warn(
-      {
-        event: "revalidate.target.dropped",
-        ...meta,
-        invalid,
-        outcome: "dropped",
-      },
-      "invalid revalidate target dropped",
-    );
-  }
-
-  if (batch.tags.length === 0 && batch.paths.length === 0) {
-    return;
-  }
-
-  batcher.add(req, batch, meta);
+  addTargets({ req, targets: rawTargets, meta, batcher, log });
 }
 
 /** A delete looks nothing up: its document is the last public one. */
@@ -361,6 +374,7 @@ export function createRevalidatorWith(
           afterChange: [({ doc }) => doc],
         };
       },
+      enqueue() {},
       async send() {},
       async flush() {},
     };
@@ -515,6 +529,19 @@ export function createRevalidatorWith(
       return {
         afterChange: [afterChange],
       };
+    },
+
+    enqueue(req: PayloadRequest, targets: Targets): void {
+      try {
+        if (req.context.skipRevalidate !== true) {
+          addTargets({ req, targets, meta: {}, batcher, log });
+        }
+      } catch (err) {
+        log.error(
+          { event: "revalidate.enqueue.failed", err },
+          "The targets were not added to the batch",
+        );
+      }
     },
 
     send(targets: Targets): Promise<void> {

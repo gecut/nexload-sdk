@@ -7,6 +7,7 @@ import { runInNewContext } from "node:vm";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { runAfterCommit } from "@nexload-sdk/payload-hooks";
 
+import { createRevalidatorWith } from "../dist/revalidator.js";
 import { createTestRevalidator } from "../dist/testing.js";
 import { advance } from "./clock.mjs";
 import { makeCommitAwarePayload, makeReq } from "./fake-request.mjs";
@@ -143,6 +144,142 @@ test("a hook that runs after the commit started still sends", async () => {
   );
 });
 
+test("enqueue joins the batch of the hooks", async () => {
+  const { calls, change, commit, newReq, revalidator } = await setup();
+
+  await change(newReq(), "a");
+  assert.equal(
+    revalidator.enqueue(newReq(), {
+      tags: ["products"],
+      expire: ["p:gone"],
+      paths: ["/shop"],
+    }),
+    undefined,
+  );
+  assert.deepEqual(calls, []);
+  await commit();
+  await revalidator.flush();
+
+  assert.deepEqual(calls, [
+    {
+      tags: ["p:a", "products", "p:gone"],
+      paths: [{ path: "/shop" }],
+      expire: ["p:gone"],
+    },
+  ]);
+});
+
+test("enqueue does not hold up the commit", async () => {
+  const batches = [];
+  const { commit, newReq, revalidator } = await setup((options) => ({
+    revalidator: createRevalidatorWith(
+      { url: "http://test.invalid", ...options },
+      (batch) => {
+        batches.push(batch);
+
+        return new Promise(() => {});
+      },
+    ),
+  }));
+
+  revalidator.enqueue(newReq(), { tags: ["products"] });
+  await commit();
+
+  assert.deepEqual(batches, [{ tags: ["products"], paths: [] }]);
+});
+
+test("a rolled-back enqueue sends nothing", async () => {
+  const { calls, entries, newReq, revalidator, rollback } = await setup();
+
+  revalidator.enqueue(newReq(), { tags: ["products"] });
+  await rollback();
+  await revalidator.flush();
+
+  assert.deepEqual(calls, []);
+  assert.deepEqual(entries, []);
+});
+
+test("enqueue without a transaction sends at once", async () => {
+  const { calls, newReq, revalidator } = await setup();
+
+  for (const req of [makeReq(), newReq({ transactionID: undefined })]) {
+    calls.length = 0;
+    revalidator.enqueue(req, { tags: ["products"] });
+    await setImmediate();
+    assert.deepEqual(calls, [{ tags: ["products"], paths: [] }]);
+  }
+});
+
+test("flush waits for a batch whose request is still beginning its transaction", async () => {
+  const { calls, newReq, revalidator } = await setup();
+
+  // An adapter without transactions leaves a promise of `null` on the request. This one takes a few turns.
+  const begin = async () => {
+    for (let turn = 0; turn < 20; turn += 1) {
+      await null;
+    }
+
+    return null;
+  };
+
+  revalidator.enqueue(newReq({ transactionID: begin() }), {
+    tags: ["products"],
+  });
+  await revalidator.flush();
+
+  assert.deepEqual(calls, [{ tags: ["products"], paths: [] }]);
+});
+
+test("enqueue drops an invalid target with revalidate.target.dropped and keeps the rest", async () => {
+  const { calls, commit, entries, newReq, revalidator } = await setup();
+
+  revalidator.enqueue(newReq(), {
+    tags: ["ok", "not ok"],
+    paths: ["no-slash", "/shop"],
+  });
+  await commit();
+  await revalidator.flush();
+
+  assert.deepEqual(calls, [{ tags: ["ok"], paths: [{ path: "/shop" }] }]);
+  const dropped = eventsOf(entries, "revalidate.target.dropped");
+  assert.equal(dropped.length, 1);
+  assert.equal(dropped[0].level, "warn");
+  assert.deepEqual(dropped[0].invalid, ["not ok", "no-slash"]);
+});
+
+test("enqueue logs an input that it cannot read and does not throw", async () => {
+  const { calls, commit, entries, newReq, revalidator } = await setup();
+
+  for (const targets of [undefined, { paths: [null] }]) {
+    revalidator.enqueue(newReq(), targets);
+  }
+  revalidator.enqueue(newReq(), { tags: ["ok"] });
+  await commit();
+  await revalidator.flush();
+
+  assert.deepEqual(calls, [{ tags: ["ok"], paths: [] }]);
+  const failed = eventsOf(entries, "revalidate.enqueue.failed");
+  assert.equal(failed.length, 2);
+  assert.ok(failed.every(({ err, level }) => level === "error" && err));
+});
+
+test("enqueue does nothing with skipRevalidate and with enabled: false", async () => {
+  const { calls, commit, entries, newReq, revalidator } = await setup();
+  const disabled = createTestRevalidator({ enabled: false });
+
+  revalidator.enqueue(newReq({ context: { skipRevalidate: true } }), {
+    tags: ["products", "not ok"],
+  });
+  disabled.revalidator.enqueue(newReq(), { tags: ["products"] });
+  await commit();
+  await revalidator.flush();
+  await disabled.revalidator.flush();
+
+  assert.deepEqual(calls, []);
+  assert.deepEqual(disabled.calls, []);
+  assert.deepEqual(entries, []);
+});
+
 test("a request can be collected after its commit and after its rollback", async () => {
   setFlagsFromString("--expose-gc");
   const gc = runInNewContext("gc");
@@ -153,6 +290,7 @@ test("a request can be collected after its commit and after its rollback", async
     const write = async () => {
       const req = context.newReq();
       await context.change(req, "a");
+      context.revalidator.enqueue(req, { tags: ["products"] });
 
       return new WeakRef(req);
     };

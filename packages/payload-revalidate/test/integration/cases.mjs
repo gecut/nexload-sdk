@@ -119,6 +119,13 @@ function failOnce(t, db, name) {
   return () => failed;
 }
 
+/** Runs plain SQL inside the transaction of a request. */
+function runSQL(payload, req, statement) {
+  const { db } = payload.db.sessions[req.transactionID];
+
+  return db.execute ? db.execute(statement) : db.run(statement);
+}
+
 async function startIntegrationServer(getPayloadInstance) {
   const requests = [];
   const server = createServer(async (req, res) => {
@@ -282,6 +289,48 @@ async function runCases(
     assert.ok(server.requests[0].body.tags.includes("p:n1"));
     assert.ok(server.requests[0].body.tags.includes("p:n2"));
     assert.equal("expire" in server.requests[0].body, false);
+  });
+
+  await t.test("enqueue after a raw SQL write sends one request after the commit", async () => {
+    const { id } = await payload.create({
+      collection: "products",
+      data: { title: "Before", slug: "raw", _status: "published" },
+    });
+    const schema = payload.db.schemaName;
+    const table = schema ? `"${schema}"."products"` : `"products"`;
+    /** Writes with raw SQL in a transaction that `end` closes, and gives the requests that followed. */
+    const write = async (title, end) => {
+      await revalidator.flush();
+      server.reset();
+      const req = await createLocalReq({}, payload);
+
+      assert.equal(await initTransaction(req), true);
+      await runSQL(
+        payload,
+        req,
+        `update ${table} set title = '${title}' where id = ${id}`,
+      );
+      revalidator.enqueue(req, { tags: ["p:raw"] });
+      assert.equal(server.requests.length, 0);
+      await end(req);
+      await revalidator.flush();
+
+      return server.requests.map(({ body, seenDocs }) => ({
+        body,
+        title: seenDocs.find((doc) => doc.id === id)?.title,
+      }));
+    };
+
+    assert.deepEqual(await write("Committed", commitTransaction), [
+      { body: { tags: ["p:raw"], paths: [] }, title: "Committed" },
+    ]);
+    // Without the plugin a rollback also clears the ID of the request, so there the batch is sent without need.
+    assert.deepEqual(
+      await write("Rolled back", killTransaction),
+      commitAware
+        ? []
+        : [{ body: { tags: ["p:raw"], paths: [] }, title: "Committed" }],
+    );
   });
 
   // Without the plugin there is one batch per request object.

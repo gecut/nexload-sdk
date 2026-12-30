@@ -85,6 +85,13 @@ export type Revalidator = {
   ): {
     afterChange: GlobalAfterChangeHook[];
   };
+  /**
+   * Adds targets to the batch of the current transaction, for example after a raw SQL write. Returns
+   * at once and never throws. Invalid targets are dropped with a warning. Does nothing when
+   * `req.context.skipRevalidate` is `true`. Without `afterCommitPlugin()` pass the request that
+   * commits the transaction, and commit within 5 seconds.
+   */
+  enqueue(req: PayloadRequest, targets: Targets): void;
   send(targets: Targets): Promise<void>;
   flush(): Promise<void>;
 };
