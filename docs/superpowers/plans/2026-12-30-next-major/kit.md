@@ -74,12 +74,15 @@ export function withTransaction<T>(req: PayloadRequest, work: () => Promise<T>):
 
 **payment**
 - `recordVerification` uses `holdRow` only to move `updatedAt` for a `retryable` result. It must use `touchRow`, or that call rejects on a database without transactions. No suite covers it: with a strict `holdRow` the four files that turn transactions off pass today.
+- The payment README must say that refunds and card-to-card approval need adapter transactions: `transactionOptions: {}` on SQLite, and not `false` on Postgres (core-08).
+- `defaultIntervalMs` takes the smallest `reconcileAfterMs` of the adapters, which `defineAdapterDescriptor` only checks to be above 0. A value above 2147483647 now makes `server.worker()` throw about an `intervalMs` that the host did not set. Cap the default or refuse the descriptor.
 - The pass returns `{ more, outcome }`. `more` is true only when the task claim or the stuck list was full and at least one item reached a stored final result.
-- Pass the second argument of `pass` to read-only inquiries only: `withDeadline(ms, run, onTimeout, { signal })`. A stopped call rejects with the signal's `AbortError`, which `isAbortLike` accepts, so tell it from a provider timeout by `signal.aborted`. Provider tasks and a `verify` without callback finish.
+- Pass the second argument of `pass` to read-only inquiries only: `withDeadline(ms, run, onTimeout, { signal })`. A stopped call rejects with the signal's `AbortError`, which `isAbortLike` accepts, so tell it from a provider timeout by `signal.aborted`. When the pass rejects with that reason, the loop counts a failure and logs no error line; a job wrapper that catches it must not log it as an error either. Provider tasks and a `verify` without callback finish.
 
 **sms**
 - `claimMessages` calls `claimLeases(req, MESSAGES_SLUG, rows, now, leaseCutoff, { counter: "claims" })` once for the rows it will send and drops its `payload.update`. Expired and over-limit rows keep `claimLease` plus `endLease`.
 - `lockDocuments: false` on `sms-messages` (sms-seal-11) belongs to that unit.
+- Read the rows with the `claims` field, and pass their ids as Payload returned them.
 - `more` is true only for a full batch with at least one message stored as `sent` or `failed`.
 
 **Both**
@@ -293,8 +296,12 @@ Take one `AsyncLocalStorage.snapshot()` at module level and run each scheduled p
 
 ```ts
 /** A function gets a signal that aborts at the deadline, so it can end the request; a started promise is only abandoned. */
-export type CmsCaller = <T>(operation: Promise<T> | ((signal: AbortSignal) => Promise<T>)) => Promise<T>;
-export function createCmsCaller(toError: (error: unknown) => unknown, options?: { timeoutMs: number; onTimeout: (ms: number) => Error }): CmsCaller;
+export function createCmsCaller(
+  toError: (error: unknown) => unknown,
+  options?: { timeoutMs: number; onTimeout: (ms: number) => Error },
+): <T>(operation: Promise<T> | ((signal: AbortSignal) => Promise<T>)) => Promise<T>;
+// The return type has no name: the .d.ts of a consumer would import it from the private package.
+// Use ReturnType<typeof createCmsCaller>.
 ```
 
 - [ ] **Step 1: Write the failing tests**

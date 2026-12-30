@@ -34,7 +34,7 @@ Every helper runs on the request's transaction when there is one. Any other data
 | `endLease`, `transition` | Open their own. On an adapter without transactions, the status update and the update of `data` are stored one after the other. |
 | `withTransaction` | Opens one. On an adapter without transactions, `work` just runs. |
 
-To read a row and write it back safely, hold it first:
+To read a row and write it back safely, hold it first. This needs adapter transactions: on `@payloadcms/db-sqlite` set `transactionOptions: {}`, on `@payloadcms/db-postgres` do not set it to `false`.
 
 ```ts
 await withTransaction(req, async () => {
@@ -55,7 +55,7 @@ const won = new Set(await claimLeases(req, "jobs", rows, now, leaseCutoff, { cou
 const mine = rows.filter((row) => won.has(row.id));
 ```
 
-- `rows` are the rows as Payload returned them. Only `id` and the counter field are read.
+- `rows` are the rows as Payload returned them, read with the counter field. Only `id` and that field are used. A row with its id in another spelling (`"05"` for 5) can be claimed and missing from the result.
 - `counter` is optional: a top-level number field that each claim raises by one, in the same statement. Null and a missing value count as 0. A row whose counter has changed since it was read is not claimed.
 - Rows with the same counter value take one statement, whatever their number. Without a transaction, a statement that fails after another one leaves the rows already claimed as they are, until their lease runs out.
 - On Postgres, `claimLease` and `claimLeases` skip a row that another transaction holds, instead of waiting for it. The next pass finds the row again.

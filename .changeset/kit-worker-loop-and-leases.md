@@ -9,7 +9,7 @@ A worker loop that drains a full queue and stops within a time limit, and databa
 | --- | --- | --- |
 | `createWorkerLoop` with a wrong `intervalMs` | accepted; a timer turned it into 1 ms | above 0 and at most 2147483647, else a `RangeError` when the loop is created |
 | `tick()` during a pass | each call ran one more pass | all calls share one following pass |
-| `holdRow` without an open transaction | returned `true` and held nothing when the transaction had ended or the adapter has none | `TypeError`; use `touchRow` to move `updatedAt` only |
+| `holdRow` without an open transaction | returned `true` and held nothing when the transaction had ended or the adapter has none | `TypeError`; turn adapter transactions on, or use `touchRow` to move `updatedAt` only |
 | `withTransaction` after an error that `work` caught | could resolve although the transaction was rolled back | rejects; let the error leave `work`, or make the risky call outside |
 | `claimLease` on a row that another Postgres transaction holds | waited for that transaction | returns `false` at once; the next pass finds the row again |
 
@@ -26,7 +26,8 @@ await Promise.all([smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ t
 // before, on an adapter without transactions: moved `updatedAt`, held nothing
 await holdRow(req, "jobs", id, ["queued"]);
 
-// after: hold the row inside a transaction ...
+// after: turn adapter transactions on (`sqliteAdapter({ transactionOptions: {} })`, or no `transactionOptions: false`
+// on Postgres) and hold the row inside one ...
 await withTransaction(req, async () => {
   if (await holdRow(req, "jobs", id, ["queued"])) await work();
 });
