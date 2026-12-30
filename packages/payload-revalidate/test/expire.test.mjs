@@ -133,14 +133,14 @@ test("a write that renames and hides a document expires the slug that was public
   assert.deepEqual(calls[0].expire, ["id:1", "product:old"]);
 });
 
-test("a rename expires the old slug only", async () => {
+test("a rename expires the tags that name the old slug or the document", async () => {
   const { calls, change, revalidator } = setup();
 
   await change({ id: 1, slug: "new" }, { id: 1, slug: "old" });
   await revalidator.flush();
 
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].expire, ["product:old"]);
+  assert.deepEqual(calls[0].expire, ["id:1", "product:old"]);
   assert.deepEqual(calls[0].tags, [
     "catalog",
     "id:1",
@@ -149,13 +149,42 @@ test("a rename expires the old slug only", async () => {
   ]);
 });
 
-test("a result without the slug, as select gives it, expires the slug that was public", async () => {
+for (const [name, slug, previousSlug, expired] of [
+  ["a renamed slug", "new", "old", true],
+  ["a slug that was removed", null, "old", true],
+  ["a slug renamed in one locale", { fa: "n", en: "e" }, { fa: "o", en: "e" }, true],
+  ["the same slug", "a", "a", false],
+  ["the same slug in all locales", { fa: "a", en: "e" }, { fa: "a", en: "e" }, false],
+  ["a first slug", "a", null, false],
+  ["a first slug after an empty one", "a", "", false],
+]) {
+  test(`${name}: tags with only the ID ${expired ? "expire" : "stay on max"}`, async () => {
+    const { calls, change, revalidator } = setup({
+      tags: ({ doc }) => ["products", `product:fa:${doc.id}`, `product:en:${doc.id}`],
+    });
+
+    await change({ id: 12, slug }, { id: 12, slug: previousSlug });
+    await revalidator.flush();
+
+    const own = ["product:fa:12", "product:en:12"];
+
+    assert.deepEqual(calls, [
+      {
+        tags: ["products", ...own],
+        paths: [],
+        ...(expired && { expire: own }),
+      },
+    ]);
+  });
+}
+
+test("a result without the slug, as select gives it, counts as a rename", async () => {
   const { calls, change, revalidator } = setup();
 
   await change({ id: 1, title: "t" }, { id: 1, slug: "a", title: "t" });
   await revalidator.flush();
 
-  assert.deepEqual(calls[0].expire, ["product:a"]);
+  assert.deepEqual(calls[0].expire, ["id:1", "product:a"]);
 });
 
 test("a create and an ordinary update have no expire key", async () => {

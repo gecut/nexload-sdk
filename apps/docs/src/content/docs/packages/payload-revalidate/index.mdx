@@ -68,7 +68,7 @@ export const POST = createRevalidateHandler({
 });
 ```
 
-A deleted, unpublished, trashed or renamed document expires its own tags, so its old page is gone on the next request. Every other change shows the old page once more while Next.js builds the new one. If your app has pages with `generateStaticParams`, read [Prebuilt pages](./guides/#prebuilt-pages) first.
+A deleted, unpublished, trashed or renamed document expires the tags that hold its `id` or old `slug`, so its old page is gone on the next request. Every other change shows the old page once more while Next.js builds the new one. If your app has pages with `generateStaticParams`, read [Prebuilt pages](./guides/#prebuilt-pages) first.
 
 See [guides](./guides/) for hook composition, expiry, visibility rules, delivery, proxy blocking, and testing, and the [API reference](./api/) for exports and wire limits.
 

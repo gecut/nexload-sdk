@@ -133,7 +133,7 @@ const productHooks = revalidator.hooks("products", {
 });
 ```
 
-When slugs are localized, build cross-locale tags from a non-localized identifier or resolve each locale's slug yourself.
+When slugs are localized, build cross-locale tags from a non-localized identifier or resolve each locale's slug yourself. A tag with the `id` also covers the page of an old slug: a rename expires it.
 
 ### Global hooks
 
@@ -171,7 +171,7 @@ export const SiteSettings: GlobalConfig = {
   forceSelect: { _status: true, deletedAt: true, updatedAt: true, slug: true },
   ```
 
-  Without it the hook can take a hidden document for a public one, and a result without a slug counts as a rename, so the old slug expires at each such write. The hook warns with `revalidate.document.stripped` when `_status` or `slug` is missing. It cannot see that a delete left out the slug, or that a rule reads another field.
+  Without it the hook can take a hidden document for a public one, and a result without a slug counts as a rename, so the tags with the `id` or the old slug expire at each such write. The hook warns with `revalidate.document.stripped` when `_status` or `slug` is missing. It cannot see that a delete left out the slug, or that a rule reads another field.
 - **A restored version** comes from Payload with the values of all locales, and the rule gets the ones of the request locale. This covers top-level fields. A localized field inside a group, an array or a block is still an object with one value for each locale.
 
 ### Paths
@@ -190,12 +190,12 @@ The receiver has two ways to apply a tag:
 | Changed data | `revalidateTag(tag, "max")` | gets the old page once more, while Next.js builds the new one |
 | Expired data | `revalidateTag(tag, { expire: 0 })` | waits for the new page |
 
-`"max"` alone would keep a removed document public: a loader that throws for a missing document stores nothing, so its old entry is never replaced. These tags therefore expire without a rule:
+`"max"` alone would keep a removed document or an old slug public: a loader that throws for a missing document stores nothing, so its old entry is never replaced. These tags therefore expire without a rule:
 
 | Change | Expires |
 | --- | --- |
 | Delete, unpublish, trash, or hidden by `isPublic` | the tags that name the `id` or `slug` of the last public document |
-| Rename | the tags that name the old slug |
+| Rename | the tags that name the `id` or the old slug |
 | Unpublish of a global | the tags that name the slug of the global |
 
 A tag names a value when the value stands between separators (`: / . _ -`) or at an end of the tag. `product:12` names `12`, and `product:121` does not. All other tags of the rule, such as `products`, use `"max"`, so a list can show a removed document once more.
@@ -220,7 +220,7 @@ const productHooks = revalidator.hooks("products", {
 Name the tags yourself in two cases:
 
 - **The URL comes from another field than `id` or `slug`,** such as a `code`. The default does not know this name. Add ``expire: ({ doc }) => [`item:${doc.code}`]``. The rule runs for the new and for the last public document, so it covers a new code too. The next visitor then waits at each change.
-- **A write with `locale: "all"`.** A localized `slug` is then an object, so its tags are not found.
+- **A write with `locale: "all"`.** A localized `slug` is then an object, so tags with the slug are not found. Tags with the `id` are, also after a rename.
 
 `send()` and `enqueue()` take `expire` as well: `revalidator.send({ expire: ["price:12"] })`.
 
@@ -229,7 +229,7 @@ Name the tags yourself in two cases:
 In Next.js a later `"max"` on an expired tag cancels the expiry, and an entry from before it would be shown again. So the receiver remembers the last 1,000 expired tags of the process and uses `{ expire: 0 }` for them each time. Two things follow:
 
 - After a tag has expired once, the next visitor waits at each later change of that tag.
-- **Keep bare IDs and slugs of other things out of shared tags.** `tenant:1:catalog` expires when document `1` is deleted, and `shop:products` when a document with the slug `shop` goes. Then every page with that tag waits. `tenant1:catalog` does not name the ID `1`.
+- **Keep bare IDs and slugs of other things out of shared tags.** `tenant:1:catalog` expires when document `1` is deleted or renamed, and `shop:products` when a document with the slug `shop` goes. Then every page with that tag waits. `tenant1:catalog` does not name the ID `1`.
 
 After a removal of more than 1,000 documents, a later `"max"` on one of the first tags can show its old entry until the `revalidate` time of that entry.
 

@@ -118,7 +118,7 @@ export function verifyRevalidateRequest(input: {
   - Publish or public update: `doc`, and the last public document before it. A draft `previousDoc` is never public, whatever `isPublic` says, so the published versions are read (`-updatedAt`).
   - Restored version: Payload passes all locales, and the rules get the request locale (top-level fields only).
 - **`ctx.removed`:** `true` after a delete, an unpublish, a trash, or when `isPublic(doc)` is `false`.
-- **What expires without a rule:** the tags of the rule that name the `id` or `slug` of a removed document, the old `slug` after a rename, or the `slug` of an unpublished global. A tag names a value between separators (`: / . _ -`) or at an end: `product:12` names `12`, `product:121` does not. A result without a `slug` counts as a rename.
+- **What expires without a rule:** the tags of the rule that name the `id` or `slug` of a removed document, the `id` or old `slug` of a renamed one, or the `slug` of an unpublished global. A tag names a value between separators (`: / . _ -`) or at an end: `product:12` names `12`, `product:121` does not. A result without a `slug` counts as a rename.
 - **Locale context (`Ctx<D>`):** Without localization `locale: null` and `locales: []`. Otherwise `locales` has all codes and `locale = req.locale ?? defaultLocale` (`"all"` passed through as-is).
 - **Target validation & chunking:**
   - Tags must match `/^[\p{L}\p{M}\p{N}_\-.:/]{1,256}$/u`.

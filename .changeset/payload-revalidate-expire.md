@@ -2,17 +2,17 @@
 "@nexload-sdk/payload-revalidate": major
 ---
 
-A document that is deleted, unpublished, trashed or renamed leaves the site on the next request. Before, its old page could stay until the cache time ended.
+A document that is deleted, unpublished, trashed or renamed leaves its old URL on the next request, when the tags of its page hold its `id` or `slug`. Before, the old page could stay until the cache time ended. Tags from other fields need a rule, and prebuilt pages need a setting: both are below.
 
 | | Before | After |
 | --- | --- | --- |
-| Removed document | Stayed until its `revalidate` time | Gone on the next request, which waits for the new page. For a slug from `generateStaticParams` it depends on `partialPrefetching`, see below |
+| Removed document, or the old URL after a rename | Stayed until its `revalidate` time | Gone on the next request, which waits for the new page. For a slug from `generateStaticParams` it depends on `partialPrefetching`, see below |
 | Tags in the receiver | `revalidateTag(tag, "max")` for every tag | `{ expire: 0 }` for the tags that expire, `"max"` for the others |
 | `/shop/[slug]` without a `type` | Was sent and did nothing | Dropped with a warning in a hook, `TypeError` in `send()` |
 
-These tags expire without a rule: the ones that name the `id` or `slug` of a removed document, and the old slug after a rename. `product:12` names `12`, and `product:121` does not. All others stay on `"max"`.
+These tags expire without a rule: the ones that name the `id` or `slug` of a removed document, or the `id` or old slug of a renamed one. `product:12` names `12`, and `product:121` does not. All others stay on `"max"`.
 
-**Check your shared tags.** A tag such as `tenant:1:catalog` names the ID `1`. It expires when document `1` is deleted, and the next visitor of each page with that tag waits. Join such parts: `tenant1:catalog`.
+**Check your shared tags.** A tag such as `tenant:1:catalog` names the ID `1`. It expires when document `1` is deleted or renamed, and the next visitor of each page with that tag waits. Join such parts: `tenant1:catalog`.
 
 **Check the source of your URLs.** If a tag comes from another field than `id` or `slug`, name it in the new rule `expire`:
 

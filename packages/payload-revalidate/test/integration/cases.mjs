@@ -906,6 +906,41 @@ async function runCases(
     assert.deepEqual(bodies[0].expire, ["f:old"]);
   });
 
+  await t.test("a renamed localized slug expires tags that hold only the ID", async () => {
+    const { id } = await payload.create({
+      collection: "guides",
+      data: { title: "Guide", slug: "g-old", _status: "published" },
+    });
+    const update = async (data, options) => {
+      const { bodies } = await observe(() =>
+        payload.update({ collection: "guides", id, data, ...options }),
+      );
+
+      return bodies.map(({ expire }) => expire);
+    };
+    const own = [`g:fa:${id}`, `g:en:${id}`];
+    const published = { _status: "published" };
+
+    await update({ slug: "g-en", ...published }, { locale: "en" });
+    assert.deepEqual(await update({ title: "Text", ...published }), [undefined]);
+    assert.deepEqual(await update({ slug: "g-new", ...published }), [own]);
+
+    assert.deepEqual(await update({ slug: "g-draft" }, { draft: true }), []);
+    assert.deepEqual(await update(published), [own]);
+
+    assert.deepEqual(
+      await update({ title: "All", ...published }, { locale: "all" }),
+      [undefined],
+    );
+    assert.deepEqual(
+      await update(
+        { slug: { fa: "g-draft", en: "g-en-2" }, ...published },
+        { locale: "all" },
+      ),
+      [own],
+    );
+  });
+
   await t.test("restoring a localized version sends the slug that was live", async () => {
     for (const [locale, old, live] of [
       ["fa", "a:lold", "a:lnew"],

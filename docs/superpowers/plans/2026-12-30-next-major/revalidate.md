@@ -81,7 +81,7 @@
 
 ## Decisions
 
-- **What "the document's own tags" means.** After a delete, an unpublish or a trash, a tag expires when it names the `id` or `slug` of the last public document. After a rename, a tag expires when it names the old slug. For a global, the tag that names the global's slug. A tag names a value when the value stands between separators (`: / . _ -`) or at an end of the tag, so `product:12` names `12` and `product:121` does not. A tag such as `catalog` stays on `"max"`. A wrong match (`tenant:1:catalog` when document `1` goes) costs a wait at once and, because the receiver remembers the tag, a wait at each later change of that tag. For a prebuilt page of the second row of the table in Task 7 it can cost more: the page keeps its build content.
+- **What "the document's own tags" means.** After a delete, an unpublish or a trash, a tag expires when it names the `id` or `slug` of the last public document. After a rename, a tag expires when it names the old slug or the `id`: tags with only the `id` are the advised form for localized slugs, and the old URL is a removed page. The cost is a wait of the pages with an `id` tag at each rename. For a global, the tag that names the global's slug. A tag names a value when the value stands between separators (`: / . _ -`) or at an end of the tag, so `product:12` names `12` and `product:121` does not. A tag such as `catalog` stays on `"max"`. A wrong match (`tenant:1:catalog` when document `1` goes) costs a wait at once and, because the receiver remembers the tag, a wait at each later change of that tag. For a prebuilt page of the second row of the table in Task 7 it can cost more: the page keeps its build content.
 - **`Rules.expire` adds tags, it never replaces the default**, so a rule for prices cannot switch off the expiry of a removed document.
 - **The receiver remembers expired tags** (the last 1,000 tags, no time limit). In Next.js a later `"max"` on the same tag moves its expiry one year ahead, so an entry from before the expiry would be served again. While a tag is remembered, `"max"` for it is sent as `{ expire: 0 }`. The default cache is one for the process, so all handlers of `createRevalidateHandler` share one memory under `globalThis`. A time limit would be wrong: the cache keeps an old entry until the `revalidate` time of that entry (7 days with `weeks`, 30 days with `max`, longer with an own profile), and a read after the expiry does not replace it, because a cached function that throws for a removed document stores nothing.
 - **An `expire` entry that is not in `tags` is a `400`**, because it would not count against `MAX_TARGETS`.
@@ -254,7 +254,7 @@ assert.equal(tagNames("product:fa:میز", "میز"), true); assert.equal(tagNam
 // rules: tags ({ doc, previousDoc }) => ["catalog", `id:${doc.id}`, ...slugs of doc and previousDoc as `product:${slug}`]
 test("a delete expires the tags that name the document", …);   // { tags: ["catalog","id:1","product:a"], paths: [], expire: ["id:1","product:a"] }
 test("an unpublish and a trash do the same", …);
-test("a rename expires the old slug only", …);                 // expire: ["product:old"]
+test("a rename expires the tags that name the old slug or the document", …); // expire: ["id:1", "product:old"]
 test("an ordinary update has no expire key", …);
 test("a deleted document without a slug expires its ID tag", …); // tags ["reviews","review:7"], expire ["review:7"]
 test("an unpublished global expires the tag with its slug", …); // tags ["content","global:site-settings"], expire ["global:site-settings"]

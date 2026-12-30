@@ -241,8 +241,8 @@ function collectRuleTargets<D extends Record<string, unknown>>(input: {
     targets.expire.push(...resolveRule(rules.expire, ctx));
   }
 
-  // The loader of a removed document throws, so its entry is never replaced in the background: with
-  // "max" it would stay public. An invalid tag is left to the check of `tags`.
+  // The loader of a removed document or an old slug throws, so its entry is never replaced in the
+  // background: with "max" it would stay public. An invalid tag is left to the check of `tags`.
   const names = goneNames({ snapshots, doc, removed, globalSlug });
   const ownTags = targets.tags.filter(
     (tag) => isSafeTag(tag) && names.some((name) => tagNames(tag, name)),

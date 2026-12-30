@@ -72,12 +72,12 @@ Treat package implementation and README as authoritative:
                                  After an unpublish or a renamed draft, send the old targets yourself (enqueue() in the transaction, send() after it)
 
 4. Expire or "max"?
-   ├── Tag names the id or slug of a removed document, or the old slug after a rename ──► expires without a rule
+   ├── Tag names the id or slug of a removed document, or the id or old slug of a renamed one ──► expires without a rule
    ├── URL comes from another field (code, sku) ──► rules.expire: ({ doc }) => [`item:${doc.code}`]
    ├── Must never be shown once more (price) ──► rules.expire
    ├── List must drop a removed document at once ──► rules.expire: ({ removed }) => (removed ? ["products"] : [])
    ├── Everything else ──► leave it on "max": the old page is shown once more
-   └── Shared tag ──► no bare ID or slug of another thing between separators (tenant:1:catalog expires when document 1 is deleted)
+   └── Shared tag ──► no bare ID or slug of another thing between separators (tenant:1:catalog expires when document 1 is deleted or renamed)
 
 5. Pages with generateStaticParams (cacheComponents: true)?
    ├── Default advice ──► partialPrefetching: true, and never send the typed pattern (HTTP 500 on a page that reads params at the top)
@@ -101,7 +101,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 
 - **Hooks never wait for the web app,** and a web app that is down never fails a save. An error in a rule is logged as `revalidate.hook.failed`.
 - **One error fails the save:** a read of the hook that fails inside a transaction, because that transaction is lost. Do not catch it.
-- **A removed document expires its own tags.** `rules.expire` adds tags and never turns this off. An expired tag wins in every merge, and the receiver remembers the last 1,000 of them, so a later `"max"` does not bring the old page back.
+- **A removed or renamed document expires its own tags,** the ones with its `id` or old `slug`. `rules.expire` adds tags and never turns this off. An expired tag wins in every merge, and the receiver remembers the last 1,000 of them, so a later `"max"` does not bring the old page back.
 - **Draft isolation:** Without `localizeStatus`, a draft save or autosave sends nothing, over a live and over an unpublished document. Trashed documents count as removed.
 - **Delivery:** One request at a time, merged. Temporary errors (`408`, `429`, `5xx`, network, timeout) are tried again for `retryForMs` (60 s). At most 50,000 targets wait. `flush()` gives `true` only when nothing waits and nothing was given up meanwhile.
 - **`send()` is strict:** It posts at once, does not use that queue, tries `retries` times more, and throws for an invalid target or a failed request.
@@ -114,7 +114,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **Node.js runtime required for `./next`.** Never set `runtime = "edge"`. Root `.` never imports `next`. Keep the route out of the `matcher` of `proxy.ts`: a redirect counts as a failed request.
 - **`versions.maxPerDoc`** below the number of draft saves since the last publish loses the old tags (`revalidate.version.pruned`).
 - **`localizeStatus: true`:** It is not guaranteed that the hook finds the last public document. A tag with the `id` alone does not help, because a write without a public document sends nothing.
-- **`locale: "all"`:** A localized `slug` is an object there, so its tags do not expire on their own. Use the `id` or `rules.expire`.
+- **`locale: "all"`:** A localized `slug` is an object there, so tags with the slug do not expire on their own. Tags with the `id` do, also after a rename. Use them or `rules.expire`.
 - **Optional sender `secret`:** A missing `WEB_REVALIDATION_SECRET` makes the CMS send unsigned requests, which a signed receiver rejects with `401`. Hooks only log that. Fail at startup.
 - **After a tag expired once,** the next visitor waits at each later change of it, until 1,000 newer tags have expired.
 - **Reading side:** 128 tags in one `cacheTag()` call and 256 characters in one tag. Next.js leaves out the others.

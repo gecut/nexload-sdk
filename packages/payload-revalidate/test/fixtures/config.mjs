@@ -73,6 +73,22 @@ export async function createFixtureConfig({
     },
   };
 
+  // The tags hold only the ID, as the README advises for a localized slug.
+  const guides = {
+    slug: "guides",
+    versions: { drafts: true },
+    fields: [
+      { name: "title", type: "text" },
+      { name: "slug", type: "text", localized: true },
+    ],
+    hooks: revalidator.hooks("guides", {
+      tags: ({ doc, locales }) => [
+        "guides",
+        ...locales.map((locale) => `g:${locale}:${doc.id}`),
+      ],
+    }),
+  };
+
   const flags = {
     slug: "flags",
     versions: { drafts: true },
@@ -144,7 +160,7 @@ export async function createFixtureConfig({
     typescript: { autoGenerate: false },
     db,
     localization: { locales: ["fa", "en"], defaultLocale: "fa" },
-    collections: [products, articles, flags, few, cats, items, pages],
+    collections: [products, articles, guides, flags, few, cats, items, pages],
     globals: [settings],
     plugins,
   });

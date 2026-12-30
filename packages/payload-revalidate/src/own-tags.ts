@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 const SEPARATORS = ":/._-";
 
 function isBoundary(char: string | undefined): boolean {
@@ -39,9 +41,16 @@ function isName(value: unknown): value is string | number {
   return typeof value === "number" || (typeof value === "string" && value !== "");
 }
 
+/** True when the document was public under a slug that it does not have now. */
+function isRenamed(slug: unknown, current: unknown): boolean {
+  return slug != null && slug !== "" && !isDeepStrictEqual(slug, current);
+}
+
 /**
- * Gives the names under which a document was public and is not public any more: the `id` and `slug`
- * of a removed document, the slug of a removed global, and the old slug after a rename.
+ * Gives the names whose tags must expire: the slug of a removed global, and the `id` and `slug` under
+ * which a removed or renamed document was public. After a rename the page of the old slug is gone like
+ * a removed document, and its tags can hold only the `id`. With `locale: "all"` a localized slug is an
+ * object with a value for each locale: it is compared, and it gives no name.
  *
  * A `doc` without a slug counts as renamed. When `select` leaves the slug out of the result, it often
  * leaves out `_status` and `deletedAt` too, so nothing here tells an edit of the title from a rename,
@@ -60,12 +69,8 @@ export function goneNames(input: {
     return removed ? [globalSlug] : [];
   }
 
-  if (removed) {
-    return snapshots.flatMap(({ id, slug }) => [id, slug]).filter(isName);
-  }
-
   return snapshots
-    .map(({ slug }) => slug)
-    .filter((slug) => slug !== doc.slug)
+    .filter(({ slug }) => removed || isRenamed(slug, doc.slug))
+    .flatMap(({ id, slug }) => [id, slug])
     .filter(isName);
 }

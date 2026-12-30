@@ -51,8 +51,8 @@ export type Rules<D> = {
   tags?: string[] | ((ctx: Ctx<D>) => string[]);
   paths?: PathTarget[] | ((ctx: Ctx<D>) => PathTarget[]);
   /**
-   * More tags to expire at once. The tags that name a removed document, or the old slug after a
-   * rename, expire without this rule.
+   * More tags to expire at once. The tags that name the `id` or `slug` of a removed document, or the
+   * `id` or old slug of a renamed one, expire without this rule.
    */
   expire?: string[] | ((ctx: Ctx<D>) => string[]);
   isPublic?: (doc: D) => boolean;
