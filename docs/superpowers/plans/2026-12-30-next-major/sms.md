@@ -57,6 +57,8 @@ Test gaps: activation, REST refusals, `MessageRetryAction` (2); concurrent opens
 - sms-seal-18, an account or credit call on adapters. Kind `next-feature`. The consumer has a job that works; the verifier calls it a missing feature, not a defect.
 - sms-seal-19, `retry.onTimeout`. Kind `api-gap`. The consumer weighed it and chose at-least-once; the verifier says to defer. The docs keep the caveat.
 
+Open: two separate requests that activate two providers at the same moment, on SQLite without transactions, can switch each other off and leave no provider active. Postgres always keeps at least one. It was so before this unit.
+
 Not taken, as the verifier corrected: shared decryption in `createOpener` (under 2 ms), a background log write as the default (loses rows at shutdown), a contract operation for retention.
 
 ## Decisions
@@ -158,6 +160,7 @@ test("activating a provider without credentials is refused", …); // update isA
 test("a new type for the active provider needs new credentials", …); // two mapped types; active() still [A.id] and getActiveProvider returns its sealed token
 test("the active provider can be edited without credentials", …); // title and sender: 200, still active, token unchanged
 test("a bulk activation leaves a provider with credentials active", …); // payload.update with a where that matches A and one without credentials: the result lists an error for the second, active() is [A.id]
+test("one call activates at most one provider", …);      // added in review: a bulk update that reaches several providers and would activate one is refused whole, 409 INVALID_TRANSITION { reason: "one-active-provider" }; the panel's bulk edit does not offer isActive
 test("an admin sees why", …);
 // REST create without credentials: 422, errors[0].message "برای فعال‌کردن این سرویس پیامک، اطلاعات اتصال آن را وارد کنید."
 // REST activate an unmapped type: 409, message holds "otp", "timed" and "notice", data.code "PROVIDER_UNMAPPED"

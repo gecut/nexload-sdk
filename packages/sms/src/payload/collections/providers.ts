@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig } from "payload";
+import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionBeforeOperationHook, CollectionConfig, Where } from "payload";
 
 import { type CredentialsInputRejection, sealedCredentialsField, type SealedCredentialsField } from "@nexload-sdk/seal/payload";
 
@@ -13,6 +13,7 @@ export const PROVIDERS_SLUG = "sms-providers";
 type ProviderData = { type?: string; isActive?: boolean } | undefined;
 
 const MISSING_CREDENTIALS_FA = "برای فعال‌کردن این سرویس پیامک، اطلاعات اتصال آن را وارد کنید.";
+const ONE_AT_A_TIME_FA = "در هر بار فقط یک سرویس پیامک را می‌توان فعال کرد.";
 
 /** Refuses the write with the message of the code, followed by the names that explain it. */
 function refuse(code: SmsErrorCode, details: Record<string, unknown>, names: string[] = []): Error {
@@ -46,9 +47,43 @@ function activationGuard({ templates }: CollectionContext, credentials: SealedCr
   };
 }
 
+type BulkUpdateArgs = { id?: unknown; data?: Record<string, unknown>; where?: Where; limit?: number; sort?: string | string[] };
+
+/**
+ * Refuses one update call that would activate a provider and reaches others too. Payload writes the documents of such a
+ * call in parallel, so each of them would switch the others off and no provider would stay active. A provider that
+ * `activationGuard` refuses anyway does not count.
+ */
+function bulkActivationGuard(credentials: SealedCredentialsField): CollectionBeforeOperationHook {
+  return async ({ args, operation, overrideAccess, req }) => {
+    const { id, data, where, limit, sort } = args as BulkUpdateArgs;
+
+    // Payload's checkbox takes the text too. An update by id has no `where`.
+    if (operation !== "update" || id !== undefined || !where || (data?.isActive !== true && data?.isActive !== "true")) return;
+
+    const reached = await req.payload.find({
+      collection: PROVIDERS_SLUG as never,
+      where,
+      pagination: false,
+      depth: 0,
+      req,
+      overrideAccess: overrideAccess === true,
+      ...(limit === undefined ? {} : { limit }),
+      ...(sort === undefined ? {} : { sort }),
+    });
+    const docs = reached.docs as Record<string, unknown>[];
+    const activates = (originalDoc: Record<string, unknown>) => originalDoc.isActive !== true && credentials.willHoldCredentials({ data, operation, originalDoc });
+
+    if (docs.length > 1 && docs.some(activates)) {
+      throw refusal(new SmsError("INVALID_TRANSITION", { reason: "one-active-provider" }), errorDefinitions.INVALID_TRANSITION.status, ONE_AT_A_TIME_FA);
+    }
+  };
+}
+
 /** The refusal of a credentials input. It names the fields that are wrong, never their values. */
 function rejectCredentials({ reason, discriminator: type, issues = [] }: CredentialsInputRejection): Error {
-  if (reason === "unknown-discriminator") return refuse("INVALID_CREDENTIALS", { type });
+  // The input cannot be checked: the type is missing or unknown.
+  if (reason === "unknown-discriminator") return refuse("INVALID_CREDENTIALS", { ...(type === undefined ? {} : { type }), reason }, ["type"]);
   if (reason === "malformed-seal") return refuse("INVALID_CREDENTIALS", { type, reason });
 
   const fields = new Set(issues.map((issue) => issue.path.join(".")).filter((path) => path !== ""));
@@ -93,6 +128,7 @@ export function providersCollection(context: CollectionContext): CollectionConfi
     admin: { group: ADMIN_GROUP, useAsTitle: "title", defaultColumns: ["title", "type", "isActive", "updatedAt"] },
     access: { read: access.admin, create: access.admin, update: access.admin, delete: access.admin },
     hooks: {
+      beforeOperation: [bulkActivationGuard(credentials)],
       beforeChange: [activationGuard(context, credentials)],
       afterChange: [deactivateOthers(context)],
     },
@@ -107,7 +143,7 @@ export function providersCollection(context: CollectionContext): CollectionConfi
         index: true,
         // For a host that allows copies again: a copy starts inactive.
         hooks: { beforeDuplicate: [() => false] },
-        admin: { description: "Exactly one provider is active. Activating this one deactivates the others." },
+        admin: { disableBulkEdit: true, description: "Exactly one provider is active. Activating this one deactivates the others." },
       },
       ...credentials.fields,
     ],

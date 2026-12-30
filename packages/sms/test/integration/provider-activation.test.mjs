@@ -10,6 +10,7 @@ import { setup } from "./fixture.mjs";
 import { otherDescriptor } from "./templates.mjs";
 
 const MISSING = "برای فعال‌کردن این سرویس پیامک، اطلاعات اتصال آن را وارد کنید.";
+const ONE_AT_A_TIME = "در هر بار فقط یک سرویس پیامک را می‌توان فعال کرد.";
 const PROVIDERS = "sms-providers";
 
 const backupDescriptor = defineSmsAdapterDescriptor({ type: "backup", credentials: z.object({ apiKey: z.string().min(8) }), mapping: z.object({ id: z.string().min(1) }) });
@@ -111,6 +112,77 @@ test("a bulk activation leaves a provider with credentials active", async () => 
   assert.deepEqual(await active(), [A.id]);
 });
 
+test("one call activates at most one provider", async (t) => {
+  const A = await h.provider();
+  const B = await h.provider({ isActive: false });
+  const C = await h.provider({ isActive: false });
+  const activate = (docs, options = {}) =>
+    h.payload.update({ collection: PROVIDERS, where: { id: { in: docs.map((doc) => doc.id) } }, data: { isActive: true }, depth: 0, ...options });
+  const refused = (error) => {
+    assert.equal(error.status, 409);
+    assert.equal(error.message, ONE_AT_A_TIME);
+    assert.deepEqual(error.data, { code: "INVALID_TRANSITION", reason: "one-active-provider" });
+    assert.ok(isSmsError(error.cause));
+
+    return true;
+  };
+
+  await t.test("two inactive providers with credentials", async () => {
+    await assert.rejects(activate([B, C]), refused);
+    assert.deepEqual(await active(), [A.id]);
+  });
+
+  await t.test("the active provider and another one", async () => {
+    await assert.rejects(activate([A, B]), refused);
+    assert.deepEqual(await active(), [A.id]);
+  });
+
+  await t.test("credentials for all of them in the same call", async () => {
+    const [D, E] = [await inactive("Fourth"), await inactive("Fifth")];
+    const data = { isActive: true, credentialsInput: { apiKey: "shared-secret-key" } };
+
+    await assert.rejects(activate([D, E], { data }), refused);
+    assert.deepEqual(await active(), [A.id]);
+  });
+
+  await t.test("over REST", async () => {
+    // The values that Payload's checkbox takes for true.
+    for (const isActive of [true, "true"]) {
+      const { status, body } = await h.rest("PATCH", `/${PROVIDERS}?where[id][in]=${B.id},${C.id}`, { user: h.admin, body: { isActive } });
+
+      assert.equal(status, 409);
+      assert.equal(body.errors[0].message, ONE_AT_A_TIME);
+      assert.deepEqual(await active(), [A.id]);
+    }
+
+    const { status } = await h.rest("PATCH", `/${PROVIDERS}?where[id][in]=${B.id},${C.id}`, { user: h.customer, body: { isActive: true } });
+
+    assert.equal(status, 403);
+  });
+
+  await t.test("a call that reaches one provider switches to it", async () => {
+    await activate([B]);
+    assert.deepEqual(await active(), [B.id]);
+
+    await activate([A, C], { limit: 1, sort: "-id" });
+    assert.deepEqual(await active(), [C.id]);
+  });
+
+  await t.test("other bulk writes are free", async () => {
+    await activate([A, B, C], { data: { sender: "10001" } });
+    assert.deepEqual(await active(), [C.id]);
+
+    await activate([A, B, C], { data: { isActive: false } });
+    assert.deepEqual(await active(), []);
+  });
+});
+
+test("the panel's bulk edit does not offer the active flag", () => {
+  const field = h.payload.collections[PROVIDERS].config.fields.find((entry) => entry.name === "isActive");
+
+  assert.equal(field.admin.disableBulkEdit, true);
+});
+
 test("the panel offers no copy", async () => {
   const A = await h.provider();
 
@@ -166,6 +238,15 @@ test("an admin sees why", async (t) => {
     assert.equal(status, 409);
     for (const name of ["otp", "timed", "notice"]) assert.ok(body.errors[0].message.includes(name), name);
     assert.deepEqual(body.errors[0].data, { code: "PROVIDER_UNMAPPED", type: "other", templates: ["otp", "timed", "notice"] });
+  });
+
+  await t.test("with credentials but no type", async () => {
+    const { status, body } = await h.rest("POST", `/${PROVIDERS}`, { user: h.admin, body: { title: "Second", credentialsInput: { apiKey: "typed" } } });
+
+    assert.equal(status, 422);
+    assert.match(body.errors[0].message, /\(type\)$/);
+    assert.deepEqual(body.errors[0].data, { code: "INVALID_CREDENTIALS", reason: "unknown-discriminator" });
+    assert.doesNotMatch(JSON.stringify(body), /typed/);
   });
 
   await t.test("with credentials that do not fit the schema", async () => {
