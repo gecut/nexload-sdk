@@ -63,6 +63,9 @@ export function immediateResult(outcome: SendOutcome): { outcome: "sent"; provid
   };
 }
 
+/** The longest delay a timer can hold. A longer one would fire at once. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** `SmsRuntime.callCms` with a deadline of `timeoutMs` for each call. */
 export function createCallCms(timeoutMs: number): SmsRuntime["callCms"] {
   return createCmsCaller(toSmsError, { timeoutMs, onTimeout: (ms) => new DOMException(`CMS did not answer within ${ms} ms.`, "TimeoutError") });

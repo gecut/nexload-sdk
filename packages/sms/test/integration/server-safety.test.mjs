@@ -26,17 +26,17 @@ test("a report that always fails ends as failed after the claim limit", async ()
   const cms = { sms: { ...h.client.sms, reportMessage: async () => { throw new Error("CMS down"); } } };
   const sms = serverWith({ cms, adapters: [adapter] });
   const id = await enqueue("notice", "09120000010", { token: "A" });
-  // The lease must outlive the send timeout, so the next pass waits it out.
-  const worker = sms.worker({ leaseMs: 150 });
+  const worker = sms.worker();
 
-  for (let i = 0; i < 12; i++) {
+  // Four passes wait for the report. After that CMS hands the message out again each time, until the claim limit.
+  for (let i = 0; i < 14; i++) {
     await worker.tick();
-    await new Promise((resolve) => setTimeout(resolve, 160));
+    await h.setColumns("sms-messages", id, { claimedAt: new Date(Date.now() - 120_000).toISOString() });
   }
 
   const row = await h.message(id);
 
-  assert.equal(sends, 8, "never sent more than maxTries + 5 times");
+  assert.equal(sends, 1, "the worker knows the result, so it only repeats the report");
   assert.deepEqual([row.status, row.lastError], ["failed", "CLAIM_LIMIT"]);
 });
 
@@ -117,4 +117,10 @@ test("stop during a pass starts no new provider call", async () => {
   await Promise.all([pass, stopping]);
   assert.equal(calls, 1);
   assert.equal((await h.message(ids[0])).status, "sent", "the send in flight is reported");
+
+  for (const id of ids.slice(1)) {
+    const row = await h.message(id);
+
+    assert.deepEqual([row.status, row.claims, row.tries], ["queued", 0, 0], "an unsent message is due again at once");
+  }
 });

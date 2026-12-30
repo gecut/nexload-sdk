@@ -12,7 +12,7 @@ import { SMS_SEAL_PURPOSE } from "../core/seal.js";
 import { checkTokens, redactTokens } from "../core/templates.js";
 import { createActiveProvider } from "./active-provider.js";
 import { createImmediateLog } from "./record-immediate.js";
-import { createCallCms, deliver, immediateResult, type SmsCmsClient, type SmsRuntime } from "./runtime.js";
+import { createCallCms, deliver, immediateResult, MAX_TIMER_MS, type SmsCmsClient, type SmsRuntime } from "./runtime.js";
 import { createWorker, type SmsWorker, type SmsWorkerOptions } from "./worker.js";
 
 export type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
@@ -73,9 +73,6 @@ function positive(name: string, value: number): number {
 
   return value;
 }
-
-/** The longest delay a timer can hold. A longer one would fire at once. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 function timeout(name: string, value: number): number {
   if (!Number.isFinite(value) || value <= 0 || value > MAX_TIMER_MS) {
