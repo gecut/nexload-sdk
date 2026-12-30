@@ -217,7 +217,7 @@ Messages are fixed texts. No message, `cause` or data holds plaintext. `isSealEr
 
 ## Related packages
 
-- [`@nexload-sdk/payment`](../payment/README.md): seals gateway credentials (migrating to this package).
+- [`@nexload-sdk/payment`](../payment/README.md): seals the credentials of the payment methods with this package.
 
 ## License
 
