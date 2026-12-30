@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  isValidIranLandline,
   isValidLegalId,
   isValidNationalCode,
+  isValidPostalCode,
   normalizeIranLandline,
+  normalizeLegalId,
   normalizeNationalCode,
   normalizePostalCode,
   validateIranLandline,
@@ -97,4 +100,12 @@ test("identifiers still refuse brackets and dots", () => {
     ok: false,
     reason: "invalid_format",
   });
+});
+test("the short forms agree with their validators", () => {
+  assert.equal(normalizeLegalId("۱۰۳۲۰۸۹۴۸۷۸"), "10320894878");
+  assert.equal(normalizeLegalId("10320894877"), null);
+  assert.equal(isValidPostalCode("19919-13541"), true);
+  assert.equal(isValidPostalCode("0000000000"), false);
+  assert.equal(isValidIranLandline("(021) 8877 6655"), true);
+  assert.equal(isValidIranLandline("09123456789"), false);
 });
