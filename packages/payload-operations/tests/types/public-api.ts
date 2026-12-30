@@ -67,6 +67,7 @@ import {
   type CMSOperationHandlerContext,
   type CMSOperationHandlers,
   type CMSOperationMetadata,
+  type CMSOperationSettledEvent,
   type CreatePayloadEndpointsOptions,
   type PayloadOperationEndpoints,
 } from "../../src/server/index.js";
@@ -244,6 +245,25 @@ createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { nested: 
 
 // @ts-expect-error a limit is a number
 createPayloadEndpoints({ access, handlers, maxBodyBytes: { overrides: { ping: "1" } }, operations });
+
+createPayloadEndpoints({
+  access,
+  handlers,
+  logFailures: false,
+  onSettled: (event) => {
+    const assertEvent: Exact<typeof event, CMSOperationSettledEvent> = true;
+    const assertCode: Exact<typeof event.code, string | undefined> = true;
+    const assertError: Exact<typeof event.error, unknown> = true;
+    const assertNumbers: Exact<[typeof event.durationMs, typeof event.status], [number, number]> = true;
+    const assertOperation: Exact<typeof event.operation, CMSOperationMetadata> = true;
+    void [assertEvent, assertCode, assertError, assertNumbers, assertOperation, event.req.payload];
+  },
+  operations,
+});
+createPayloadEndpoints({ access, handlers, onSettled: async () => {}, operations });
+
+// @ts-expect-error an observer is a function
+createPayloadEndpoints({ access, handlers, onSettled: true, operations });
 
 const serverError = new CMSOperationError({
   code: "NOT_FOUND",

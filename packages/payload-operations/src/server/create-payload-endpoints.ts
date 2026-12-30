@@ -43,6 +43,16 @@ export function createPayloadEndpoints<
     throw new TypeError("createPayloadEndpoints requires access.default.");
   }
 
+  if (options.onSettled !== undefined && typeof options.onSettled !== "function") {
+    throw new TypeError("onSettled must be a function.");
+  }
+
+  const logFailures = options.logFailures !== false;
+
+  if (!logFailures && options.onSettled === undefined) {
+    throw new TypeError("logFailures: false requires onSettled.");
+  }
+
   const limits = readBodyLimits(accessConfig.maxBodyBytes);
   const flattened = flattenCMSOperations(
     options.operations, options.basePath
@@ -92,12 +102,14 @@ export function createPayloadEndpoints<
         definition: item.definition,
         errors: createDefinedErrorFactories(item.definition),
         handler: handler as CMSOperationHandler<CMSOperationContract>,
+        logFailures,
         maxBodyBytes: resolveBodyLimit(limits, item),
         metadata: Object.freeze({
           definition: item.definition,
           name: item.name,
           path: item.path,
         }),
+        onSettled: options.onSettled,
       }
     );
   }

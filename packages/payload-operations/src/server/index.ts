@@ -14,6 +14,7 @@ export type {
   CMSOperationHandlerContext,
   CMSOperationHandlers,
   CMSOperationMetadata,
+  CMSOperationSettledEvent,
   CreatePayloadEndpointsOptions,
   PayloadOperationEndpoints
 } from "./types.js";

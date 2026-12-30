@@ -6,7 +6,8 @@ import type { CMSDefinedErrorFactories } from "../errors/types.js";
 import type {
   CMSOperationAccess,
   CMSOperationHandler,
-  CMSOperationMetadata
+  CMSOperationMetadata,
+  CMSOperationSettledEvent
 } from "./types.js";
 
 import {
@@ -18,7 +19,7 @@ import { isCMSOperationError } from "../errors/cms-operation-error.js";
 import { validateDefinedError } from "../errors/defined-error.js";
 import { sanitizeZodIssues } from "../errors/validation-error.js";
 import { type CodecContext, encodeValue, parseValue } from "../internal/codec.js";
-import { reportFailure } from "./report.js";
+import { notifyObserver, reportFailure, withoutData } from "./report.js";
 import { readRequestInput } from "./request-body.js";
 import { createErrorResponse, createSuccessResponse } from "./responses.js";
 
@@ -28,14 +29,44 @@ export interface OperationEntry {
   readonly definition: CMSOperationContract
   readonly errors: CMSDefinedErrorFactories<CMSOperationContract>
   readonly handler: CMSOperationHandler<CMSOperationContract>
+  readonly logFailures: boolean
   readonly maxBodyBytes: number
   readonly metadata: CMSOperationMetadata
+  readonly onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void
 }
 
+/** The response, and the error that an observer gets with it. */
+interface OperationOutcome {
+  readonly code?: string
+  readonly error?: unknown
+  readonly response: Response
+}
+
+/** Runs the operation and tells the observer of the set once how it ended. */
 export async function executeOperation (
   entry: OperationEntry,
   req: PayloadRequest
 ): Promise<Response> {
+  const startedAt = performance.now();
+  const { response, ...failure } = await runOperation(entry, req);
+
+  if (entry.onSettled !== undefined) {
+    void notifyObserver(entry.onSettled, {
+      ...failure,
+      durationMs: performance.now() - startedAt,
+      operation: entry.metadata,
+      req,
+      status: response.status,
+    });
+  }
+
+  return response;
+}
+
+async function runOperation (
+  entry: OperationEntry,
+  req: PayloadRequest
+): Promise<OperationOutcome> {
   const { name, } = entry.metadata;
   const context: CodecContext = { async: entry.definition.async, name, };
 
@@ -47,7 +78,7 @@ export async function executeOperation (
 
     if (!allowed) {
       return respondWithError(
-        req, name, req.user
+        entry, req, req.user
           ? createFrameworkError(
             "FORBIDDEN", "Forbidden"
           )
@@ -63,8 +94,8 @@ export async function executeOperation (
       rawInput = await readRequestInput(req, entry.maxBodyBytes, name);
     } catch (error) {
       return isCMSOperationError(error)
-        ? respondWithError(req, name, error)
-        : respondWithFailure(req, name, error);
+        ? respondWithError(entry, req, error)
+        : respondWithFailure(entry, req, error);
     }
 
     const inputResult = await parseValue(
@@ -73,7 +104,7 @@ export async function executeOperation (
 
     if (!inputResult.success) {
       return respondWithError(
-        req, name, createInputValidationError(
+        entry, req, createInputValidationError(
           sanitizeZodIssues(inputResult.error.issues), inputResult.error
         )
       );
@@ -91,11 +122,13 @@ export async function executeOperation (
         entry.definition.output, handlerResult, context
       );
 
-      return createSuccessResponse(
-        req, encodedOutput
-      );
+      return {
+        response: createSuccessResponse(
+          req, encodedOutput
+        ),
+      };
     } catch (error) {
-      return respondWithFailure(req, name, error);
+      return respondWithFailure(entry, req, error);
     }
   } catch (error) {
     return respondWithThrown(entry, req, error);
@@ -107,56 +140,53 @@ async function respondWithThrown (
   entry: OperationEntry,
   req: PayloadRequest,
   error: unknown
-): Promise<Response> {
-  const { name, } = entry.metadata;
-
+): Promise<OperationOutcome> {
   if (!isCMSOperationError(error) || !error.defined) {
-    return respondWithFailure(req, name, error);
+    return respondWithFailure(entry, req, error);
   }
 
   try {
     const result = await validateDefinedError(
-      error, entry.definition, name
+      error, entry.definition, entry.metadata.name
     );
 
     return "error" in result
-      ? respondWithError(req, name, result.error)
+      ? respondWithError(entry, req, result.error)
       : respondWithFailure(
-        req, name, new Error(
+        entry, req, new Error(
           `Defined error "${error.code}" was refused: ${result.reason}`, { cause: error, }
         )
       );
   } catch (schemaError) {
-    return respondWithFailure(req, name, schemaError);
+    return respondWithFailure(entry, req, schemaError);
   }
 }
 
 /** Answers with the error, or with a logged 500 when JSON cannot hold its data. */
 function respondWithError (
+  entry: OperationEntry,
   req: PayloadRequest,
-  name: string,
   error: CMSOperationError
-): Response {
+): OperationOutcome {
   try {
-    return createErrorResponse(req, error);
+    return { code: error.code, error, response: createErrorResponse(req, error), };
   } catch (serializationError) {
-    return respondWithFailure(req, name, serializationError);
+    return respondWithFailure(entry, req, serializationError);
   }
 }
 
 /** Logs the cause and tells the caller only that the server failed. */
 function respondWithFailure (
+  entry: OperationEntry,
   req: PayloadRequest,
-  name: string,
   cause: unknown
-): Response {
+): OperationOutcome {
   const error = createInternalError(cause);
+  const reported = withoutData(cause ?? error, "was kept from the caller");
 
-  reportFailure(
-    req, name, cause ?? error
-  );
+  if (entry.logFailures) {
+    reportFailure(req, entry.metadata.name, reported);
+  }
 
-  return createErrorResponse(
-    req, error
-  );
+  return { code: error.code, error: reported, response: createErrorResponse(req, error), };
 }
