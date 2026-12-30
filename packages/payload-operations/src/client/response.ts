@@ -1,20 +1,28 @@
-import { z } from "zod";
+import type { z } from "zod";
 
 import type { CMSOperationContract } from "../contract/types.js";
 
 import { createInternalError } from "../errors/built-in-errors.js";
 import { CMSOperationError, isCMSOperationError } from "../errors/cms-operation-error.js";
 import { parseErrorEnvelope } from "../errors/error-envelope.js";
+import {
+  type CodecContext,
+  decodeValue,
+  isAsyncSchemaError
+} from "../internal/codec.js";
 import { CMSClientTimeoutError } from "../plugins/timeout/cms-client-timeout-error.js";
 import { isTimeoutError } from "../plugins/timeout/is-timeout-error.js";
 
 export async function parseOperationResponse (
   response: Response,
-  operation: CMSOperationContract
+  operation: CMSOperationContract,
+  { name, }: { name: string }
 ): Promise<unknown> {
+  const context: CodecContext = { async: operation.async, name, };
+
   if (!response.ok) {
     throw await parseFailureResponse(
-      response, operation
+      response, operation, context
     );
   }
 
@@ -23,8 +31,8 @@ export async function parseOperationResponse (
       ? undefined
       : await response.json();
 
-    return await z.decodeAsync(
-      operation.output, value
+    return await decodeValue(
+      operation.output, value, context
     );
   } catch (error) {
     if (isTimeoutError(error)) {
@@ -43,7 +51,8 @@ export async function parseOperationResponse (
 
 async function parseFailureResponse (
   response: Response,
-  operation: CMSOperationContract
+  operation: CMSOperationContract,
+  context: CodecContext
 ): Promise<CMSOperationError> {
   let value: unknown;
 
@@ -89,11 +98,11 @@ async function parseFailureResponse (
   }
 
   const data = await parseDefinedData(
-    definition.data, envelope.data
+    definition.data, envelope.data, context
   );
 
   if (!data.success) {
-    return createInternalError(value);
+    return createInternalError(isAsyncSchemaError(data.error) ? data.error : value);
   }
 
   return new CMSOperationError({
@@ -107,10 +116,11 @@ async function parseFailureResponse (
 
 async function parseDefinedData (
   schema: z.ZodType | undefined,
-  value: unknown
+  value: unknown,
+  context: CodecContext
 ): Promise<
   | { data: unknown, success: true }
-  | { success: false }
+  | { error?: unknown, success: false }
 > {
   if (schema === undefined) {
     return value === undefined
@@ -119,12 +129,12 @@ async function parseDefinedData (
   }
 
   try {
-    const data = await z.decodeAsync(
-      schema, value
+    const data = await decodeValue(
+      schema, value, context
     );
 
     return { data, success: true, };
-  } catch {
-    return { success: false, };
+  } catch (error) {
+    return { error, success: false, };
   }
 }

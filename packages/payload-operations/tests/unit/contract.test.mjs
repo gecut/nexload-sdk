@@ -46,6 +46,22 @@ test("operation rejects non-Zod input and output", () => {
   );
 });
 
+test("operation refuses an async option that is not a boolean", () => {
+  for (const async of ["true", 1, null, {}]) {
+    assert.throws(
+      () => operation({ async, input: z.void(), output: z.void() }),
+      {
+        message: "Operation async must be a boolean.",
+        name: "TypeError",
+      }
+    );
+  }
+
+  assert.equal(operation({ input: z.void(), output: z.void() }).async, false);
+  assert.equal(operation({ async: undefined, input: z.void(), output: z.void() }).async, false);
+  assert.equal(operation({ async: true, input: z.void(), output: z.void() }).async, true);
+});
+
 test("operation rejects non-object error definitions", () => {
   assert.throws(
     () => operation({

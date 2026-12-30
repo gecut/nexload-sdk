@@ -1,7 +1,5 @@
 import type { PayloadRequest } from "payload";
 
-import { z } from "zod";
-
 import type { CMSOperationContract } from "../contract/types.js";
 import type { CMSOperationError } from "../errors/cms-operation-error.js";
 import type {
@@ -21,6 +19,7 @@ import {
   validateDefinedError
 } from "../errors/defined-error.js";
 import { sanitizeZodIssues } from "../errors/validation-error.js";
+import { type CodecContext, encodeValue, parseValue } from "../internal/codec.js";
 import { DEFAULT_MAX_BODY_BYTES } from "./constants.js";
 import { createErrorResponse, createSuccessResponse } from "./responses.js";
 
@@ -34,6 +33,11 @@ export interface ExecuteOperationOptions {
 }
 
 export async function executeOperation (options: ExecuteOperationOptions): Promise<Response> {
+  const context: CodecContext = {
+    async: options.definition.async,
+    name: options.metadata.name,
+  };
+
   try {
     const allowed = await options.access({
       operation: options.metadata,
@@ -54,7 +58,9 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
 
     const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
     const rawInput = await parseRequestInput(options.req, maxBodyBytes);
-    const inputResult = await options.definition.input.safeParseAsync(rawInput);
+    const inputResult = await parseValue(
+      options.definition.input, rawInput, context
+    );
 
     if (!inputResult.success) {
       return createErrorResponse(
@@ -73,8 +79,8 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
     let encodedOutput: unknown;
 
     try {
-      encodedOutput = await z.encodeAsync(
-        options.definition.output, handlerResult
+      encodedOutput = await encodeValue(
+        options.definition.output, handlerResult, context
       );
     } catch (error) {
       const internalError = createInternalError(error);
@@ -91,7 +97,7 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
     );
   } catch (error) {
     const normalizedError = await normalizeHandlerError(
-      error, options.definition
+      error, options.definition, options.metadata.name
     );
 
     reportInternalError(options, normalizedError);
@@ -291,7 +297,8 @@ function toUint8Array (value: unknown): Uint8Array {
 
 async function normalizeHandlerError (
   error: unknown,
-  operation: CMSOperationContract
+  operation: CMSOperationContract,
+  name: string
 ) {
   if (isCMSOperationError(error)) {
     if (!error.defined) {
@@ -306,12 +313,16 @@ async function normalizeHandlerError (
         : createInternalError(error);
     }
 
-    const definedError = await validateDefinedError(
-      error, operation
-    );
+    try {
+      const definedError = await validateDefinedError(
+        error, operation, name
+      );
 
-    if (definedError !== undefined) {
-      return definedError;
+      if (definedError !== undefined) {
+        return definedError;
+      }
+    } catch (schemaError) {
+      return createInternalError(schemaError);
     }
   }
 

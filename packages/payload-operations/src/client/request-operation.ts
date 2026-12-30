@@ -9,6 +9,7 @@ import {
   createInputValidationError
 } from "../errors/built-in-errors.js";
 import { sanitizeZodIssues } from "../errors/validation-error.js";
+import { parseValue } from "../internal/codec.js";
 import { createOperationInit } from "./headers.js";
 import { parseOperationResponse } from "./response.js";
 import { joinOperationURL } from "./url.js";
@@ -25,7 +26,9 @@ export interface RequestOperationOptions {
 }
 
 export async function requestOperation (options: RequestOperationOptions): Promise<unknown> {
-  const inputResult = await options.definition.input.safeParseAsync(options.input);
+  const inputResult = await parseValue(
+    options.definition.input, options.input, { async: options.definition.async, name: options.name, }
+  );
 
   if (!inputResult.success) {
     throw createInputValidationError(
@@ -66,6 +69,6 @@ export async function requestOperation (options: RequestOperationOptions): Promi
   });
 
   return parseOperationResponse(
-    response, options.definition
+    response, options.definition, { name: options.name, }
   );
 }

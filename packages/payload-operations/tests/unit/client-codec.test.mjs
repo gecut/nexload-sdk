@@ -20,7 +20,7 @@ function createDateCodec () {
 // Requirement 1: Success response decoding
 // ---------------------------------------------------------------------------
 
-test("success response: client decodes output with z.decodeAsync (Date codec)", async () => {
+test("success response: client decodes output (Date codec)", async () => {
   const dateCodec = createDateCodec();
 
   const operations = defineCMSOperations({
@@ -142,7 +142,7 @@ test("success response: 204 status with non-undefined output schema rejects with
 // Requirement 2: Defined-error response decoding
 // ---------------------------------------------------------------------------
 
-test("defined-error response: data is decoded with z.decodeAsync (Date codec)", async () => {
+test("defined-error response: data is decoded (Date codec)", async () => {
   const dateCodec = createDateCodec();
 
   const operations = defineCMSOperations({
@@ -302,7 +302,7 @@ test("defined-error response: error without data preserves defined error with un
 // Requirement 3: Input processing order
 // ---------------------------------------------------------------------------
 
-test("input (a): safeParseAsync fails -> rejects INPUT_VALIDATION_FAILED and does not call fetch", async () => {
+test("input (a): validation fails -> rejects INPUT_VALIDATION_FAILED and does not call fetch", async () => {
   let fetchCalled = false;
 
   const operations = defineCMSOperations({

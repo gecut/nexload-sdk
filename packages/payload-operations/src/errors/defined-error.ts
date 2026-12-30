@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 
 import type {
   CMSOperationContract,
@@ -6,6 +6,11 @@ import type {
 } from "../contract/types.js";
 import type { CMSDefinedErrorFactories } from "./types.js";
 
+import {
+  type CodecContext,
+  encodeValue,
+  isAsyncSchemaError
+} from "../internal/codec.js";
 import { CMSOperationError } from "./cms-operation-error.js";
 
 export function createDefinedErrorFactories<
@@ -46,9 +51,14 @@ export function createDefinedErrorFactories<
   return Object.freeze(factories) as CMSDefinedErrorFactories<TOperation>;
 }
 
+/**
+ * Rejects only when the data schema is asynchronous and the operation does not say so. Any other
+ * mismatch between the error and the contract resolves to `undefined`.
+ */
 export async function validateDefinedError (
   error: CMSOperationError,
-  operation: CMSOperationContract
+  operation: CMSOperationContract,
+  name: string
 ): Promise<CMSOperationError<string, unknown, true> | undefined> {
   if (!error.defined) {
     return undefined;
@@ -65,7 +75,7 @@ export async function validateDefinedError (
   }
 
   const parsedData = await parseDefinedErrorData(
-    definition, error.data
+    definition, error.data, { async: operation.async, name, }
   );
 
   if (!parsedData.success) {
@@ -84,7 +94,8 @@ export async function validateDefinedError (
 
 async function parseDefinedErrorData (
   definition: CMSOperationErrorDefinition<z.ZodType | undefined>,
-  data: unknown
+  data: unknown,
+  context: CodecContext
 ): Promise<
   | { data: unknown, success: true }
   | { success: false }
@@ -96,12 +107,16 @@ async function parseDefinedErrorData (
   }
 
   try {
-    const encoded = await z.encodeAsync(
-      definition.data, data
+    const encoded = await encodeValue(
+      definition.data, data, context
     );
 
     return { data: encoded, success: true, };
-  } catch {
+  } catch (error) {
+    if (isAsyncSchemaError(error)) {
+      throw error;
+    }
+
     return { success: false, };
   }
 }

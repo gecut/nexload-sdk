@@ -94,6 +94,15 @@ const operations = defineCMSOperations({
   },
 });
 
+// async is optional in the definition and always a boolean on the operation
+const assertOperationAsync: Exact<typeof operations.ping.async, boolean> = true;
+const asyncOperation = operation({ async: true, input: z.void(), output: z.boolean() });
+const assertAsyncOutput: Exact<InferOperationOutput<typeof asyncOperation>, boolean> = true;
+void [assertOperationAsync, assertAsyncOutput];
+
+// @ts-expect-error async must be a boolean
+operation({ async: "yes", input: z.void(), output: z.boolean() });
+
 type OperationsTree = typeof operations;
 const assertTreeExtends: OperationsTree extends CMSOperationsTree ? true : false = true;
 type OpsClientType = InferOperationsClient<OperationsTree>;

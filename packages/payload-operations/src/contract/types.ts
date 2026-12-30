@@ -23,6 +23,8 @@ export interface CMSOperation<
   TErrors extends CMSOperationErrorDefinitions = CMSOperationErrorDefinitions
 > {
   readonly [CMS_OPERATION_SYMBOL]: true
+  /** `true` when the schemas of the operation run asynchronously. */
+  readonly async: boolean
   readonly errors: TErrors
   readonly input: TInputSchema
   readonly output: TOutputSchema
