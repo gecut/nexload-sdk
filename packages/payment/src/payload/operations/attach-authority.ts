@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { transition } from "@nexload-sdk/payload-db";
 
 import type { Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
@@ -11,6 +11,7 @@ import { assertPaymentPathOpen, type PaymentPathOptions } from "../attempts/paym
 import { ATTEMPTS_SLUG, authorityKeyOf } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { changeRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { loadInvoice } from "../invoices/invoice-api.js";
 
 export type AttachAuthorityInput = {
@@ -45,9 +46,6 @@ const alreadyAttached = (attempt: StoredAttempt, authority: string) => attempt.s
  * `attachAuthority` (spec 7.2 step 4): `created → redirected`, storing the provider's authority,
  * redirect and `providerRef`. Repeating it with the same authority returns `redirected` and changes
  * nothing; any other state, or another authority, is `INVALID_TRANSITION`.
- *
- * Without adapter transactions all of it is one update (`changeRow`), so a write that fails never leaves a `redirected`
- * attempt without an authority, which nobody could pay, ask about or start again.
  */
 export function attachAuthority(req: PayloadRequest, input: AttachAuthorityInput, options: PaymentPathOptions): Promise<{ status: AttemptStatus }> {
   return withTransaction(req, async () => {

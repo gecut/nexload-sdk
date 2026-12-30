@@ -36,6 +36,7 @@ Run the only service that talks to payment providers. It opens sealed credential
 | A new `idempotencyKey` on every click | One key per checkout attempt. The same key with another method or amount is `IDEMPOTENCY_CONFLICT`. |
 | Sending the same key for ever after a provider refused | `INVALID_TRANSITION` with `details.status` `failed`, `cancelled`, `expired` or `rejected` means that the attempt has ended: take a new key. After a network error, another error that is no `PaymentError`, or `CMS_TIMEOUT` keep the key. |
 | A new key right after `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` or `INVALID_TRANSITION` without `details.status` | Send the same key once more and read `details.status`: another start with this key can have a customer who paid. `INVALID_TRANSITION` without a status a second time: the attempt expired, take a new key. |
+| Expecting the old redirect from a repeated `start` on a closed invoice | A repeated `start` passes the checks of a new one: `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED`. Show the state of the invoice. |
 | Starting again while the status is `verifying` or `paid` | Show the payment. A new key there makes a second payment. |
 | Callback route that accepts only GET | Providers return with GET or POST. Mount both under `callbackUrl`, attempt id as the last segment. |
 | Rendering the callback result yourself | `handleCallback` returns a `303` to `resultUrl` with `attemptId` and `status` (`paid`, `failed`, `cancelled`, `pending`, `error`). Show that page. `late=1` with `paid` means that the invoice did not take the money and a refund follows. |
@@ -45,7 +46,7 @@ Run the only service that talks to payment providers. It opens sealed credential
 | Hiding a negative `adjustment.amount`, or taking it for an error | It is a discount. Show it. |
 | Hand-built auto-submit form | `buildRedirectForm(redirect)`; it escapes every field. Add a CSP nonce or hash for its inline script. |
 | No worker, or one per instance | Exactly one `worker()` per deployment, and call `start()`. Without it stuck payments and refunds never finish. |
-| `await a.stop(); await b.stop();` on SIGTERM | The waits add up. `await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })])`. |
+| `await a.stop(); await b.stop();` on SIGTERM | The waits add up. `await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })])`. The whole order, with the CMS side: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md). |
 | Failing readiness when `worker.status()` shows a failure | Report it as degraded. A restart of API does not bring CMS back. |
 | Switching on `result.kind` with two cases | Three kinds: `redirect`, `card-to-card`, `awaiting-review`. |
 | Logging a provider error or credentials | The engine logs adapter errors as `name` and `code` only. Do not log `start`/callback inputs that hold `nationalCode` or card data. |

@@ -3,13 +3,14 @@ import type { PayloadRequest, Where } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
-import { claimLeases, withTransaction } from "@nexload-sdk/payload-db";
+import { claimLeases } from "@nexload-sdk/payload-db";
 
 import { modeOf, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { endRowLease } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { readMoney, type StoredInvoice } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
 import { logWithdrawn, onTaskFailed, withdrawalOf } from "../tasks/finish.js";

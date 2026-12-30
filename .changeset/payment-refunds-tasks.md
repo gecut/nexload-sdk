@@ -9,8 +9,10 @@ One refund at a time, tasks that never end by a guess, and events that say who g
 | | Before | After |
 | --- | --- | --- |
 | A second provider refund while the first one runs | queued; the older total could win at the provider | `REFUND_IN_PROGRESS` (409), also for the retry of a failed one. A manual refund is still accepted |
+| A provider refund, or the retry of a failed one, after a manual refund | sent with a total that could pay the manual part twice | `REFUND_NOT_SUPPORTED` (400) with `reason: "prior-manual-refund"`. Refund the rest manually. A manual refund after provider refunds still works |
 | The same refund request sent twice | two refunds | one, when the request has an `idempotencyKey`. The panel sends one |
 | A partial provider refund of an invoice that repeats an item id | could name the wrong line | `REFUND_NOT_SUPPORTED`. Give each line its own id; a full or a manual refund still works |
+| The answer to a refused refund | `{ code }` | `REFUND_NOT_SUPPORTED` also has the `reason` when there is one |
 
 ```ts
 // before

@@ -18,8 +18,8 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 1. Keys        openssl X25519 pair (see the seal skill) → NEXLOAD_SEAL_PUBLIC_KEY (PEM) to CMS env;
                NEXLOAD_SEAL_PRIVATE_KEY to API env only. PAYMENT_SERVICE_TOKEN (≥32 chars) to both.
 2. Database    SQL adapter (Postgres / SQLite). MongoDB → stop and tell the user: unsupported.
-               Refunds and card-to-card approval need transactions: transactionOptions: {} on SQLite,
-               never `false` on Postgres.
+               Transactions are required: transactionOptions: {} on SQLite, never `false` on
+               Postgres. Without them the plugin stops Payload at init with a TypeError.
 3. Plugin      paymentPlugin({ sealPublicKey, serviceToken, ownerCollection, isAdmin, methodTypes,
                cardToCard?, receiptUploadCollection?, events?, schedules? }) from "@nexload-sdk/payment/payload".
 4. Migration   Postgres with migrations → generate one now, and one after each upgrade.
@@ -50,6 +50,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 | Slow work in a handler | The customer's browser waits up to 3 s for each event. Queue the slow part. |
 | Creating an enabled method in a seed or a test without `credentialsInput` | Refused with 422 (`INVALID_CREDENTIALS`, reason `missing`). Pass `credentialsInput`, or `isEnabled: false`. A copy never has credentials. |
 | Editing mode or credentials of a method that customers use | Create a new method and disable the old one. Open payments are verified with the credentials of their method. |
+| A provider refund after a manual one | Refused: `REFUND_NOT_SUPPORTED`, reason `prior-manual-refund`, also for a retry. Refund the rest manually. Provider first, manual after it works. |
 | Two invoice lines with one item id | Give each line its own id, or a partial provider refund is `REFUND_NOT_SUPPORTED`. |
 | `paymentPlugin` before the plugin that adds the receipt collection | The collection must exist first, or the build throws a `TypeError`. |
 | Following a payment with collection hooks on `payment-attempts` | They do not run when an attempt is verified, paid or ended. Use `events`. |
@@ -69,6 +70,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 - The customer uploads a receipt to the host's own collection. The host must bind each upload to the uploading session; an unclaimed receipt can be claimed by the first submitter.
 - At submit, CMS claims the receipt (`paymentOwner`). Linked receipts are readable only by their owner and admins (single doc 404, file 403).
 - Approval is refused if a gateway already paid the invoice. Card-to-card attempts never expire by `attemptTtlMs`.
+- A transfer reported after the invoice was paid another way is `INVALID_TRANSITION` and is stored nowhere. Alert on the `payment.card_to_card.submitted_late` warning of CMS (`attemptId`, `invoiceId`, `invoiceStatus`) and give the money back by hand.
 
 ## Credentials
 

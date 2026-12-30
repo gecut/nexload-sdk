@@ -18,6 +18,7 @@ import { methodsCollection } from "./collections/methods.js";
 import { refundsCollection } from "./collections/refunds.js";
 import { TASKS_SLUG, tasksCollection } from "./collections/tasks.js";
 import { verificationsCollection } from "./collections/verifications.js";
+import { assertTransactions } from "./db/transactions.js";
 import { redispatchEventsTask } from "./events/jobs.js";
 import { EVENT_RUNTIME_KEY } from "./events/runtime.js";
 import { createOperationHandlers } from "./operations/index.js";
@@ -106,6 +107,11 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       ...config,
       collections: [...hostCollections, ...paymentCollections],
       endpoints: [...(config.endpoints ?? []), ...endpoints],
+      onInit: async (payload) => {
+        // Before the host, so that nothing of the engine runs on a database that can lose a payment.
+        await assertTransactions(payload);
+        await config.onInit?.(payload);
+      },
       custom: { ...config.custom, [EVENT_RUNTIME_KEY]: { handlers: options.events, logger: log } },
       jobs: { ...config.jobs, tasks: [...(config.jobs?.tasks ?? []), redispatchEventsTask(options.redispatchSchedule), reviewOverdueTask(log, options.reviewOverdueSchedule)] },
     });

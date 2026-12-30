@@ -262,7 +262,8 @@ test("retrying a failed update rebuilds the new total and remaining items from r
   const provider = await refund(invoiceId, { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }] });
   const taskId = await failTask(attemptId);
 
-  assert.equal((await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "manual", items: [{ id: "b", quantity: 1 }] })).status, 200);
+  assert.equal((await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] })).status, 200);
+  await endTask(attemptId, "succeeded");
 
   const r = await retry(taskId);
 
@@ -283,14 +284,15 @@ test("retrying a failed update that now closes the base queues cancel with the c
   const provider = await refund(invoiceId, { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }] });
   const taskId = await failTask(attemptId);
 
-  await refund(invoiceId, { baseAmount: money(700_000), reason: "Rest", mode: "manual", items: [{ id: "a", quantity: 1 }, { id: "b", quantity: 1 }] });
+  await refund(invoiceId, { baseAmount: money(700_000), reason: "Rest", mode: "provider", items: [{ id: "a", quantity: 1 }, { id: "b", quantity: 1 }] });
+  await endTask(attemptId, "succeeded");
 
   const r = await retry(taskId);
 
   assert.equal(r.status, 200, JSON.stringify(r.body));
 
   const task = await taskRow(taskId);
-  // 1,030,000 paid; the manual refund took 700,000 + 21,000 adjustment.
+  // 1,030,000 paid; the other refund took 700,000 + 21,000 adjustment.
   const closing = money(1_030_000 - 721_000);
 
   assert.equal(task.kind, "cancel");
@@ -300,10 +302,11 @@ test("retrying a failed update that now closes the base queues cancel with the c
 
 test("retrying a failed provider refund that no longer fits is REFUND_EXCEEDS_PAID and changes nothing", async () => {
   const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
-  const provider = await refund(invoiceId, { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }] });
+  const provider = await refund(invoiceId, { baseAmount: money(1_000_000), reason: "All", mode: "provider" });
   const taskId = await failTask(attemptId);
 
-  await refund(invoiceId, { baseAmount: money(1_000_000), reason: "All, manually", mode: "manual" });
+  await refund(invoiceId, { baseAmount: money(300_000), reason: "One A", mode: "provider", items: [{ id: "a", quantity: 1 }] });
+  await endTask(attemptId, "succeeded");
 
   const r = await retry(taskId);
 
@@ -313,21 +316,59 @@ test("retrying a failed provider refund that no longer fits is REFUND_EXCEEDS_PA
   assert.equal((await h.find("payment-refunds", { id: { equals: provider.body.refundId } }))[0].status, "failed");
 });
 
-test("a provider update after a refund that named no items is REFUND_NOT_SUPPORTED; cancel still works", async () => {
+/** The answer to a provider refund after a manual one: how much the provider holds by now is unknown. */
+const priorManual = { status: 400, body: { code: "REFUND_NOT_SUPPORTED", reason: "prior-manual-refund" } };
+
+test("after a manual refund the provider gets no update and no cancel, and the rest is refunded manually", async () => {
+  for (const lines of [undefined, [{ id: "a", quantity: 1 }]]) {
+    const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
+
+    assert.equal((await refund(invoiceId, { baseAmount: money(300_000), reason: "Cash", mode: "manual", items: lines })).status, 200);
+
+    const update = await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] });
+    const cancel = await refund(invoiceId, { baseAmount: money(700_000), reason: "Rest", mode: "provider" });
+
+    assert.deepEqual(update, priorManual);
+    assert.deepEqual(cancel, priorManual);
+    assert.equal(await h.count("payment-tasks", { attempt: { equals: attemptId } }), 0);
+    assert.equal(await h.count("payment-refunds", { invoice: { equals: invoiceId } }), 1);
+
+    const rest = await refund(invoiceId, { baseAmount: money(700_000), reason: "Rest", mode: "manual" });
+
+    assert.deepEqual([rest.status, rest.body.invoiceStatus], [200, "refunded"]);
+    assert.deepEqual((await h.getInvoice(invoiceId)).refundedAmount, money(1_000_000));
+  }
+  assert.ok(h.logs.some((entry) => entry.event === "payment.refund_refused" && entry.reason === "prior-manual-refund" && entry.level === "warn"));
+});
+
+test("a failed provider refund is not retried after a manual refund, whether it would update or cancel", async () => {
+  // The whole purchase, one line, and one line that a manual refund of the rest turns into a cancel.
+  for (const [body, manual] of [
+    [{ baseAmount: money(1_000_000) }, 300_000],
+    [{ baseAmount: money(300_000), items: [{ id: "a", quantity: 1 }] }, 300_000],
+    [{ baseAmount: money(300_000), items: [{ id: "a", quantity: 1 }] }, 700_000],
+  ]) {
+    const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
+    const provider = await refund(invoiceId, { ...body, reason: "By provider", mode: "provider" });
+    const taskId = await failTask(attemptId);
+
+    assert.equal((await refund(invoiceId, { baseAmount: money(manual), reason: "Cash", mode: "manual" })).status, 200);
+    assert.deepEqual(await retry(taskId), priorManual);
+    assert.equal((await taskRow(taskId)).status, "failed");
+    assert.equal((await h.find("payment-refunds", { id: { equals: provider.body.refundId } }))[0].status, "failed");
+    assert.deepEqual((await h.getInvoice(invoiceId)).refundedAmount, money(manual));
+  }
+});
+
+test("a manual refund after a provider refund is accepted", async () => {
   const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
 
-  await refund(invoiceId, { baseAmount: money(300_000), reason: "Goodwill", mode: "manual" });
+  await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] });
+  await endTask(attemptId, "succeeded");
 
-  const update = await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] });
+  const rest = await refund(invoiceId, { baseAmount: money(600_000), reason: "Cash", mode: "manual" });
 
-  assert.equal(update.status, 400);
-  assert.equal(update.body.code, "REFUND_NOT_SUPPORTED");
-  assert.equal((await h.find("payment-tasks", { attempt: { equals: attemptId } })).length, 0);
-
-  const cancel = await refund(invoiceId, { baseAmount: money(700_000), reason: "Rest", mode: "provider" });
-
-  assert.equal(cancel.status, 200, JSON.stringify(cancel.body));
-  assert.equal((await h.find("payment-tasks", { attempt: { equals: attemptId } }))[0].kind, "cancel");
+  assert.deepEqual([rest.status, rest.body.invoiceStatus], [200, "refunded"]);
 });
 
 const refundsOf = (invoiceId) => h.find("payment-refunds", { invoice: { equals: invoiceId } });
@@ -469,19 +510,28 @@ test("one provider refund at a time", async () => {
   assert.equal((await refundsOf(invoiceId)).length, 1);
   assert.equal((await tasksOf(attemptId)).length, 1);
 
-  // Money that moved outside the system needs no provider.
-  assert.equal((await refund(invoiceId, { ...oneA, mode: "manual" })).status, 200);
-
   await h.setColumns("payment-tasks", taskId, { runAfter: new Date(Date.now() - 1_000).toISOString() });
   await endTask(attemptId, "succeeded");
 
-  const b = await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] });
+  const rest = await refund(invoiceId, { baseAmount: money(700_000), reason: "Rest", mode: "provider" });
 
-  assert.equal(b.status, 200, JSON.stringify(b.body));
+  assert.equal(rest.status, 200, JSON.stringify(rest.body));
 
   const cancel = (await tasksOf(attemptId)).find((task) => task.kind === "cancel");
 
-  assert.deepEqual(cancel.payload.amount, money(400_000));
+  assert.deepEqual(cancel.payload.amount, money(700_000));
+});
+
+test("a manual refund is accepted while a provider refund is queued", async () => {
+  const { invoiceId, attemptId } = await paidInvoice({ type: "mock-bnpl", withItems: true });
+  const oneA = { baseAmount: money(300_000), reason: "One A", items: [{ id: "a", quantity: 1 }] };
+
+  assert.equal((await refund(invoiceId, { ...oneA, mode: "provider" })).status, 200);
+  // Money that moved outside the system needs no provider.
+  assert.equal((await refund(invoiceId, { ...oneA, mode: "manual" })).status, 200);
+  await endTask(attemptId, "succeeded");
+  assert.deepEqual((await h.getInvoice(invoiceId)).refundedAmount, money(600_000));
+  assert.deepEqual(await refund(invoiceId, { baseAmount: money(400_000), reason: "B", mode: "provider", items: [{ id: "b", quantity: 1 }] }), priorManual);
 });
 
 test("a failed provider refund is not retried while another one is queued", async () => {
@@ -515,16 +565,18 @@ test("repeated item ids refuse a partial provider refund", async () => {
   for (const named of [[{ id: "a", quantity: 1 }], undefined]) {
     const r = await refund(invoiceId, { baseAmount: money(200_000), reason: "One A", mode: "provider", items: named });
 
-    assert.equal(r.status, 400);
-    assert.equal(r.body.code, "REFUND_NOT_SUPPORTED");
+    assert.deepEqual(r, { status: 400, body: { code: "REFUND_NOT_SUPPORTED", reason: "repeated-item-ids" } });
   }
   assert.equal((await refundsOf(invoiceId)).length, 0);
-  assert.equal((await refund(invoiceId, { baseAmount: money(200_000), reason: "One A", mode: "manual" })).status, 200);
 
-  const rest = await refund(invoiceId, { baseAmount: money(800_000), reason: "Rest", mode: "provider" });
+  const all = await refund(invoiceId, { baseAmount: money(1_000_000), reason: "All", mode: "provider" });
 
-  assert.equal(rest.status, 200, JSON.stringify(rest.body));
-  assert.deepEqual((await tasksOf(attemptId)).map(({ kind, payload }) => [kind, payload.amount]), [["cancel", money(800_000)]]);
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.deepEqual((await tasksOf(attemptId)).map(({ kind, payload }) => [kind, payload.amount]), [["cancel", money(1_000_000)]]);
+
+  const other = await paidInvoice({ type: "mock-bnpl", lines });
+
+  assert.equal((await refund(other.invoiceId, { baseAmount: money(200_000), reason: "One A", mode: "manual" })).status, 200);
 });
 
 test("a payment that came too late for its invoice is not refunded through the invoice", async () => {

@@ -2,7 +2,7 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { transition } from "@nexload-sdk/payload-db";
 
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
@@ -14,6 +14,7 @@ import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
 import { moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
 
@@ -54,7 +55,8 @@ export async function loadOwnedCardAttempt(req: PayloadRequest, attemptId: strin
  * `submitCardToCard` (spec 7.3 step 2): the customer's claim that they paid. In one transaction the
  * invoice is claimed `open → awaiting-review` (zero rows: another submission holds it, so
  * `REVIEW_PENDING`, or it left `open`, so `INVALID_TRANSITION`), then the attempt
- * `created → awaiting-review` with the claim, and `onCardToCardSubmitted` is written. Invoice expiry
+ * `created → awaiting-review` with the claim, and `onCardToCardSubmitted` is written. An invoice that was
+ * paid or closed meanwhile takes no claim, and a `warn` is all that tells of the transfer. Invoice expiry
  * is not checked: the customer may already have moved the money, and the reviewer decides. A repeat
  * with the same tracking code returns `awaiting-review`.
  */
@@ -76,6 +78,14 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
 
     if (!held) {
       const current = await loadInvoice(req, invoice.id);
+
+      // Paid or closed another way while the customer sent the money. Nothing stores the claim, so an admin finds it here.
+      if (current.status !== "awaiting-review" && current.status !== "open") {
+        options.logger.warn(
+          { event: "payment.card_to_card.submitted_late", attemptId: input.attemptId, invoiceId: invoice.id, invoiceStatus: current.status },
+          "Card-to-card transfer reported for an invoice that can no longer take it; check the account and give the money back",
+        );
+      }
 
       throw new PaymentError(current.status === "awaiting-review" ? "REVIEW_PENDING" : "INVALID_TRANSITION", { invoiceId: invoice.id, status: current.status });
     }

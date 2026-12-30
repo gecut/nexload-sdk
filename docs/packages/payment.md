@@ -23,13 +23,13 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - Entry points: `.` (contract, adapter helpers, core, `PAYMENT_SEAL_PURPOSE`), `./payload`, `./payload/client` (admin components), `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
 - Money is `Money` from `@nexload-sdk/persian` everywhere. Unit conversion happens only inside an adapter.
 - Status transitions come from the private `@nexload-sdk/payload-db`, and the worker loop, deadline, credentials opening and admin-endpoint wrapper from the private `@nexload-sdk/plugin-kit`. Both are bundled into `dist`; no public `.d.ts` or built file names them.
-- SQL database adapters only. MongoDB is unsupported because state changes are conditional UPDATEs. Refunds and card-to-card approval hold rows, so they need adapter transactions (`transactionOptions: {}` on SQLite).
+- SQL database adapters only. MongoDB is unsupported because state changes are conditional UPDATEs. The adapter must have transactions (`transactionOptions: {}` on SQLite): `payload/db/transactions.ts` refuses the init without them, and each `withTransaction` of the engine refuses to run its work without one, for a Payload that was started with `disableOnInit`.
 
 ## Invariants
 
 - An enabled method of a provider type has credentials: a write that enables one without them is refused with 422 and a message for the admin.
 - Every CMS state change is an optimistic conditional update. A unique `successKey` on verifications guarantees one success per attempt; a concurrent callback and reconciler leave one verification and one `onInvoicePaid`.
-- A move of an attempt that can meet a payment (`verifying`, `paid`, `failed`, `cancelled`, `expired`) is one update of the changed columns (`updateAttempt`), never a claim and a second write of the row. Moves of invoices, refunds and tasks go through `moveRow` for the same reason. Without adapter transactions a second write could undo a payment that was recorded in between.
+- A move of an attempt that can meet a payment (`verifying`, `paid`, `failed`, `cancelled`, `expired`) is one update of the changed columns (`updateAttempt`), never a claim and a second write of the row. Moves of invoices, refunds and tasks go through `moveRow` for the same reason: a write of the whole row happens only for the hooks of a host, inside the transaction that holds the row.
 - A timeout or an error of a provider or of CMS is an unknown outcome, never a failure. Only the provider's own answer, or an abandoned attempt past its window, ends an attempt.
 - `startAttempt` refuses `PRICE_CHANGED` when the payable amount moved after listing, and `IDEMPOTENCY_CONFLICT` when a key is reused for another method or amount.
 - `failAttempt` ends only a `created` attempt. When two starts with one key race, the loser gets the redirect of the winner.
@@ -38,7 +38,9 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - A provider success must carry `verifiedAmount`. Without it the answer is retryable, never a mismatch. `AMOUNT_MISMATCH` compares after unit conversion.
 - A wrong-amount success for an attempt that already ended (failed, cancelled, expired) is recorded once: a failed verification row, `onAttemptFailed` with both amounts and, for a type with `requiresItems`, one `cancel` for the amount the provider holds. The attempt keeps its status, and the right amount can still pay it.
 - `submitCardToCard` and `withdrawCardToCard` answer `NOT_OWNER` for a missing attempt, the same as for another owner's, so ids cannot be probed.
-- One provider refund of an invoice runs at a time, because each task carries the new total of the purchase.
+- One provider refund of an invoice runs at a time, because each task carries the new total of the purchase. For the same reason the provider gets no refund after a manual one: nobody knows whether that money left through the provider, so its total is unknown.
+- A repeated start sends nobody to pay for an invoice that takes no payment: a `created` and a `redirected` attempt pass the checks of a new start (`assertPaymentPathOpen`).
+- A card-to-card claim for an invoice that was paid or closed another way is refused and stored nowhere. `payment.card_to_card.submitted_late` (warn, without the tracking code) is all that tells of the money.
 - Events are at-least-once. A failing handler never rolls back payment state.
 - Credentials are sealed to the API public key with `@nexload-sdk/seal` (JWE, purpose `nexload:payment`). CMS stores the token only; the admin panel seals in the browser, the Local API path seals server-side. API opens through `createOpener`; a seal failure surfaces as `SEAL_KEY_UNKNOWN` or `SEAL_INVALID`, never with the seal error attached.
 - Contract changes are additive, because CMS and API are deployed separately. Both sides drop unknown keys, so a new field is optional and the old side ignores it. A new enum value would fail there.

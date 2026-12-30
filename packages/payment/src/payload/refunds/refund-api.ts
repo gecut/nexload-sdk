@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { holdRow, withTransaction } from "@nexload-sdk/payload-db";
+import { holdRow } from "@nexload-sdk/payload-db";
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
 import type { AdapterDescriptor, InvoiceItem } from "../../adapter/types.js";
@@ -12,6 +12,7 @@ import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { REFUNDS_SLUG } from "../collections/refunds.js";
 import { moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { writeEvent } from "../events/events.js";
 import { loadInvoiceRow, readMoney, type StoredInvoice, toInvoice } from "../invoices/invoice-api.js";
 import { queueTask } from "../tasks/queue.js";
@@ -206,11 +207,13 @@ export type ProviderRefundPlan = { kind: "cancel" | "update"; amount: Money; pay
  * - Closes the base: `cancel` with `{ reason, amount }`; the total closes exactly at `paidAmount`.
  * - Otherwise: `update` with `{ reason, refund, amount: new total, items: remaining items }`. The
  *   remaining items always add up to the remaining base, the provider's fee line being recomputed
- *   by the adapter. So an update is refused with `REFUND_NOT_SUPPORTED` when a prior refund on an
- *   itemized invoice named no items: which lines it returned is unknown, and guessing could send
- *   the provider items that do not match the new total. Such an invoice can still be cancelled
- *   (full refund) or refunded manually. The same goes for an invoice that repeats an item id,
- *   because a refund line names only the id.
+ *   by the adapter. So an update is refused with `REFUND_NOT_SUPPORTED` when the invoice repeats an
+ *   item id, because a refund line names only the id. Such an invoice can still be cancelled (full
+ *   refund) or refunded manually.
+ *
+ * After a manual refund the provider gets no more refunds of this payment: `REFUND_NOT_SUPPORTED` with the reason
+ * `prior-manual-refund`. Nobody knows whether that money left through the provider's own panel or as cash, so the total
+ * that the provider holds now is unknown, and a wrong one would give the manual part back a second time.
  *
  * Throws `REFUND_NOT_SUPPORTED` without the `cancel` / `update` capability, `ITEMS_SUM_MISMATCH`
  * for missing or bad lines, `REFUND_EXCEEDS_PAID` when it no longer fits.
@@ -235,6 +238,10 @@ function planProviderRefund(input: {
 
   if (descriptor?.capabilities[capability] !== true) throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability });
 
+  if (prior.some((refund) => refund.kind === "manual")) {
+    throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability, reason: "prior-manual-refund" });
+  }
+
   // Checked before the item rules, so a refund that cannot fit says so whatever its lines.
   const breakdown = refundBreakdown(amounts, soFar, base);
   const invoiceItems = toInvoice(input.invoice).items;
@@ -244,9 +251,6 @@ function planProviderRefund(input: {
       throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability, reason: "repeated-item-ids" });
     }
     if (lines === undefined) throw new PaymentError("ITEMS_SUM_MISMATCH", { reason: "items-required" });
-    if (invoiceItems.length > 0 && prior.some((refund) => !refund.items || refund.items.length === 0)) {
-      throw new PaymentError("REFUND_NOT_SUPPORTED", { methodType, capability, reason: "prior-refund-without-items" });
-    }
   }
 
   const left = lines === undefined ? [] : subtractLines(remainingItems(invoiceItems, prior), lines, base);
@@ -299,8 +303,8 @@ export async function applyRefund(
  * - `provider`: a `queued` refund row plus a provider task: `cancel` when this refund closes the
  *   base, otherwise `update` with the remaining items and the new total. The invoice changes only
  *   when the task succeeds. Built by `planProviderRefund`, which refuses with
- *   `REFUND_NOT_SUPPORTED` without the `cancel` (full) or `update` (partial) capability, or for an
- *   update after an earlier refund that named no items. One provider refund at a time: another
+ *   `REFUND_NOT_SUPPORTED` without the `cancel` (full) or `update` (partial) capability, and after a
+ *   manual refund. One provider refund at a time: another
  *   one is `REFUND_IN_PROGRESS` until the task of the first has ended.
  *
  * A call with the `idempotencyKey` of an earlier one writes nothing and answers that refund as it

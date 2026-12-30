@@ -33,7 +33,7 @@ This release ships the core, the Payload plugin, the API server and worker, the 
 
 <InstallTabs packages="@nexload-sdk/payment zod" peers={["zod >=4.6.0 <5.0.0 (required)", "payload >=3.95.0 <4.0.0 (optional, ./payload only)", "@nexload-sdk/payload-hooks ^4.0.0 (optional, ./payload only)", "@payloadcms/ui >=3.95.0 <4.0.0 (optional, ./payload/client only)", "react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1 (optional, ./payload/client only)"]} />
 
-ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported. Refunds and card-to-card approval need adapter transactions ([database](./guides/#database)).
+ESM only, Node `^22.23.5 || ^24.22.3 || >=26.13.1`. SQL database adapters only (Postgres in production, SQLite in tests); MongoDB is not supported. The adapter must have transactions, or Payload does not start ([database](./guides/#database)).
 
 ## Quick Start
 

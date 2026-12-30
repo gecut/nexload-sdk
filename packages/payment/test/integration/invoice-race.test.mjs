@@ -5,16 +5,14 @@ import { getPayload } from "payload";
 
 import { cancelInvoice } from "../../dist/payload/index.js";
 
-import { usesTransactions } from "./fixture.mjs";
+import { isPostgres, usesTransactions } from "./fixture.mjs";
 import { money, operationCode, paid, setup } from "./verify-helpers.mjs";
 
-// SQLite runs without transactions here, so each write of a move is visible at once: a move must be one update, or its
-// second write takes back a payment that came between. On Postgres the payment waits for the transaction of the move.
-const h = await setup({ transactions: false });
+// The payment waits for the transaction of the move: on Postgres for the row, on SQLite for the one writer.
+const h = await setup({ isSerial: true });
 
 test.after(() => h.destroy());
 
-const isPostgres = process.env.NEXLOAD_TEST_DB === "postgres";
 const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
 const ownerId = String(h.owner.id);
 const amount = money(1_000_000);
@@ -37,8 +35,8 @@ async function twoPaths() {
 }
 
 /**
- * Runs `move` and records the gateway payment right after the first update that gives the invoice the status `status`.
- * Postgres gets the payment started only, because it waits for the row that `move` holds.
+ * Runs `move` and starts to record the gateway payment right after the first update that gives the invoice the status
+ * `status`. The payment waits for the transaction of `move`.
  */
 async function paidDuring({ gatewayId, status }, move) {
   // The endpoints answer with the instance that Payload keeps for the config, not with the one of the fixture.
@@ -52,7 +50,6 @@ async function paidDuring({ gatewayId, status }, move) {
     if (!payment && doc && args.collection === "payment-invoices" && args.data.status === status) {
       payment = h.record(gatewayId, paid());
       payment.catch(() => {});
-      if (!isPostgres) await payment;
     }
 
     return doc;
@@ -86,8 +83,8 @@ const moves = {
   },
 };
 
-test("the races run in transactions on Postgres", async () => {
-  assert.equal(await usesTransactions(h.payload), isPostgres);
+test("the races run in transactions", async () => {
+  assert.equal(await usesTransactions(h.payload), true);
 });
 
 for (const [name, { status, prepare, run }] of Object.entries(moves)) {
@@ -112,18 +109,19 @@ for (const [name, { status, prepare, run }] of Object.entries(moves)) {
 }
 
 for (const isInserted of [false, true]) {
-  test(`cancelInvoice ${isInserted ? "after" : "before"} the insert of a card-to-card start: the start gives no card`, async () => {
+  test(`cancelInvoice ${isInserted ? "after" : "before"} the insert of a card-to-card start leaves no open attempt`, async () => {
     const { invoiceId } = await h.redirected();
     const { db } = await getPayload({ config: h.payload.config });
     const { create } = db;
-    let isCancelled = false;
+    let cancelled;
     const cancel = async () => {
-      isCancelled = true;
-      await cancelInvoice(await h.req(), invoiceId);
+      cancelled = cancelInvoice(await h.req(), invoiceId);
+      // SQLite has one writer at a time, so there the cancel waits for the end of the start.
+      if (isPostgres) await cancelled;
     };
 
     db.create = async function (args) {
-      if (isCancelled || args.collection !== "payment-attempts") return create.call(this, args);
+      if (cancelled || args.collection !== "payment-attempts") return create.call(this, args);
       if (!isInserted) await cancel();
 
       const doc = await create.call(this, args);
@@ -134,14 +132,18 @@ for (const isInserted of [false, true]) {
     };
 
     try {
-      await assert.rejects(startCard(invoiceId), operationCode("INVOICE_NOT_OPEN"));
+      // A start that came first gives the card of an attempt that the cancel then ends.
+      if (isPostgres) await assert.rejects(startCard(invoiceId), operationCode("INVOICE_NOT_OPEN"));
+      else await startCard(invoiceId);
     } finally {
       db.create = create;
     }
 
+    assert.ok(cancelled);
+    await cancelled;
+
     const open = await h.find("payment-attempts", { and: [{ invoice: { equals: invoiceId } }, { status: { equals: "created" } }] });
 
-    assert.equal(isCancelled, true);
     assert.equal((await h.getInvoice(invoiceId)).status, "cancelled");
     assert.deepEqual(open, []);
   });
@@ -180,7 +182,7 @@ test("a submit and cancelInvoice at once: one of them wins, and both rows agree"
   }
 });
 
-test("without adapter transactions a hook of the host does not run for a move, and with them it does", async () => {
+test("a hook of the host runs for a move", async () => {
   const { attemptId, invoiceId } = await h.verifying();
   const { hooks } = h.payload.collections["payment-invoices"].config;
   const before = hooks.afterChange;
@@ -195,5 +197,5 @@ test("without adapter transactions a hook of the host does not run for a move, a
   }
 
   assert.equal((await h.getInvoice(invoiceId)).status, "paid");
-  assert.deepEqual(seen, isPostgres ? ["paid"] : []);
+  assert.deepEqual(seen, ["paid"]);
 });

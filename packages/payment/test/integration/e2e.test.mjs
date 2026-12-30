@@ -14,8 +14,7 @@ import { money, setup } from "./verify-helpers.mjs";
 
 // Kill-point suite (spec 12): one failure per service boundary, then the end state after a worker tick.
 // Own process: a second Payload instance in one process does not get its schema pushed.
-// `transactions: false` lets the parallel-callback test interleave on SQLite instead of failing with SQLITE_BUSY.
-// Postgres ignores it and runs with transactions, as in production.
+// `isSerial` lets one of two parallel callbacks wait on SQLite instead of failing with SQLITE_BUSY.
 const CALLBACK_URL = "https://api.example.test/payment/callback";
 const RESULT_URL = "https://shop.example.test/payment/result";
 const credentialsInput = { merchant: "merchant-secret-9904" };
@@ -23,7 +22,7 @@ const credentialsInput = { merchant: "merchant-secret-9904" };
 let hostFails = false;
 const hostCalls = [];
 const h = await setup({
-  transactions: false,
+  isSerial: true,
   events: {
     onInvoicePaid: (event) => {
       hostCalls.push(event);
@@ -200,7 +199,7 @@ test("6. host handler throws: payment stays paid and the redispatch job delivers
 
   try {
     assert.equal(resultStatus(await callback(server, attemptId, success(attemptId))), "paid");
-    // Without a transaction the dispatch runs detached from the commit: keep failing until it has run.
+    // The answer does not wait for a slow dispatch: keep failing until it has run.
     await eventually(() => (hostCalls.length > 0 ? true : undefined));
   } finally {
     hostFails = false;

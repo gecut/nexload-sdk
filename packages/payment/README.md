@@ -123,7 +123,7 @@ Options:
 | `cardToCard` | no | `{ enabled: false }` | Enables the card-to-card method type. |
 | `receiptUploadCollection` | no | none | Upload collection for card-to-card receipts. It must be in the config before `paymentPlugin` runs, or the build throws a `TypeError`. Without the option attempts have no `receipt` field. |
 | `roundingStep` | no | `money(1, "IRT")` | Payable amounts round to a multiple of this. A step below one unit of the invoice counts as one unit. |
-| `blockWhileVerifying` | no | `false` | Refuses a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a customer whose result is still open is less likely to pay twice. It refuses new starts and redirects only: who already has a second redirect can still pay there, and that comes as `onInvoicePaidLate`. It ends 5 minutes after the provider's verify window. Turn it on only when API runs the same version. |
+| `blockWhileVerifying` | no | `false` | Refuses a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a customer whose result is still open is less likely to pay twice. It refuses starts, also repeated ones, and redirects only: who is at a provider with a second redirect already can still pay there, and that comes as `onInvoicePaidLate`. It ends 5 minutes after the provider's verify window. Turn it on only when API runs the same version. |
 | `attemptTtlMs` | no | 30 minutes | A gateway attempt that got no redirect within this time expires. Card-to-card attempts do not expire. |
 | `overdueDeliveryMs` | no | 7 days | Age after which a pending delivery is listed as overdue. |
 | `events` | no | none | Host event handlers, see [Events](#events). |
@@ -138,16 +138,18 @@ The plugin adds the collections `payment-methods`, `payment-invoices`, `payment-
 
 SQL adapters only: Postgres in production, SQLite in tests. MongoDB is not supported, because the engine makes conditional updates.
 
-Refunds and the approval of a card-to-card payment need transactions of the adapter. Without them they fail with a `TypeError`:
+The plugin needs transactions of the adapter, because a payment is several writes that must be stored together. SQLite has none until you turn them on:
 
 ```ts
 postgresAdapter({ pool }); // transactions are on; do not set transactionOptions: false
-sqliteAdapter({ client: { url }, transactionOptions: {} }); // SQLite has none until you set this
+sqliteAdapter({ client: { url }, transactionOptions: {} }); // required
 ```
+
+Without them Payload does not start: the plugin throws a `TypeError` at init that names the setting to change. It does so on MongoDB too, with and without a replica set. A script that starts Payload with `disableOnInit`, as `payload migrate` does, skips this check; the functions and operations of the engine that write more than one row then refuse with the same error.
 
 With migrations, generate one when you first install the plugin and again after each upgrade. With `receiptUploadCollection` the plugin also adds a hidden `paymentOwner` field to that collection and a unique `receipt` relation on attempts.
 
-**Hooks of your own.** The engine writes a move of an attempt as one database update, so collection hooks that you add to `payment-attempts` do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`. Hooks on `payment-invoices`, `payment-refunds` and `payment-tasks`, and the ones on an attempt that becomes `redirected`, run for a move only when the adapter has transactions. Field hooks and versions that you add see none of these moves. Use [Events](#events) to follow a payment.
+**Hooks of your own.** The engine writes a move of an attempt as one database update, so collection hooks that you add to `payment-attempts` do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`. Hooks on `payment-invoices`, `payment-refunds` and `payment-tasks`, and the ones on an attempt that becomes `redirected`, do run. Field hooks and versions that you add see none of these moves. Use [Events](#events) to follow a payment.
 
 ### Payment methods
 
@@ -285,6 +287,8 @@ await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), payment
 
 `stop({ timeoutMs, signal })` starts no further provider call and waits for the running pass, without a limit when you give none. At the limit it cuts off inquiries, which are asked again later, and logs `payment.worker.stop_timed_out`. A `verify` or a task in flight is never cut off. Tasks that were claimed and not started run again after their lease.
 
+The whole order, with the wait for the load balancer, the limits and the CMS side, is in [Shutdown order](../../docs/architecture/SHUTDOWN.md).
+
 ## Create an invoice
 
 Call this on CMS, inside the transaction of the thing being sold:
@@ -351,11 +355,12 @@ In the list, `adjustment.amount` is negative for a discount. `available` is `fal
 | `INVALID_TRANSITION` with `details.status` `failed`, `cancelled`, `expired` or `rejected` | a new key: that attempt has ended |
 | `GATEWAY_TIMEOUT`, `GATEWAY_ERROR`, `INVALID_CREDENTIALS` or another code about the provider or its setup | the same key once more: the answer is mostly `INVALID_TRANSITION` with `details.status`, and the rows above apply. When CMS could not record the failure, it asks the provider again |
 | `INVALID_TRANSITION` without `details.status` | the same key once more. The same answer again means that the attempt expired before it got a redirect: a new key |
+| `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED` | none: this invoice takes no new payment. Read its state |
 | `METHOD_UNAVAILABLE` | a new key, with another method from a new list. If the customer had a redirect with the old key, read the state of the payment first |
 
 A refusal without `details.status` does not prove that the attempt has ended: CMS could not say so, and the customer of another start with the same key can be paying. A new key would then start a second payment.
 
-Two starts at once with one key both get the redirect that was stored first. A repeated start of an open payment returns its redirect and starts its window again.
+Two starts at once with one key both get the redirect that was stored first. A repeated start of an open payment returns its redirect and starts its window again. It passes the checks of a new start first: once the invoice is paid or cancelled it is `INVOICE_NOT_OPEN`, and once it is expired `INVOICE_EXPIRED`, so nobody is sent to pay for it a second time.
 
 ### After the callback
 
@@ -396,7 +401,7 @@ if (result.kind === "redirect") {
 
 ## Card-to-card
 
-Enable it with `cardToCard: { enabled: true }`. An admin creates a `card-to-card` method with one or more cards and an optional `reviewDeadlineHours`. `start` returns `{ kind: "card-to-card", card, payable }`; the customer pays outside the system and then submits a tracking code. An admin approves or rejects the attempt in the admin panel. The approval needs [transactions](#database).
+Enable it with `cardToCard: { enabled: true }`. An admin creates a `card-to-card` method with one or more cards and an optional `reviewDeadlineHours`. `start` returns `{ kind: "card-to-card", card, payable }`; the customer pays outside the system and then submits a tracking code. An admin approves or rejects the attempt in the admin panel.
 
 A repeated `start` with the same `idempotencyKey` returns the card again only while the attempt is `created` and the card is still enabled; otherwise it refuses with `METHOD_UNAVAILABLE`, so nobody pays to a card that is out of use. A customer who has sent the money already can still submit with the attempt id. After submit it returns `{ kind: "awaiting-review", attemptId, payable }` with no card details; once the attempt is rejected, withdrawn, cancelled or paid it refuses with `INVALID_TRANSITION` (the status is in `details`). Card-to-card attempts do not expire by `attemptTtlMs`, since the customer may be mid-transfer: they end only by submit, withdraw, review or invoice cancel.
 
@@ -408,6 +413,8 @@ There is no receipt upload route. The host uploads the receipt to its own `recei
 - Payload accepts up to 20 MiB per file. Set a smaller limit for photos of receipts: `upload: { limits: { fileSize: 5_000_000 } }` in `buildConfig`.
 - A receipt linked to a rejected or withdrawn attempt stays linked and cannot be reused.
 - Approval is refused if the invoice was already paid another way.
+
+**A transfer that comes too late.** When the invoice was paid another way while the customer sent the money, `submitCardToCard` is refused with `INVALID_TRANSITION`, and the engine stores nothing of the claim. You hold money that you must give back by hand. CMS logs one `payment.card_to_card.submitted_late` warning with `attemptId`, `invoiceId` and `invoiceStatus`: alert on it. The attempt has the amount and the card that the money went to. The tracking code is not in the log, so ask the customer for it to find the transfer on the bank statement. A submit for an attempt that has ended, for example because `cancelInvoice` cancelled it, is refused without this line.
 
 ## Events
 
@@ -593,18 +600,20 @@ A call that does not settle within 5 s fails its fixture, also one with `expectE
 
 ## Refunds
 
-An admin refunds an invoice from the admin panel. Refunds need [transactions](#database).
+An admin refunds an invoice from the admin panel.
 
 - **Manual:** you gave the money back outside the system, and the engine records it. It works for each method type.
 - **Provider:** the engine asks the provider. It needs the capability `cancel` for a full refund or `update` for a partial one, else `REFUND_NOT_SUPPORTED` (400). The invoice changes when the provider has done it.
 
 One provider refund of an invoice runs at a time. A second one, or the retry of a failed one, is `REFUND_IN_PROGRESS` (409) until the task of the first has ended. A manual refund is still accepted.
 
-A partial provider refund names the lines that came back, so the invoice must have items. It is refused with `REFUND_NOT_SUPPORTED` when an earlier refund of an invoice with items named no lines (reason `prior-refund-without-items`), or when the invoice repeats an item id (`repeated-item-ids`). Refund such an invoice in full or by hand, and leave out `items`. Lines that do not add up are `ITEMS_SUM_MISMATCH` (400).
+**After a manual refund, refund the rest manually too.** A provider refund tells the provider the new total of the purchase. The engine cannot know whether the manual money left through the provider's own panel or as cash, so it does not know the total that the provider has now, and a wrong one would pay the manual part twice. So once an invoice has a manual refund, a provider refund of it, in full or in part, and the retry of a failed one are `REFUND_NOT_SUPPORTED` with the reason `prior-manual-refund`. Provider refunds first and a manual one after them work.
+
+A partial provider refund names the lines that came back, so the invoice must have items. It is refused with `REFUND_NOT_SUPPORTED` when the invoice repeats an item id (reason `repeated-item-ids`). Refund such an invoice in full or by hand, and leave out `items`. Lines that do not add up are `ITEMS_SUM_MISMATCH` (400).
 
 `REFUND_EXCEEDS_PAID` (409) means that the refund does not fit in what is left. This can also happen to a partial refund by the rounding of its share of the fee or discount: refund the rest in one closing refund instead, which takes exactly what is left. The retry of a failed refund is calculated again from the refunds of that moment.
 
-The endpoint behind the panel is `POST /api/payment-invoices/:id/refund` with `{ baseAmount, reason, mode, items?, idempotencyKey? }`. A key (1 to 200 characters, else `INVALID_IDEMPOTENCY_KEY`) makes a repeat safe: the same request answers the first refund as it stands now, also when its `status` is `failed`, and records nothing. Another request with that key is `IDEMPOTENCY_CONFLICT` (409). The panel sends one key for each opened page.
+The endpoint behind the panel is `POST /api/payment-invoices/:id/refund` with `{ baseAmount, reason, mode, items?, idempotencyKey? }`. A key (1 to 200 characters, else `INVALID_IDEMPOTENCY_KEY`) makes a repeat safe: the same request answers the first refund as it stands now, also when its `status` is `failed`, and records nothing. Another request with that key is `IDEMPOTENCY_CONFLICT` (409). The panel sends one key for each opened page. A refusal answers `{ code }`, and `REFUND_NOT_SUPPORTED` also the `reason` when it has one.
 
 ## Entry points
 
@@ -624,7 +633,7 @@ The `mock` adapter (`mockAdapter({ scenarios })`) is deterministic. Its scenario
 - CMS makes no outbound network calls. `src/payload/**` never uses `fetch`; only API talks to providers.
 - `./payload/client` is for the Payload admin panel only.
 - `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
-- SQL database adapters only. Refunds and card-to-card approval need transactions, see [Database](#database).
+- SQL database adapters only, and with transactions, see [Database](#database).
 - The start and callback routes of API need an idle timeout above 60 s with the defaults, see [Idle timeout of the host](#idle-timeout-of-the-host).
 
 ## Caveats

@@ -453,17 +453,31 @@ for (const state of Object.keys(staleStates)) {
   });
 }
 
-test("replaying a redirected attempt still returns it after the invoice closed", async () => {
-  const method = await createMethod();
-  const invoice = await newInvoice();
-  const input = { invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) };
-  const { attemptId } = await start(input);
+/** What closes an invoice for a customer who already has a redirect, and the code that a new start gets then. */
+const closedInvoices = {
+  paid: ["INVOICE_NOT_OPEN", (id) => payload.update({ collection: "payment-invoices", id, data: { status: "paid" } })],
+  cancelled: ["INVOICE_NOT_OPEN", async (id) => cancelInvoice(await req(), id)],
+  expired: ["INVOICE_EXPIRED", (id) => payload.update({ collection: "payment-invoices", id, data: { expiresAt: new Date(Date.now() - 1000).toISOString() } })],
+};
 
-  await attach({ attemptId, authority: `AUTH-${seq}`, redirect });
-  await payload.update({ collection: "payment-invoices", id: invoice.id, data: { status: "paid" } });
+for (const [state, [code, close]] of Object.entries(closedInvoices)) {
+  test(`replaying a redirected attempt is refused like a new start once the invoice is ${state}, and its time to pay stays`, async () => {
+    const method = await createMethod();
+    const invoice = await newInvoice();
+    const input = { invoiceId: invoice.id, methodId: String(method.id), idempotencyKey: key(), expectedPayable: money(1_000_000) };
+    const { attemptId } = await start(input);
 
-  const replay = await start(input);
+    await attach({ attemptId, authority: `AUTH-${seq}`, redirect });
+    assert.deepEqual((await start(input)).redirect, redirect, "the invoice is open");
 
-  assert.equal(replay.status, "redirected");
-  assert.deepEqual(replay.redirect, redirect);
-});
+    const before = await getAttempt(attemptId);
+
+    await close(invoice.id);
+    await assert.rejects(start(input), operationCode(code));
+    await assert.rejects(start({ ...input, idempotencyKey: key() }), operationCode(code));
+
+    const after = await getAttempt(attemptId);
+
+    assert.deepEqual([after.status, after.redirectedAt, after.nextReconcileAt], ["redirected", before.redirectedAt, before.nextReconcileAt]);
+  });
+}

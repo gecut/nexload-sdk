@@ -3,8 +3,6 @@ import type { PayloadRequest } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
-import { withTransaction } from "@nexload-sdk/payload-db";
-
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
@@ -15,6 +13,7 @@ import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
 import { moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadReferencedInvoiceRow, readMoney, toInvoice } from "../invoices/invoice-api.js";
 import { queueTask } from "../tasks/queue.js";
@@ -89,8 +88,8 @@ export async function settledStatuses(req: PayloadRequest, attempt: StoredAttemp
   const row = await loadReferencedInvoiceRow(req, attempt.invoice);
   const invoice = toInvoice(row);
   const isPaidAttempt = row.paidAttempt !== null && row.paidAttempt !== undefined && String(row.paidAttempt) === String(attempt.id);
-  // Without adapter transactions this can run between the claim of an attempt and the update of its invoice. An
-  // invoice that can still take a payment then says that this one is not late.
+  // A version that ran without adapter transactions could stop between the claim of an attempt and the update of its
+  // invoice. An invoice that can still take a payment then says that this one is not late.
   const late = attempt.status === "paid" && !isPaidAttempt && isLate(invoice, new Date());
 
   return { attemptStatus: attempt.status, invoiceStatus: invoice.status, invoiceId: invoice.id, ...(late ? { late } : {}) };
@@ -134,7 +133,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
     return { ...(await settledStatuses(req, current)), outcome: "raced" };
   }
 
-  // Without adapter transactions another report can replace a reference between the one of this payment and the claim.
+  // A report that was recorded before the claim can have replaced a reference of this payment.
   if (verification.providerRef) claimed = await addProviderRef(req, attempt.id, verification.providerRef, { isRecorded: true });
 
   const { successKey, ...row } = verification;

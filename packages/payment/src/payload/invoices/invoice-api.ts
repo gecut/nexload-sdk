@@ -1,6 +1,6 @@
 import type { PayloadRequest, Where } from "payload";
 
-import { claimField, withTransaction } from "@nexload-sdk/payload-db";
+import { claimField } from "@nexload-sdk/payload-db";
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
 import type { InvoiceItem } from "../../adapter/types.js";
@@ -13,6 +13,7 @@ import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
 import { changeRow, moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { queueTask } from "../tasks/queue.js";
 
 export type Invoice = {

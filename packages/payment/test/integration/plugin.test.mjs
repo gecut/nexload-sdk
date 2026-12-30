@@ -88,7 +88,7 @@ const dir = await mkdtemp(path.join(tmpdir(), "payment-plugin-"));
 const { payload, owner, serviceToken, client, destroy } = await createPaymentTestPayload({
   dir,
   plugins: [afterCommitPlugin()],
-  transactions: false,
+  isSerial: true,
   pluginOptions: { schedules, onSettled: (event) => void settled.push(event) },
 });
 

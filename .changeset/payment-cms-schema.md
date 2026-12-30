@@ -56,11 +56,18 @@ First settle each payment that the provider still holds: nobody asks about an en
 
 | | Before | After |
 | --- | --- | --- |
-| Refunds and card-to-card approval without adapter transactions | ran unprotected | reject with a `TypeError`. Set `transactionOptions: {}` on SQLite, and not `false` on Postgres |
+| A database adapter without transactions: SQLite without `transactionOptions`, Postgres with `transactionOptions: false` | ran, and a write that failed halfway could lose a payment or lock an invoice | Payload does not start: a `TypeError` at init names the setting to change |
+| MongoDB, which was never supported | started, and failed at the first payment | Payload does not start: a `TypeError` at init |
 | An error that was caught inside a transaction of the engine | the operation could look like a success after a rollback | the operation rejects |
-| Collection hooks that you add to `payment-attempts` | ran for every change | do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`, or when its times or references change. For `redirected` they run when the adapter has transactions, and not without them |
-| Collection hooks that you add to `payment-invoices`, `payment-refunds`, `payment-tasks` | ran for every change | run for a move when the adapter has transactions, and not without them |
+| Collection hooks that you add to `payment-attempts` | ran for every change | do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`, or when its times or references change. For `redirected` they still run, and so do hooks on `payment-invoices`, `payment-refunds` and `payment-tasks` |
 | Field hooks and versions that you add to these collections | saw each change | do not see the moves |
+
+```ts
+// before
+sqliteAdapter({ client: { url } });
+// after: turn transactions on; on Postgres leave out `transactionOptions: false`
+sqliteAdapter({ client: { url }, transactionOptions: {} });
+```
 
 ```ts
 // before: a hook on payment-attempts

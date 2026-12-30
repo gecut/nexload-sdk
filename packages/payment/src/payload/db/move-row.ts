@@ -1,6 +1,8 @@
 import type { PayloadRequest, Where } from "payload";
 
-import { endLease, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { endLease, transition } from "@nexload-sdk/payload-db";
+
+import { withTransaction } from "./transactions.js";
 
 type Doc = Record<string, unknown>;
 
@@ -18,8 +20,7 @@ function hasUpdateHooks(req: PayloadRequest, collection: string): boolean {
  * tables (the items of an invoice) are neither written nor returned. Returns null when the row does not match.
  *
  * The engine's own collections have no hooks, except the attempts for their derived keys, but a host can add some. Then
- * `withHooks` makes the change through Payload, in a transaction. Without adapter transactions the one update stays and the hooks do not run: Payload writes the whole
- * row after a claim, so a payment that is recorded between the two would be taken back.
+ * `withHooks` makes the change through Payload, in a transaction: it claims the row and then writes all of it.
  */
 export async function changeRow<TDoc = Doc>(
   req: PayloadRequest,
@@ -29,22 +30,17 @@ export async function changeRow<TDoc = Doc>(
   data: Doc,
   withHooks: () => Promise<TDoc | null>,
 ): Promise<TDoc | null> {
-  const write = async (): Promise<TDoc | null> => {
-    const doc: unknown = await req.payload.db.updateOne({
-      collection: collection as never,
-      where: { and: [{ id: { equals: id } }, ...conditions] },
-      data,
-      req,
-      options: { atomic: true },
-    });
+  if (hasUpdateHooks(req, collection)) return withTransaction(req, withHooks);
 
-    return doc as TDoc | null;
-  };
+  const doc: unknown = await req.payload.db.updateOne({
+    collection: collection as never,
+    where: { and: [{ id: { equals: id } }, ...conditions] },
+    data,
+    req,
+    options: { atomic: true },
+  });
 
-  if (!hasUpdateHooks(req, collection)) return write();
-
-  // Without adapter transactions, Payload leaves a promise of null here.
-  return withTransaction(req, async () => ((await req.transactionID) ? withHooks() : write()));
+  return doc as TDoc | null;
 }
 
 /**

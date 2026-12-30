@@ -14,6 +14,7 @@ import {
   buildRefundBody,
   newIdempotencyKey,
   readErrorCode,
+  readErrorReason,
   readInvoiceItems,
   savedFilterHref,
 } from "../../dist/payload/client/helpers.js";
@@ -204,12 +205,16 @@ test("adminErrorMessage maps endpoint codes to readable messages", () => {
   assert.match(adminErrorMessage("REFUND_IN_PROGRESS"), /another provider refund/i);
   assert.match(adminErrorMessage("IDEMPOTENCY_CONFLICT"), /already recorded/i);
   assert.match(adminErrorMessage("RELOAD_FAILED"), /reload/i);
+  assert.equal(adminErrorMessage("REFUND_NOT_SUPPORTED", "repeated-item-ids"), adminErrorMessage("REFUND_NOT_SUPPORTED"));
+  assert.match(adminErrorMessage("REFUND_NOT_SUPPORTED", "prior-manual-refund"), /[\u0600-\u06FF]/);
 });
 
 test("readErrorCode: 401 is an expired session, otherwise the body's code", () => {
   assert.equal(readErrorCode(401, { errors: [{ message: "Unauthorized" }] }), "SESSION_EXPIRED");
   assert.equal(readErrorCode(409, { code: "REFUND_EXCEEDS_PAID" }), "REFUND_EXCEEDS_PAID");
   assert.equal(readErrorCode(500, undefined), undefined);
+  assert.equal(readErrorReason({ code: "REFUND_NOT_SUPPORTED", reason: "prior-manual-refund" }), "prior-manual-refund");
+  for (const body of [undefined, null, "x", {}, { reason: 1 }]) assert.equal(readErrorReason(body), undefined);
 });
 
 test("adminActionUrl joins serverURL, api route, collection, id and action", () => {

@@ -152,6 +152,39 @@ test("a second submission on the same invoice is REVIEW_PENDING", async () => {
   assert.equal((await getAttempt(second.attemptId)).status, "created");
 });
 
+/** The lines about a transfer that came too late for its invoice. */
+const lateLines = (attemptId) => env.logs.filter((entry) => entry.event === "payment.card_to_card.submitted_late" && entry.attemptId === attemptId);
+
+test("a transfer reported after the invoice was paid another way is refused and leaves one warning", async () => {
+  const { attemptId, invoiceId } = await started();
+
+  await payload.update({ collection: "payment-invoices", id: invoiceId, data: { status: "paid" } });
+  await assert.rejects(submit(claim(attemptId, { trackingCode: "TRK-LATE-771" })), operationCode("INVALID_TRANSITION"));
+
+  const [line, ...others] = lateLines(attemptId);
+
+  assert.equal(others.length, 0);
+  assert.deepEqual([line.level, line.invoiceId, line.invoiceStatus], ["warn", invoiceId, "paid"]);
+  // The claim names the customer's transfer, so it stays out of the log.
+  assert.equal(env.logs.some((entry) => JSON.stringify(entry).includes("TRK-LATE-771")), false);
+  assert.equal("payerCardLast4" in line, false);
+  assert.equal((await getAttempt(attemptId)).status, "created");
+});
+
+test("other refusals of a submit write no warning about a late transfer", async () => {
+  const held = await submitted();
+  const second = await started();
+
+  // Another submission holds the invoice.
+  await payload.update({ collection: "payment-invoices", id: second.invoiceId, data: { status: "awaiting-review" } });
+  await assert.rejects(submit(claim(second.attemptId)), operationCode("REVIEW_PENDING"));
+  // The attempt itself has ended.
+  await withdraw({ attemptId: held.attemptId, ownerId });
+  await assert.rejects(submit(claim(held.attemptId)), operationCode("INVALID_TRANSITION"));
+
+  assert.deepEqual([...lateLines(held.attemptId), ...lateLines(second.attemptId)], []);
+});
+
 test("submit on a gateway attempt is INVALID_TRANSITION", async () => {
   const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const s = await started({ method });
@@ -369,6 +402,10 @@ test("submit refuses a receipt that is missing, another owner's, or already link
   // A receipt that does not exist.
   await assert.rejects(submit(claim(strangerAttempt.attemptId, { ownerId: String(stranger.id), receiptId: "999999" })), operationCode("INVALID_TRANSITION"));
   assert.equal((await getAttempt(strangerAttempt.attemptId)).status, "created");
+  assert.equal((await getInvoice(strangerInvoice.id)).status, "open");
+
+  // The money is on its way, so a wrong receipt must not keep the customer from reporting it.
+  assert.deepEqual(await submit(claim(strangerAttempt.attemptId, { ownerId: String(stranger.id) })), { status: "awaiting-review" });
 });
 
 test("the database refuses one receipt on two attempts, and attempts without a receipt stay allowed", async () => {

@@ -41,6 +41,13 @@ test("a refusal shows its message, then the action is available again", async ()
   assert.equal((await run(() => answer(401, {})))[2], adminErrorMessage("SESSION_EXPIRED"));
 });
 
+test("a provider refund after a manual one tells the admin why, not only that it is refused", async () => {
+  const [, , shown] = await run(() => answer(400, { code: "REFUND_NOT_SUPPORTED", reason: "prior-manual-refund" }));
+
+  assert.equal(shown, adminErrorMessage("REFUND_NOT_SUPPORTED", "prior-manual-refund"));
+  assert.notEqual(shown, adminErrorMessage("REFUND_NOT_SUPPORTED"));
+});
+
 test("an error page without JSON is an unexpected failure", async () => {
   const page = { ok: false, status: 502, json: () => Promise.reject(new SyntaxError("not JSON")) };
 

@@ -1,12 +1,11 @@
 import type { PayloadRequest } from "payload";
 
-import { withTransaction } from "@nexload-sdk/payload-db";
-
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { FAILABLE } from "../attempts/statuses.js";
+import { withTransaction } from "../db/transactions.js";
 import { writeEvent } from "../events/events.js";
 
 /**

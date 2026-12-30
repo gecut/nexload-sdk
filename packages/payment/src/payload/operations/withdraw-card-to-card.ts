@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { transition } from "@nexload-sdk/payload-db";
 
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 import type { StoredAttempt } from "../attempts/attempt-api.js";
@@ -9,6 +9,7 @@ import { PaymentError } from "../../core/errors.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { type CardToCardOptions, loadOwnedCardAttempt } from "./submit-card-to-card.js";
 
 /**

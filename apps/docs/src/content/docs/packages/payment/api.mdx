@@ -20,7 +20,7 @@ The inventory is generated from the package source exports across `.`, `./payloa
 - **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
 - **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks ^4.0.0`). Never imports `./server` and never calls `fetch`.
 - **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
-- **Database:** SQL adapters only. MongoDB is not supported. Refunds and card-to-card approval need adapter transactions: `transactionOptions: {}` on SQLite, and not `false` on Postgres.
+- **Database:** SQL adapters only. MongoDB is not supported. The adapter must have transactions: `transactionOptions: {}` on SQLite, and not `false` on Postgres. Otherwise the plugin throws a `TypeError` at init.
 - **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.
 - **Errors:** `PaymentError` with `code` and Persian `messageFa`. `isPaymentError(error)` and `error instanceof PaymentError` both work across entry points. `details` holds only what the side that throws knows itself: it does not travel from CMS to API.
 
@@ -36,12 +36,12 @@ The inventory is generated from the package source exports across `.`, `./payloa
 | `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` | `start` | The provider gave no redirect. Send the same key once more: `details.status` of that answer says whether the attempt has ended. |
 | `VERIFICATION_IN_PROGRESS` | `start` | Only with `blockWhileVerifying`: another payment of this invoice is being verified. |
 | `REVIEW_PENDING` | `start`, `submitCardToCard` | A card-to-card submission waits for review. |
-| `INVOICE_NOT_OPEN` | `listMethods`, `start`, `cancelInvoice` | Invoice is paid, cancelled or under review. |
-| `INVOICE_EXPIRED` | `listMethods`, `start` | The invoice is past its `expiresAt`. |
+| `INVOICE_NOT_OPEN` | `listMethods`, `start`, `cancelInvoice` | Invoice is paid, cancelled or under review. A repeated `start` of an open attempt gets it too. |
+| `INVOICE_EXPIRED` | `listMethods`, `start` | The invoice is past its `expiresAt`. A repeated `start` of an open attempt gets it too. |
 | `ITEMS_SUM_MISMATCH` | `createInvoice`, refunds (400) | Items do not add up to the amount. |
 | `REFUND_EXCEEDS_PAID` | refunds (409) | Refunded total would pass the paid amount. |
 | `REFUND_IN_PROGRESS` | provider refunds and their retry (409) | Another provider refund of the invoice has not ended. |
-| `REFUND_NOT_SUPPORTED` | refunds (400) | Adapter lacks the `cancel` / `update` capability, or the refunded lines are not clear. |
+| `REFUND_NOT_SUPPORTED` | provider refunds and their retry (400) | Adapter lacks the `cancel` / `update` capability, the invoice has a manual refund (`reason: "prior-manual-refund"`), or it repeats an item id (`repeated-item-ids`). Refund it manually. |
 | `INVALID_IDEMPOTENCY_KEY` | refunds (400) | The key is not a text of 1 to 200 characters. Not a `PaymentErrorCode`. |
 | `DELIVERY_NOT_PENDING` | `markDelivered` | Invoice is not waiting for delivery. |
 
@@ -57,6 +57,7 @@ Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and
 | `payment.attempt.verify_window_missed` | `error` | No callback and no verify came within the window; the attempt failed. |
 | `payment.verification.amount_mismatched` | `error` | Provider verified a different amount than payable. |
 | `payment.invoice.paid_late` | `warn` | A payment came for an invoice that can no longer take it. |
+| `payment.card_to_card.submitted_late` | `warn` | A customer reported a transfer for an invoice that was paid or closed another way. The claim is not stored: give the money back by hand. |
 | `payment.task.failed` | `warn` | A provider task failed for good; `onTaskFailed` comes with it. |
 | `payment.task.paid_attempt_cancelled` | `error` | The provider cancelled a wrong amount after the right one was paid. Check there whether the paid invoice still has its money. |
 | `payment.task.cancel_unconfirmed` | `error` | The same cancel may have been sent, and its outcome is unknown. Check at the provider. |

@@ -78,14 +78,14 @@ Without `schedules`: `payload.jobs.queue({ task: REDISPATCH_TASK_SLUG, input: {}
 - Provider refunds: descriptor capability `cancel` (full) or `update` (partial), else `REFUND_NOT_SUPPORTED` (400).
 - One provider refund of an invoice at a time: `REFUND_IN_PROGRESS` (409) for a second one and for the retry of a failed one. Manual refunds are still accepted.
 - `POST /api/payment-invoices/:id/refund` takes an optional `idempotencyKey` (1 to 200 characters, else `INVALID_IDEMPOTENCY_KEY`). The same request answers the first refund as it stands now, also when it failed; another one is `IDEMPOTENCY_CONFLICT`.
-- Refunds need adapter transactions, else a `TypeError`.
+- After a manual refund no provider refund and no retry: `REFUND_NOT_SUPPORTED` with `reason: "prior-manual-refund"`. The engine cannot know the total that the provider has now. Refund the rest manually.
 - `REFUND_EXCEEDS_PAID` (409) when the refunded total would pass the paid amount. Close the remainder with one closing refund.
 - `ITEMS_SUM_MISMATCH` (400) when refund items do not add up.
-- A partial provider update on an invoice with items is refused (`REFUND_NOT_SUPPORTED`) if an earlier refund named no items (`prior-refund-without-items`) or the invoice repeats an item id (`repeated-item-ids`).
+- A partial provider refund is refused (`REFUND_NOT_SUPPORTED`) if the invoice repeats an item id (`reason: "repeated-item-ids"`).
 
 ## Storage notes
 
-- SQL adapters only; conditional updates go through Payload's Drizzle instance.
+- SQL adapters only, with transactions: `transactionOptions: {}` on `sqliteAdapter`, not `false` on `postgresAdapter`. Otherwise a `TypeError` at init names the setting.
 - Generate a Postgres migration on first install and after each upgrade.
 - Payload accepts up to 20 MiB per upload. Set a smaller `upload.limits.fileSize` for receipts.
 - Invoice `ref.id` → `ref.refId`, item `id` → `itemId`, method `logo` is a URL text field.

@@ -1,22 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { usesTransactions } from "./fixture.mjs";
+import { isPostgres, usesTransactions } from "./fixture.mjs";
 import { paid, setup } from "./verify-helpers.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
-// SQLite runs without transactions here (libsql fails concurrent ones with SQLITE_BUSY): the conditional updates and
-// the unique `successKey` must hold on their own. Postgres runs with them, as in production, so there a losing update
-// also waits for the lock of the winner's transaction.
-const c = await setup({ transactions: false });
+// A losing update waits for the winner's transaction: on Postgres for its row, on SQLite for the one writer.
+const c = await setup({ isSerial: true });
 
 test.after(() => c.destroy());
 
 const successRows = (attemptId) => c.count("payment-verifications", { and: [{ attempt: { equals: attemptId } }, { successKey: { exists: true } }] });
 const events = (invoiceId, name) => c.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: name } }] });
 
-test("the races run in transactions on Postgres", async () => {
-  assert.equal(await usesTransactions(c.payload), process.env.NEXLOAD_TEST_DB === "postgres");
+test("the races run in transactions", async () => {
+  assert.equal(await usesTransactions(c.payload), true);
 });
 
 test("two concurrent successes → one successKey row, one event", async () => {
@@ -52,8 +50,12 @@ test("a concurrent success and failure: the success is always recorded", async (
 
 test("race where the failure wins the first claim → success still recorded", async () => {
   const { attemptId, invoiceId } = await c.verifying();
+
+  // One writer at a time: on SQLite nobody comes between the read and the claim, so there the failure comes first.
+  if (!isPostgres) await c.record(attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" });
+
   const hooks = c.payload.collections["payment-attempts"].config.hooks;
-  let armed = true;
+  let armed = isPostgres;
   // The success request reads the attempt as `verifying`; before it claims, the failure commits.
   const failFirst = async ({ doc }) => {
     if (armed && String(doc.id) === attemptId) {

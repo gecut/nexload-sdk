@@ -1,4 +1,4 @@
-import { adminErrorMessage, readErrorCode } from "./helpers.js";
+import { adminErrorMessage, readErrorCode, readErrorReason } from "./helpers.js";
 
 /**
  * Sends one admin action. After a success the action stays pending, because the page is about to reload and a second
@@ -12,8 +12,8 @@ export async function runAdminAction(options: {
   fail: (message: string) => void;
 }): Promise<void> {
   const { send, setPending, succeed, fail } = options;
-  const giveBack = (code: string | undefined): void => {
-    fail(adminErrorMessage(code));
+  const giveBack = (code: string | undefined, reason?: string): void => {
+    fail(adminErrorMessage(code, reason));
     setPending(false);
   };
 
@@ -34,7 +34,7 @@ export async function runAdminAction(options: {
     // A non-JSON error page has no code; it is shown as an unexpected failure.
     const payload: unknown = await response.json().catch(() => undefined);
 
-    giveBack(readErrorCode(response.status, payload));
+    giveBack(readErrorCode(response.status, payload), readErrorReason(payload));
 
     return;
   }

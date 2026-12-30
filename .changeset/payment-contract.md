@@ -25,6 +25,7 @@ const titles: Record<PaymentErrorCode, string> = {
 | The same, when the customer of the other start is back already | the error of the provider, or `INVALID_TRANSITION` without a status | `INVALID_TRANSITION` with `details.status` `verifying` or `paid` |
 | `failAttempt` for a `redirected` attempt | accepted | `INVALID_TRANSITION` |
 | A repeated start after the method or its card was disabled | worked | `METHOD_UNAVAILABLE`, unless the customer has a redirect already |
+| A repeated start of an attempt that has a redirect, after the invoice was paid, cancelled or expired | gave the redirect again, and the customer could pay a second time | `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED`, as for a new start. With a card-to-card submission under review it is `REVIEW_PENDING` |
 | The mode of a method changes while a payment is open | the open payment used the new mode | each payment keeps the mode that it started in. A sandbox attempt that has not reached the provider is `METHOD_UNAVAILABLE` once its method is live |
 | A method whose type has no adapter on API | `available: true` | `available: false` and one warning, `payment.method.adapter_missing` |
 
@@ -47,6 +48,8 @@ else {
 ```
 
 A new key while the first payment is `verifying` or `paid` would start a second payment. A refusal without a status does not rule that out, because CMS could not say where the attempt is. The same goes for `METHOD_UNAVAILABLE` when the customer had a redirect with the old key: read the state of the payment first.
+
+**Card-to-card.** A transfer that is reported after the invoice was paid another way is still refused with `INVALID_TRANSITION`, and CMS now logs a `payment.card_to_card.submitted_late` warning with `attemptId`, `invoiceId` and `invoiceStatus`. Alert on it: the money must go back by hand.
 
 **Callback**
 
