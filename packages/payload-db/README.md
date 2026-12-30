@@ -14,6 +14,7 @@ Rule for consumers: no public `.d.ts` may reference `@nexload-sdk/payload-db`. W
 | `holdRow(req, collection, id, statuses)` | Holds a row in one of `statuses` until the request's transaction ends. Throws a `TypeError` when there is no open transaction: none was started, it has ended, or the adapter runs without transactions. |
 | `touchRow(req, collection, id, statuses)` | Bumps `updatedAt` on a row in one of `statuses`. Needs no transaction and holds nothing. |
 | `claimLease(req, collection, id, now, leaseCutoff)` | Claims a `queued` row, or a `claimed` row whose lease ran out. |
+| `claimLeases(req, collection, rows, now, leaseCutoff, { counter }?)` | Claims a batch of such rows and returns the ids that this caller won, in the order of `rows`. |
 | `claimUnset(req, collection, id, field, value, statuses?)` | Sets `field` only while it is empty, so one caller wins. An empty string counts as set. |
 | `endLease(req, collection, id, claimedAt, data)` | Ends a lease only if the caller still holds it, then applies `data`. |
 | `transition(req, collection, id, from, data)` | Moves `status` from one of `from` to `data.status` and applies `data`. |
@@ -22,6 +23,18 @@ Rule for consumers: no public `.d.ts` may reference `@nexload-sdk/payload-db`. W
 Every helper runs on the request's transaction when there is one. Any other database adapter throws a `TypeError`.
 
 `field` is a column key: the `status` of a group `delivery` is `delivery_status`. A field that the collection does not store as one column of its table (unknown, localized, `hasMany`, `array`, `blocks`, a relationship to several collections) throws a `TypeError`. Only `touchRow`, `holdRow`, `endLease` and `transition` change `updatedAt`.
+
+### Claiming a batch
+
+```ts
+const won = new Set(await claimLeases(req, "jobs", rows, now, leaseCutoff, { counter: "claims" }));
+const mine = rows.filter((row) => won.has(row.id));
+```
+
+- `rows` are the rows as Payload returned them. Only `id` and the counter field are read.
+- `counter` is optional: a top-level number field that each claim raises by one, in the same statement. Null and a missing value count as 0. A row whose counter has changed since it was read is not claimed.
+- Rows with the same counter value take one statement, whatever their number. Without a transaction, a statement that fails after another one leaves the rows already claimed as they are, until their lease runs out.
+- On Postgres, `claimLease` and `claimLeases` skip a row that another transaction holds, instead of waiting for it. The next pass finds the row again.
 
 ### How `withTransaction` ends
 

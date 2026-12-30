@@ -8,16 +8,24 @@ export { withTransaction } from "./transaction.js";
 
 type Condition = unknown;
 
+/** The ids that a SELECT finds. `for` locks its rows; only Postgres has it. */
+type IdQuery = { for(strength: "no key update", options: { skipLocked: true }): unknown };
+
 type DrizzleDb = {
+  select(fields: Record<string, unknown>): { from(table: unknown): { where(condition: Condition): IdQuery } };
   update(table: unknown): {
     set(values: Record<string, unknown>): {
-      where(condition: Condition): { returning(fields: Record<string, unknown>): Promise<unknown[]> };
+      where(condition: Condition): { returning(fields: { id: unknown }): Promise<{ id: string | number }[]> };
     };
   };
 };
 
 /** The parts of Payload's SQL (drizzle) adapters that these helpers rely on. Shared by db-postgres and db-sqlite. */
 type DrizzleAdapter = {
+  /** `postgres` or `sqlite`. */
+  name: string;
+  /** Payload reads from the primary database, not from a replica, for a while after this time. */
+  lastWriteTimestamp?: number;
   drizzle: DrizzleDb;
   sessions?: Record<string | number, { db?: DrizzleDb } | undefined>;
   tables: Record<string, Record<string, unknown>>;
@@ -25,6 +33,8 @@ type DrizzleAdapter = {
   operators: {
     and(...conditions: Condition[]): Condition;
     equals(column: unknown, value: unknown): Condition;
+    in(column: unknown, values: unknown): Condition;
+    isNull(column: unknown): Condition;
     less_than(column: unknown, value: unknown): Condition;
     or(...conditions: Condition[]): Condition;
   };
@@ -183,29 +193,109 @@ export async function touchRow(req: PayloadRequest, collection: string, id: stri
   return updateWhere(req, collection, id, [holdsOneOf(req, collection, "status", statuses)], nest(fieldPath(req, collection, "updatedAt"), new Date().toISOString()));
 }
 
+/** A row as the caller read it: its id, and the counter field when the claim counts. */
+type LeaseRow = { id: string | number } & Record<string, unknown>;
+
+/** The value of the counter in `row`. Null stands for a counter that is not set. */
+function readCounter(row: LeaseRow, counter: string): number | null {
+  const value = row[counter] ?? null;
+
+  if (value !== null && !Number.isFinite(value)) throw new TypeError(`claimLeases: "${counter}" of a row is not a number.`);
+
+  return value as number | null;
+}
+
+/** The ids of `rows` by the value of their counter, each id once. Without a counter all ids are in one group. */
+function groupByCounter(rows: readonly LeaseRow[], counter: string | undefined): Map<number | null, (string | number)[]> {
+  const groups = new Map<number | null, (string | number)[]>();
+
+  for (const row of new Map(rows.map((entry) => [String(entry.id), entry])).values()) {
+    const value = counter === undefined ? null : readCounter(row, counter);
+    const group = groups.get(value);
+
+    if (group) group.push(row.id);
+    else groups.set(value, [row.id]);
+  }
+
+  return groups;
+}
+
+/** Throws unless `counter` is a number field at the top level, because a row holds the value of no other field under its key. */
+function assertCounter(req: PayloadRequest, collection: string, counter: string): void {
+  const fields = req.payload.collections[collection]?.config.flattenedFields ?? [];
+
+  if (!fields.some((field) => field.name === counter && field.type === "number")) {
+    throw new TypeError(`claimLeases: "${counter}" is not a top-level number field of "${collection}".`);
+  }
+}
+
 /**
- * Claims a leased row: sets `status = 'claimed'` and `claimedAt = now` where `id` matches and the
- * row is `queued`, or `claimed` with `claimedAt` before `leaseCutoff` (the holder's lease ran out).
- * Returns whether this caller won the claim. `updatedAt` is left as it is.
+ * Claims leased rows: sets `status = 'claimed'` and `claimedAt = now` on each row that is `queued`, or `claimed` with
+ * `claimedAt` before `leaseCutoff` (the holder's lease ran out). Returns the ids that this caller won, in the order of
+ * `rows` and each once. Pass the ids as Payload returned them. `updatedAt` is left as it is.
+ *
+ * `counter` names a top-level number field that each claim raises by one, from the value in `rows`; null and a missing
+ * value count as 0. A row whose counter has changed since the caller read it is not claimed.
+ *
+ * Runs on the request's transaction when there is one. All rows with the same counter value take one statement. When a
+ * later statement fails without a transaction, the call rejects and the rows already claimed wait for their lease to run
+ * out. On Postgres a row that another transaction holds is skipped at once, so workers never wait for each other; the
+ * next pass finds the row again.
  */
-export async function claimLease(req: PayloadRequest, collection: string, id: string | number, now: Date, leaseCutoff: Date): Promise<boolean> {
+export async function claimLeases(
+  req: PayloadRequest,
+  collection: string,
+  rows: readonly LeaseRow[],
+  now: Date,
+  leaseCutoff: Date,
+  options: { counter?: string } = {},
+): Promise<(string | number)[]> {
+  const { counter } = options;
   const target = await resolveTarget(req, collection);
   const { adapter, db, table } = target;
-  const statusColumn = columnOf(target, collection, "status");
-  const claimedAtColumn = columnOf(target, collection, "claimedAt");
-  const { and, equals, less_than: lessThan, or } = adapter.operators;
-  const rows = await db
-    .update(table)
-    .set({ status: "claimed", claimedAt: now.toISOString() })
-    .where(
-      and(
-        equals(table.id, id),
-        or(equals(statusColumn, "queued"), and(equals(statusColumn, "claimed"), lessThan(claimedAtColumn, leaseCutoff.toISOString()))),
-      ),
-    )
-    .returning({ id: table.id });
+  const { and, equals, in: isIn, isNull, less_than: lessThan, or } = adapter.operators;
+  const status = columnOf(target, collection, "status");
+  const claimable = or(
+    equals(status, "queued"),
+    and(equals(status, "claimed"), lessThan(columnOf(target, collection, "claimedAt"), leaseCutoff.toISOString())),
+  );
+  const claimed = { status: "claimed", claimedAt: now.toISOString() };
 
-  return rows.length > 0;
+  if (counter !== undefined) assertCounter(req, collection, counter);
+
+  const counterColumn = counter === undefined ? undefined : columnOf(target, collection, counter);
+  const won = new Set<string>();
+
+  for (const [value, ids] of groupByCounter(rows, counter)) {
+    const conditions = [isIn(table.id, ids), claimable];
+
+    if (counterColumn !== undefined) conditions.push(value === null ? isNull(counterColumn) : equals(counterColumn, value));
+
+    const condition = and(...conditions);
+    // The lock of the update itself: a transaction that only refers to the row, by a foreign key, does not block it.
+    const free = adapter.name === "postgres"
+      ? isIn(table.id, db.select({ id: table.id }).from(table).where(condition).for("no key update", { skipLocked: true }))
+      : condition;
+    const updated = await db
+      .update(table)
+      .set(counter === undefined ? claimed : { ...claimed, [counter]: (value ?? 0) + 1 })
+      .where(free)
+      .returning({ id: table.id });
+
+    if (updated.length > 0) adapter.lastWriteTimestamp = Date.now();
+    for (const { id } of updated) won.add(String(id));
+  }
+
+  // `delete` keeps the first of several rows with one id.
+  return rows.map((row) => row.id).filter((id) => won.delete(String(id)));
+}
+
+/**
+ * Claims one leased row, as `claimLeases` does without a counter. Returns whether this caller won the claim. On
+ * Postgres it returns `false` at once for a row that another transaction holds; the next pass finds the row again.
+ */
+export async function claimLease(req: PayloadRequest, collection: string, id: string | number, now: Date, leaseCutoff: Date): Promise<boolean> {
+  return (await claimLeases(req, collection, [{ id }], now, leaseCutoff)).length > 0;
 }
 
 /**
