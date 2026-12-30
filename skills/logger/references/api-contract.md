@@ -27,6 +27,8 @@ interface LoggerOptions {
 }
 export const logger: Logger;           // also default export
 export function configureLogger(options: LoggerOptions): Logger;
+export function getLoggerService(): string; // the active service, else SERVICE_NAME, else "unknown"
+export function getPayloadLoggerConfig(): PayloadLoggerConfig; // for `logger` in Payload's buildConfig()
 export function withLogContext<T>(bindings: LogBindings, fn: () => T): T;
 export function getLogContext(): LogBindings;
 export const TRACE_HEADER: "x-trace-id";
@@ -35,8 +37,16 @@ export function traceHeaders(): Record<string, string>;
 export const DEFAULT_REDACT_PATHS: readonly string[];
 // @nexload-sdk/logger/testing
 export function createTestLogger(options?: Partial<LoggerOptions>): { logger: Logger; entries: LogEntry[]; clear(): void };
+export type LogCapture = { entries: LogEntry[]; clear(): void; restore(): void; [Symbol.dispose](): void };
+export function captureLogs(options?: Partial<Omit<LoggerOptions, "destination" | "force" | "pretty">>): LogCapture;
 ```
 
-Import from `@nexload-sdk/logger` for the shared logger, configuration, and context helpers. Import `createTestLogger` from `@nexload-sdk/logger/testing` to capture entries in tests.
+Import from `@nexload-sdk/logger` for the shared logger, configuration, and context helpers. Import the test helpers from `@nexload-sdk/logger/testing`, which is for Node only: `captureLogs` for code that uses the shared logger, `createTestLogger` for code that takes a logger.
 
-Node defaults to pretty output outside production; an explicit destination takes precedence. Browser, edge-light, and worker select the browser bundle, where server pretty and destination settings do not apply and context is pass-through. The testing subpath uses Node bundles. Default redaction covers sensitive keys at the top level and one level below, plus explicit header and body paths; deeper keys require explicit paths. The default censor is `[REDACTED]`.
+## Behavior
+
+- **Calls:** a level method never throws. A line that cannot be written becomes `event: "logger.write.failed"` with the reason under `err` and the original message. If the destination throws, the line is lost. A call at a disabled level reads no field.
+- **Runtimes:** Node defaults to pretty output outside production; an explicit destination takes precedence. `browser`, `edge-light`, and `worker` select the browser bundle, where server pretty and destination settings do not apply and context is pass-through. A production browser bundle defaults to `info` without stacks, if the bundler replaces `process.env.NODE_ENV`.
+- **Redaction:** the package censors the default keys at the top level and one level below, plus the explicit header and body paths, with `[REDACTED]`. It covers fields, child and context bindings, `base`, and what a `toJSON` reads and returns. Deeper keys need a path in `redact.paths`, which Pino applies. Prefer a path with a name: one that starts with a wildcard, such as `*.iban`, costs time on every line.
+- **Payload:** pass the options of `getPayloadLoggerConfig()` on as a whole. `hooks`, `onChild` and `formatters` hold the default redaction, and `redact.paths` holds only custom paths.
+- **Captures:** `restore()` puts back the configuration from before. Captures can be nested. They replace the configuration of the process, so tests with a capture must not run at the same time in one process. `LogCapture` needs `@types/node`, the `ESNext.Disposable` lib, or `skipLibCheck`.

@@ -1,11 +1,12 @@
 import {
   configureLogger,
+  getLoggerService,
   logger,
   resolveTraceId,
   traceHeaders,
   withLogContext,
 } from "@nexload-sdk/logger";
-import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { captureLogs, createTestLogger } from "@nexload-sdk/logger/testing";
 
 configureLogger({
   service: "shop-api",
@@ -14,6 +15,8 @@ configureLogger({
 });
 
 const log = logger.child({ module: "orders" });
+
+export const outboundHeaders = () => ({ ...traceHeaders(), "x-client": getLoggerService() });
 
 export async function handleOrder(request: Request): Promise<Response> {
   const requestId = crypto.randomUUID();
@@ -24,7 +27,7 @@ export async function handleOrder(request: Request): Promise<Response> {
 
     try {
       const upstream = await fetch("https://inventory.example.com/availability", {
-        headers: traceHeaders(),
+        headers: outboundHeaders(),
       });
 
       log.info(
@@ -53,6 +56,20 @@ export async function handleOrder(request: Request): Promise<Response> {
   });
 }
 
+/** Captures the shared logger, for code that imports it. */
+export function captureSharedLogs() {
+  const capture = captureLogs({ service: "test", level: "info" });
+
+  try {
+    log.success({ event: "order.lifecycle.placed", orderId: "123" }, "Order placed");
+
+    return capture.entries.map((entry) => entry.event);
+  } finally {
+    capture.restore();
+  }
+}
+
+/** Gives a logger of its own to code that takes one as an argument. */
 export function captureOrderLogs() {
   const { logger: testLogger, entries, clear } = createTestLogger({
     service: "test",

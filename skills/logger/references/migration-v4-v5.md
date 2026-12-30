@@ -28,3 +28,5 @@ const { logger, entries, clear } = createTestLogger({ service: "test" });
 logger.info({ event: "test.run.completed" }, "Completed");
 clear();
 ```
+
+Then continue with [the migration from v5 to v6](migration-v5-v6.md).
