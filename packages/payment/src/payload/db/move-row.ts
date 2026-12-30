@@ -17,8 +17,8 @@ function hasUpdateHooks(req: PayloadRequest, collection: string): boolean {
  * Changes the row with this `id` when it meets every condition, as one update of the columns in `data`. Rows of other
  * tables (the items of an invoice) are neither written nor returned. Returns null when the row does not match.
  *
- * The engine's own collections have no hooks, but a host can add some. Then `withHooks` makes the change through Payload,
- * in a transaction. Without adapter transactions the one update stays and the hooks do not run: Payload writes the whole
+ * The engine's own collections have no hooks, except the attempts for their derived keys, but a host can add some. Then
+ * `withHooks` makes the change through Payload, in a transaction. Without adapter transactions the one update stays and the hooks do not run: Payload writes the whole
  * row after a claim, so a payment that is recorded between the two would be taken back.
  */
 export async function changeRow<TDoc = Doc>(

@@ -57,12 +57,17 @@ export type PaymentPluginOptions = {
   isAdmin: (req: PayloadRequest) => boolean;
   methodTypes: readonly AdapterDescriptor[];
   cardToCard?: { enabled: boolean };
-  /** Upload collection for card-to-card receipts. Without it, attempts have no `receipt` field. */
+  /**
+   * Upload collection for card-to-card receipts. It must be in the config already when `paymentPlugin` runs, or the
+   * build of the config throws a `TypeError`. Without it, attempts have no `receipt` field.
+   */
   receiptUploadCollection?: string;
   roundingStep?: Money;
   /**
    * Refuse a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a
-   * customer whose result is still open does not pay twice. It ends 5 minutes after the provider's verify window.
+   * customer whose result is still open is less likely to pay twice. It ends 5 minutes after the provider's verify
+   * window. It refuses new starts and redirects only: a customer who already has a second redirect can still pay there,
+   * and that payment comes as `onInvoicePaidLate`.
    * Default false. API must be on the same version, or it reports the refusal as an unknown error.
    */
   blockWhileVerifying?: boolean;

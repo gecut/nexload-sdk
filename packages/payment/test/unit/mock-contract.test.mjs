@@ -217,6 +217,7 @@ test("contract suite finds a secret with line breaks wherever redact leaves it",
     "object key": () => ({ keys: { [pem]: true } }),
     "raw body": () => ({ body: JSON.stringify({ key: pem }) }),
     toJSON: () => ({ key: { toJSON: () => pem } }),
+    trimmed: () => ({ key: pem.trim() }),
   };
 
   for (const [name, redact] of Object.entries(leaks)) {

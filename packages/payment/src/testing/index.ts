@@ -82,12 +82,16 @@ const inJson = (text: string): string => JSON.stringify(text).slice(1, -1);
 
 /**
  * Whether `redacted` holds the secret as CMS would store it, in a string or as a key. JSON writes a line break or a
- * quote as an escape, so the secret is compared in the same form; twice, for a string that is a JSON body itself.
+ * quote as an escape, so the secret is compared in the same form; twice, for a string that is a JSON body itself. A PEM
+ * file ends with a line break, and an adapter may trim it, so the ends do not count.
  */
 function holdsSecret(redacted: unknown, secret: string): boolean {
   const json = (JSON.stringify(redacted) as string | undefined) ?? "";
+  const text = secret.trim();
 
-  return [secret, inJson(secret), inJson(inJson(secret))].some((form) => json.includes(form));
+  if (text === "") return false;
+
+  return [text, inJson(text), inJson(inJson(text))].some((form) => json.includes(form));
 }
 
 function createReplayFetch(http: NonNullable<AdapterFixture["http"]>): typeof fetch {

@@ -557,3 +557,18 @@ test("ending an attempt clears its clock", async () => {
   assert.equal((await h.getAttempt(redirected)).status, "redirected");
   assert.equal((await h.getAttempt(redirected)).nextReconcileAt, nextReconcileAt);
 });
+
+test("a redirected attempt without an authority expires at its time and takes no slot", async () => {
+  // An older CMS without adapter transactions could store the status and then fail to store the authority.
+  const halfway = await h.created();
+  const whole = await h.redirected();
+
+  for (const { attemptId } of [halfway, whole]) await set(attemptId, { status: "redirected" });
+  await list();
+  assert.equal((await h.getAttempt(halfway.attemptId)).status, "redirected", "its time is not over");
+
+  for (const { attemptId } of [halfway, whole]) await h.age(attemptId, 21 * MINUTE);
+  assert.equal(await isListed(halfway.attemptId), false);
+  assert.equal((await h.getAttempt(halfway.attemptId)).status, "expired");
+  assert.equal((await h.getAttempt(whole.attemptId)).status, "redirected", "its customer may have paid");
+});

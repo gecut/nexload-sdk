@@ -6,7 +6,7 @@ import { getPayload } from "payload";
 import { cancelInvoice } from "../../dist/payload/index.js";
 
 import { usesTransactions } from "./fixture.mjs";
-import { money, paid, setup } from "./verify-helpers.mjs";
+import { money, operationCode, paid, setup } from "./verify-helpers.mjs";
 
 // SQLite runs without transactions here, so each write of a move is visible at once: a move must be one update, or its
 // second write takes back a payment that came between. On Postgres the payment waits for the transaction of the move.
@@ -111,6 +111,55 @@ for (const [name, { status, prepare, run }] of Object.entries(moves)) {
   }
 }
 
+for (const isInserted of [false, true]) {
+  test(`cancelInvoice ${isInserted ? "after" : "before"} the insert of a card-to-card start: the start gives no card`, async () => {
+    const { invoiceId } = await h.redirected();
+    const { db } = await getPayload({ config: h.payload.config });
+    const { create } = db;
+    let isCancelled = false;
+    const cancel = async () => {
+      isCancelled = true;
+      await cancelInvoice(await h.req(), invoiceId);
+    };
+
+    db.create = async function (args) {
+      if (isCancelled || args.collection !== "payment-attempts") return create.call(this, args);
+      if (!isInserted) await cancel();
+
+      const doc = await create.call(this, args);
+
+      if (isInserted) await cancel();
+
+      return doc;
+    };
+
+    try {
+      await assert.rejects(startCard(invoiceId), operationCode("INVOICE_NOT_OPEN"));
+    } finally {
+      db.create = create;
+    }
+
+    const open = await h.find("payment-attempts", { and: [{ invoice: { equals: invoiceId } }, { status: { equals: "created" } }] });
+
+    assert.equal(isCancelled, true);
+    assert.equal((await h.getInvoice(invoiceId)).status, "cancelled");
+    assert.deepEqual(open, []);
+  });
+}
+
+test("a card-to-card start and cancelInvoice at once leave no open attempt on a cancelled invoice", async () => {
+  for (let round = 0; round < 5; round += 1) {
+    const { invoiceId } = await h.redirected();
+    const [started, cancelled] = await Promise.allSettled([startCard(invoiceId), h.req().then((req) => cancelInvoice(req, invoiceId))]);
+    const attempts = await h.find("payment-attempts", { and: [{ invoice: { equals: invoiceId } }, { "methodSnapshot.type": { equals: "card-to-card" } }] });
+
+    assert.equal(cancelled.status, "fulfilled", String(cancelled.reason));
+    if (started.status === "rejected") operationCode("INVOICE_NOT_OPEN")(started.reason);
+    assert.equal((await h.getInvoice(invoiceId)).status, "cancelled");
+    for (const { status } of attempts) assert.equal(status, "cancelled", `round ${round}`);
+  }
+});
+
 test("a submit and cancelInvoice at once: one of them wins, and both rows agree", async () => {
   for (let round = 0; round < 5; round += 1) {
     const { invoiceId, gatewayId, cardId } = await twoPaths();
@@ -129,4 +178,22 @@ test("a submit and cancelInvoice at once: one of them wins, and both rows agree"
     }
     assert.equal((await h.getAttempt(gatewayId)).status, "redirected");
   }
+});
+
+test("without adapter transactions a hook of the host does not run for a move, and with them it does", async () => {
+  const { attemptId, invoiceId } = await h.verifying();
+  const { hooks } = h.payload.collections["payment-invoices"].config;
+  const before = hooks.afterChange;
+  const seen = [];
+
+  hooks.afterChange = [...(before ?? []), ({ doc }) => void seen.push(doc.status)];
+
+  try {
+    await h.record(attemptId, paid());
+  } finally {
+    hooks.afterChange = before;
+  }
+
+  assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+  assert.deepEqual(seen, isPostgres ? ["paid"] : []);
 });

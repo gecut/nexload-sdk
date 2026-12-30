@@ -128,8 +128,8 @@ async function missWindow(runtime: ServerRuntime, stuck: StuckAttempt): Promise<
 
 /**
  * Records the provider's answer. A confirmed payment is sent once more after a short CMS error, such as a reset
- * connection: the caller then gives the attempt a later time, which can be hours away. CMS stores it only once, also
- * when the first call did arrive. Not after a refusal or a timeout, as in `releaseSlot`.
+ * connection: the caller then gives the attempt a later time, which can be hours away. CMS books the payment only once,
+ * also when the first call did arrive. Not after a refusal or a timeout, as in `releaseSlot`.
  */
 async function recordAnswer(runtime: ServerRuntime, stuck: StuckAttempt, report: VerifyReport): Promise<AttemptStatus> {
   try {

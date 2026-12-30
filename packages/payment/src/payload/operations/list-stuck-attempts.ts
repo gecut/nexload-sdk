@@ -32,6 +32,10 @@ export type StuckAttempt = {
 
 type Stored = StoredAttempt & { createdAt: string };
 
+/** Statuses that an attempt without an authority can have while it is open. */
+const UNSENT: readonly AttemptStatus[] = ["created", "redirected"];
+const NO_AUTHORITY: Where = { authority: { exists: false } };
+
 async function findAttempts(req: PayloadRequest, where: Where, limit: number): Promise<Stored[]> {
   const found = await req.payload.find({
     collection: ATTEMPTS_SLUG as never,
@@ -48,17 +52,19 @@ async function findAttempts(req: PayloadRequest, where: Where, limit: number): P
 }
 
 /**
- * Expires up to `limit` gateway `created` attempts past their `expiresAt` (the customer never
+ * Expires up to `limit` gateway attempts without an authority past their `expiresAt` (the customer never
  * reached the provider), each with a conditional update so a concurrent start or attach wins
- * cleanly. Returns how many this call expired. Card-to-card attempts never expire by TTL: the
- * customer may be mid-transfer, so they end only by submit, withdraw, review or invoice cancel.
+ * cleanly. Returns how many this call expired. Such an attempt is `created`, or `redirected` when an older CMS without
+ * adapter transactions stored the status and then failed to store the authority; no redirect went out for it.
+ * Card-to-card attempts never expire by TTL: the customer may be mid-transfer, so they end only by submit, withdraw, review or invoice cancel.
  */
-async function expireCreated(req: PayloadRequest, now: Date, limit: number): Promise<number> {
+async function expireUnsent(req: PayloadRequest, now: Date, limit: number): Promise<number> {
   const stale = await findAttempts(
     req,
     {
       and: [
-        { status: { equals: "created" } },
+        { status: { in: [...UNSENT] } },
+        NO_AUTHORITY,
         { "methodSnapshot.type": { not_equals: CARD_TO_CARD_TYPE } },
         { expiresAt: { less_than: now.toISOString() } },
       ],
@@ -68,7 +74,7 @@ async function expireCreated(req: PayloadRequest, now: Date, limit: number): Pro
   let expired = 0;
 
   for (const attempt of stale) {
-    if (await updateAttempt(req, attempt.id, ["created"], { status: "expired", nextReconcileAt: null })) expired += 1;
+    if (await updateAttempt(req, attempt.id, UNSENT, { status: "expired", nextReconcileAt: null }, [NO_AUTHORITY])) expired += 1;
   }
 
   return expired;
@@ -126,7 +132,7 @@ function shareSlots(inside: readonly Stored[], past: readonly Stored[], limit: n
  * was deleted (nothing to call the provider with) is not returned: it is rescheduled, so it gives up its slot, and
  * logged as an error for an admin.
  *
- * First it expires gateway `created` attempts past `expiresAt` directly; those are never returned.
+ * First it expires gateway attempts that have no authority past `expiresAt` directly; those are never returned.
  */
 export async function listStuckAttempts(
   req: PayloadRequest,
@@ -134,7 +140,7 @@ export async function listStuckAttempts(
   options: ListStuckAttemptsOptions,
 ): Promise<{ attempts: StuckAttempt[] }> {
   const now = new Date();
-  const expired = await expireCreated(req, now, input.limit);
+  const expired = await expireUnsent(req, now, input.limit);
   const perType = await Promise.all(options.methodTypes.map((descriptor) => findDue(req, descriptor, now.getTime(), input.limit)));
   const descriptors = new Map(options.methodTypes.map((descriptor) => [descriptor.type, descriptor]));
   const listed = shareSlots(roundRobin(perType.map((type) => type.inside)), roundRobin(perType.map((type) => type.past)), input.limit);

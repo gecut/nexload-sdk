@@ -250,19 +250,17 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     return runtime.callCms((signal) => runtime.cms.startAttempt({ invoiceId, methodId, ownerId, idempotencyKey, expectedPayable }, { signal }));
   }
 
-  /** The redirect another start of the same key stored, read through the idempotent `startAttempt`. */
-  async function attachedRedirect(attemptId: string, input: StartInput): Promise<Redirect | undefined> {
-    const current = await startInCms(input);
-
-    return current.attemptId === attemptId && current.status === "redirected" ? current.redirect : undefined;
-  }
-
-  /** The answer for a start that lost to another one with its key: the redirect that one attached, if it is still open. */
+  /**
+   * The answer for a start that lost to another one with its key, read through the idempotent `startAttempt`: the
+   * redirect that one attached, if it is still open. When its customer is back already this throws `INVALID_TRANSITION`
+   * with the status, as a repeated start does, so that the host does not take a new key and start a second payment.
+   */
   async function racedStart(started: StartedAttempt, input: StartInput): Promise<StartResult | undefined> {
     const { attemptId, methodType: provider } = started;
-    const redirect = await attachedRedirect(attemptId, input);
+    const { status, redirect } = await startInCms(input);
 
-    if (!redirect) return undefined;
+    if (status === "verifying" || status === "paid") throw new PaymentError("INVALID_TRANSITION", { attemptId, status });
+    if (status !== "redirected" || !redirect) return undefined;
 
     runtime.log.warn(
       { event: "payment.attempt.start_raced", attemptId, provider, outcome: "retry" },

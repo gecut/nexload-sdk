@@ -8,8 +8,9 @@ import type { AttemptStatus } from "../../core/status.js";
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { isAttemptExpired, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { assertPaymentPathOpen, type PaymentPathOptions } from "../attempts/payment-path.js";
-import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { ATTEMPTS_SLUG, authorityKeyOf } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
+import { changeRow } from "../db/move-row.js";
 import { loadInvoice } from "../invoices/invoice-api.js";
 
 export type AttachAuthorityInput = {
@@ -44,6 +45,9 @@ const alreadyAttached = (attempt: StoredAttempt, authority: string) => attempt.s
  * `attachAuthority` (spec 7.2 step 4): `created → redirected`, storing the provider's authority,
  * redirect and `providerRef`. Repeating it with the same authority returns `redirected` and changes
  * nothing; any other state, or another authority, is `INVALID_TRANSITION`.
+ *
+ * Without adapter transactions all of it is one update (`changeRow`), so a write that fails never leaves a `redirected`
+ * attempt without an authority, which nobody could pay, ask about or start again.
  */
 export function attachAuthority(req: PayloadRequest, input: AttachAuthorityInput, options: PaymentPathOptions): Promise<{ status: AttemptStatus }> {
   return withTransaction(req, async () => {
@@ -56,13 +60,18 @@ export function attachAuthority(req: PayloadRequest, input: AttachAuthorityInput
     }
     await assertCanRedirect(req, attempt, options);
 
-    const updated = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "created", {
+    const data = {
       status: "redirected",
       authority: input.authority,
+      // The hook of the collection derives it too, but does not run for a single update.
+      authorityKey: authorityKeyOf(attempt.methodSnapshot.type, input.authority),
       redirect: input.redirect,
       redirectedAt: new Date().toISOString(),
       ...(input.providerRef === undefined ? {} : { providerRef: input.providerRef }),
-    });
+    } as const;
+    const updated = await changeRow<StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, [{ status: { equals: "created" } }], data, () =>
+      transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "created", data),
+    );
 
     if (updated) return { status: updated.status };
 

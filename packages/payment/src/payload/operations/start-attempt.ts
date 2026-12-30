@@ -3,11 +3,13 @@ import { commitTransaction, initTransaction, killTransaction, type PayloadReques
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
+import { touchRow } from "@nexload-sdk/payload-db";
+
 import type { InvoiceItem, Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
-import { findAttemptByIdempotencyKey, isAttemptExpired, loadAttempt, modeOf, type StoredAttempt, type StoredCard } from "../attempts/attempt-api.js";
+import { findAttemptByIdempotencyKey, isAttemptExpired, loadAttempt, modeOf, type StoredAttempt, type StoredCard, updateAttempt } from "../attempts/attempt-api.js";
 import { restartWindow } from "../attempts/clock.js";
 import { assertPaymentPathOpen, type PaymentPathOptions } from "../attempts/payment-path.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
@@ -15,7 +17,7 @@ import { INVOICES_SLUG } from "../collections/invoices.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
-import { type Invoice, loadOwnedInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
+import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { eligibleMethods, type ListMethodsOptions } from "./list-methods.js";
 
 /** What starting an attempt needs from the resolved plugin options. */
@@ -82,13 +84,15 @@ export function relationId(value: unknown): string | undefined {
 }
 
 /**
- * Whether the method still takes new payments: it is enabled and the plugin knows its type, and, for card-to-card, the
- * card that the attempt shows is still in use.
+ * Whether the method still takes the payment of a `created` attempt: it is enabled, it did not go live since a sandbox
+ * start, and the plugin knows its type, or, for card-to-card, the card that the attempt shows is still in use.
  */
 function isStillOffered(attempt: StoredAttempt, method: MethodRow, options: StartAttemptOptions): boolean {
   const { type } = attempt.methodSnapshot;
 
   if (method.isEnabled !== true) return false;
+  // A test payment must not settle the invoice of a method that takes real money now.
+  if (attempt.methodSnapshot.mode === "sandbox" && method.mode === "live") return false;
   if (type !== CARD_TO_CARD_TYPE) return options.methodTypes.some((descriptor) => descriptor.type === type);
 
   if (!options.cardToCardEnabled) return false;
@@ -150,7 +154,8 @@ async function replay(
   // The method was deleted since: API cannot continue a provider flow without its mode and credentials.
   const method = methodId === undefined ? undefined : await readMethodRow(req, methodId);
 
-  // Disabled since, or its card was: nobody pays there any more. A customer who is at the provider already keeps the redirect.
+  // Disabled or gone live since, or its card was disabled: nobody pays with this attempt any more. A customer who is at
+  // the provider already keeps the redirect.
   if (!method || (attempt.status === "created" && !isStillOffered(attempt, method, options))) {
     throw new PaymentError("METHOD_UNAVAILABLE", { attemptId: String(attempt.id) });
   }
@@ -160,6 +165,21 @@ async function replay(
   if (attempt.status === "redirected" && !(await restartWindow(req, attempt))) attempt = await loadAttempt(req, String(attempt.id));
 
   return toResult(attempt, invoice, method);
+}
+
+/**
+ * Throws unless the invoice is still `open` now that the new card-to-card attempt is stored, so nobody gets the card of
+ * an invoice that was cancelled meanwhile. After this write `cancelInvoice` sees the attempt and ends it. The new
+ * attempt is ended here for a database without transactions; elsewhere the throw takes it back.
+ */
+async function assertStillOpen(req: PayloadRequest, invoice: Invoice, attempt: StoredAttempt): Promise<void> {
+  if (await touchRow(req, INVOICES_SLUG, invoice.id, ["open"])) return;
+
+  await updateAttempt(req, attempt.id, ["created"], { status: "cancelled" });
+
+  const { status } = await loadInvoice(req, invoice.id);
+
+  throw new PaymentError(status === "awaiting-review" ? "REVIEW_PENDING" : "INVOICE_NOT_OPEN", { invoiceId: invoice.id, status });
 }
 
 /** Checks the invoice and method, prices the method now and inserts a `created` attempt with frozen amounts. */
@@ -202,6 +222,8 @@ async function createAttempt(req: PayloadRequest, invoice: Invoice, input: Start
     overrideAccess: true,
     depth: 0,
   })) as unknown as StoredAttempt;
+
+  if (isCardToCard) await assertStillOpen(req, invoice, doc);
 
   return toResult(doc, invoice, method);
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { oldClient } from "./old-contract.mjs";
 import { money, operationCode, paid, setup } from "./verify-helpers.mjs";
 
 // What a start and the readers of an attempt check when its method, card or invoice changed since.
@@ -105,6 +106,28 @@ test("blockWhileVerifying lets a repeated callback of the same attempt through",
   assert.equal((await h.begin(attempt.attemptId)).state, "verify");
   assert.equal((await h.replay(attempt)).status, "verifying");
   assert.equal((await h.record(attempt.attemptId, paid())).attemptStatus, "paid");
+});
+
+test("blockWhileVerifying and an API of the version before: no second payment, and the first one goes on", async () => {
+  const first = await h.verifying();
+  const old = oldClient(h.payload, h.serviceToken).payment;
+  const input = { ownerId: String(h.owner.id), invoiceId: first.invoiceId, methodId: first.methodId, idempotencyKey: "old-api", expectedPayable: money(1_000_000) };
+
+  // The old contract has no such code, so its API hears of an error that it does not know.
+  await assert.rejects(old.startAttempt(input), (error) => (error?.code ?? error?.cause?.code) !== "INVOICE_NOT_OPEN");
+  assert.equal(await h.count("payment-attempts", { invoice: { equals: first.invoiceId } }), 1);
+  assert.equal((await old.recordVerification({ attemptId: first.attemptId, result: paid() })).invoiceStatus, "paid");
+});
+
+test("a sandbox attempt that has not reached the provider is not started once its method is live", async () => {
+  const attempt = await h.created();
+
+  await setMethod(attempt.methodId, { mode: "live" });
+  await assert.rejects(h.replay(attempt), refused);
+
+  // Back in sandbox, the same key goes on.
+  await setMethod(attempt.methodId, { mode: "sandbox" });
+  assert.equal((await h.replay(attempt)).mode, "sandbox");
 });
 
 test("a mode change does not reach payments already started", async () => {

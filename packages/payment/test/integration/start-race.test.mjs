@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createLocalReq } from "payload";
+import { createLocalReq, getPayload } from "payload";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
@@ -187,14 +187,10 @@ for (const [name, fail] of Object.entries(losers)) {
   });
 }
 
-const lateAnswers = {
-  "times out": { end: losers["times out"], code: "GATEWAY_TIMEOUT" },
-  throws: { end: losers.throws, code: "GATEWAY_ERROR" },
-  "is answered": { end: answer, code: "INVALID_TRANSITION" },
-};
+const lateAnswers = { ...losers, "is answered": answer };
 
-for (const [name, { end, code }] of Object.entries(lateAnswers)) {
-  test(`the same key tells of a payment when the losing start ${name} after the customer paid`, async () => {
+for (const [name, end] of Object.entries(lateAnswers)) {
+  test(`a losing start that ${name} after the customer paid tells of the payment, and so does the same key`, async () => {
     const bothAsked = Promise.withResolvers();
     const paid = Promise.withResolvers();
     let requests = 0;
@@ -219,9 +215,9 @@ for (const [name, { end, code }] of Object.entries(lateAnswers)) {
 
     const refusal = (await settled).find((result) => result.status === "rejected")?.reason;
 
-    // The refusal alone looks like the one of an attempt that has ended, so a host must not take a new key yet.
-    assert.equal(refusal?.code, code);
-    assert.equal(refusal.details?.status, undefined);
+    // Not the error of the provider: it looks like the one of an attempt that has ended, and a new key would pay twice.
+    assert.equal(refusal?.code, "INVALID_TRANSITION");
+    assert.deepEqual(refusal.details, { attemptId: String((await onlyAttempt(input.invoiceId)).id), status: "paid" });
     await assert.rejects(server.start(input), (error) => error.code === "INVALID_TRANSITION" && error.details.status === "paid");
     assert.equal(requests, 2, "the repeated start did not reach the provider");
     assert.equal((await onlyAttempt(input.invoiceId)).status, "paid");
@@ -274,4 +270,29 @@ test("when a start fails before the other one attached, no redirect leaves", asy
   assert.equal(stored.status, "failed");
   assert.equal(stored.authority ?? null, null);
   assert.equal(await countEvents(input.invoiceId, "onAttemptFailed"), 1);
+});
+
+test("an authority that cannot be stored leaves the attempt as it was, and the same key goes on", async () => {
+  // The endpoints answer with the instance that Payload keeps for the config, not with the one of the fixture.
+  const { db } = await getPayload({ config: payload.config });
+  const { updateOne } = db;
+  const server = raceServer(answer);
+  const input = await startInput();
+
+  db.updateOne = async function (args) {
+    if (args.collection !== "payment-attempts" || !args.data.authority) return updateOne.call(this, args);
+    throw new Error("database is locked");
+  };
+
+  try {
+    await assert.rejects(server.start(input));
+  } finally {
+    db.updateOne = updateOne;
+  }
+
+  const stored = await onlyAttempt(input.invoiceId);
+
+  // Half an attach would be a `redirected` attempt that nobody can pay, ask about or start again.
+  assert.deepEqual([stored.status, stored.authority ?? null, stored.redirect ?? null], ["created", null, null]);
+  await assertStillPayable(server, input, await server.start(input));
 });

@@ -71,7 +71,8 @@ export async function loadAttempt(req: PayloadRequest, attemptId: string): Promi
  *
  * Every move that can meet a payment goes through here. `transition` claims the status and then writes the whole row.
  * Without adapter transactions a payment can be recorded between the two, and the second write would undo it. Because
- * this is a database update, collection hooks do not run, so `data` never holds `authority`: a hook derives its key.
+ * this is a database update, collection hooks do not run, so `data` never holds `authority`: `attachAuthority` stores it with
+ * the key that a hook derives from it.
  */
 export async function updateAttempt(
   req: PayloadRequest,
