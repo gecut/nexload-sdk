@@ -183,13 +183,18 @@ export async function loadOwnedInvoice(req: PayloadRequest, invoiceId: string, o
   return invoice;
 }
 
+/** The stored row of an invoice that an attempt refers to, so it must exist. */
+export async function loadReferencedInvoiceRow(req: PayloadRequest, invoiceId: string | number): Promise<StoredInvoice> {
+  const row = await loadInvoiceRow(req, invoiceId);
+
+  if (!row) throw new TypeError(`Invoice ${invoiceId} referenced by an attempt does not exist.`);
+
+  return row;
+}
+
 /** Loads an invoice by id for internal callers that already hold a reference to it (for example an attempt). */
 export async function loadInvoice(req: PayloadRequest, invoiceId: string): Promise<Invoice> {
-  const invoice = await findInvoice(req, invoiceId);
-
-  if (!invoice) throw new TypeError(`Invoice ${invoiceId} referenced by an attempt does not exist.`);
-
-  return invoice;
+  return toInvoice(await loadReferencedInvoiceRow(req, invoiceId));
 }
 
 /** Throws `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED` unless the invoice can take a payment now. */

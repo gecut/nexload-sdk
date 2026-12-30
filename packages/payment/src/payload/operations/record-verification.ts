@@ -5,7 +5,6 @@ import type { Money } from "@nexload-sdk/persian";
 import { withTransaction } from "@nexload-sdk/payload-db";
 
 import type { AdapterDescriptor, VerifyStatus } from "../../adapter/types.js";
-import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { addProviderRef, loadAttempt, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
@@ -14,8 +13,8 @@ import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
 import { writeEvent } from "../events/events.js";
-import { loadInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
-import { insertVerification, markPaid, queueCancelTask, type SettleOptions } from "../settle/settle.js";
+import { readMoney, sameMoney } from "../invoices/invoice-api.js";
+import { insertVerification, markPaid, queueCancelTask, settledStatuses, type SettleOptions, type SettleResult } from "../settle/settle.js";
 
 export type RecordVerificationOptions = SettleOptions;
 
@@ -34,7 +33,7 @@ export type RecordVerificationInput = {
   abandoned?: boolean;
 };
 
-export type RecordVerificationResult = { attemptStatus: AttemptStatus; invoiceStatus: InvoiceStatus; invoiceId: string };
+export type RecordVerificationResult = SettleResult & { invoiceId: string };
 
 type Report = RecordVerificationInput["result"];
 
@@ -42,10 +41,7 @@ const isSuccess = (report: Report) => report.status === "paid" || report.status 
 const successKeyOf = (attempt: StoredAttempt) => `${attempt.methodSnapshot.type}:${attempt.authority ?? ""}`;
 
 async function currentStatuses(req: PayloadRequest, attemptId: string): Promise<RecordVerificationResult> {
-  const attempt = await loadAttempt(req, attemptId);
-  const invoice = await loadInvoice(req, String(attempt.invoice));
-
-  return { attemptStatus: attempt.status, invoiceStatus: invoice.status, invoiceId: invoice.id };
+  return settledStatuses(req, await loadAttempt(req, attemptId));
 }
 
 function insertFailedVerification(req: PayloadRequest, attempt: StoredAttempt, report: Report): Promise<void> {
@@ -261,6 +257,7 @@ async function hasSuccess(req: PayloadRequest, successKey: string): Promise<bool
  * `redirected` after its window ends instead: `expired`, or `failed` when the report says so. A success for an attempt that already failed, was
  * cancelled or expired still settles it (the provider holds the money); any other report for such an
  * attempt only moves or stops its reconcile clock. A report for a paid attempt returns the current statuses.
+ * The result carries `late` when the attempt is paid but its invoice could not take the payment.
  */
 export async function recordVerification(
   req: PayloadRequest,

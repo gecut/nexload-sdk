@@ -58,6 +58,8 @@ function errorsFor<const K extends PaymentErrorCode>(...codes: K[]): { [P in K]:
 
 const ownerId = z.string().min(1);
 const sealed = SealedCredentialsSchema;
+/** `true` when the attempt is paid but its invoice could not take the payment. Missing otherwise, and when CMS is older. */
+const late = z.boolean().optional();
 
 const methodSchema = z.object({
   methodId: z.string(),
@@ -181,7 +183,7 @@ export const paymentContract = defineCMSOperations({
           authority: z.string(),
           providerRef: ProviderRefSchema.optional(),
         }),
-        z.object({ state: z.literal("final"), status: AttemptStatusSchema, invoiceId: z.string() }),
+        z.object({ state: z.literal("final"), status: AttemptStatusSchema, invoiceId: z.string(), late }),
       ]),
       errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION"),
     }),
@@ -198,6 +200,7 @@ export const paymentContract = defineCMSOperations({
         attemptStatus: AttemptStatusSchema,
         invoiceStatus: InvoiceStatusSchema,
         invoiceId: z.string(),
+        late,
       }),
       errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION"),
     }),

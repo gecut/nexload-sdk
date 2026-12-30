@@ -193,7 +193,7 @@ test("late success on cancelled invoice → invoice stays cancelled, onInvoicePa
 
   await cancelInvoice(await h.req(), invoiceId);
 
-  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "cancelled", invoiceId });
+  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "cancelled", invoiceId, late: true });
 
   const invoice = await h.getInvoice(invoiceId);
 
@@ -219,7 +219,7 @@ test("late success on an invoice another attempt paid → onInvoicePaidLate, pai
   await h.begin(second.attemptId);
   await h.record(first.attemptId, paid());
 
-  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId });
+  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId, late: true });
   assert.equal(String((await h.getInvoice(first.invoiceId)).paidAttempt), first.attemptId);
   assert.equal((await eventsFor(first.invoiceId, "onInvoicePaid")).length, 1);
   assert.equal((await eventsFor(first.invoiceId, "onInvoicePaidLate")).length, 1);
@@ -230,7 +230,7 @@ test("late success on an expired open invoice → invoice stays open, onInvoiceP
 
   await h.payload.update({ collection: "payment-invoices", id: invoiceId, data: { expiresAt: new Date(Date.now() - 1_000).toISOString() } });
 
-  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "open", invoiceId });
+  assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "open", invoiceId, late: true });
   assert.equal((await eventsFor(invoiceId, "onInvoicePaid")).length, 0);
   assert.equal((await eventsFor(invoiceId, "onInvoicePaidLate")).length, 1);
 });
@@ -319,7 +319,7 @@ test("a success after the attempt failed, on an invoice another attempt paid →
   await h.record(second.attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" });
   await h.record(first.attemptId, paid());
 
-  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId });
+  assert.deepEqual(await h.record(second.attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId: first.invoiceId, late: true });
   assert.equal(await successRows(second.attemptId), 1);
   assert.equal(String((await h.getInvoice(first.invoiceId)).paidAttempt), first.attemptId);
   assert.equal((await eventsFor(first.invoiceId, "onInvoicePaid")).length, 1);
