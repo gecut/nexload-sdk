@@ -171,6 +171,35 @@ function brokenResponse(status, onRead) {
   }), { status });
 }
 
+for (const status of [200, 404]) {
+  for (const [reasonName, reason] of [["the default reason", undefined], ["a custom reason", new Error("left the page")]]) {
+    for (const place of ["callOptions", "baseInit"]) {
+      test(`an abort while the body loads rejects with the caller's reason: ${status}, ${reasonName}, ${place}`, async () => {
+        const controller = new AbortController();
+        const error = await failureOf(() => brokenResponse(status, () => {
+          controller.abort(reason);
+
+          return controller.signal.reason;
+        }), { [place]: { signal: controller.signal } });
+
+        assert.equal(error, controller.signal.reason);
+        assert.equal(isCMSOperationError(error), false);
+      });
+    }
+  }
+}
+
+test("an abort wins over a body that is not JSON", async () => {
+  const controller = new AbortController();
+  const error = await failureOf(() => {
+    controller.abort();
+
+    return new Response("<html></html>", { status: 502 });
+  }, { callOptions: { signal: controller.signal } });
+
+  assert.equal(error, controller.signal.reason);
+});
+
 test("a timeout while the body loads is a timeout, for a failure status too", async () => {
   for (const status of [200, 500]) {
     const cause = new DOMException("The operation timed out.", "TimeoutError");
@@ -223,4 +252,30 @@ test("an invalid output stays INTERNAL_SERVER_ERROR even when the signal is abor
     return true;
   });
   assert.equal(controller.signal.aborted, true);
+});
+
+test("a timeout that a codec throws is an invalid output, not a timeout", async () => {
+  const cause = new DOMException("Too slow.", "TimeoutError");
+  const client = createOperationsClient({
+    baseURL: "https://cms.example.com/api",
+    fetch: async () => Response.json("x"),
+    operations: defineCMSOperations({
+      read: operation({
+        input: z.void(),
+        output: z.codec(z.string(), z.string(), {
+          decode: () => {
+            throw cause;
+          },
+          encode: (value) => value,
+        }),
+      }),
+    }),
+  });
+
+  await assert.rejects(client.read(), (error) => {
+    assertFailure(error, { code: "INTERNAL_SERVER_ERROR", status: 500 });
+    assert.equal(error.cause, cause);
+
+    return true;
+  });
 });

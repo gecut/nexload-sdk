@@ -54,10 +54,11 @@ export async function requestOperation (options: RequestOperationOptions): Promi
     );
   }
 
+  const init = createOperationInit(
+    options.baseInit, options.callOptions, body
+  );
   const response = await options.transport({
-    init: createOperationInit(
-      options.baseInit, options.callOptions, body
-    ),
+    init,
     operation: {
       name: options.name,
       path: options.path,
@@ -69,6 +70,6 @@ export async function requestOperation (options: RequestOperationOptions): Promi
   });
 
   return parseOperationResponse(
-    response, options.definition, { name: options.name, }
+    response, options.definition, { name: options.name, signal: init.signal, }
   );
 }

@@ -14,27 +14,49 @@ import {
 import { CMSClientTimeoutError } from "../plugins/timeout/cms-client-timeout-error.js";
 import { isTimeoutError } from "../plugins/timeout/is-timeout-error.js";
 
+export interface OperationResponseContext {
+  readonly name: string
+  /** The signal of the caller, as the transport got it. */
+  readonly signal?: AbortSignal | null
+}
+
 export async function parseOperationResponse (
   response: Response,
   operation: CMSOperationContract,
-  { name, }: { name: string }
+  { name, signal, }: OperationResponseContext
 ): Promise<unknown> {
   const context: CodecContext = { async: operation.async, name, };
+  const value = response.status === 204
+    ? undefined
+    : await readBody(
+      response, signal
+    );
 
   if (!response.ok) {
-    throw await parseFailureResponse(
-      response, operation, context
+    throw await createResponseError(
+      response, value, operation, context
     );
   }
 
   try {
-    const value = response.status === 204
-      ? undefined
-      : await response.json();
-
     return await decodeValue(
       operation.output, value, context
     );
+  } catch (error) {
+    throw createInternalError(error);
+  }
+}
+
+/**
+ * Only this step can end in a timeout or an abort. Before the headers arrive, `fetch` rejects with
+ * the reason of the signal, so an abort while the body loads does the same.
+ */
+async function readBody (
+  response: Response,
+  signal: AbortSignal | null | undefined
+): Promise<unknown> {
+  try {
+    return await response.json();
   } catch (error) {
     if (isTimeoutError(error)) {
       throw new CMSClientTimeoutError(
@@ -42,33 +64,24 @@ export async function parseOperationResponse (
       );
     }
 
+    signal?.throwIfAborted();
+
     if (isCMSOperationError(error)) {
       throw error;
     }
 
-    throw createInternalError(error);
+    throw createHTTPStatusError(
+      response.status, error
+    );
   }
 }
 
-async function parseFailureResponse (
+async function createResponseError (
   response: Response,
+  value: unknown,
   operation: CMSOperationContract,
   context: CodecContext
 ): Promise<CMSOperationError> {
-  let value: unknown;
-
-  try {
-    value = await response.json();
-  } catch (error) {
-    if (isTimeoutError(error)) {
-      return new CMSClientTimeoutError(
-        undefined, error
-      );
-    }
-
-    return createHTTPStatusError(response.status, error);
-  }
-
   const envelope = parseErrorEnvelope(value);
 
   if (
