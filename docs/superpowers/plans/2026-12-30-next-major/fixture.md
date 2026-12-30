@@ -69,6 +69,8 @@ No finding is deferred. Parts of test gaps that stay open, with the reason:
 - CI does not install Bun, so the Bun case skips there, as in `healthcheck-bun`.
 - The table of prebuilt pages for `partialPrefetching` unset: the app sets `true`, the advised value. The other rows need a second build and one server for each case. They were measured by the `payload-revalidate` unit.
 - Hydration of a relative time in a browser: the app has no browser test. The server output is checked.
+- `getPayload()` and `stopCms()` in the listener of `instrumentation.ts`: the app has no Payload, so this part of `SHUTDOWN.md` was type-checked and compared with the source of Payload 3.97, and does not run in a test. The document says so.
+- The link from the README and the skill of `payment` to `SHUTDOWN.md`: after its merge.
 
 ## File Structure
 

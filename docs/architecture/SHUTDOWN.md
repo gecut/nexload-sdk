@@ -1,6 +1,6 @@
 # Shutdown Order
 
-How an API process and a CMS process end without losing work. The order is written here once, and the packages link to it. `tools/lifecycle` tests it with a provider, a web app and a CMS that do not answer. `apps/next-fixture` tests the part about `next start`. The `payment` worker is not in these tests; it uses the same loop as the `sms` worker.
+How an API process and a CMS process end without losing work. The order is written here once, and the packages link to it. `tools/lifecycle` tests it with a provider, a web app and a CMS that do not answer. `apps/next-fixture` tests `next start`: the signal, the wait, the shared revalidator and the exit. It has no Payload, so no test runs the calls of `getPayload()` and `stopCms()` there. The `payment` worker is not in these tests; it uses the same loop as the `sms` worker.
 
 ## The order
 
@@ -18,6 +18,8 @@ How an API process and a CMS process end without losing work. The order is writt
 **Stop the API before the CMS** when both stop: the last reports of the workers need the CMS. When the CMS is gone, the worker logs the messages that the provider accepted as `sms.worker.reports_lost`. They can go out again.
 
 ## API process
+
+The CMS client of `sms` has `timeoutPlugin({ timeout: 5_000 })`, as in [its setup](../../packages/sms/README.md#api-setup). The limits below count on it.
 
 ```ts
 import { setTimeout as sleep } from "node:timers/promises";
@@ -96,6 +98,7 @@ export async function register() {
 
 - **This host calls `process.exit()` itself.** The server of Next.js holds the process, and the app cannot reach it to close it. So step 4 is missing: a save that is still open after the wait of step 1 can be cut off.
 - **`instrumentation.ts` has copies of your files of its own.** `getPayload()` still gives the instance of the routes. Your revalidator is the same one only when the file keeps it on `globalThis`, as [the recipe](../../packages/payload-revalidate/README.md#sender-setup) does. With two copies `flush()` gives `true` at once, and the changes are lost.
+- **A CMS that no request has used yet** starts Payload here, with its database connection and `onInit`, and this has no limit. The kill of the container ends it. Nothing is lost then.
 - **Readiness** learns about the signal through `shutdownSignals: ["SIGTERM"]` of the manager. `setShutdownState()` called in `instrumentation.ts` reaches only its own copy.
 
 ## Limits for a grace time of 30 s
@@ -104,12 +107,12 @@ export async function register() {
 | --- | --- | --- |
 | Wait for the load balancer | 5 s | It can still send requests to a process that no longer answers. |
 | API: server and workers | 15 s | Open requests are cut off. `sms` logs `sms.worker.stop_timed_out`, and the message on its way goes out again after its lease. A sensitive one ends as `CLAIM_LIMIT`. `payment` cuts off its inquiries, a `verify` or a task goes on, and what did not start comes back after its lease. |
-| API: `sms.flush()` | 5 s, from `cmsTimeoutMs` (default 10 s) | The record of an SMS that was sent can be missing. |
+| API: `sms.flush()` | 5 s, from the `timeoutPlugin` above. Without it 10 s, the default of `cmsTimeoutMs` | The record of an SMS that was sent can be missing. |
 | CMS: server | 5 s | Open requests are cut off. |
 | CMS: `flushAfterCommit()` | 5 s | `false`: callbacks still run, and the database closes under them. |
 | CMS: `revalidator.flush()` | 5 s | `false`: these pages keep their old content until their cache time ends. |
 
-The API needs 25 s at most. The CMS needs 20 s, and the rest is for `payload.destroy()`, which has no limit. Kubernetes gives 30 s by default and Docker 10 s: with less time, lower the limits so that their sum stays below it.
+The API needs 25 s at most, and 30 s without that `timeoutPlugin`, which is the whole grace time. The CMS needs 20 s, and the rest is for `payload.destroy()`, which has no limit. Kubernetes gives 30 s by default and Docker 10 s: with less time, lower the limits so that their sum stays below it.
 
 ## The process ends by itself
 
