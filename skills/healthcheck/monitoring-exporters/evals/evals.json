@@ -19,7 +19,7 @@
       "expected_output": "Exact value conversion and label-dropping behavior without losing valid samples.",
       "expectations": [
         "Omits null and non-finite values and maps boolean/string values correctly.",
-        "Drops empty/disallowed request_id labels while retaining the metric.",
+        "Drops empty/disallowed request_id labels while retaining the metric, and explains that samples equal without the label are written once and counted.",
         "Uses deterministic normalized names and label ordering."
       ]
     },
@@ -54,6 +54,17 @@
         "Recognizes serving/auth/cache as route and security concerns.",
         "Composes with healthcheck-nextjs-routes and healthcheck-diagnostics-security.",
         "Keeps exporter transformation independent of HTTP."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "review_diagnosis",
+      "prompt": "Our collector returns queue.depth for four queues with the label queue, but Prometheus shows one series and nexload_health_export_dropped_samples is 3.",
+      "expected_output": "The queue label is outside the allowlist; allowedLabels keeps the four series.",
+      "expectations": [
+        "Sets allowedLabels: [\"queue\"] and checks that the label has few values.",
+        "Explains that the four samples are equal without the label.",
+        "Does not put the queue name into the metric name."
       ]
     }
   ]

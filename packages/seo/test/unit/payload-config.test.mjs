@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+import { redirectsPlugin } from "@payloadcms/plugin-redirects";
+
+import { readRedirectType } from "../../dist/internal.js";
 import { nexloadSeo } from "../../dist/payload/index.js";
 
 function makeBaseConfig(overrides = {}) {
@@ -213,7 +217,7 @@ test("rejects bad options", () => {
         settingsAccess: validAccess,
         collections: { posts: {} },
       })(makeBaseConfig({ experimental: { localizeStatus: true } })),
-    /\[nexload-seo\]/,
+    /\[nexload-seo\] experimental\.localizeStatus is not supported$/,
   );
 
   assert.throws(
@@ -408,7 +412,7 @@ test("rejects config.localization and duplicate seo-settings global", () => {
           },
         }),
       ),
-    /\[nexload-seo\] Payload content localization \(config\.localization\) is not supported in v1/,
+    /\[nexload-seo\] Payload content localization \(config\.localization\) is not supported$/,
   );
 
   assert.throws(
@@ -900,4 +904,182 @@ test("afterChange stamps the matching published version and leaves newer draft v
     versionRows.find((r) => r.id === "v-published-current").version.contentUpdatedAt,
     "2026-01-01T00:00:00.000Z",
   );
+});
+
+test("a create does not take over the entry that a refused update left for the same id", async () => {
+  const transformed = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { freshness: ["title"] } },
+  })({ collections: [{ slug: "posts", fields: [{ name: "title", type: "text" }] }] });
+  const { hooks } = transformed.collections.find((c) => c.slug === "posts");
+  const updates = [];
+  const rows = { 1: { id: 1, title: "Old", contentUpdatedAt: "2026-01-01T00:00:00.000Z" } };
+  const req = {
+    payload: {
+      db: {
+        findOne: async ({ where }) => rows[where.id.equals] ?? null,
+        updateOne: async (args) => {
+          updates.push(args);
+        },
+      },
+    },
+  };
+  const context = {};
+
+  // The update is refused after this hook, so its entry stays. Then the row is deleted, and a new row gets its id.
+  await hooks.beforeChange[0]({ context, data: { title: "New" }, operation: "update", originalDoc: { id: 1 }, req });
+  rows[1] = { id: 1, title: "Another post", contentUpdatedAt: "2026-01-01T00:00:00.000Z" };
+  await hooks.beforeChange[0]({ context, data: { title: "Another post" }, operation: "create", req });
+  await hooks.afterChange[0]({ context, doc: { ...rows[1] }, operation: "create", req });
+
+  assert.deepEqual(updates, []);
+});
+
+test("checks the freshness names when Payload starts, before the onInit of the app", async () => {
+  const started = [];
+  const { onInit } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { freshness: ["title", "meta"] }, media: {} },
+  })(makeBaseConfig({ onInit: (payload) => started.push(payload) }));
+  const payloadWith = (...names) => ({
+    collections: { posts: { config: { flattenedFields: names.map((name) => ({ name })) } } },
+  });
+
+  await assert.rejects(async () => onInit(payloadWith("title")), {
+    message: '[nexload-seo] collection "posts" has no top-level field "meta" for freshness',
+  });
+  assert.deepEqual(started, []);
+
+  const payload = payloadWith("title", "meta");
+  await onInit(payload);
+  assert.deepEqual(started, [payload]);
+});
+
+test("refuses a freshness field that the document does not store", async () => {
+  const { onInit } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { freshness: ["title"] } },
+  })(makeBaseConfig());
+
+  for (const field of [
+    { name: "title", type: "text", virtual: true },
+    { name: "title", type: "join" },
+  ]) {
+    await assert.rejects(
+      async () => onInit({ collections: { posts: { config: { flattenedFields: [field] } } } }),
+      {
+        message:
+          '[nexload-seo] collection "posts" does not store the field "title", so freshness cannot see its change',
+      },
+    );
+  }
+});
+
+test("the search preview asks for a URL only in a collection with a path", () => {
+  const { collections } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { path: (doc) => `/posts/${doc.slug}` }, media: {} },
+  })(makeBaseConfig());
+  const asksForUrl = (slug) => {
+    const { fields } = collections.find((c) => c.slug === slug);
+    const preview = findFieldByName(findFieldByName(fields, "meta").fields, "preview");
+
+    return preview.admin.components.Field.clientProps.hasGenerateURLFn;
+  };
+
+  assert.equal(asksForUrl("posts"), true);
+  assert.equal(asksForUrl("media"), false);
+});
+
+/** The redirects collection that `@payloadcms/plugin-redirects` builds from these options. */
+function redirectsCollectionOf(options = {}) {
+  return redirectsPlugin({ collections: ["posts"], ...options })(makeBaseConfig()).collections.at(-1);
+}
+
+function withRedirects(redirects) {
+  return nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    redirects: true,
+    collections: { posts: { path: (doc) => `/posts/${doc.slug}` } },
+  })(makeBaseConfig({ collections: [...makeBaseConfig().collections, redirects] }));
+}
+
+test("a redirect gets a permanent type only if the collection requires one", () => {
+  const typeField = (field) => ({ slug: "redirects", fields: [{ name: "type", type: "select", ...field }] });
+
+  assert.equal(readRedirectType(redirectsCollectionOf()), undefined);
+  assert.equal(readRedirectType(redirectsCollectionOf({ redirectTypes: ["301", "302"] })), "301");
+  assert.equal(readRedirectType(redirectsCollectionOf({ redirectTypes: ["301", "308"] })), "308");
+  assert.equal(readRedirectType(typeField({ required: true, options: ["302", "301", "308"] })), "308");
+  assert.equal(readRedirectType(typeField({ required: true, options: ["302", "301"] })), "301");
+  assert.equal(readRedirectType(typeField({ options: ["302"] })), undefined);
+  assert.equal(
+    readRedirectType({
+      slug: "redirects",
+      fields: [{ type: "row", fields: typeField({ required: true, options: ["308"] }).fields }],
+    }),
+    "308",
+  );
+  assert.equal(
+    readRedirectType(
+      redirectsCollectionOf({ redirectTypes: ["302"], redirectTypeFieldOverride: { defaultValue: "302" } }),
+    ),
+    undefined,
+  );
+});
+
+test("a redirects collection without a permanent type is refused", () => {
+  assert.throws(() => withRedirects(redirectsCollectionOf({ redirectTypes: ["302", "307"] })), {
+    message:
+      '[nexload-seo] the redirects collection requires "type" but offers neither "308" nor "301"; offer one or set a defaultValue',
+  });
+});
+
+test("the plugin owns the field seoAutomatic of the redirects collection", () => {
+  const redirects = redirectsCollectionOf();
+
+  assert.throws(
+    () => withRedirects({ ...redirects, fields: [...redirects.fields, { name: "seoAutomatic", type: "text" }] }),
+    { message: '[nexload-seo] collection "redirects" already defines "seoAutomatic"; the SEO plugin owns this field' },
+  );
+
+  const field = withRedirects(redirects)
+    .collections.find((c) => c.slug === "redirects")
+    .fields.find((f) => f.name === "seoAutomatic");
+
+  assert.equal(field.type, "checkbox");
+  assert.equal(field.defaultValue, false);
+  assert.equal(field.admin.hidden, true);
+  assert.equal(field.access.create(), false);
+  assert.equal(field.access.update(), false);
+});
+
+test("the redirects collection stays as it is without automatic redirects", () => {
+  const redirects = redirectsCollectionOf({ redirectTypes: ["302"] });
+  const { collections } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  })(makeBaseConfig({ collections: [...makeBaseConfig().collections, redirects] }));
+
+  assert.equal(collections.find((c) => c.slug === "redirects"), redirects);
+});
+
+test("the hook of the redirects collection runs before the hooks of the app", async () => {
+  const appHook = ({ data }) => data;
+  const { hooks } = withRedirects({ ...redirectsCollectionOf(), hooks: { beforeValidate: [appHook] } }).collections.find(
+    (c) => c.slug === "redirects",
+  );
+
+  assert.equal(hooks.beforeValidate.length, 2);
+  assert.equal(hooks.beforeValidate[1], appHook);
+  assert.deepEqual(await hooks.beforeValidate[0]({ data: { from: "/old/" }, operation: "create" }), { from: "/old" });
+  assert.deepEqual(await hooks.beforeValidate[0]({ data: { seoAutomatic: true }, operation: "update" }), {
+    seoAutomatic: false,
+  });
 });

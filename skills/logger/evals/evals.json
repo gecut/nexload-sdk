@@ -66,6 +66,17 @@
         "The wrapper catches and logs once at error for an unexpected failure with err, a past-tense event, outcome failure, and durationMs, then rethrows.",
         "Emits exactly one request summary without repeating err, including status only when known; uses warn for a handled or expected failure."
       ]
+    },
+    {
+      "id": 7,
+      "category": "next_prerender",
+      "prompt": "Our Next.js app uses cacheComponents. A Server Component on the home page loads offers from the CMS. When the load fails it renders nothing, and nobody notices. Log the degraded section with its duration, and keep the page static.",
+      "expected_output": "One warn line written directly in the Server Component, with a duration from performance.now(), and no change to how the page is rendered.",
+      "expectations": [
+        "Logs once at warn with a module child, { err } at the top level of the fields when the error is available, a past-tense domain.entity.action event, durationMs, and outcome failure.",
+        "Measures durationMs with performance.now(), not Date.now(), and adds no connection(), \"use cache\", client component, or try/catch only for the log call.",
+        "Says that the line appears when the page is rendered, such as in the next build output, and not for each request, that SERVICE_NAME is needed there for a service name, and that the fallback can be stored in the static page."
+      ]
     }
   ]
 }

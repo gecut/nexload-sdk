@@ -1,6 +1,6 @@
 ---
 title: "API Reference & Compatibility"
-description: "Public audit plugin and legacy hook exports."
+description: "Public after-commit, transaction and audit exports."
 sidebar:
   label: "API Reference & Compatibility"
   order: 3
@@ -16,7 +16,18 @@ The inventory is generated from the package source exports.
 
 ## Exported Factories Summary
 
-`auditPlugin(options?: AuditPluginOptions): Plugin` attaches audit hooks. `AUDIT_PLUGIN_ORDER` is `1000`. `AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`. `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` wraps transaction lifecycle for `runAfterCommit(req: PayloadRequest, key: string, fn: AfterCommitCallback): void`. `isAfterCommitInstalled(payload): boolean` returns `true` after `afterCommitPlugin()` ran `onInit` for that Payload instance; use it to choose commit-exact behaviour without a throw. `logOperation` is deprecated; see the [migration guide](../guides/).
+| Export | Result |
+| --- | --- |
+| `afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin` | Makes the Payload instance accept callbacks. `logger` needs `error` and `warn`. |
+| `runAfterCommit(req, key: AfterCommitKey, fn: AfterCommitCallback, options?: RunAfterCommitOptions): void` | Runs `fn` after the commit. `key` is a string or a symbol; `background` defaults to `false`. |
+| `transactionValue<T extends object>(req, key: AfterCommitKey, create: () => T): T \| undefined` | One object per key for as long as the transaction is open. |
+| `flushAfterCommit(payload, { timeoutMs }?): Promise<boolean>` | Waits for running callbacks, `10_000` ms by default. `false` when some still run at the deadline. |
+| `isAfterCommitInstalled(payload): boolean` | `true` from the moment that Payload creates its database adapter with the plugin in the config. |
+| `withTransaction<T>(req, work: () => Promise<T>): Promise<T>` | Saves the writes of `work` together, or rejects. |
+| `auditPlugin(options?: AuditPluginOptions): Plugin` | Attaches audit hooks at order `AUDIT_PLUGIN_ORDER`, which is `1000`. |
+| `logOperation(hookType)` | Deprecated; see the [migration guide](../guides/#migrate-from-logoperation). |
+
+`AuditOperation` is `"create" | "update" | "delete" | "read" | "auth"`.
 
 ## Compatibility
 

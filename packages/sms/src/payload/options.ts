@@ -1,10 +1,13 @@
 import type { PayloadRequest } from "payload";
 
+import type { CMSOperationSettledEvent } from "@nexload-sdk/payload-operations/server";
+
 import { type Logger, logger as rootLogger } from "@nexload-sdk/logger";
 import { createSealer } from "@nexload-sdk/seal";
 
 import type { AnySmsAdapterDescriptor } from "../adapter/types.js";
 import type { AnySmsTemplates } from "../core/templates.js";
+import type { SmsRetention } from "./messages/runtime.js";
 
 import { SMS_SEAL_PURPOSE } from "../core/seal.js";
 
@@ -24,6 +27,16 @@ export type SmsPluginOptions = {
    * mapping) is held instead: it does not spend a try and waits with the same backoff, capped at `maxHeldDelayMs` (default 10 min).
    */
   retry?: { maxTries?: number; baseDelayMs?: number; maxDelayMs?: number; maxHeldDelayMs?: number };
+  /**
+   * How long `sent` and `failed` messages stay after their last change, in milliseconds. `purgeSmsMessages` deletes older ones
+   * when the host calls it. There is no default: without a time a message is kept. Keep at least the time in which an
+   * idempotency key can come again, and the window of any count that the host makes over `sms-messages`.
+   */
+  retention?: SmsRetention;
+  /** Called once for each call of an operation, also for a refused one, as `onSettled` of `createPayloadEndpoints`. */
+  onSettled?: (event: CMSOperationSettledEvent) => Promise<void> | void;
+  /** `false` keeps unexpected failures of an operation out of Payload's log; it needs `onSettled`. As `logFailures` of `createPayloadEndpoints`. */
+  logFailures?: boolean;
   logger?: Logger;
 };
 
@@ -37,6 +50,7 @@ export type ResolvedSmsOptions = Readonly<{
   baseDelayMs: number;
   maxDelayMs: number;
   maxHeldDelayMs: number;
+  retention?: SmsRetention;
   logger: Logger;
 }>;
 
@@ -46,6 +60,17 @@ const DEFAULT_MAX_DELAY_MS = 600_000;
 const DEFAULT_MAX_HELD_DELAY_MS = 600_000;
 const MAX_TRIES_LIMIT = 20;
 const MIN_SERVICE_TOKEN_LENGTH = 32;
+
+/** A copy with only the known times. A setting that would delete nothing, or everything at once, is a mistake of the host. */
+function readRetention({ sentMs, failedMs }: SmsRetention): SmsRetention {
+  if (sentMs === undefined && failedMs === undefined) throw new TypeError("smsPlugin: retention requires sentMs or failedMs.");
+
+  for (const [name, ms] of Object.entries({ sentMs, failedMs })) {
+    if (ms !== undefined && (!Number.isInteger(ms) || ms <= 0)) throw new TypeError(`smsPlugin: retention.${name} must be a whole number of milliseconds above 0.`);
+  }
+
+  return { sentMs, failedMs };
+}
 
 /** Validates plugin options at config time and fills in defaults. Throws `TypeError` on misconfiguration. */
 export function resolveSmsOptions(options: SmsPluginOptions): ResolvedSmsOptions {
@@ -103,6 +128,7 @@ export function resolveSmsOptions(options: SmsPluginOptions): ResolvedSmsOptions
     baseDelayMs,
     maxDelayMs,
     maxHeldDelayMs,
+    retention: options.retention === undefined ? undefined : readRetention(options.retention),
     logger: (options.logger ?? rootLogger).child({ module: "sms.payload" }),
   });
 }

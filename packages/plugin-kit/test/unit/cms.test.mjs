@@ -48,6 +48,10 @@ test("refusalStatus reads the package table and falls back to 409", () => {
   assert.equal(refusalStatus("OTHER", { GONE: 404 }), 409);
 });
 
+test("refusalStatus ignores inherited keys", () => {
+  for (const code of ["toString", "constructor", "__proto__"]) assert.equal(refusalStatus(code, { GONE: 404 }), 409, code);
+});
+
 function endpoint(run, isAdmin = () => true) {
   const warnings = [];
   const logger = { warn: (fields, message) => warnings.push({ fields, message }) };

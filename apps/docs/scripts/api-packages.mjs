@@ -34,7 +34,16 @@ export const apiPackages = [
   {
     id: "healthcheck",
     name: "@nexload-sdk/healthcheck",
-    entry: "../../packages/healthcheck/core/src/index.ts",
+    entries: [
+      {
+        exportPath: "@nexload-sdk/healthcheck",
+        entry: "../../packages/healthcheck/core/src/index.ts",
+      },
+      {
+        exportPath: "@nexload-sdk/healthcheck/http",
+        entry: "../../packages/healthcheck/core/src/http.ts",
+      },
+    ],
     sourcePath: "packages/healthcheck/core",
   },
   {

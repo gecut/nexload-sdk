@@ -17,7 +17,7 @@ Install the skills whose triggers match the task.
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/logger/SKILL.md)
 
 ```text
-MUST be loaded before writing, changing or reviewing ANY log call, console.* call, catch block, error handling, job/worker, outbound HTTP/provider call, route handler or observability code in a project that uses @nexload-sdk/logger. Decides whether a log is needed, its level, event name and fields, and what must never be logged. Do not use for metrics/health endpoints (use healthcheck skills).
+MUST load before writing, changing or reviewing any log call, console.* call, catch block, job/worker, outbound HTTP call, route handler or observability code in a project using @nexload-sdk/logger. Decides if a log is needed, its level, event name and fields, and what never to log. Not for health or metrics endpoints.
 ```
 
 ```bash
@@ -38,6 +38,10 @@ Before adding, changing or reviewing any log call, console call, catch block, jo
 
 ```text
 Correlate a request with its log events. Use @nexload-sdk/logger and logger. Inspect the installed version and show a minimal typed example for my project.
+```
+
+```text
+Upgrade @nexload-sdk/logger from v5 to v6 in this project. Read references/migration-v5-v6.md of the logger skill, list the changes that apply here, and delete the workarounds that v6 no longer needs.
 ```
 
 ```text

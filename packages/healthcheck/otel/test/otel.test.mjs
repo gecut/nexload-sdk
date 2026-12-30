@@ -74,3 +74,51 @@ test("maps statuses and preserves labels for caller-side cardinality review", ()
   assert.equal(queue.attributes.queue, "critical");
   assert.equal(queue.attributes.request_id, "request-123");
 });
+
+test("the status is only in the value", () => {
+  for (const name of ["health.status", "health.check.status"]) {
+    const records = toOtelMetricRecords(report).filter((record) => record.name === name);
+
+    assert.equal(records.length, 1);
+    assert.equal(records[0].value, 1);
+    assert.equal("status" in records[0].attributes, false);
+  }
+});
+
+test("records hold numbers", () => {
+  const values = {
+    yes: true,
+    no: false,
+    zero: 0,
+    nothing: null,
+    text: "v1",
+    nan: Number.NaN,
+    infinite: Number.NEGATIVE_INFINITY
+  };
+  const records = toOtelMetricRecords({
+    ...report,
+    metrics: Object.entries(values).map(([name, value]) => ({ name, value }))
+  }).filter((record) => !record.name.startsWith("health."));
+
+  assert.deepEqual(records.map(({ name, value }) => [name, value]), [["yes", 1], ["no", 0], ["zero", 0]]);
+  assert.deepEqual(new Set(records.map((record) => record.observedAt)), new Set([report.observedAt]));
+});
+
+test("resource attributes fall back to unknown", () => {
+  const bare = { ...report, service: { name: "api" }, runtime: { name: "node" } };
+
+  assert.deepEqual(toOtelResourceAttributes(bare), {
+    "service.name": "api",
+    "service.version": "unknown",
+    "deployment.environment.name": "unknown",
+    "service.instance.id": "unknown",
+    "process.runtime.name": "node",
+    "process.runtime.version": "unknown",
+    "host.arch": "unknown",
+    "os.type": "unknown"
+  });
+  assert.equal(
+    toOtelResourceAttributes({ ...bare, environment: { name: "staging" } })["deployment.environment.name"],
+    "staging"
+  );
+});

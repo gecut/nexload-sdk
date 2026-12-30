@@ -1,9 +1,11 @@
 [
   { "query": "Add @nexload-sdk/seo to a Payload CMS + Next.js App Router storefront for metadata and JSON-LD", "should_trigger": true },
-  { "query": "Fix our Next.js sitemap.ts returning empty when one CMS source fails", "should_trigger": true },
+  { "query": "Fix our Next.js sitemap.ts losing pages when one CMS source fails", "should_trigger": true },
+  { "query": "next build refuses dynamic in app/sitemap.ts with cacheComponents, and robots.txt shows the URL of the build machine", "should_trigger": true },
+  { "query": "Upgrade @nexload-sdk/seo from version 1 to 2", "should_trigger": true },
   { "query": "Configure robots.txt with createRobots to block GPTBot and ClaudeBot while keeping OAI-SearchBot", "should_trigger": true },
   { "query": "Set up automatic 308 redirects when a published Payload post slug changes", "should_trigger": true },
-  { "query": "Render Product JSON-LD Offer schema with IRT to IRR price conversion in resolveSeo", "should_trigger": true },
+  { "query": "Render Product JSON-LD Offer schema with IRT to IRR price conversion in resolveJsonLd", "should_trigger": true },
   { "query": "Fix double title template and JSON-LD appearing on noindex pages in Next.js", "should_trigger": true },
   { "query": "Handle Persian and percent-encoded slugs in canonical URLs and toRedirectKey", "should_trigger": true },
   { "query": "Track publishedAt and contentUpdatedAt freshness fields in Payload CMS with nexloadSeo", "should_trigger": true },

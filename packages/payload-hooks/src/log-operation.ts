@@ -28,16 +28,14 @@ export const logOperation = <
 ): TReturn => {
   const hook: TReturn = ((args: Record<string, unknown>) => {
     const collection = args.collection as { slug?: string } | string | undefined;
-    const collectionName = (typeof collection === "object" ? collection?.slug : collection) ?? "";
+    const collectionName = (typeof collection === "string" ? collection : collection?.slug) ?? "";
 
     logger.info(
       { collection: collectionName, }, hookType
     );
 
-    if ("data" in args && args.data) return args.data;
-    if ("doc" in args && args.doc) return args.doc;
-
-    return null;
+    // Payload uses the returned value as the document. Its `afterChange` hooks get the submitted data as well.
+    return (hookType === "beforeChange" ? args.data : args.doc) ?? null;
   }) as unknown as TReturn;
 
   return hook;

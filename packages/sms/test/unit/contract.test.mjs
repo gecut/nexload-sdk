@@ -38,6 +38,22 @@ test("claimMessages output carries the provider once, or null", () => {
   assert.equal(ops.claimMessages.output.safeParse({ provider, messages: [{ ...message, claimedAt: undefined }] }).success, false);
 });
 
+test("a claimed message may tell how long it is worth sending", () => {
+  const message = { messageId: "1", template: "otp", receptor: "09121234567", tokens: { token: "1" }, claimedAt: now };
+  const parse = (extra) => ops.claimMessages.output.safeParse({ provider: null, messages: [{ ...message, ...extra }] });
+
+  // A CMS that is older than this API leaves it out.
+  assert.equal(parse({}).success, true);
+  assert.equal(parse({ expiresInMs: 1 }).data.messages[0].expiresInMs, 1);
+  assert.equal(parse({ expiresInMs: 0 }).success, false);
+  assert.equal(parse({ expiresInMs: 1.5 }).success, false);
+});
+
+test("a claimed message can be released, an immediate one cannot", () => {
+  assert.equal(ops.reportMessage.input.safeParse({ ...report, result: { outcome: "released" } }).success, true);
+  assert.equal(ops.recordImmediate.input.safeParse({ ...immediate, result: { outcome: "released" } }).success, false);
+});
+
 test("claimed messages do not carry tries", () => {
   const message = { messageId: "1", template: "otp", receptor: "09121234567", tokens: { token: "1" }, tries: 2, claimedAt: now };
   const parsed = ops.claimMessages.output.safeParse({ provider: null, messages: [message] });

@@ -1,3 +1,3 @@
 import { buildPackage } from "@nexload-sdk/bundler";
 
-await buildPackage({ entryPoints: ["src/index.ts"] });
+await buildPackage({ entryPoints: ["src/index.ts", "src/http.ts"] });

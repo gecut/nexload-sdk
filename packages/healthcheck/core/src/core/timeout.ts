@@ -1,3 +1,9 @@
+export function createTimeoutError (): DOMException {
+  return new DOMException(
+    "Healthcheck timed out.", "TimeoutError"
+  );
+}
+
 export function createAbortSignal (
   timeoutMs: number | undefined,
   parent?: AbortSignal
@@ -5,38 +11,35 @@ export function createAbortSignal (
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
 
-  const abort = (reason?: unknown) => {
-    if (!controller.signal.aborted) {
-      controller.abort(reason);
-    }
+  const dispose = () => {
+    clearTimeout(timeout);
+    parent?.removeEventListener(
+      "abort", onParentAbort
+    );
   };
+  const abort = (reason: unknown) => {
+    dispose();
+    controller.abort(reason);
+  };
+  const onParentAbort = () => abort(parent?.reason);
 
-  if (parent) {
-    if (parent.aborted) {
-      abort(parent.reason);
-    } else {
-      parent.addEventListener(
-        "abort", () => abort(parent.reason), { once: true, }
-      );
-    }
+  if (parent?.aborted) {
+    abort(parent.reason);
+
+    return { signal: controller.signal, dispose, };
   }
+
+  parent?.addEventListener(
+    "abort", onParentAbort, { once: true, }
+  );
 
   if (typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0) {
     timeout = setTimeout(
-      () => abort(new DOMException(
-        "Healthcheck timed out.", "TimeoutError"
-      )), timeoutMs
+      () => abort(createTimeoutError()), timeoutMs
     );
   }
 
-  return {
-    signal: controller.signal,
-    dispose () {
-      if (timeout) {
-        clearTimeout(timeout);
-      }
-    },
-  };
+  return { signal: controller.signal, dispose, };
 }
 
 export function sleep (
@@ -49,15 +52,21 @@ export function sleep (
   return new Promise((
     resolve, reject
   ) => {
+    const onAbort = () => {
+      clearTimeout(timeout);
+      reject(signal?.reason);
+    };
     const timeout = setTimeout(
-      resolve, ms
+      () => {
+        signal?.removeEventListener(
+          "abort", onAbort
+        );
+        resolve();
+      }, ms
     );
 
     signal?.addEventListener(
-      "abort", () => {
-        clearTimeout(timeout);
-        reject(signal.reason);
-      }, { once: true, }
+      "abort", onAbort, { once: true, }
     );
   });
 }

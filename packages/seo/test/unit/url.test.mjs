@@ -6,7 +6,9 @@ import {
   canonicalUrlOf,
   encodePath,
   isSelfCanonical,
+  normalizeRedirectFrom,
   toAbsoluteUrl,
+  tryAssetUrl,
   validateCanonicalInput,
 } from "../../dist/internal.js";
 
@@ -37,6 +39,26 @@ test("toRedirectKey decodes segments but keeps separators and percent literal", 
   assert.equal(toRedirectKey("/off/100%25"), "/off/100%25");
   assert.equal(toRedirectKey("/off/%D8%B3-100%"), "/off/س-100%25");
   assert.equal(toRedirectKey("/old/?x=1#f"), "/old");
+});
+
+test("toRedirectKey keeps an encoded character that would end the path", () => {
+  assert.equal(toRedirectKey("/blog/c%23"), "/blog/c%23");
+  assert.equal(toRedirectKey("/blog/c%3f%3Fd"), "/blog/c%3F%3Fd");
+  assert.equal(toRedirectKey("/blog/a%20b%20"), "/blog/a b%20");
+  assert.equal(toRedirectKey("/old//"), "/old");
+  assert.equal(toRedirectKey("//"), "/");
+});
+
+test("a redirect key is the key of itself", () => {
+  const parts = ["a", "/", "%2F", "?", "%3F", "#", "%23", " ", "%20", "%", "%25", "%FF", "%C2%A0", "س"];
+  const paths = parts.flatMap((a) => parts.flatMap((b) => parts.map((c) => `/x${a}${b}${c}`)));
+
+  for (const path of paths) {
+    const key = toRedirectKey(path);
+
+    assert.equal(toRedirectKey(key), key, path);
+    assert.equal(normalizeRedirectFrom(key, "https://shop.example"), key, `from ${path}`);
+  }
 });
 
 test("assertSiteUrl accepts https origins and http localhost only", () => {
@@ -160,4 +182,121 @@ test("canonicalUrlOf and isSelfCanonical", () => {
     canonicalUrlOf({ ...doc, meta: { canonicalUrl: "https://other.example/x" } }, site),
     "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85",
   );
+});
+
+test("encodePath keeps the characters that a path may hold", () => {
+  assert.equal(encodePath("/shop/a,b:c@d;e=f+g$h&i"), "/shop/a,b:c@d;e=f+g$h&i");
+  assert.equal(encodePath("/shop/a%2Cb"), "/shop/a,b");
+  assert.equal(encodePath("/shop/a%2cb%3a%40"), "/shop/a,b:@");
+  assert.equal(encodePath("/a%2Fb"), "/a%2Fb");
+  assert.equal(encodePath("/a%3Fb%23c"), "/a%3Fb%23c");
+  assert.equal(encodePath("/a%252Cb"), "/a%252Cb");
+  // A segment that is not valid UTF-8 follows the same rule.
+  assert.equal(encodePath("/off/%FF,a:b@c%2Cd"), "/off/%FF,a:b@c,d");
+  // The query keeps its escapes.
+  assert.equal(encodePath("/s?q=a%2Cb%26c"), "/s?q=a%2Cb%26c");
+});
+
+test("toAbsoluteUrl keeps a full URL as the URL parser writes it", () => {
+  const site = "https://shop.example";
+  const image = "https://img.example/sig/rs:fill:300:300/plain/s3://b/a.jpg@webp?x=a%2Cb";
+
+  assert.equal(toAbsoluteUrl(site, image), image);
+  assert.equal(
+    toAbsoluteUrl(site, "https://img.example/a%2Cb%7Ec.jpg?sig=a/b,c%2f"),
+    "https://img.example/a%2Cb%7Ec.jpg?sig=a/b,c%2f",
+  );
+  assert.equal(
+    toAbsoluteUrl(site, "https://img.example/f_auto,q_auto/کفش.jpg#top"),
+    "https://img.example/f_auto,q_auto/%DA%A9%D9%81%D8%B4.jpg",
+  );
+});
+
+test("a protocol-relative image keeps its host, and a path never changes the host", () => {
+  assert.equal(tryAssetUrl("https://shop.example", "//cdn.example/a.jpg"), "https://cdn.example/a.jpg");
+  assert.equal(tryAssetUrl("http://localhost:3000", "//cdn.example/a.jpg"), "http://cdn.example/a.jpg");
+  assert.equal(tryAssetUrl("https://shop.example", "/a.jpg"), "https://shop.example/a.jpg");
+  assert.equal(tryAssetUrl("https://shop.example", "https://"), undefined);
+  assert.equal(tryAssetUrl("https://shop.example", "//"), undefined);
+  assert.equal(new URL(toAbsoluteUrl("https://shop.example", "//x/y")).host, "shop.example");
+});
+
+test("a canonical that differs by one trailing slash is the page itself", () => {
+  const site = "https://shop.example";
+  const page = { id: "1", path: "/a", title: "t", meta: { canonicalUrl: "/a/" } };
+
+  assert.equal(isSelfCanonical(page, site), true);
+  assert.equal(canonicalUrlOf(page, site), "https://shop.example/a");
+
+  const slashed = { ...page, path: "/a/", meta: { canonicalUrl: "https://shop.example/a" } };
+  assert.equal(isSelfCanonical(slashed, site), true);
+  assert.equal(canonicalUrlOf(slashed, site), "https://shop.example/a/");
+
+  const withQuery = { ...page, path: "/a?p=2", meta: { canonicalUrl: "/a/?p=2" } };
+  assert.equal(isSelfCanonical(withQuery, site), true);
+  assert.equal(canonicalUrlOf(withQuery, site), "https://shop.example/a?p=2");
+
+  const home = { ...page, path: "/", meta: { canonicalUrl: "https://shop.example" } };
+  assert.equal(isSelfCanonical(home, site), true);
+  assert.equal(canonicalUrlOf(home, site), "https://shop.example/");
+
+  const otherPage = { ...page, meta: { canonicalUrl: "/a/?p=2" } };
+  assert.equal(isSelfCanonical(otherPage, site), false);
+  assert.equal(canonicalUrlOf(otherPage, site), "https://shop.example/a/?p=2");
+  assert.equal(isSelfCanonical({ ...page, meta: { canonicalUrl: "/a//" } }, site), false);
+  assert.equal(isSelfCanonical({ ...page, meta: { canonicalUrl: "/" } }, site), false);
+});
+
+test("both spellings of a legal character name the same page", () => {
+  const site = "https://shop.example";
+  const page = { id: "1", path: "/a,b", title: "t" };
+
+  for (const canonicalUrl of ["/a%2Cb", "https://shop.example/a%2Cb", "https://shop.example/a,b/"]) {
+    const doc = { ...page, meta: { canonicalUrl } };
+    assert.equal(isSelfCanonical(doc, site), true, canonicalUrl);
+    assert.equal(canonicalUrlOf(doc, site), "https://shop.example/a,b", canonicalUrl);
+  }
+});
+
+test("normalizeRedirectFrom gives the key that a lookup asks for", () => {
+  const cases = [
+    ["/old/", "/old"],
+    [" /old ", "/old"],
+    ["old", "/old"],
+    ["/blog/%D8%B3%D9%84%D8%A7%D9%85", "/blog/سلام"],
+    ["/old?a=1#top", "/old"],
+    ["/blog/c%23", "/blog/c%23"],
+    ["/x%3Fy", "/x%3Fy"],
+    ["/blog/a%20", "/blog/a%20"],
+    ["/a//", "/a"],
+    ["https://shop.example/x%3Fy?a=1", "/x%3Fy"],
+    ["https://shop.example/old/?a=1", "/old"],
+    ["https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85", "/blog/سلام"],
+    ["https://shop.example", "/"],
+    ["/", "/"],
+  ];
+
+  for (const [value, expected] of cases) {
+    const key = normalizeRedirectFrom(value, "https://shop.example/");
+
+    assert.equal(key, expected, value);
+    assert.equal(normalizeRedirectFrom(key, "https://shop.example"), key, `${value} twice`);
+  }
+});
+
+test("normalizeRedirectFrom never turns another address into the home page", () => {
+  for (const value of ["https://other.example/old", "https://shop.example/?p=12", "/?p=12", "?p=12", "#top"]) {
+    assert.equal(normalizeRedirectFrom(value, "https://shop.example"), value);
+  }
+
+  assert.equal(normalizeRedirectFrom("   ", "https://shop.example"), "");
+});
+
+test("a lone percent sign is escaped in every form of a URL", () => {
+  const site = "https://shop.example";
+
+  assert.equal(toAbsoluteUrl(site, "/100%.jpg?q=5%"), "https://shop.example/100%25.jpg?q=5%25");
+  assert.equal(toAbsoluteUrl(site, "https://cdn.example/100%.jpg?q=5%"), "https://cdn.example/100%25.jpg?q=5%25");
+  assert.equal(tryAssetUrl(site, "//cdn.example/100%.jpg"), "https://cdn.example/100%25.jpg");
+  assert.equal(toAbsoluteUrl(site, "https://cdn.example/a%2Cb%25.jpg"), "https://cdn.example/a%2Cb%25.jpg");
 });

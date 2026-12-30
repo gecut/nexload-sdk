@@ -12,6 +12,13 @@ const runtime = globalThis as typeof globalThis & {
 };
 const context = (runtime[contextKey] ??= new AsyncLocalStorage<LogBindings>());
 
+/** Runs a function in the async context in which this runner was made. */
+export type Outside = <T>(read: () => T) => T;
+
+export function captureOutside(): Outside {
+  return AsyncLocalStorage.snapshot();
+}
+
 export function withLogContext<T>(bindings: LogBindings, fn: () => T): T {
   return context.run({ ...context.getStore(), ...bindings }, fn);
 }

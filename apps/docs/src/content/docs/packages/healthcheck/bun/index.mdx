@@ -22,29 +22,35 @@ import { packageByName } from "../../../../../lib/package-catalog";
 
 ```ts
 import { createHealthManager, shutdownCheck } from "@nexload-sdk/healthcheck";
-import { bunRuntimeAdapter, bunServerMetricsCheck } from "@nexload-sdk/healthcheck-bun";
-
-const server = Bun.serve({
-  fetch: (req) => {
-    if (new URL(req.url).pathname === "/health") {
-      return health.run("readiness").then((r) => Response.json(r));
-    }
-    return new Response("OK");
-  },
-});
+import {
+  bunRuntimeAdapter,
+  bunServerMetricsCheck,
+  createHealthRoute,
+} from "@nexload-sdk/healthcheck-bun";
 
 export const health = createHealthManager({
   service: { name: "bun-service" },
   runtime: bunRuntimeAdapter(),
-  checks: [shutdownCheck(), bunServerMetricsCheck(server)],
+  checks: [shutdownCheck()],
 });
+
+const server = Bun.serve({
+  routes: {
+    "/livez": createHealthRoute(health, { scope: "liveness", format: "summary" }),
+    "/readyz": createHealthRoute(health, { scope: "readiness", format: "summary" }),
+  },
+  fetch: () => new Response("Not found", { status: 404 }),
+});
+
+health.register(bunServerMetricsCheck(server));
 ```
 
 ---
 
 ## What You Get
 
-- **Native Bun Runtime Adapter**: Queries JavaScriptCore heap statistics, Bun process uptime, and platform architecture.
+- **Native Bun Runtime Adapter**: Reads process memory and its limit, process uptime, version, revision and platform.
+- **Routes for `Bun.serve()`**: `createHealthRoute` and `createMetricsRoute` answer `GET` and `HEAD` with a status code, `no-store` and optional protection.
 - **`Bun.serve()` Server Metrics**: Observes pending requests and active WebSocket connections directly from the native Bun server handle.
 - **Zero Node Dependencies**: Implemented cleanly against Bun global APIs without unnecessary Node.js polyfills.
 
@@ -54,7 +60,7 @@ export const health = createHealthManager({
 
 <InstallTabs packages="@nexload-sdk/healthcheck-bun @nexload-sdk/healthcheck" />
 
-Requires Bun `>=1.0.0`.
+Requires Bun `>=1.0.0`. The `routes` option of `Bun.serve()` needs Bun 1.2.3 or later.
 
 ---
 

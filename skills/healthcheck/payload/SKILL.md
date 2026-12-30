@@ -46,16 +46,17 @@ Read the Payload adapter README/package manifest, `src/index.ts`, `test/payload.
 
 ## Invariants
 
-- The adapter calls `payload.find` with collection, small limit, zero depth, and optional where.
-- Default scopes are readiness; criticality is readiness true and diagnostics false.
-- Without `expectedMinDocuments`, zero or unavailable totalDocs does not fail the check.
+- The adapter calls `payload.find` with collection, small limit, zero depth, and optional where, and with `pagination: false` when there is no expected minimum.
+- The default name is `payload`; a second check needs its own `name`, because names are unique in a manager.
+- Default scopes are readiness; criticality is readiness true and diagnostics false, unless `critical` is set.
+- Without `expectedMinDocuments` the query counts nothing: `totalDocs` is null, and an empty collection does not fail the check.
 - With an expected minimum, totalDocs must be numeric and meet the floor.
 - Expectation and query failures use stable `PAYLOAD_QUERY_FAILED` errors.
 - Manager timeout yields `CHECK_TIMEOUT`; the adapter does not cancel `payload.find`.
 
 ## Security and edge cases
 
-Do not use deep relationship expansion, expensive business predicates, writes, or user-dependent access. Raw query cause may exist in the report but public serialization suppresses it by default. Check-local Payload metrics do not appear in Prometheus/OTel unless a separate collector is designed.
+A timed-out query goes on in the database. Set `connectionTimeoutMillis` and `statement_timeout` in the pool options of the database adapter. Do not use deep relationship expansion, expensive business predicates, writes, or user-dependent access. Raw query cause may exist in the report but public serialization suppresses it by default. Check-local Payload metrics do not appear in Prometheus/OTel unless a separate collector is designed.
 
 ## Verification
 

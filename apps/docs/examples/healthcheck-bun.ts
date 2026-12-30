@@ -3,6 +3,7 @@ import {
   bunRuntimeAdapter,
   bunServerMetricsCheck,
   type BunServerLike,
+  createHealthRoute,
 } from "@nexload-sdk/healthcheck-bun";
 
 declare const server: BunServerLike;
@@ -12,3 +13,8 @@ export const health = createHealthManager({
   runtime: bunRuntimeAdapter(),
   checks: [bunServerMetricsCheck(server)],
 });
+
+// Pass it to Bun.serve({ routes }).
+export const routes = {
+  "/readyz": createHealthRoute(health, { scope: "readiness", format: "summary" }),
+};

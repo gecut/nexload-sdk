@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import { toSeoSite } from "../../../../../dist/index.js";
 import { resolveSeo } from "../../../../../dist/next/index.js";
 import { getSeoRoute, getSeoSettings, getSiteUrl } from "../../lib/cms";
-
-export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ path: string[] }>;
 };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  await connection();
+
   const { path: segments } = await params;
   const path = `/${segments.join("/")}`;
   const route = await getSeoRoute(path);
@@ -26,6 +27,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function CatchAllPage({ params }: PageProps) {
+  await connection();
+
   const { path: segments } = await params;
   const path = `/${segments.join("/")}`;
   const route = await getSeoRoute(path);

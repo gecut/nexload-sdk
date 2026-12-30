@@ -1,10 +1,11 @@
-import type { CollectionConfig, Config, Field, GlobalConfig } from "payload";
+import type { CollectionConfig, Config, Field, GlobalConfig, Payload } from "payload";
 
 import { assertSiteUrl } from "../url.js";
 
 type GlobalAccess = NonNullable<GlobalConfig["access"]>;
 
 export type NexloadSeoCollectionOptions = {
+  /** Top-level fields whose change moves `contentUpdatedAt`. Payload does not start if one is not stored. */
   freshness?: string[];
   path?: (doc: { slug?: string | null } & Record<string, unknown>) => string;
 };
@@ -23,26 +24,37 @@ export type NexloadSeoOptions = {
 
 const RESERVED_PUBLICATION_FIELDS = ["publishedAt", "contentUpdatedAt"] as const;
 
-function hasTopLevelField(fields: Field[], fieldName: string): boolean {
+/** The field of the redirects collection that tells an automatic redirect from a manual one. */
+export const AUTOMATIC_REDIRECT_FIELD = "seoAutomatic";
+
+/** Finds a field that is stored at the top of a document, also inside a row, a collapsible or an unnamed tab. */
+export function findTopLevelField(fields: Field[], fieldName: string): Field | undefined {
   for (const field of fields) {
     if ("name" in field && field.name === fieldName) {
-      return true;
+      return field;
     }
 
-    if (field.type === "row" || field.type === "collapsible") {
-      if (hasTopLevelField(field.fields, fieldName)) {
-        return true;
-      }
-    } else if (field.type === "tabs") {
-      for (const tab of field.tabs) {
-        if (!("name" in tab && tab.name) && hasTopLevelField(tab.fields, fieldName)) {
-          return true;
-        }
+    const nested =
+      field.type === "row" || field.type === "collapsible"
+        ? [field.fields]
+        : field.type === "tabs"
+          ? field.tabs.filter((tab) => !("name" in tab && tab.name)).map((tab) => tab.fields)
+          : [];
+
+    for (const nestedFields of nested) {
+      const match = findTopLevelField(nestedFields, fieldName);
+
+      if (match) {
+        return match;
       }
     }
   }
 
-  return false;
+  return undefined;
+}
+
+function hasTopLevelField(fields: Field[], fieldName: string): boolean {
+  return findTopLevelField(fields, fieldName) !== undefined;
 }
 
 function readRedirectTargetCollections(redirectsCollection: CollectionConfig): Set<string> {
@@ -91,12 +103,12 @@ export function assertValidEntryOptions(options: NexloadSeoOptions): void {
 export function validateOptions(config: Config, options: NexloadSeoOptions): void {
   if (config.localization) {
     throw new Error(
-      "[nexload-seo] Payload content localization (config.localization) is not supported in v1",
+      "[nexload-seo] Payload content localization (config.localization) is not supported",
     );
   }
 
   if (config.experimental?.localizeStatus) {
-    throw new Error("[nexload-seo] experimental.localizeStatus is not supported in v1");
+    throw new Error("[nexload-seo] experimental.localizeStatus is not supported");
   }
 
   const collections = config.collections ?? [];
@@ -151,12 +163,50 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
       );
     }
 
+    if (hasTopLevelField(redirectsCollection.fields, AUTOMATIC_REDIRECT_FIELD)) {
+      throw new Error(
+        `[nexload-seo] collection "redirects" already defines "${AUTOMATIC_REDIRECT_FIELD}"; the SEO plugin owns this field`,
+      );
+    }
+
     const targets = readRedirectTargetCollections(redirectsCollection);
 
     for (const slug of Object.keys(options.collections)) {
       if (!targets.has(slug)) {
         throw new Error(
           `[nexload-seo] @payloadcms/plugin-redirects "collections" must include "${slug}"`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Refuse a freshness name that is not a stored top-level field, because its change would never be seen. This runs on
+ * the started collections: they have the meta group, named tabs, upload fields and the fields of later plugins.
+ */
+export function checkFreshnessFields(payload: Payload, options: NexloadSeoOptions): void {
+  for (const [slug, { freshness = [] }] of Object.entries(options.collections)) {
+    if (freshness.length === 0) {
+      continue;
+    }
+
+    const fields = new Map(
+      payload.collections[slug]?.config.flattenedFields.map((field) => [field.name, field]),
+    );
+
+    for (const name of freshness) {
+      const field = fields.get(name);
+
+      if (!field) {
+        throw new Error(
+          `[nexload-seo] collection "${slug}" has no top-level field "${name}" for freshness`,
+        );
+      }
+
+      if (field.type === "join" || ("virtual" in field && field.virtual)) {
+        throw new Error(
+          `[nexload-seo] collection "${slug}" does not store the field "${name}", so freshness cannot see its change`,
         );
       }
     }

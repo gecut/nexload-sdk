@@ -112,6 +112,11 @@ export async function startCmsServer({ directory, port = 0 }) {
               return;
             }
           }
+
+          if (row.to?.type === "custom" && row.to.url) {
+            sendJson(res, 200, { kind: "redirect", location: row.to.url });
+            return;
+          }
         }
 
         sendJson(res, 200, { kind: "missing" });

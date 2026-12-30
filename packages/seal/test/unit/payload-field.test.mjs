@@ -184,3 +184,45 @@ test("input field validation accepts tokens and blanks, refuses anything else", 
   assert.equal(await validate({ token: "t" }, {}), true);
   assert.equal(typeof (await validate("invalid", {})), "string");
 });
+
+const input = { apiKey: SECRET };
+const stored = { provider: "kavenegar", hasCredentials: true };
+const bare = { provider: "kavenegar", hasCredentials: false };
+const willHoldCases = [
+  ["create without input", { data: { provider: "mock" }, operation: "create" }, false],
+  ["a copy of a document with credentials", { data: { ...stored }, operation: "create", originalDoc: stored }, false],
+  ["create with input", { data: { provider: "kavenegar", credentialsInput: input }, operation: "create" }, true],
+  ["create with an empty string", { data: { provider: "kavenegar", credentialsInput: "" }, operation: "create" }, false],
+  ["create with null", { data: { provider: "kavenegar", credentialsInput: null }, operation: "create" }, false],
+  ["update of another field, with credentials", { data: { title: "x" }, operation: "update", originalDoc: stored }, true],
+  ["update of another field, without credentials", { data: { title: "x" }, operation: "update", originalDoc: bare }, false],
+  ["a forged flag", { data: { hasCredentials: true, sealedCredentials: "x" }, operation: "update", originalDoc: bare }, false],
+  ["update with input", { data: { credentialsInput: input }, operation: "update", originalDoc: bare }, true],
+  ["the same discriminator again", { data: { provider: "kavenegar" }, operation: "update", originalDoc: stored }, true],
+  ["another discriminator", { data: { provider: "mock" }, operation: "update", originalDoc: stored }, false],
+  ["another discriminator with input", { data: { provider: "mock", credentialsInput: { token: "t" } }, operation: "update", originalDoc: stored }, true],
+];
+
+for (const [name, change, expected] of willHoldCases) {
+  test(`willHoldCredentials: ${name} gives ${expected}, as the field hook stores it`, async () => {
+    const before = structuredClone(change.data);
+    assert.equal(credentials.willHoldCredentials(change), expected);
+    assert.deepEqual(change.data, before);
+    const data = await beforeChange({ ...change, data: structuredClone(change.data) });
+    assert.equal(data.hasCredentials ?? change.originalDoc?.hasCredentials, expected);
+  });
+}
+
+test("willHoldCredentials without data or a stored document is false", () => {
+  assert.equal(credentials.willHoldCredentials({ data: undefined, operation: "create" }), false);
+  assert.equal(credentials.willHoldCredentials({ data: undefined, operation: "update" }), false);
+});
+
+test("willHoldCredentials reads the configured field names", () => {
+  const custom = sealedCredentialsField({ publicKey, purpose: PURPOSE, schemas, discriminatorField: "kind", inputField: "secretIn", flagField: "hasSecret" });
+  assert.equal(custom.willHoldCredentials({ data: { secretIn: input }, operation: "create" }), true);
+  assert.equal(custom.willHoldCredentials({ data: { credentialsInput: input }, operation: "create" }), false);
+  assert.equal(custom.willHoldCredentials({ data: {}, operation: "update", originalDoc: { kind: "mock", hasSecret: true } }), true);
+  assert.equal(custom.willHoldCredentials({ data: {}, operation: "update", originalDoc: { kind: "mock", hasCredentials: true } }), false);
+  assert.equal(custom.willHoldCredentials({ data: { kind: "kavenegar" }, operation: "update", originalDoc: { kind: "mock", hasSecret: true } }), false);
+});

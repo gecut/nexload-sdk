@@ -6,11 +6,18 @@ import type {
 
 export interface OtelMetricRecord {
   name: string
-  value: HealthMetricValue
+  /** `true` is 1 and `false` is 0. A metric without a finite number has no record. */
+  value: number
   attributes: Record<string, string | number | boolean>
   unit?: string
   type?: HealthMetric["type"]
   observedAt: string
+}
+
+function metricValue (value: HealthMetricValue): number | null {
+  if (typeof value === "boolean") return value ? 1 : 0;
+
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function statusValue (status: string): number {
@@ -33,6 +40,10 @@ export function toOtelResourceAttributes (report: HealthReport): Record<string, 
   };
 }
 
+/**
+ * The status of the report and of each check is only in the value: 1 for `ok`, 0.5 for `degraded` and 0 for
+ * `unhealthy`. So a new status updates the series and does not start another one.
+ */
 export function toOtelMetricRecords (report: HealthReport): OtelMetricRecord[] {
   const records: OtelMetricRecord[] = [
     {
@@ -44,7 +55,6 @@ export function toOtelMetricRecords (report: HealthReport): OtelMetricRecord[] {
       attributes: {
         service: report.service.name,
         scope: report.scope,
-        status: report.status,
       },
     },
     {
@@ -71,7 +81,6 @@ export function toOtelMetricRecords (report: HealthReport): OtelMetricRecord[] {
         service: report.service.name,
         scope: String(check.scope),
         check: check.name,
-        status: check.status,
         critical: check.critical,
       },
     });
@@ -90,9 +99,13 @@ export function toOtelMetricRecords (report: HealthReport): OtelMetricRecord[] {
   }
 
   for (const metric of report.metrics) {
+    const value = metricValue(metric.value);
+
+    if (value === null) continue;
+
     records.push({
       name: metric.name,
-      value: metric.value,
+      value,
       unit: metric.unit,
       type: metric.type,
       observedAt: metric.observedAt ?? report.observedAt,

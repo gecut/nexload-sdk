@@ -1,6 +1,6 @@
 # Query contract
 
-`payloadHealthCheck(payload, options)` returns a check named `payload` with component `payload`.
+`payloadHealthCheck(payload, options)` returns a check named `options.name`, by default `payload`, with component `payload`.
 
 The adapter calls:
 
@@ -10,14 +10,17 @@ payload.find({
   limit: options.limit ?? 1,
   depth: options.depth ?? 0,
   where: options.where,
+  pagination: false, // only without expectedMinDocuments
 });
 ```
+
+`pagination: false` keeps the database from counting the collection on each probe.
 
 Keep the query deterministic and cheap. Prefer a stable collection, `limit: 1`, `depth: 0`, and a narrow indexed filter only when the integration needs it. Do not fetch relationship graphs or run business reports.
 
 ## Empty collection semantics
 
-If `expectedMinDocuments` is omitted, the query succeeding is enough: zero documents and even a missing/non-numeric `totalDocs` do not fail.
+If `expectedMinDocuments` is omitted, the query succeeding is enough: an empty collection does not fail, and the metric `totalDocs` is null.
 
 If a minimum is configured, `totalDocs` must be numeric and at least that value. Otherwise the result is unhealthy with `PAYLOAD_QUERY_FAILED` and message `Payload query did not meet expectations.`
 
@@ -29,4 +32,4 @@ Public serializer defaults suppress cause messages. Do not expose raw database/c
 
 ## Metrics
 
-The check returns latencyMs, totalDocs when parsed (otherwise null), and up. These are check-local JSON diagnostics. Prometheus/OTel custom metrics require a collector; exporters do not flatten them.
+The check returns latencyMs, totalDocs (null without an expected minimum), and up. These are check-local JSON diagnostics. Prometheus/OTel custom metrics require a collector; exporters do not flatten them.

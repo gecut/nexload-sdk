@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { isSmsError } from "../../dist/index.js";
+
 import { setup, smsCode } from "./fixture.mjs";
 
 const h = await setup();
@@ -26,7 +28,13 @@ test("credentials are sealed and never readable through Payload", async () => {
 test("activating a type some template does not map is PROVIDER_UNMAPPED", async () => {
   await assert.rejects(h.provider({ type: "other" }), (error) => {
     smsCode("PROVIDER_UNMAPPED")(error);
-    assert.deepEqual(error.details, { type: "other", templates: ["otp", "timed", "notice"] });
+
+    const details = { type: "other", templates: ["otp", "timed", "notice"] };
+
+    assert.deepEqual(error.data, { code: "PROVIDER_UNMAPPED", ...details });
+    // A Local API caller finds the SmsError here.
+    assert.ok(isSmsError(error.cause));
+    assert.deepEqual(error.cause.details, details);
 
     return true;
   });

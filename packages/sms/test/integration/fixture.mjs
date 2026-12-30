@@ -7,7 +7,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
-import { buildConfig, createLocalReq, createPayloadRequest, getPayload, handleEndpoints } from "payload";
+import { buildConfig, createLocalReq, getPayload, handleEndpoints } from "payload";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
@@ -65,8 +65,9 @@ async function destroyPayload(payload) {
  * Boots Payload on the test database with the sms plugin, a `users` auth collection (admins carry
  * `roles: ["admin"]`), one admin and one customer. `transactions: false` runs SQLite without
  * transactions, so concurrent writes interleave instead of failing as busy; Postgres ignores it.
+ * `configure` is a plugin that runs after the sms plugin.
  */
-export async function setup({ transactions = true, pluginOptions = {} } = {}) {
+export async function setup({ transactions = true, pluginOptions = {}, configure = (config) => config } = {}) {
   // Only the SQLite file needs a folder.
   const dir = onPostgres() ? undefined : await mkdtemp(path.join(tmpdir(), "sms-"));
   const keys = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
@@ -87,6 +88,7 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
         logger: log.logger,
         ...pluginOptions,
       }),
+      configure,
     ],
   });
 
@@ -96,7 +98,11 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
   await setImmediate();
   process.stdout.write("Booting the sms fixture\n");
 
-  const payload = await getPayload({ config, key: `sms-${randomBytes(6).toString("hex")}` });
+  const payloadInstanceCacheKey = `sms-${randomBytes(6).toString("hex")}`;
+  const payload = await getPayload({ config, key: payloadInstanceCacheKey });
+
+  instanceKeys.set(payload, payloadInstanceCacheKey);
+
   const admin = await createUser(payload, "admin@example.com", ["admin"]);
   const customer = await createUser(payload, "customer@example.com", ["customer"]);
   let seq = 0;
@@ -114,16 +120,12 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
 
       return payload.create({ collection: "sms-providers", data: { type, title: `${type}-${seq}`, isActive, ...(sender ? { sender } : {}), credentialsInput: { apiKey } }, depth: 0 });
     },
-    async enqueue(input) {
-      return enqueueSms(await h.req(), input);
+    async enqueue(input, options) {
+      return enqueueSms(await h.req(), input, options);
     },
     claim: (leaseMs = 60_000, limit = 50) => h.client.sms.claimMessages({ limit, leaseMs }),
-    /** Calls a collection endpoint `POST /api/<collection>/:id/<action>` as Payload's REST router would, as `user` (or anonymous). */
-    async adminPost(collection, action, id, user, body = {}) {
-      const endpoint = payload.collections[collection].config.endpoints.find((e) => e.method === "post" && e.path === `/:id/${action}`);
-
-      assert.ok(endpoint, `no ${action} endpoint on ${collection}`);
-
+    /** Calls Payload's REST API at `/api<path>`, as `user` or anonymous. */
+    async rest(method, path, { user, body } = {}) {
       const headers = { "Content-Type": "application/json" };
 
       if (user) {
@@ -132,15 +134,12 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
         headers.Authorization = `JWT ${token}`;
       }
 
-      const request = new Request(`http://localhost:3000/api/${collection}/${id}/${action}`, { method: "POST", headers, body: JSON.stringify(body) });
-      const req = await createPayloadRequest({ config: payload.config, request });
-
-      req.routeParams = { id: String(id) };
-
-      const response = await endpoint.handler(req);
+      const response = await callEndpoint(payload, `http://localhost:3000/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 
       return { status: response.status, body: await response.json() };
     },
+    /** Calls the admin action `POST /api/<collection>/:id/<action>`, as `user` or anonymous. */
+    adminPost: (collection, action, id, user, body = {}) => h.rest("POST", `/${collection}/${id}/${action}`, { user, body }),
     /** Sets raw columns on a row, bypassing hooks (for example to backdate `nextAttemptAt`). */
     async setColumns(collection, id, values) {
       const db = payload.db;
@@ -156,6 +155,9 @@ export async function setup({ transactions = true, pluginOptions = {} } = {}) {
 
   return h;
 }
+
+/** The key each boot has in Payload's instance cache. */
+const instanceKeys = new WeakMap();
 
 /** Whether a write on this boot can run in a transaction. */
 export async function usesTransactions(payload) {
@@ -183,9 +185,9 @@ export function serviceClient(payload, serviceToken) {
   });
 }
 
-/** Answers a fetch call through Payload's own router, as a host does. */
+/** Answers a fetch call through Payload's own router, as a host does. Without the key, the router would boot a second Payload. */
 export async function callEndpoint(payload, url, init) {
-  return handleEndpoints({ config: payload.config, request: new Request(url, init) });
+  return handleEndpoints({ config: payload.config, payloadInstanceCacheKey: instanceKeys.get(payload), request: new Request(url, init) });
 }
 
 /** Matches an `SmsError` or a defined operation error by code. */

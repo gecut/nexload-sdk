@@ -151,7 +151,7 @@ const slug = slugify("کتاب فارسی"); // "کتاب-فارسی"
 **Rebuild stored keys** when you upgrade from version 1. An old key holds the old letters, so until it is rebuilt a query with one of these letters can miss its row.
 
 1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
-2. Save or recompute every stored key in bounded batches that can restart. Do the same for an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
+2. Recompute every stored key in bounded batches that can restart. Do the same for an external search index. For a `searchKeyField` of `@nexload-sdk/payload-fields`, use the SQL statement in the README of that package. Do not save each document again to rebuild its key: in a collection with drafts, an empty update of a published document that has a newer draft writes the draft into the document and unpublishes it.
 3. Check that no old key is left: each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
 
 `toSearchQuery` escapes `\`, `%`, and `_` with `\`, which matches literally in PostgreSQL `ILIKE` queries (where `\` is the default `ESCAPE` character). SQLite has no default `ESCAPE` character, so the literal-wildcard guarantee is Postgres-only. On SQLite, a query containing `%`, `_` or `\` will not match when escaped; SQLite users pass `{ escape: false }` (those characters then act as wildcards). `maxTokens` must be a positive integer, otherwise `toSearchQuery` throws a `TypeError`.

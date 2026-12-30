@@ -50,11 +50,13 @@ import { sealedCredentialsField } from "@nexload-sdk/seal/payload";
 | Logging or echoing a token, PEM or opened value | Never. Map `SealError.code` to your own error and log the code. |
 | Nesting the field in a group | Keep the fields at the document's top level. |
 | A schema with `z.date()` or a transform | Use JSON-Schema-representable schemas; the config build throws otherwise. |
+| Trusting `originalDoc.hasCredentials` in a hook | Payload passes the source as `originalDoc` when a document is duplicated, and the copy holds no credentials. Call `credentials.willHoldCredentials({ data, operation, originalDoc })` in the collection's `beforeChange`. |
+| Letting a document without credentials replace the working one | Refuse the activation with `willHoldCredentials` before other documents are switched off. |
 | Removing the old private key right after rotating | Keep it until every stored value is re-sealed. |
 
 ## Errors
 
-`SEAL_INVALID` (malformed, tampered, not JSON), `SEAL_KEY_INVALID` (bad PEM, not X25519, duplicate, pinned `kid` mismatch), `SEAL_KEY_UNKNOWN` (no key for the token's `kid`), `SEAL_PURPOSE_MISMATCH`. Use `isSealError(error)`.
+`SEAL_INVALID` (malformed, tampered, not JSON), `SEAL_KEY_INVALID` (bad PEM, not X25519, duplicate, pinned `kid` mismatch), `SEAL_KEY_UNKNOWN` (no key for the token's `kid`), `SEAL_PURPOSE_MISMATCH`. Use `isSealError(error)` or `instanceof SealError`.
 
 ## Reference routing
 

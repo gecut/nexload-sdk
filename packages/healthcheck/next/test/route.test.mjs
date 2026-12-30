@@ -3,8 +3,10 @@ import test from "node:test";
 import {
   createHealthManager,
   defineHealthCheck,
+  defineMetricCollector,
   STRICT_READINESS_HTTP_STATUS_POLICY
 } from "@nexload-sdk/healthcheck";
+import { createHealthRoute } from "@nexload-sdk/healthcheck/http";
 import {
   createNextHealthRoute,
   createNextMetricsRoute
@@ -133,10 +135,10 @@ test("strict readiness maps degraded reports to 503", async () => {
   const manager = createHealthManager({
     service: { name: "web" },
     checks: [{
-      name: "optional",
+      name: "required",
       scopes: ["readiness"],
-      critical: false,
-      run: () => ({ status: "unhealthy" })
+      critical: true,
+      run: () => ({ status: "degraded" })
     }]
   });
   const route = createNextHealthRoute(manager, {
@@ -146,4 +148,94 @@ test("strict readiness maps degraded reports to 503", async () => {
 
   const response = await route.GET(new Request("https://example.com/api/health"));
   assert.equal(response.status, 503);
+});
+
+test("the health route is the one of the core", () => {
+  assert.equal(createNextHealthRoute, createHealthRoute);
+});
+
+test("metrics formats", async () => {
+  const manager = createHealthManager({
+    service: { name: "web" },
+    checks: [
+      defineHealthCheck({
+        name: "db",
+        scopes: ["diagnostics"],
+        run: () => ({ status: "ok", details: { rows: 1 } })
+      })
+    ]
+  });
+  const request = new Request("https://example.com/api/metrics");
+  const call = async (options) => {
+    const route = createNextMetricsRoute(manager, options);
+    const response = await route.GET(request);
+    const head = await route.HEAD(request);
+
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("content-type"), response.headers.get("content-type"));
+    assert.equal(await head.text(), "");
+
+    return { type: response.headers.get("content-type"), text: await response.text() };
+  };
+
+  const labelled = { prefix: "shop", defaultLabels: { version: "1.2.3" } };
+  const prometheus = await call({ format: "prometheus", ...labelled });
+  assert.equal(prometheus.type, "text/plain; version=0.0.4; charset=utf-8");
+  assert.match(prometheus.text, /^shop_.*version="1\.2\.3"/m);
+
+  const openMetrics = await call({ format: "openmetrics", ...labelled });
+  assert.equal(openMetrics.type, "application/openmetrics-text; version=1.0.0; charset=utf-8");
+  assert.match(openMetrics.text, /^shop_.*version="1\.2\.3"/m);
+  assert.match(openMetrics.text, /# EOF\n$/);
+
+  const json = await call({ format: "json", budgetMs: 800 });
+  const { scope, checks: [db] } = JSON.parse(json.text);
+  assert.equal(json.type, "application/json; charset=utf-8");
+  assert.equal(scope, "all");
+  assert.equal(db.name, "db");
+  assert.equal("details" in db, false);
+});
+
+test("scope and budgetMs reach the run", async () => {
+  const report = await createHealthManager({ service: { name: "web" } }).run("diagnostics");
+  const runs = [];
+  const manager = { run: async (...args) => { runs.push(args); return report; } };
+  const request = new Request("https://example.com/api/metrics");
+
+  await createNextMetricsRoute(manager, { format: "json", scope: "diagnostics", budgetMs: 800 }).GET(request);
+  await createNextMetricsRoute(manager, { format: "json" }).GET(request);
+
+  assert.deepEqual(runs, [
+    ["diagnostics", { profile: "monitoring", budgetMs: 800 }],
+    ["all", { profile: "monitoring" }]
+  ]);
+});
+
+test("allowedLabels and includeDescriptions reach the text", async () => {
+  const manager = createHealthManager({
+    service: { name: "web" },
+    collectors: [
+      defineMetricCollector({
+        name: "queue",
+        collect: () => ({
+          metrics: ["a", "b"].map((queue, index) => ({
+            name: "queue.depth",
+            value: index,
+            type: "gauge",
+            labels: { queue },
+            description: "Waiting jobs."
+          }))
+        })
+      })
+    ]
+  });
+
+  for (const format of ["prometheus", "openmetrics"]) {
+    const route = createNextMetricsRoute(manager, { format, allowedLabels: ["queue"], includeDescriptions: true });
+    const response = await route.GET(new Request("https://example.com/api/metrics"));
+    const text = await response.text();
+
+    assert.match(text, /^# HELP nexload_queue_depth Waiting jobs\.\n# TYPE nexload_queue_depth gauge$/m);
+    assert.match(text, /^nexload_queue_depth\{queue="a",.*\} 0\nnexload_queue_depth\{queue="b",.*\} 1$/m);
+  }
 });

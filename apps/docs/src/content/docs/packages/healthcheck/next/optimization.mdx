@@ -18,11 +18,15 @@ Select bearer token or basic authentication per route. Both use the Authorizatio
 
 ## Keep responses uncached
 
-Responses use `cache-control: no-store, max-age=0`. Health route `includeDetails` defaults to `false`; enable details only for protected routes.
+Responses use `cache-control: no-store, max-age=0`, and the `headers` option cannot replace it. Health route `includeDetails` defaults to `false`; enable details only for protected routes.
 
-## Match the runtime to the manager
+## Export no segment config
 
-The route adapter supports Next.js Node.js and Edge runtimes. Use `runtime = "nodejs"` when the manager uses the Node adapter.
+The routes run at request time on their own. With `cacheComponents` Next.js refuses `dynamic`, `revalidate`, `fetchCache`, `runtime` and `dynamicParams` in a route file. A manager with the Node adapter needs the Node.js runtime, which is the default.
+
+## Answer before the probe gives up
+
+Set `budgetMs` below the time limit of the probe. Slow optional checks are then reported as timed out and the route still answers.
 
 ## Sources
 

@@ -10,14 +10,26 @@ topic: agents
 
 ## Install matching skills
 
-Use the shared healthcheck skill for check design. There is no dedicated Bun skill.
+Install the skills whose triggers match the task.
+
+### healthcheck-bun
+
+[Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/bun/SKILL.md)
+
+```text
+Use when wiring @nexload-sdk/healthcheck into a Bun service with @nexload-sdk/healthcheck-bun: bunRuntimeAdapter, bunRuntimeInfoCheck, bunServerMetricsCheck, createHealthRoute in Bun.serve, scope choice, shutdown, and what the Bun adapter knows of memory limits. Not for Node containers (healthcheck-container-resources) or Next.js routes.
+```
+
+```bash
+npx skills add gecut/nexload-sdk --skill healthcheck-bun
+```
 
 ### healthcheck-core
 
 [Trigger](https://github.com/gecut/nexload-sdk/blob/main/skills/healthcheck/core/SKILL.md)
 
 ```text
-Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation.
+Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation.
 ```
 
 ```bash
@@ -27,7 +39,7 @@ npx skills add gecut/nexload-sdk --skill healthcheck-core
 ## Project AGENTS.md
 
 ```markdown
-For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
+For @nexload-sdk/healthcheck-bun, load healthcheck-bun when its trigger matches. Read the package bundle and check public exports against the installed version before editing.
 ```
 
 ## Package context
@@ -37,7 +49,7 @@ For @nexload-sdk/healthcheck-bun, load healthcheck-core when its trigger matches
 ## Prompts
 
 ```text
-Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-core. Inspect the installed version and show a minimal typed example for my project.
+Inspect a Bun server. Use @nexload-sdk/healthcheck-bun and healthcheck-bun. Inspect the installed version and show a minimal typed example for my project.
 ```
 
 ```text

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { configureLogger } from '@nexload-sdk/logger';
+import { createTestLogger } from '@nexload-sdk/logger/testing';
 import { moneyField } from '@nexload-sdk/payload-fields';
-import { isAfterCommitInstalled } from '@nexload-sdk/payload-hooks';
+import { afterCommitPlugin, flushAfterCommit, isAfterCommitInstalled, runAfterCommit } from '@nexload-sdk/payload-hooks';
 
 import { nexloadPreset } from '../dist/index.js';
 
@@ -23,6 +25,71 @@ test('the default preset installs after-commit on init', async () => {
 
   await config.onInit(payload);
   assert.equal(isAfterCommitInstalled(payload), true);
+});
+
+/** Builds the config, creates its adapter as Payload does and lets one callback fail. */
+async function failOneCallback(plugins) {
+  const db = { commitTransaction: async () => {}, rollbackTransaction: async () => {} };
+  const config = plugins.reduce((current, plugin) => plugin(current), { collections: [], db: { init: () => db } });
+  const payload = {};
+  payload.db = config.db.init({ payload });
+  assert.equal(isAfterCommitInstalled(payload), true, 'installed with the adapter, before any onInit');
+
+  runAfterCommit({ payload, transactionID: 'tx1' }, 'fails', () => {
+    throw new Error('callback failed');
+  });
+  await payload.db.commitTransaction('tx1');
+  assert.equal(await flushAfterCommit(payload), true);
+}
+
+const failures = (entries) => entries
+  .filter((entry) => entry.event === 'payload-hooks.after_commit.callback_failed')
+  .map((entry) => entry.err.message);
+
+test('the default preset installs when Payload creates the adapter', async () => {
+  await failOneCallback(nexloadPreset());
+});
+
+test('afterCommit options reach the plugin', async () => {
+  const { logger, entries } = createTestLogger();
+
+  await failOneCallback(nexloadPreset({ afterCommit: { logger } }));
+
+  assert.deepEqual(failures(entries), ['callback failed']);
+});
+
+for (const [name, options] of [
+  ['no option', {}],
+  ['afterCommit: undefined', { afterCommit: undefined }],
+  ['afterCommit: true', { afterCommit: true }],
+  ['afterCommit: {}', { afterCommit: {} }],
+]) {
+  test(`${name} installs with the default logger`, async () => {
+    const entries = [];
+    configureLogger({
+      service: 'preset-default',
+      destination: { write: (line) => entries.push(JSON.parse(line)) },
+      force: true,
+    });
+
+    await failOneCallback(nexloadPreset(options));
+
+    assert.deepEqual(failures(entries), ['callback failed']);
+    assert.equal(entries[0].module, 'payload-hooks');
+  });
+}
+
+test('the logger of the preset wins over a plugin listed later', async () => {
+  const preset = createTestLogger();
+  const later = createTestLogger();
+
+  await failOneCallback([
+    ...nexloadPreset({ afterCommit: { logger: preset.logger } }),
+    afterCommitPlugin({ logger: later.logger }),
+  ]);
+
+  assert.deepEqual(failures(preset.entries), ['callback failed']);
+  assert.deepEqual(later.entries, []);
 });
 
 test('omits disabled capabilities', () => {
