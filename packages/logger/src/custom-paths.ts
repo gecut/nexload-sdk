@@ -37,8 +37,25 @@ export function findSymbol(logger: object, description: string): symbol | undefi
   return undefined;
 }
 
-/** By a function of pino. The empty entry of a function that was not used yet has no `isRead`. */
-const knownNames = new WeakMap<Stringify, { names?: ReadonlySet<PropertyKey>; isRead?: true }>();
+/** Where the paths of a function of pino go from a value. A probe fills it when it is first needed. */
+type Reach = {
+  isRead?: true;
+  /** The properties that paths name. */
+  names: Set<PropertyKey>;
+  /** Whether a wildcard leads into each property. */
+  isAny?: boolean;
+  /** Whether `names` are all the properties that a path can change. */
+  isExact?: boolean;
+  /** Whether a path goes into the value. If one only ends at it, pino replaces the whole value. */
+  isEntered?: boolean;
+  /** For the values of the named properties, and for those of all others. */
+  children: Map<PropertyKey, Reach>;
+  others?: Reach;
+};
+
+const knownReach = new WeakMap<Stringify, Reach>();
+
+const createReach = (): Reach => ({ names: new Set(), children: new Map() });
 
 const knownPaths = new WeakMap<object, LoggerPaths>();
 
@@ -70,7 +87,7 @@ export function pathsOf(logger: object): LoggerPaths | undefined {
     };
     knownPaths.set(byKey, paths);
     for (const censor of [...Object.values(paths.byKey), paths.others, paths.argument]) {
-      if (censor) knownNames.set(censor, {});
+      if (censor) knownReach.set(censor, createReach());
     }
   }
 
@@ -104,19 +121,17 @@ function endWith(onClone: (clone: unknown) => void) {
 }
 
 /**
- * The properties of a value at which the paths of `censor` start, or nothing if it can be any property.
- * There is only the function of pino. So it once censors a probe, which records the names that pino asks for.
+ * Finds where the paths of `censor` go. There is only the function of pino. So it once censors a probe, which records
+ * the names that pino asks for.
  */
-export function namesOf(censor: Stringify): ReadonlySet<PropertyKey> | undefined {
-  const known = knownNames.get(censor);
+function readReach(reach: Reach, censor: Stringify): Reach {
+  if (reach.isRead) return reach;
+  reach.isRead = true;
 
-  // Other functions are made for one value. A probe for each of them would cost more than it saves.
-  if (!known || known.isRead) return known?.names;
-  known.isRead = true;
-
-  const names = new Set<PropertyKey>();
+  const { names } = reach;
   const anyName = "any";
-  const anyValue = { isRead: false };
+  const seen = { isAnyRead: false, isCloned: false };
+  let hasFailed = false;
   let result: unknown;
 
   const note = (key: PropertyKey) => {
@@ -125,7 +140,7 @@ export function namesOf(censor: Stringify): ReadonlySet<PropertyKey> | undefined
   // What pino finds under a name that no path has. Only a wildcard path makes it look inside.
   const child = new Proxy({}, {
     getPrototypeOf() {
-      anyValue.isRead = true;
+      seen.isAnyRead = true;
 
       return Object.prototype;
     },
@@ -142,22 +157,132 @@ export function namesOf(censor: Stringify): ReadonlySet<PropertyKey> | undefined
 
       return undefined;
     },
-    set: (_target, key, value, clone: object) =>
-      Reflect.defineProperty(clone, key, { value, enumerable: true, writable: true, configurable: true }),
+    set(_target, key, value, clone: object) {
+      seen.isCloned = true;
+
+      return Reflect.defineProperty(clone, key, { value, enumerable: true, writable: true, configurable: true });
+    },
   });
   const probe = Object.create(prototype, { [anyName]: { value: child, enumerable: true } }) as object;
 
   try {
     censor(probe);
   } catch {
-    // The caller's own censor function can fail on the probe.
-    result = undefined;
+    // The caller's own censor function can fail on the probe. Pino calls it after it cloned what the paths reach.
+    hasFailed = true;
   }
 
-  // The clone of a wildcard path has the censor in the place of the child.
-  if (isObject(result) && result !== probe && result[anyName] === child && !anyValue.isRead) known.names = names;
+  const isWhole = !hasFailed && isObject(result);
 
-  return known.names;
+  reach.isEntered = seen.isCloned && (hasFailed || isWhole);
+  // The clone of a wildcard path has the censor in the place of the child.
+  reach.isAny = seen.isAnyRead;
+  reach.isExact = isWhole && seen.isCloned && (result as Fields)[anyName] === child && !seen.isAnyRead;
+  // Without all the names no property can stand for the others.
+  if (!hasFailed) reach.others = createReach();
+
+  return reach;
+}
+
+/** The properties of a value at which the paths of `censor` start, or nothing if it can be any property. */
+export function namesOf(censor: Stringify): ReadonlySet<PropertyKey> | undefined {
+  const known = knownReach.get(censor);
+
+  // Other functions are made for one value. A probe for each of them would cost more than it saves.
+  if (!known) return undefined;
+
+  const { isExact, names } = readReach(known, censor);
+
+  return isExact ? names : undefined;
+}
+
+/** The first segment of a path, as pino reads it. */
+const FIRST_SEGMENT = /^(?:\[["'`]?(.*?)["'`]?\]|[^.[\]]+)/;
+
+/** Tells the paths of a function that censors a whole record. No probe can read them, because pino copies the record. */
+export function rememberPaths(censor: Stringify, paths: readonly string[]): void {
+  const names = new Set(paths.map((path) => {
+    const first = FIRST_SEGMENT.exec(path);
+
+    return first?.[1] ?? first?.[0] ?? "*";
+  }));
+  const isAny = names.delete("*");
+
+  knownReach.set(censor, {
+    isRead: true, names, isAny, isExact: !isAny, isEntered: true, children: new Map(), others: createReach(),
+  });
+}
+
+/** Whether a path can name this property of a value. */
+export function canName(censor: Stringify, key: string): boolean {
+  const reach = knownReach.get(censor);
+
+  return !reach || !readReach(reach, censor).isExact || reach.names.has(key);
+}
+
+function childReach({ names, children, others }: Reach, key: PropertyKey): Reach {
+  if (!names.has(key)) return others ?? createReach();
+
+  let child = children.get(key);
+
+  if (!child) children.set(key, child = createReach());
+
+  return child;
+}
+
+/** The same censoring for the value of one property. */
+export function censorIn(censor: Stringify, key: PropertyKey): Stringify {
+  const child: Stringify = (value) => censor({ [key]: value });
+  const reach = knownReach.get(censor);
+
+  if (reach) knownReach.set(child, childReach(readReach(reach, censor), key));
+
+  return child;
+}
+
+/**
+ * Gives `convert` each object below `source` into which a path goes and that `isSpecial` picks, with the paths inside
+ * it. Gives a changed copy, or `source` itself. The cost depends on what the paths reach, not on the size of the objects.
+ */
+export function convertAlong(
+  source: Fields,
+  censor: Stringify,
+  isSpecial: (value: Fields) => boolean,
+  convert: (value: Fields, key: string, censor: Stringify) => unknown,
+): Fields {
+  function walk(value: Fields, reach: Reach, censorValue: Stringify): Fields {
+    // Pino cannot censor a part of bytes or of a date.
+    if (!reach.isEntered || ArrayBuffer.isView(value) || value instanceof Date) return value;
+
+    let result = value;
+
+    for (const key of reach.isAny ? Object.keys(value) : reach.names as Set<string>) {
+      const child = Object.hasOwn(value, key) ? value[key] : undefined;
+
+      if (!isObject(child)) continue;
+
+      const next = childReach(reach, key);
+      const censorChild: Stringify = (view) => censorValue({ [key]: view });
+
+      if (!readReach(next, censorChild).isEntered) continue;
+
+      const isConverted = isSpecial(child);
+
+      if (isConverted) knownReach.set(censorChild, next);
+
+      const converted = isConverted ? convert(child, key, censorChild) : walk(child, next, censorChild);
+
+      if (converted === child) continue;
+      if (result === value) result = cloneInstance(value);
+      setOwn(result, key, converted);
+    }
+
+    return result;
+  }
+
+  const known = knownReach.get(censor);
+
+  return known ? walk(source, readReach(known, censor), censor) : source;
 }
 
 /** What pino changed in one object that it cloned: new values, or the changes of a nested clone. */
@@ -348,12 +473,26 @@ const noCopies: ReadonlyMap<object, object> = new Map();
  */
 export function censorSource(source: Fields, censor: Stringify, hidden: HiddenValues): Censored | undefined {
   const names = namesOf(censor);
+  let hasReadText = false;
+
+  /** Whether pino can change something under this name. It changes own properties, and what an object holds. */
+  const canChange = (name: PropertyKey) => {
+    if (!(name in source)) return false;
+    if (Object.hasOwn(source, name)) return true;
+
+    const value = source[name];
+
+    hasReadText ||= value !== undefined && typeof value !== "function";
+
+    return isObject(value);
+  };
+
   // Often no path names a property of the source. Then only the result has something to censor.
   const isNamed = names
-    ? [...names].some((name) => name in source)
+    ? [...names].some(canChange)
     : hasGetters(source) || Object.getOwnPropertyNames(source).some((name) => name !== "toJSON");
 
-  if (!isNamed) return { target: source, hasReadGetter: false, copies: noCopies };
+  if (!isNamed) return { target: source, hasReadGetter: hasReadText, copies: noCopies };
 
   const record = recordCensoring(source, censor, names);
 

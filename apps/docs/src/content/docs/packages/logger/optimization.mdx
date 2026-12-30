@@ -46,6 +46,7 @@ What follows from the numbers:
 The defaults cover keys at the top level and one level below it. The package censors them itself, without a copy of each value. Add a path for a sensitive field deeper in the object. Pino censors these paths:
 
 - A path with a name, such as `customer.address.zip` or `users[*].phone`, adds almost nothing to a line without this field.
+- A path into a list, such as `users[*].phone`, costs under a microsecond for each plain object, and about two microseconds for each instance with `toJSON`. Log the count or the IDs of a long list.
 - A path that starts with a wildcard, such as `*.iban`, makes pino copy every value of every line.
 - A path that goes through a getter of a class instance costs several microseconds more for each line with this instance. Log plain fields there.
 - Do not pass `DEFAULT_REDACT_PATHS` with `replaceDefaults: true`. Pino then censors the defaults with its slow wildcard paths.

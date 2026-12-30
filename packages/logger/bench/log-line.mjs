@@ -41,6 +41,23 @@ const customer = new class Customer {
     return { id: this.id, contact: this.phone };
   }
 }();
+const createList = (create) => ({ event: "a.b.c", customers: Array.from({ length: 20 }, (_, id) => create({ id, phone: "0912" })) });
+/** The shape of a model of an ORM. */
+class Model {
+  constructor(values) {
+    this.values = values;
+  }
+
+  get phone() {
+    return this.values.phone;
+  }
+
+  toJSON() {
+    return { ...this.values };
+  }
+}
+const plainList = createList((values) => values);
+const modelList = createList((values) => new Model(values));
 /** Holds much more than it logs, like a request that knows its application. */
 const largeRequest = new class Request {
   id = 1;
@@ -103,5 +120,9 @@ configure({ paths: ["customer.nationalCode", "*.iban"] });
 measure("9 flat fields, custom paths", () => logger.info(fields, "m"));
 measure("a class with toJSON, custom paths", () => logger.info({ event: "a.b.c", customer }, "m"));
 await measureRequests(", other paths");
+configure({ paths: ["customers[*].phone"] });
+measure("9 flat fields, a named path", () => logger.info(fields, "m"));
+measure("a list of 20 objects, path into it", () => logger.info(plainList, "m"), 4000);
+measure("a list of 20 models with toJSON, path into it", () => logger.info(modelList, "m"), 4000);
 configure({ paths: ["req.headers.host"] });
 await measureRequests(", used path");

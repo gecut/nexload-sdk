@@ -2,12 +2,17 @@ import type { LoggerPaths, Stringify } from "./custom-paths.js";
 
 import { isBrowser } from "./context.node.js";
 import { cloneInstance, copyReadable, copyTree, isObject, replaceObject, setOwn, UNSERIALIZABLE } from "./copy.js";
-import { censorSource, findSymbol, hasGetters, namesOf, pathsOf, readGiven } from "./custom-paths.js";
+import {
+  canName, censorIn, censorSource, convertAlong, findSymbol, hasGetters, namesOf, pathsOf, readGiven,
+} from "./custom-paths.js";
 import { createHiddenValues } from "./hidden.js";
 import { serializeError } from "./serialize-error.js";
+import { contentOf, isBuiltIn, isWebObject } from "./web-objects.js";
 
 const KEYS = ["password", "token", "secret", "apiKey", "authorization", "cookie", "otp", "phone", "mobile", "merchant"];
 const HEADER_KEYS = ["authorization", "cookie"];
+// JSON writes no headers of a web object. So those that a console shows need no default path to be censored.
+const WEB_HEADER_KEYS = [...HEADER_KEYS, "set-cookie"];
 // `body` is a sensitive key at the top level and in `req`, but not in other values.
 const KEYS_AND_BODY = [...KEYS, "body"];
 const NO_KEYS: string[] = [];
@@ -85,6 +90,11 @@ function isCloneable(source: Fields): boolean {
   return Object.keys(source).every((key) => !(key in prototype));
 }
 
+/** Whether JSON or a console shows something else than the properties of the value. */
+function isConvertible(source: Fields): boolean {
+  return typeof source.toJSON === "function" || (isBrowser && isWebObject(source));
+}
+
 /** `%s` and `%d` of a format string read the original value, only `%j` reads the censored one. */
 function textOf(original: unknown) {
   return {
@@ -99,7 +109,7 @@ function textOf(original: unknown) {
  * part of a line, and is there only if the caller set some paths.
  */
 export function createRedactor(options: {
-  censor: string; defaults: boolean; censorPaths?: (record: Fields) => void;
+  censor: string; defaults: boolean; censorPaths?: Stringify;
 }): Redactor {
   const { censor } = options;
   const keysOf = (keys: string[]) => options.defaults ? keys : NO_KEYS;
@@ -227,12 +237,39 @@ export function createRedactor(options: {
 
     const { censorPaths } = options;
 
-    return censorPaths && ((value) => { censorPaths({ [key]: value }); });
+    return censorPaths && canName(censorPaths, key) ? censorIn(censorPaths, key) : undefined;
   }
 
-  /** The same for a value one level deeper. */
-  function censorIn(censorParent: Stringify | undefined, key: string): Stringify | undefined {
-    return censorParent && ((value) => censorParent({ [key]: value }));
+  /** Whether the custom paths change something in this value. */
+  function hasCustomPath(source: Fields, censorPaths: Stringify): boolean {
+    return hidden.run(() => {
+      const before = hidden.count();
+
+      return censorSource(source, censorPaths, hidden)?.target !== source || hidden.count() > before;
+    });
+  }
+
+  /**
+   * A console prints the content of a web object, such as `Headers`, and JSON does not. So a console gets the censored
+   * content in the place of the object. Gives nothing if there is nothing to censor in it.
+   */
+  function censorContent(
+    source: Fields, finish: (plain: unknown) => unknown, censorPaths: Stringify | undefined,
+  ): unknown {
+    const seen = { isMasked: false };
+    const content = contentOf(source, (headers) => {
+      const masked = mask(headers, keysOf(WEB_HEADER_KEYS));
+
+      seen.isMasked ||= masked !== headers;
+
+      return masked;
+    });
+
+    if (!content) return undefined;
+
+    const result = finish(content);
+
+    return seen.isMasked || result !== content || (censorPaths && hasCustomPath(content, censorPaths)) ? result : undefined;
   }
 
   /**
@@ -247,11 +284,13 @@ export function createRedactor(options: {
     censorPaths: Stringify | undefined,
   ): unknown {
     const hasToJSON = typeof source.toJSON === "function";
-    // Pino cannot censor bytes, and a copy of them is large.
-    const isBytes = ArrayBuffer.isView(source);
+    // Pino cannot censor bytes, and a copy of them is large. The `toJSON` of a copy of another built-in object fails.
+    const isNative = ArrayBuffer.isView(source) || (censorPaths !== undefined && hasToJSON && isBuiltIn(source));
+    const content = isBrowser && !hasToJSON ? censorContent(source, finish, censorPaths) : undefined;
 
+    if (content !== undefined) return content;
     // A path can reach the own properties through a getter.
-    if (!hasToJSON && (isBytes || !hasGetters(source))) return finish(source);
+    if (!hasToJSON && (isNative || !hasGetters(source))) return finish(source);
     if (source instanceof Date) return new Date(source.getTime()).toJSON();
 
     const convertNow = (): unknown => {
@@ -259,14 +298,14 @@ export function createRedactor(options: {
       let target = source;
       let hasReadGetter = false;
 
-      if (censorPaths && !isBytes) {
+      if (censorPaths && !isNative) {
         const censored = censorSource(source, censorPaths, hidden);
 
         if (!censored) return UNSERIALIZABLE;
         ({ target, hasReadGetter } = censored);
         if (censored.copies.size > 0) frozen = [...censored.copies];
       }
-      if (!isBytes) target = maskSource(target);
+      if (!isNative) target = maskSource(target);
 
       if (!hasToJSON) {
         const isUnchanged = target === source && hidden.count() === before;
@@ -286,7 +325,7 @@ export function createRedactor(options: {
 
       // JSON does not call `toJSON` on the result again.
       if (isObject(result) && typeof result.toJSON === "function") result = { ...result, toJSON: undefined };
-      if (censorPaths && !isBytes) {
+      if (censorPaths && !isNative) {
         result = copyTree(isObject(result) && hasGetters(result) ? { ...result } : result, false, namesOf(censorPaths));
       }
 
@@ -328,23 +367,46 @@ export function createRedactor(options: {
     }
   }
 
+  /**
+   * Pino censors a copy of the values in a field, and JSON calls their `toJSON` after that. So what a custom path
+   * goes into must be plain before pino gets it, at each depth.
+   */
+  function convertPath(source: Fields, censorPaths: Stringify | undefined): Fields {
+    return censorPaths ? convertAlong(source, censorPaths, isConvertible, convertNested) : source;
+  }
+
+  function convertNested(source: Fields, key: string, censorPaths: Stringify): unknown {
+    const finish = (plain: unknown) => isObject(plain) ? convertPath(plain, censorPaths) : plain;
+
+    try {
+      return typeof source.toJSON === "function"
+        ? toPlain(source, key, (target) => target, finish, censorPaths)
+        : censorContent(source, finish, censorPaths) ?? source;
+    } catch {
+      return UNSERIALIZABLE;
+    }
+  }
+
   /** Censors an object that is the value of a field. */
   function value(key: string, source: Fields, censorPaths: Stringify | undefined): unknown {
     try {
       if (source instanceof Error) return serializeError(source);
-      if (Array.isArray(source)) return source;
+      if (Array.isArray(source)) return convertPath(source, censorPaths);
 
       return toPlain(source, key, (target) => maskField(key, target), (plain) => {
-        if (!isObject(plain) || Array.isArray(plain)) return plain;
+        if (!isObject(plain)) return plain;
+        if (Array.isArray(plain)) return convertPath(plain, censorPaths);
 
         const masked = mask(plain, keysOf(isRequest(key) ? KEYS_AND_BODY : KEYS));
 
         // JSON does not write headers that are only a getter.
-        if (!isRequest(key) || !Object.prototype.propertyIsEnumerable.call(masked, "headers") || !isObject(masked.headers)) return masked;
+        if (!isRequest(key) || !Object.prototype.propertyIsEnumerable.call(masked, "headers") || !isObject(masked.headers)) {
+          return convertPath(masked, censorPaths);
+        }
 
-        const headers = headersOf(masked.headers, censorIn(censorPaths, "headers"));
+        const headers = headersOf(masked.headers, censorPaths && censorIn(censorPaths, "headers"));
 
-        return headers === masked.headers ? masked : { ...masked, headers };
+        return convertPath(headers === masked.headers ? masked : { ...masked, headers }, censorPaths);
       }, censorPaths);
     } catch {
       return UNSERIALIZABLE;
@@ -393,22 +455,19 @@ export function createRedactor(options: {
 
       if (Array.isArray(source)) {
         const values: unknown[] = source;
-        const censorAt = (index: number): Stringify | undefined => censorPaths && ((view) => {
-          const list: unknown[] = [];
-
-          list[index] = view;
-
-          return censorPaths(list);
-        });
-        const items = values.map((item, index) => isObject(item) ? value(String(index), item, censorAt(index)) : item);
+        const items = values.map((item, index) => isObject(item)
+          ? value(String(index), item, censorPaths && censorIn(censorPaths, String(index)))
+          : item);
 
         return items.some((item, index) => item !== values[index]) ? items : source;
       }
 
-      const plain = toPlain(source, "", maskArgument, (result) =>
-        isObject(result) && !Array.isArray(result)
-          ? redact(result, noSerializers, (key) => censorIn(censorPaths, key))
-          : result, censorPaths);
+      const plain = toPlain(source, "", maskArgument, (result) => {
+        if (!isObject(result)) return result;
+        if (Array.isArray(result)) return convertPath(result, censorPaths);
+
+        return redact(result, noSerializers, (key) => censorPaths && censorIn(censorPaths, key));
+      }, censorPaths);
 
       if (plain === source || Array.isArray(plain)) return plain;
       if (!isObject(plain)) return { toJSON: () => plain, ...textOf(source) };

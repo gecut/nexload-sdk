@@ -182,9 +182,15 @@ Set `replaceDefaults: true` to use only your own paths, or `censor` to change th
 The package censors the default keys itself, and Pino censors your own paths. A path that starts with a wildcard, such as `*.iban`, makes Pino copy every value of every line, so prefer a path with a name.
 
 > [!WARNING]
-> Log chosen fields of a request, not the request. A Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text.
+> Log chosen fields of a request, not the request. A Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text. In the browser and Edge build, a console prints more of an object than JSON does, for example a `Request` that is deeper in a field, or the `set-cookie` header of a `Headers`.
 
-Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and to what it returns.
+Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and to what it returns. This holds at each depth, so `users[*].phone` also censors the documents of an ORM in a list. If one of these values cannot be converted, it becomes `"[unable to serialize]"`, and the rest of the field stays.
+
+In the browser and Edge build, the console gets the objects of the call, and it prints the content of a `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` or `Map`. If the redaction finds something in such an object, the console gets a plain object instead:
+
+- The entries of a `Headers`, `FormData`, `URLSearchParams` or `Map` count as keys of the field, for the default keys and for your own paths.
+- A `Request` becomes `{ method, url, headers }`, and a `Response` becomes `{ status, url, headers }`. Their `authorization`, `cookie` and `set-cookie` headers are censored under each key of the fields.
+- Without something to censor, the console gets the object itself.
 
 > [!NOTE]
 > Pino censors your own paths on a copy of the value, and it does not copy every level. In two cases it can write the censor into your object, or fail on a frozen one:
