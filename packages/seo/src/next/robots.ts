@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 
 import type { SeoSite } from "../types.js";
 
+import { toAbsoluteUrl } from "../url.js";
+
 const SEARCH_AGENTS = ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"] as const;
 const TRAINING_AGENTS = [
   "GPTBot",
@@ -79,8 +81,13 @@ export function createRobots(options: {
   site: SeoSite;
   /** Paths that no crawler may fetch, in addition to those of the settings. */
   disallow?: string[];
+  /**
+   * Paths or absolute URLs of the sitemap files, for a sitemap that is split.
+   * The default is `/sitemap.xml`; an empty list names no sitemap.
+   */
+  sitemaps?: string[];
 }): MetadataRoute.Robots {
-  const { site } = options;
+  const { site, sitemaps } = options;
   const shared: RobotPaths = {
     allow: [],
     disallow: [...(options.disallow ?? []), ...site.robots.disallow],
@@ -131,12 +138,12 @@ export function createRobots(options: {
     return rule === null ? [] : [rule];
   });
 
-  if (!site.indexing) {
+  if (!site.indexing || sitemaps?.length === 0) {
     return { rules };
   }
 
   return {
     rules,
-    sitemap: `${site.url}/sitemap.xml`,
+    sitemap: sitemaps?.map((sitemap) => toAbsoluteUrl(site.url, sitemap)) ?? `${site.url}/sitemap.xml`,
   };
 }

@@ -237,3 +237,19 @@ test("a named allow stays beside a disallow for every crawler", () => {
     { userAgent: "Bingbot", allow: ["/"], disallow: ["/"] },
   ]);
 });
+
+test("robots names the files of a split sitemap", () => {
+  assert.deepEqual(
+    createRobots({
+      site: makeSite(),
+      sitemaps: ["/sitemap/0.xml", "https://shop.example/sitemap/1.xml"],
+    }).sitemap,
+    ["https://shop.example/sitemap/0.xml", "https://shop.example/sitemap/1.xml"],
+  );
+  assert.equal("sitemap" in createRobots({ site: makeSite(), sitemaps: [] }), false);
+  assert.equal(
+    "sitemap" in createRobots({ site: makeSite({ indexing: false }), sitemaps: ["/a.xml"] }),
+    false,
+  );
+  assert.throws(() => createRobots({ site: makeSite(), sitemaps: ["https://"] }), TypeError);
+});
