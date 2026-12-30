@@ -5,7 +5,7 @@ import { initTransaction, killTransaction } from "payload";
 
 import { claimField, claimLease, claimUnset, endLease, holdRow, touchRow, transition, withTransaction } from "../../dist/index.js";
 
-import { JOBS, onPostgres, OWNERS, setup } from "./fixture.mjs";
+import { JOBS, onPostgres, OWNERS, setup, usesTransactions } from "./fixture.mjs";
 
 const h = await setup();
 const plain = await setup({ transactions: false });
@@ -15,6 +15,7 @@ after(async () => {
   await plain.destroy();
 });
 
+const NEEDS_TRANSACTION = { name: "TypeError", message: /needs an open transaction/ };
 const PAST = "2026-12-14T10:00:00.000Z";
 
 const at = (ms) => new Date(Date.parse(PAST) + ms);
@@ -22,6 +23,32 @@ const at = (ms) => new Date(Date.parse(PAST) + ms);
 async function createOwner() {
   return h.payload.create({ collection: OWNERS, data: { name: "owner" }, depth: 0 });
 }
+
+test("holdRow refuses without a real transaction", async () => {
+  assert.equal(await usesTransactions(plain.payload), false);
+
+  const job = await plain.create({ updatedAt: PAST });
+  const req = await plain.req();
+
+  await assert.rejects(
+    withTransaction(req, () => holdRow(req, JOBS, job.id, ["queued"])),
+    NEEDS_TRANSACTION,
+  );
+  assert.deepEqual(await plain.read(job.id), job);
+});
+
+test("holdRow refuses when the named session has ended", async () => {
+  assert.equal(await usesTransactions(h.payload), true);
+
+  const job = await h.create({ updatedAt: PAST });
+  const req = await h.req();
+
+  req.transactionID = await h.payload.db.beginTransaction();
+  await h.payload.db.rollbackTransaction(req.transactionID);
+
+  await assert.rejects(holdRow(req, JOBS, job.id, ["queued"]), NEEDS_TRANSACTION);
+  assert.deepEqual(await h.read(job.id), job);
+});
 
 test("holdRow waits for a transactionID that is still a promise", async () => {
   const job = await h.create({ updatedAt: PAST });

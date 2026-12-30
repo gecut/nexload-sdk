@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { claimField, claimLease, endLease, holdRow, touchRow, transition, withTransaction } from "../../dist/index.js";
+import { claimField, claimLease, claimUnset, endLease, holdRow, touchRow, transition, withTransaction } from "../../dist/index.js";
 
-/** A fake drizzle adapter that records the conditional update and returns `rows`. */
-function fakeReq(rows, { slugKey = "sms_messages", transactionID, columns } = {}) {
+/**
+ * A fake SQL adapter that records each conditional update and returns `rows`: `updates` holds the calls of `updateOne`,
+ * `calls` those of drizzle. The collection has one text field per column, unless `fields` names its own.
+ */
+function fakeReq(rows, { slug = "sms-messages", slugKey = "sms_messages", transactionID, columns, fields } = {}) {
   const calls = [];
+  const updates = [];
   const op = (name) => (...args) => ({ op: name, args });
   const makeDb = (label) => ({
     update(table) {
@@ -27,9 +31,15 @@ function fakeReq(rows, { slugKey = "sms_messages", transactionID, columns } = {}
   });
   const db = makeDb("pool");
   const table = columns ?? { id: "id", status: "status", claimedAt: "claimed_at", note: "note", updatedAt: "updated_at" };
+  const flattenedFields = fields ?? Object.keys(table).map((name) => ({ name, type: "text" }));
   const req = {
     payload: {
+      collections: { [slug]: { config: { slug, flattenedFields } } },
       db: {
+        async updateOne(args) {
+          updates.push(args);
+          return rows[0] ?? null;
+        },
         drizzle: db,
         sessions: { t1: { db: makeDb("session") } },
         tables: { sms_messages: table },
@@ -39,7 +49,7 @@ function fakeReq(rows, { slugKey = "sms_messages", transactionID, columns } = {}
     },
     ...(transactionID === undefined ? {} : { transactionID }),
   };
-  return { req, calls };
+  return { req, calls, updates };
 }
 
 test("a non-SQL adapter is a TypeError", async () => {
@@ -66,42 +76,101 @@ test("a collection or column without a table is a TypeError", async () => {
   await assert.rejects(claimField(req, "sms-messages", 1, "missing", ["a"], "b"), TypeError);
 });
 
+const NEEDS_TRANSACTION = { name: "TypeError", message: /needs an open transaction/ };
+
 test("holdRow throws without a transaction", async () => {
-  const { req, calls } = fakeReq([{ id: 1 }]);
-  await assert.rejects(holdRow(req, "sms-messages", 1, ["a"]), /needs an open transaction/);
-  assert.equal(calls.length, 0);
+  const { req, updates } = fakeReq([{ id: 1 }]);
+  await assert.rejects(holdRow(req, "sms-messages", 1, ["a"]), NEEDS_TRANSACTION);
+  assert.equal(updates.length, 0);
+});
+
+test("holdRow with a promise of null is a TypeError", async () => {
+  const { req, updates } = fakeReq([{ id: 1 }], { transactionID: Promise.resolve(null) });
+  await assert.rejects(holdRow(req, "sms-messages", 1, ["a"]), NEEDS_TRANSACTION);
+  assert.equal(updates.length, 0);
 });
 
 test("holdRow locks on the open transaction", async () => {
-  const { req, calls } = fakeReq([{ id: 1 }], { transactionID: "t1" });
-  assert.equal(await holdRow(req, "sms-messages", 1, ["a"]), true);
-  assert.equal(calls[0].db, "session");
+  for (const transactionID of ["t1", Promise.resolve("t1")]) {
+    const { req, updates } = fakeReq([{ id: 1 }], { transactionID });
+    assert.equal(await holdRow(req, "sms-messages", 1, ["a"]), true);
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].req, req);
+  }
+});
+
+test("holdRow is a TypeError when the transaction ends during the update", async () => {
+  const { req } = fakeReq([{ id: 1 }], { transactionID: "t1" });
+  const { db } = req.payload;
+  db.updateOne = async () => {
+    delete db.sessions.t1;
+    return { id: 1 };
+  };
+  await assert.rejects(holdRow(req, "sms-messages", 1, ["a"]), NEEDS_TRANSACTION);
 });
 
 test("touchRow updates without a transaction", async () => {
-  const { req, calls } = fakeReq([{ id: 1 }]);
+  const { req, updates } = fakeReq([{ id: 1 }]);
   assert.equal(await touchRow(req, "sms-messages", 1, ["a"]), true);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].db, "pool");
-  assert.ok("updatedAt" in calls[0].values);
+  assert.equal(updates.length, 1);
+  assert.deepEqual(Object.keys(updates[0].data), ["updatedAt"]);
 
   const none = fakeReq([]);
   assert.equal(await touchRow(none.req, "sms-messages", 1, ["a"]), false);
 });
 
 test("resolves camelCase slugs like Payload", async () => {
-  const { req, calls } = fakeReq([{ id: 1 }], { slugKey: "sms_messages" });
+  const { req, updates } = fakeReq([{ id: 1 }], { slug: "smsMessages", slugKey: "sms_messages" });
   assert.equal(await claimField(req, "smsMessages", 1, "status", ["a"], "b"), true);
-  assert.equal(calls.length, 1);
+  assert.equal(updates.length, 1);
   const dashed = fakeReq([{ id: 1 }]);
   assert.equal(await claimField(dashed.req, "sms-messages", 1, "status", ["a"], "b"), true);
 });
 
 test("runs on the request session", async () => {
-  const { req, calls } = fakeReq([{ id: 1 }], { transactionID: "t1" });
+  const { req, calls, updates } = fakeReq([{ id: 1 }], { transactionID: "t1" });
+  assert.equal(await claimLease(req, "sms-messages", 1, new Date(), new Date()), true);
+  assert.deepEqual(calls.map((call) => call.db), ["session"]);
+
+  // Payload finds the session of the request that it gets. The integration tests prove it with a rollback.
   assert.equal(await claimField(req, "sms-messages", 1, "status", ["a"], "b"), true);
-  assert.equal(calls[0].db, "session");
-  assert.equal(calls.filter((call) => call.db === "pool").length, 0);
+  assert.equal(await claimUnset(req, "sms-messages", 1, "note", "b"), true);
+  assert.equal(await touchRow(req, "sms-messages", 1, ["a"]), true);
+  assert.deepEqual(updates.map((update) => update.req === req), [true, true, true]);
+});
+
+test("each update is one conditional statement", async () => {
+  const { req, updates } = fakeReq([{ id: 1 }]);
+  await claimField(req, "sms-messages", 1, "status", ["a"], "b");
+  await claimUnset(req, "sms-messages", 1, "note", "b", ["a"]);
+  await touchRow(req, "sms-messages", 1, ["a"]);
+  for (const update of updates) {
+    // Payload applies a condition only without a separate `id`.
+    assert.ok(!("id" in update));
+    assert.deepEqual(update.options, { atomic: true });
+  }
+  assert.equal(updates.length, 3);
+});
+
+test("a field that is not one column of the collection is a TypeError", async () => {
+  const columns = { id: "id", status: "status", delivery_status: "delivery_status", updatedAt: "updated_at" };
+  const fields = [
+    { name: "status", type: "select" },
+    { name: "items", type: "array", flattenedFields: [{ name: "name", type: "text" }] },
+    { name: "delivery", type: "group", flattenedFields: [{ name: "status", type: "select" }] },
+    { name: "updatedAt", type: "date" },
+  ];
+  const { req, updates } = fakeReq([{ id: 1 }], { slug: "kit-jobs", slugKey: "kit_jobs", columns, fields });
+
+  for (const field of ["missing", "items", "delivery", "delivery_missing"]) {
+    const error = { name: "TypeError", message: new RegExp(`no column "${field}" on "kit-jobs"`) };
+    await assert.rejects(claimField(req, "kit-jobs", 1, field, ["a"], "b"), error);
+    await assert.rejects(claimUnset(req, "kit-jobs", 1, field, "b"), error);
+  }
+  assert.equal(updates.length, 0);
+
+  assert.equal(await claimField(req, "kit-jobs", 1, "delivery_status", ["a"], "b"), true);
+  assert.deepEqual(updates[0].data.delivery, { status: "b" });
 });
 
 /** A request that records Payload transaction calls and update calls. */
