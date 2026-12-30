@@ -1,5 +1,6 @@
 import type { CMSClientTransportRequest } from "../../transport/types.js";
 
+import { isControlFlowError } from "../../errors/control-flow.js";
 import { defineClientPlugin } from "../define-client-plugin.js";
 import { CMSClientTimeoutError } from "./cms-client-timeout-error.js";
 import { startDeadline } from "./deadline.js";
@@ -52,7 +53,11 @@ export function timeoutPlugin (options: TimeoutPluginOptions) {
       } catch (error) {
         deadline.dispose();
 
-        if (deadline.timedOut() && request.source === "operation") {
+        if (
+          deadline.timedOut()
+          && request.source === "operation"
+          && !isControlFlowError(error)
+        ) {
           throw new CMSClientTimeoutError(
             timeout, error
           );

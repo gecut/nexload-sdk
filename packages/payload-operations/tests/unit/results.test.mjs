@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { createOperationsClient } from "../../dist/client/index.js";
 import { defineCMSOperations, operation } from "../../dist/contract/index.js";
-import { toResult } from "../../dist/errors/index.js";
+import { isCMSOperationError, safe, toResult } from "../../dist/errors/index.js";
 import { toResult as rootToResult } from "../../dist/index.js";
 import { isTimeoutError, timeoutPlugin } from "../../dist/plugins/timeout/index.js";
 
@@ -94,3 +94,77 @@ test("toResult rejects with every other error, so that a cache never stores an o
 test("the root exports the same toResult", () => {
   assert.equal(rootToResult, toResult);
 });
+
+test("safe returns its three tuples", async () => {
+  assert.deepEqual(await safe(buy(() => Response.json({ id: "1" }))), [null, { id: "1" }, false]);
+
+  const [definedError, noData, isDefined] = await safe(failWith(outOfStock));
+
+  assert.equal(isCMSOperationError(definedError), true);
+  assert.deepEqual([definedError.code, definedError.data], ["OUT_OF_STOCK", { available: 3 }]);
+  assert.deepEqual([noData, isDefined], [undefined, true]);
+
+  const failure = new TypeError("fetch failed");
+
+  assert.deepEqual(await safe(Promise.reject(failure)), [failure, undefined, false]);
+});
+
+/** An error as Next.js throws it to steer a render. */
+function controlFlowError(digest) {
+  return Object.assign(new Error("control flow"), { digest });
+}
+
+const controlFlowDigests = [
+  "NEXT_REDIRECT;replace;/login;307;",
+  "NEXT_HTTP_ERROR_FALLBACK;404",
+  "NEXT_PRERENDER_INTERRUPTED",
+  "DYNAMIC_SERVER_USAGE",
+  "BAILOUT_TO_CLIENT_SIDE_RENDERING",
+  "HANGING_PROMISE_REJECTION",
+];
+
+/** A response whose body breaks with `error`. */
+function brokenResponse(error, status = 200) {
+  return new Response(new ReadableStream({
+    pull(controller) {
+      controller.error(error);
+    },
+  }), { status });
+}
+
+for (const digest of controlFlowDigests) {
+  test(`safe and the client let control-flow errors of Next.js pass: ${digest}`, async () => {
+    const error = controlFlowError(digest);
+    const isSame = (thrown) => thrown === error;
+
+    await assert.rejects(safe(Promise.reject(error)), isSame);
+    await assert.rejects(toResult(Promise.reject(error)), isSame);
+    await assert.rejects(buy(() => Promise.reject(error)), isSame);
+    await assert.rejects(buy(() => brokenResponse(error)), isSame);
+    await assert.rejects(buy(() => brokenResponse(error, 503)), isSame);
+  });
+}
+
+test("a control-flow error after the deadline is not turned into a timeout", async () => {
+  const error = controlFlowError("HANGING_PROMISE_REJECTION");
+  const call = buy(({ signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(error));
+  }), [timeoutPlugin({ timeout: 5 })]);
+
+  await assert.rejects(call, (thrown) => thrown === error);
+});
+
+for (const [name, thrown] of [
+  ["a numeric digest", controlFlowError("3181845999")],
+  ["a digest that is not a string", controlFlowError(404)],
+  ["a digest that only contains a name", controlFlowError("MY_NEXT_REDIRECT")],
+  ["no digest", new Error("failed")],
+  ["null", null],
+  ["undefined", undefined],
+  ["a string", "NEXT_REDIRECT"],
+]) {
+  test(`every other error is an ordinary one: ${name}`, async () => {
+    assert.deepEqual(await safe(Promise.reject(thrown)), [thrown, undefined, false]);
+    await assert.rejects(buy(() => brokenResponse(thrown)), (error) => error.code === "INTERNAL_SERVER_ERROR");
+  });
+}

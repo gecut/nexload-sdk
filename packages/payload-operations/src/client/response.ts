@@ -4,6 +4,7 @@ import type { CMSOperationContract } from "../contract/types.js";
 
 import { createInternalError } from "../errors/built-in-errors.js";
 import { CMSOperationError, isCMSOperationError } from "../errors/cms-operation-error.js";
+import { isControlFlowError } from "../errors/control-flow.js";
 import { parseErrorEnvelope } from "../errors/error-envelope.js";
 import { createHTTPStatusError } from "../errors/http-status-error.js";
 import {
@@ -49,7 +50,8 @@ export async function parseOperationResponse (
 
 /**
  * Only this step can end in a timeout or an abort. Before the headers arrive, `fetch` rejects with
- * the reason of the signal, so an abort while the body loads does the same.
+ * the reason of the signal, so an abort while the body loads does the same. An error that Next.js
+ * throws to steer a render passes through.
  */
 async function readBody (
   response: Response,
@@ -58,6 +60,10 @@ async function readBody (
   try {
     return await response.json();
   } catch (error) {
+    if (isControlFlowError(error)) {
+      throw error;
+    }
+
     if (isTimeoutError(error)) {
       throw new CMSClientTimeoutError(
         undefined, error
