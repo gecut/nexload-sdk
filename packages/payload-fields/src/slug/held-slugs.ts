@@ -21,6 +21,7 @@ type Holdings = {
 const holdings = new WeakMap<object, Holdings>();
 
 const keyOf = ({ place, slug, }: PlacedSlug): string => JSON.stringify([place, slug]);
+const placeOf = (key: string): string => (JSON.parse(key) as [string, string])[0];
 
 /** The transaction. Without one, the headers: every copy that Payload makes of a request shares them. */
 async function scopeOf (req: PayloadRequest): Promise<object> {
@@ -71,14 +72,18 @@ export async function holdSlug<T> (
 }
 
 /**
- * Leaves a new document exactly the slugs that it is about to store, all under one owner. A hook of the collection can
- * have replaced the slug that was chosen, and then that one is free.
+ * Leaves a new document exactly the slugs of one field that it is about to store, all under one owner. A hook of the
+ * collection can have replaced the slug that was chosen, and then that one is free. `index` begins the place of the field
+ * in every locale: the document can have another slug field, whose slugs stay held.
  */
-export async function keepSlugs (req: PayloadRequest, owner: SlugOwner, slugs: PlacedSlug[]): Promise<void> {
+export async function keepSlugs (
+  { req, index, owner, }: { req: PayloadRequest, index: string, owner: SlugOwner },
+  slugs: PlacedSlug[]
+): Promise<void> {
   const held = holdings.get(await scopeOf(req));
 
   if (!held) return;
-  for (const [key, holder] of held.owners) if (holder === owner) held.owners.delete(key);
+  for (const [key, holder] of held.owners) if (holder === owner && placeOf(key).startsWith(index)) held.owners.delete(key);
   for (const slug of slugs) {
     held.owners.set(keyOf(slug), owner);
     held.stored.delete(keyOf(slug));

@@ -850,6 +850,43 @@ async function slugLocales(t, boot) {
       assert.equal((await create("chosen")).slug, "chosen");
     }));
 
+    await t.test("when the collection has two slugs", async (t) => {
+      const createIn = (req) => (data) => payload.create({ collection: "coded", data, req });
+      const both = (docs) => docs.map(({ slug, short }) => [slug, short]);
+
+      await t.test("and another field is slow", () => inTransaction(async ({ req }) => {
+        let finish;
+        let first;
+        const isWaiting = new Promise((resolve) => {
+          req.context = {
+            wait: async () => {
+              // The hooks of the slugs are done after this.
+              await new Promise((done) => { setImmediate(done); });
+              resolve();
+              await new Promise((done) => { finish = done; });
+            },
+          };
+          first = createIn(req)({ title: "same", code: "c", note: "wait" });
+          first.catch(resolve);
+        });
+
+        await isWaiting;
+        const second = await Promise.allSettled([createIn(req)({ title: "same", code: "c" })]);
+        finish?.();
+        const results = [...await Promise.allSettled([first]), ...second];
+        assert.deepEqual(results.map(({ reason }) => reason?.message), [undefined, undefined]);
+        assert.deepEqual(both(results.map(({ value }) => value)), [["same", "c"], ["same-2", "c-2"]]);
+      }));
+
+      await t.test("and many are saved together", () => inTransaction(async ({ req }) => {
+        const results = await Promise.allSettled(["k1", "k2", "k3", "k3", "k3", "k6"].map((code) => createIn(req)({ title: "many", code })));
+        assert.deepEqual(results.flatMap(({ reason }) => reason?.message ?? []), []);
+        const docs = results.map(({ value }) => value);
+        assert.deepEqual(docs.map(({ slug }) => slug).sort(), ["many", "many-2", "many-3", "many-4", "many-5", "many-6"]);
+        assert.deepEqual(docs.map(({ short }) => short).sort(), ["k1", "k2", "k3", "k3-2", "k3-3", "k6"]);
+      }));
+    });
+
     await t.test("in every locale of a copy", () => inTransaction(async ({ req, slugOf, update }) => {
       const source = await payload.create({ collection, data: { title: { fa: "رمان", en: "Novel" } }, draft: true, locale: "all", req });
       const copy = await payload.duplicate({ collection, id: source.id, locale: "fa", req });

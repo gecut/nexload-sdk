@@ -215,6 +215,17 @@ const fixtures = {
           fields: [title, { name: "note", type: "text" }, ...localizedSlug()],
         },
         {
+          slug: "coded",
+          fields: [
+            { name: "title", type: "text" },
+            { name: "code", type: "text" },
+            // A slow hook of another field, which runs beside the ones of the slugs.
+            { name: "note", type: "text", hooks: { beforeChange: [({ context, value }) => (value === "wait" ? context.wait() : value)] } },
+            ...slugField(),
+            ...slugField({ name: "short", source: "code" }),
+          ],
+        },
+        {
           slug: "echoes",
           versions: { drafts: true },
           hooks: {

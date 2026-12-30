@@ -62,11 +62,30 @@ test("a new document keeps only the slugs that it stores", async () => {
   const req = createTransaction()();
   const creator = {};
   await hold(req, creator);
-  await keepSlugs(req, creator, [{ place: "posts.slug.", slug: "b" }]);
+  await keepSlugs({ req, owner: creator, index: "posts.slug." }, [{ place: "posts.slug.", slug: "b" }]);
   assert.equal(await hold(req, "1"), "a");
   assert.equal(await hold(req, "2"), "c");
   await releaseSlugs(req, "3", [{ place: "posts.slug.", slug: "b" }]);
   assert.equal(await hold(req, "4"), "b");
+});
+
+test("a new document with two slugs keeps the one of the other field", async () => {
+  const req = createTransaction()();
+  const creator = {};
+  const [slug, short] = ["posts.slug.", "posts.short."];
+  await hold(req, creator, [], slug);
+  await hold(req, creator, [], `${short}en`);
+  await hold(req, creator, [], `${short}fa`);
+  // Each field keeps its own slugs, in every locale. The second one gives the slug of one locale up.
+  await keepSlugs({ req, owner: creator, index: slug }, [{ place: slug, slug: "a" }]);
+  await keepSlugs({ req, owner: creator, index: short }, [{ place: `${short}en`, slug: "a" }]);
+  assert.equal(await hold(req, "1", [], slug), "b");
+  assert.equal(await hold(req, "1", [], `${short}en`), "b");
+  assert.equal(await hold(req, "1", [], `${short}fa`), "a");
+  // After the save one of them gives both back.
+  await releaseSlugs(req, "2", [{ place: slug, slug: "a" }]);
+  assert.equal(await hold(req, "3", [], slug), "a");
+  assert.equal(await hold(req, "3", [], `${short}en`), "a");
 });
 
 test("a lookup that began before another document was stored does not give its slug away", async () => {

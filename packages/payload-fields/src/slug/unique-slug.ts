@@ -28,7 +28,7 @@ export function needsSlugLookup ({ base, storedSlug, operation, storedStatus, ne
   return nextStatus !== "draft" || !draftRequested;
 }
 
-/** The unique index of a slug. A localized slug has one place for each locale in it. */
+/** The unique index of a slug. A localized slug has one place for each locale in it, which begins with the place without one. */
 export const slugPlace = (collection: string, name: string, locale?: string): string => `${collection}.${name}.${locale ?? ""}`;
 
 type FreeSlugArgs = {

@@ -30,6 +30,7 @@
 - a publication in one locale when another document has the slug of the other locale;
 - two duplicates of a document with two locales, and a duplicate of a slug in a group;
 - a create and a publication in one transaction, with a collection hook that returns a copy of `data`, and one that saves the document again;
+- parallel creates in one transaction, with one slug field and with two, also when a hook of another field is slow;
 - a create and a partial update with `locale: "all"`, with a localized slug and with one slug for all locales;
 - dot-path source reads data/originalDoc correctly;
 - nested Admin source and sibling lock paths match the intended form.

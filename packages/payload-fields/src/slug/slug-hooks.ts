@@ -143,13 +143,16 @@ export function slugHooks ({ unique, localized, ...options }: Options): NonNulla
 
   /** Runs after every hook of the collection, and knows the slugs that a create stores. */
   const keep: FieldHook = async (args) => {
-    const { operation, req, siblingDocWithLocales: stored, value } = args;
+    const { collection, operation, req, siblingDocWithLocales: stored, value } = args;
 
-    if (operation !== "create" || !isIndexed(args)) return undefined;
+    if (operation !== "create" || !collection || !isIndexed(args)) return undefined;
     const others = localized && req.locale !== "all" ? placed(stored?.[name], args) : [];
     const own = placed(value, args);
 
-    await keepSlugs(req, ownerOf(args), [...others.filter(({ place }) => !own.some((slug) => slug.place === place)), ...own]);
+    await keepSlugs(
+      { req, index: slugPlace(collection.slug, name), owner: ownerOf(args) },
+      [...others.filter(({ place }) => !own.some((slug) => slug.place === place)), ...own],
+    );
 
     return undefined;
   };
