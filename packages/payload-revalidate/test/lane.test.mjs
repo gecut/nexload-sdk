@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import process from "node:process";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 import { getLogContext, withLogContext } from "@nexload-sdk/logger";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
@@ -770,4 +774,95 @@ test("a transport that throws counts as failed", async (t) => {
   await setImmediate();
   assert.equal(requests.length, 2);
   assert.equal(lane.givenUp, 1);
+});
+
+/**
+ * Runs `late-flush.mjs` for a web app that is down. `goUp()` lets the web app listen at the same address. `ended` resolves to
+ * the exit code, the signal, and the time from the call of `flush()` that gave up, or from the start.
+ */
+async function startLateFlush(t, scenario) {
+  const tags = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+
+    for await (const chunk of request) body += chunk;
+    tags.push(...JSON.parse(body).tags);
+    response.end();
+  });
+  const listen = async (port) => {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+
+    return server.address().port;
+  };
+  const port = await listen(0);
+
+  server.close();
+  await once(server, "close");
+
+  const file = fileURLToPath(new URL("late-flush.mjs", import.meta.url));
+  const child = spawn(
+    process.execPath,
+    [file, `http://127.0.0.1:${port}`, scenario],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  // Less than the 60 s of the retries, so a process that waits for them ends with a signal.
+  const limit = setTimeout(() => child.kill("SIGKILL"), 10_000);
+  let output = "";
+  let flushedAt = performance.now();
+  const flushed = new Promise((resolve) => {
+    child.stdout.setEncoding("utf8").on("data", (text) => {
+      output += text;
+      if (text.includes("flushed")) {
+        flushedAt = performance.now();
+        resolve();
+      }
+    });
+  });
+  const ended = once(child, "close").then(([code, signal]) => {
+    clearTimeout(limit);
+
+    return { code, ms: performance.now() - flushedAt, output, signal };
+  });
+
+  t.after(async () => {
+    child.kill("SIGKILL");
+    await ended;
+    server.close();
+  });
+
+  return { ended, flushed, goUp: () => listen(port), tags };
+}
+
+test("after a flush that reached its limit, a waiting retry does not keep the process alive", async (t) => {
+  const { ended } = await startLateFlush(t, "flush");
+  const { ms, ...result } = await ended;
+
+  assert.deepEqual(result, { code: 0, output: "flushed: false\n", signal: null });
+  assert.ok(ms < 3000, `${ms} ms`);
+});
+
+test("without a flush the process waits until the web app is back", async (t) => {
+  const { ended, goUp, tags } = await startLateFlush(t, "no-flush");
+
+  await wait(1000);
+  await goUp();
+
+  const { code, output, signal } = await ended;
+
+  assert.deepEqual({ code, output, signal }, { code: 0, output: "", signal: null });
+  assert.deepEqual(tags, ["first"]);
+});
+
+test("a change after such a flush is delivered again", async (t) => {
+  const { ended, flushed, goUp, tags } = await startLateFlush(t, "change-after-flush");
+
+  await flushed;
+  await wait(500);
+  await goUp();
+
+  const { code, signal } = await ended;
+
+  assert.deepEqual({ code, signal }, { code: 0, signal: null });
+  assert.deepEqual(tags.toSorted(), ["first", "second"]);
 });

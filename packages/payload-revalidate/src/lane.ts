@@ -11,7 +11,7 @@ import type {
   WirePath,
 } from "./types.js";
 
-import { backoffMs, sleep } from "./sender.js";
+import { backoffMs } from "./sender.js";
 import { mergeMeta, mergeTraceIds, type TargetSet } from "./target-set.js";
 import { chunkBatch, pathKey } from "./wire.js";
 
@@ -23,6 +23,11 @@ export interface Lane {
   push(set: TargetSet): void;
   /** Resolves when nothing waits and no request is open. */
   idle(): Promise<void>;
+  /**
+   * From now on a pause between two attempts does not keep the process alive. The attempts go on for as long as something
+   * else does. The next change takes this back.
+   */
+  letGo(): void;
   readonly isIdle: boolean;
   /** The number of targets that were not delivered so far. */
   readonly givenUp: number;
@@ -160,6 +165,20 @@ export function createLane(options: {
   let answeredCount = 0;
   /** The time of the first temporary error since that answer. */
   let downSince: number | undefined;
+  /** The timer of the pause that runs. */
+  let pauseTimer: ReturnType<typeof setTimeout> | undefined;
+  let isLetGo = false;
+
+  async function pause(ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      pauseTimer = setTimeout(resolve, ms);
+
+      if (isLetGo) {
+        pauseTimer.unref();
+      }
+    });
+    pauseTimer = undefined;
+  }
 
   function isSpent({ since, attempts, requestsBefore }: Target): boolean {
     const now = Date.now();
@@ -351,7 +370,7 @@ export function createLane(options: {
         const pauseMs = await runRound();
 
         if (pauseMs > 0 && waiting.size > 0) {
-          await sleep(pauseMs);
+          await pause(pauseMs);
         }
       }
     } finally {
@@ -364,6 +383,10 @@ export function createLane(options: {
     push(set: TargetSet): void {
       const { expire, meta, paths, tags, traceIds } = set;
       const since = Date.now();
+
+      isLetGo = false;
+      pauseTimer?.ref();
+
       const add = (key: string, value: string | WirePath): void => {
         const target: Target = {
           value,
@@ -408,6 +431,11 @@ export function createLane(options: {
       while (isRunning) {
         await loop;
       }
+    },
+
+    letGo(): void {
+      isLetGo = true;
+      pauseTimer?.unref();
     },
 
     get isIdle(): boolean {

@@ -23,7 +23,7 @@ runAfterCommit(req, `stock:${id}`, () => revalidator.send({ tags })); // before:
 revalidator.enqueue(req, { tags }); // after
 ```
 
-**Scripts and shutdown.** A process with changes that are not delivered stays alive for up to about 60 s when the web app is down. Check the result of `flush()`:
+**Scripts and shutdown.** A script that never calls `flush()` stays alive for up to about 60 s when the web app is down. After a `flush({ timeoutMs })` that gave up it can end. Check the result:
 
 ```ts
 await revalidator.flush(); // before

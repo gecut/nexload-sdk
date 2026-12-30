@@ -118,7 +118,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 - **Optional sender `secret`:** A missing `WEB_REVALIDATION_SECRET` makes the CMS send unsigned requests, which a signed receiver rejects with `401`. Hooks only log that. Throw on the server, but not in `next build`.
 - **After a tag expired once,** the next visitor waits at each later change of it, until 1,000 newer tags have expired.
 - **Reading side:** 128 tags in one `cacheTag()` call and 256 characters in one tag. Next.js leaves out the others.
-- **No durable delivery or fan-out:** What waits lives in memory, and each `createRevalidator` has one `url`. A script without `process.exit()` stays alive for about 60 s when the web app is down.
+- **No durable delivery or fan-out:** What waits lives in memory, and each `createRevalidator` has one `url`. A script that never calls `flush()` stays alive for about 60 s when the web app is down. After a `flush()` that reached its limit it can end, and what waits is lost.
 - **`flushAfterCommit()`** of `@nexload-sdk/payload-hooks` does not wait for these requests. Call `revalidator.flush()` too.
 
 ## Review checklist for consumer setup

@@ -305,7 +305,7 @@ if (!(await revalidator.flush({ timeoutMs: 20_000 }))) {
 await payload.destroy();
 ```
 
-A script that does not call `process.exit()` stays alive until everything is delivered or given up, so about 60 s when the web app is down. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
+A process that never calls `flush()` stays alive until everything is delivered or given up, so for about 60 s when the web app is down. After a `flush()` that reached its limit it can end by itself, and what still waits is lost with it. A process that goes on keeps trying. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
 
 **Never call `flush()` from a hook.** With the plugin it does not wait for the batch of the open transaction, so it says nothing about it. Without the plugin the commit waits for the hook while `flush()` waits for the commit. The save then takes 5 s longer, and the batch can be dropped.
 

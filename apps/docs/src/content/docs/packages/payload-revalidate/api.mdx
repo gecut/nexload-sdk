@@ -35,7 +35,7 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
 | `revalidate.batch.flushed` | Sender | `info`, `error` | Targets were delivered (`outcome: "ok"`), or given up (`outcome: "failed"`, with `err`) |
 | `revalidate.batch.dropped` | Sender | `warn` | Targets were dropped before they were sent. `reason: "queue_full"`: more than 50,000 waited. `reason: "transaction_open"`: only without `afterCommitPlugin()`, the transaction stayed open for more than 5 s |
-| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Nothing is dropped, and delivery goes on |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Delivery goes on for as long as the process runs |
 | `revalidate.target.dropped` | Sender | `warn` | A hook or `enqueue()` got an invalid tag or path (`invalid`) |
 | `revalidate.hook.failed` | Sender | `error` | A rule threw, or a read of the hook failed without a transaction |
 | `revalidate.enqueue.failed` | Sender | `error` | `enqueue()` got an input that it cannot read, and sent nothing of it |

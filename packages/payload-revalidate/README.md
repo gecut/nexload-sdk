@@ -361,7 +361,7 @@ if (!(await revalidator.flush({ timeoutMs: 20_000 }))) {
 await payload.destroy();
 ```
 
-A script that does not call `process.exit()` stays alive until everything is delivered or given up, so about 60 s when the web app is down. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
+A process that never calls `flush()` stays alive until everything is delivered or given up, so for about 60 s when the web app is down. After a `flush()` that reached its limit it can end by itself, and what still waits is lost with it. A process that goes on keeps trying. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
 
 > [!CAUTION]
 > **Never call `flush()` from a hook.** With the plugin it does not wait for the batch of the open transaction, so it says nothing about it. Without the plugin the commit waits for the hook while `flush()` waits for the commit. The save then takes 5 s longer, and the batch can be dropped.
@@ -543,7 +543,7 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
 | `revalidate.batch.flushed` | Sender | `info`, `error` | Targets were delivered (`outcome: "ok"`), or given up (`outcome: "failed"`, with `err`) |
 | `revalidate.batch.dropped` | Sender | `warn` | Targets were dropped before they were sent. `reason: "queue_full"`: more than 50,000 waited. `reason: "transaction_open"`: only without `afterCommitPlugin()`, the transaction stayed open for more than 5 s |
-| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Nothing is dropped, and delivery goes on |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Delivery goes on for as long as the process runs |
 | `revalidate.target.dropped` | Sender | `warn` | A hook or `enqueue()` got an invalid tag or path (`invalid`) |
 | `revalidate.hook.failed` | Sender | `error` | A rule threw, or a read of the hook failed without a transaction |
 | `revalidate.enqueue.failed` | Sender | `error` | `enqueue()` got an input that it cannot read, and sent nothing of it |
