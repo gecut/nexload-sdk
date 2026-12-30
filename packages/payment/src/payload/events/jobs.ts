@@ -3,7 +3,7 @@ import type { TaskConfig, Where } from "payload";
 import type { TaskSchedule } from "../options.js";
 
 import { EVENTS_SLUG } from "../collections/events.js";
-import { dispatchEvent } from "./events.js";
+import { redispatchEvent } from "./events.js";
 import { getEventRuntime } from "./runtime.js";
 
 export const REDISPATCH_TASK_SLUG = "payment-redispatch-events";
@@ -29,7 +29,7 @@ function dueAt(now: number): Where {
 /**
  * Internal job (no network): re-dispatches the undispatched events that are due, 50 per run. An event that fails
  * again waits twice as long as before, up to an hour, and is never given up. Fewest tries first, so events that keep
- * failing cannot starve fresh ones. It runs on `schedule`, or when the host queues it.
+ * failing cannot starve fresh ones, and a handler that takes over 30 s counts as failed. It runs on `schedule`, or when the host queues it.
  */
 export function redispatchEventsTask(schedule: TaskSchedule): TaskConfig {
   return {
@@ -51,7 +51,7 @@ export function redispatchEventsTask(schedule: TaskSchedule): TaskConfig {
       let dispatched = 0;
 
       for (const event of pending.docs as { id: string | number }[]) {
-        if (await dispatchEvent(payload, event.id, runtime)) dispatched += 1;
+        if (await redispatchEvent(payload, event.id, runtime)) dispatched += 1;
       }
 
       if (pending.docs.length > 0) {

@@ -205,6 +205,73 @@ test("a failing event waits longer each time, and is reported as an error once",
   }
 });
 
+test("an event that failed often before the backoff is reported as an error once", async () => {
+  failing = true;
+
+  try {
+    for (const tries of [10, 5_000]) {
+      const { id, invoice } = await pay();
+      const levels = () => h.logs.filter((entry) => entry.event === "payment.event.dispatch_failed" && entry.eventId === String(id) && entry.tries > 1).map((entry) => entry.level);
+
+      await setEvent(id, { tries, nextDispatchAt: null, updatedAt: ago(2 * MINUTE) });
+      await runRedispatchJob();
+      assert.equal((await eventFor(invoice)).tries, tries + 1);
+      assert.deepEqual(levels(), ["error"]);
+
+      await makeDue(id);
+      await runRedispatchJob();
+      assert.equal((await eventFor(invoice)).tries, tries + 2);
+      assert.deepEqual(levels(), ["error", "warn"]);
+    }
+  } finally {
+    failing = false;
+  }
+});
+
+test("a handler that does not finish holds back no other event of the job", async (t) => {
+  failing = true;
+
+  const stuck = await pay();
+  const healthy = await pay();
+
+  failing = false;
+  await makeDue(stuck.id);
+  await makeDue(healthy.id);
+
+  const { setTimeout: realSetTimeout } = globalThis;
+  let finish;
+
+  // The job's limit of 30 s passes after 300 ms here; every other timer keeps its time.
+  t.mock.method(globalThis, "setTimeout", (callback, ms, ...args) => realSetTimeout(callback, ms === 30_000 ? 300 : ms, ...args));
+  behave = (event) => (event.invoiceId === String(stuck.invoice) ? new Promise((resolve) => (finish = resolve)) : undefined);
+
+  try {
+    await runRedispatchJob();
+    assert.ok((await eventFor(healthy.invoice)).dispatchedAt);
+
+    // It counts as a failed try, so it waits like any other.
+    const waiting = await eventFor(stuck.invoice);
+
+    assert.equal(waiting.dispatchedAt ?? null, null);
+    assert.equal(waiting.tries, 2);
+    assert.match(waiting.lastError, /did not finish within 30 s/);
+    assertWaits(waiting, 2 * MINUTE);
+
+    // The handler went on, and its success still counts.
+    finish();
+    await sleep(500);
+
+    const delivered = await eventFor(stuck.invoice);
+
+    assert.ok(delivered.dispatchedAt);
+    assert.equal(delivered.lastError ?? null, null);
+    assert.equal(delivered.nextDispatchAt ?? null, null);
+  } finally {
+    finish?.();
+    behave = () => undefined;
+  }
+});
+
 test("an event from before the backoff is dispatched once it is 60 s old", async () => {
   failing = true;
 
