@@ -22,6 +22,7 @@ function touchLikeLocalApi({ req, locale, depth }) {
 function makeLookups({
   main = null,
   versions = [],
+  storedVersions = [],
   stored = versions.length,
   fail,
   ...overrides
@@ -43,6 +44,9 @@ function makeLookups({
       config: { localization: false },
       db: {
         findOne: read("findOne", main),
+        findVersions: read("db.findVersions", {
+          docs: storedVersions.map((version) => ({ version })),
+        }),
         findGlobal: read("findGlobal", main),
         countVersions: read("countVersions", { totalDocs: stored }),
         countGlobalVersions: read("countGlobalVersions", { totalDocs: stored }),
@@ -351,3 +355,132 @@ for (const [kind, { main, versions, count, meta, run }] of Object.entries(
     }
   });
 }
+
+/** Runs one update of a collection with a localized slug, in the locale `fa`, and gives what follows. */
+async function updateLocalized({ doc, previousDoc, versions, restores, slug, ...stored }) {
+  const { calls, failures, revalidator } = setup();
+  const { reads, req } = makeLookups({
+    locale: "fa",
+    versions,
+    context: restores ? { isRestoringVersion: true } : {},
+    ...stored,
+  });
+
+  req.payload.config.localization = {
+    localeCodes: ["fa", "en"],
+    defaultLocale: "fa",
+  };
+  await revalidator.hooks("guides", {
+    tags: ({ doc: { id } }) => ["guides", `g:en:${id}`],
+  }).afterChange[0]({
+    doc: { id: 1, ...doc },
+    previousDoc: { id: 1, ...previousDoc },
+    operation: "update",
+    req,
+    collection: {
+      slug: "guides",
+      flattenedFields: [{ name: "slug", localized: true, ...slug }],
+    },
+  });
+  await revalidator.flush();
+
+  return {
+    expired: calls.map(({ expire }) => expire),
+    failures: failures(),
+    slugReads: reads.filter(
+      ({ name, select }) =>
+        name === "db.findVersions" || (name === "findOne" && select.slug),
+    ),
+  };
+}
+
+const overDraft = {
+  doc: { slug: "fa", ...PUBLISHED },
+  previousDoc: { slug: "fa", ...DRAFT },
+  versions: [
+    { slug: "fa", ...PUBLISHED },
+    { slug: "fa", ...PUBLISHED },
+  ],
+};
+
+for (const [name, previous, current, expected] of [
+  ["a slug renamed in another locale", { fa: "fa", en: "a" }, { fa: "fa", en: "b" }, ["g:en:1"]],
+  ["a slug removed in another locale", { fa: "fa", en: "a" }, { fa: "fa", en: null }, ["g:en:1"]],
+  ["the same slugs", { fa: "fa", en: "a" }, { en: "a", fa: "fa" }, undefined],
+  ["a first slug in another locale", { fa: "fa", en: null }, { fa: "fa", en: "b" }, undefined],
+  ["a locale without a stored value", { fa: "fa" }, { fa: "fa", en: null }, undefined],
+]) {
+  test(`publish over a draft, ${name}: tags with only the ID ${expected ? "expire" : "stay on max"}`, async () => {
+    const { expired, slugReads } = await updateLocalized({
+      ...overDraft,
+      main: { slug: current },
+      storedVersions: [{ slug: current }, { slug: previous }],
+    });
+
+    assert.deepEqual(expired, [expected]);
+    assert.deepEqual(
+      slugReads.map(({ select }) => select),
+      [{ slug: true }, { version: { slug: true } }],
+    );
+  });
+}
+
+test("restore over a published document: the slugs of all locales are compared with the ones before it", async () => {
+  for (const [en, expected] of [
+    ["b", ["g:en:1"]],
+    ["a", undefined],
+  ]) {
+    // Without drafts there is no `_status`, and the versions cannot be asked for published ones.
+    for (const status of [PUBLISHED, {}]) {
+      const { expired, slugReads } = await updateLocalized({
+        restores: true,
+        doc: { slug: "fa", ...status },
+        previousDoc: { slug: { fa: "fa", en: "a" }, ...status },
+        main: { slug: { fa: "fa", en } },
+      });
+
+      assert.deepEqual(expired, [expected]);
+      assert.deepEqual(
+        slugReads.map(({ name }) => name),
+        ["findOne"],
+      );
+    }
+  }
+});
+
+test("the slugs of all locales are read only when another locale can change", async () => {
+  for (const change of [
+    // A write to a published document changes the locale of the request only.
+    { doc: { slug: "fa", ...PUBLISHED }, previousDoc: { slug: "fa", ...PUBLISHED } },
+    { ...overDraft, slug: { localized: false } },
+    // The rules and the comparison get all locales already.
+    { ...overDraft, locale: "all" },
+    // The document was not public before.
+    { ...overDraft, versions: [] },
+  ]) {
+    const { expired, slugReads } = await updateLocalized(change);
+
+    assert.deepEqual(expired, [undefined]);
+    assert.deepEqual(slugReads, []);
+  }
+});
+
+test("a failed read of the slugs in a transaction fails the hook", async () => {
+  const error = new Error("lookup failed");
+
+  for (const failing of ["findOne", "db.findVersions"]) {
+    await assert.rejects(
+      updateLocalized({
+        ...overDraft,
+        main: { slug: { fa: "fa" } },
+        transactionID: "tx-1",
+        fail: (name) => {
+          if (name === failing) {
+            throw error;
+          }
+        },
+      }),
+      (err) => err === error,
+    );
+  }
+});

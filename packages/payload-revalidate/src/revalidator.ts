@@ -35,6 +35,7 @@ import {
   globalLookups,
   LookupError,
   type Lookups,
+  type StoredSlugs,
 } from "./lookups.js";
 import { goneNames, tagNames } from "./own-tags.js";
 import { backoffMs, createSender, sleep } from "./sender.js";
@@ -217,10 +218,19 @@ function collectRuleTargets<D extends Record<string, unknown>>(input: {
   operation: "create" | "update" | "delete";
   req: PayloadRequest;
   rules: Rules<D>;
+  slugs: StoredSlugs | undefined;
   globalSlug: string | undefined;
 }): Required<Targets> {
-  const { snapshots, doc, previousDoc, operation, req, rules, globalSlug } =
-    input;
+  const {
+    snapshots,
+    doc,
+    previousDoc,
+    operation,
+    req,
+    rules,
+    slugs,
+    globalSlug,
+  } = input;
   const { locale, locales } = resolveLocales(req);
   const removed = operation === "delete" || !snapshots.includes(doc);
   const targets: Required<Targets> = { tags: [], paths: [], expire: [] };
@@ -243,7 +253,7 @@ function collectRuleTargets<D extends Record<string, unknown>>(input: {
 
   // The loader of a removed document or an old slug throws, so its entry is never replaced in the
   // background: with "max" it would stay public. An invalid tag is left to the check of `tags`.
-  const names = goneNames({ snapshots, doc, removed, globalSlug });
+  const names = goneNames({ snapshots, doc, removed, slugs, globalSlug });
   const ownTags = targets.tags.filter(
     (tag) => isSafeTag(tag) && names.some((name) => tagNames(tag, name)),
   );
@@ -321,6 +331,9 @@ async function processHook<D extends Record<string, unknown>>(input: {
     return;
   }
 
+  // With two snapshots the document was public before the write and is now.
+  const slugs =
+    snapshots.length === 2 ? await lookups.readSlugs?.() : undefined;
   const normalizedPrev = normalizePreviousDoc(previousDoc);
   const rawTargets = collectRuleTargets({
     snapshots,
@@ -329,6 +342,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
     operation,
     req,
     rules,
+    slugs,
     globalSlug: meta.global,
   });
 
@@ -488,25 +502,35 @@ export function createRevalidatorWith(
           meta,
           message: "revalidate hook failed",
           log,
-          run: () =>
-            processHook<Doc>({
+          run: () => {
+            const flatPrevious =
+              previousDoc &&
+              flattenRestored(
+                previousDoc as Doc,
+                collection.flattenedFields,
+                req,
+              );
+
+            return processHook<Doc>({
               operation,
               doc: doc as Doc,
-              previousDoc:
-                previousDoc &&
-                flattenRestored(
-                  previousDoc as Doc,
-                  collection.flattenedFields,
-                  req,
-                ),
+              previousDoc: flatPrevious,
               req,
               rules: rules as unknown as Rules<Doc>,
               meta,
               hasDrafts: Boolean(collection.versions?.drafts),
-              lookups: collectionLookups({ req, collection, id: meta.id, log }),
+              lookups: collectionLookups({
+                req,
+                collection,
+                id: meta.id,
+                isOverDraft: flatPrevious?._status === "draft",
+                previousSlug: previousDoc?.slug,
+                log,
+              }),
               batcher,
               log,
-            }),
+            });
+          },
         });
 
         return doc;

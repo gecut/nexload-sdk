@@ -26,7 +26,7 @@ With `afterCommitPlugin()` one transaction gives one batch. When one shared tag 
 
 ## Scope tags across locales
 
-Because a save in one locale can stale other locales via non-localized fields, emit tags across `ctx.locales` using a non-localized identifier such as `doc.id` (a rename expires such a tag, so the page of the old slug goes), and share a single `as const` `CACHE_TAGS` map between Payload and Next.js.
+Because a save in one locale can stale other locales via non-localized fields, emit tags across `ctx.locales` using a non-localized identifier such as `doc.id` (a rename in any locale expires such a tag, so the page of the old slug goes), and share a single `as const` `CACHE_TAGS` map between Payload and Next.js.
 
 ## Keep enough versions
 

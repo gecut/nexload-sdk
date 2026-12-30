@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from "node:util";
+import type { StoredSlugs } from "./lookups.js";
 
 const SEPARATORS = ":/._-";
 
@@ -41,9 +41,24 @@ function isName(value: unknown): value is string | number {
   return typeof value === "number" || (typeof value === "string" && value !== "");
 }
 
-/** True when the document was public under a slug that it does not have now. */
+function isLocaleMap(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * True when the document was public under a slug that it does not have now. An object holds one slug
+ * for each locale, and one of them is enough. A first slug, also of one locale, replaces no page.
+ */
 function isRenamed(slug: unknown, current: unknown): boolean {
-  return slug != null && slug !== "" && !isDeepStrictEqual(slug, current);
+  if (isLocaleMap(slug)) {
+    const now = isLocaleMap(current) ? current : {};
+
+    return Object.entries(slug).some(([locale, value]) =>
+      isRenamed(value, now[locale]),
+    );
+  }
+
+  return slug != null && slug !== "" && slug !== current;
 }
 
 /**
@@ -51,6 +66,9 @@ function isRenamed(slug: unknown, current: unknown): boolean {
  * which a removed or renamed document was public. After a rename the page of the old slug is gone like
  * a removed document, and its tags can hold only the `id`. With `locale: "all"` a localized slug is an
  * object with a value for each locale: it is compared, and it gives no name.
+ *
+ * `slugs` has the slugs of all locales when the write can change the ones of other locales than the
+ * request. The snapshots do not show those. Such a rename gives the `id`.
  *
  * A `doc` without a slug counts as renamed. When `select` leaves the slug out of the result, it often
  * leaves out `_status` and `deletedAt` too, so nothing here tells an edit of the title from a rename,
@@ -61,16 +79,22 @@ export function goneNames(input: {
   snapshots: Record<string, unknown>[];
   doc: Record<string, unknown>;
   removed: boolean;
+  slugs?: StoredSlugs;
   globalSlug?: string;
 }): (string | number)[] {
-  const { snapshots, doc, removed, globalSlug } = input;
+  const { snapshots, doc, removed, slugs, globalSlug } = input;
 
   if (globalSlug !== undefined) {
     return removed ? [globalSlug] : [];
   }
 
-  return snapshots
+  const names = snapshots
     .filter(({ slug }) => removed || isRenamed(slug, doc.slug))
-    .flatMap(({ id, slug }) => [id, slug])
-    .filter(isName);
+    .flatMap(({ id, slug }) => [id, slug]);
+
+  if (slugs && isRenamed(slugs.previous, slugs.current)) {
+    names.push(doc.id);
+  }
+
+  return names.filter(isName);
 }

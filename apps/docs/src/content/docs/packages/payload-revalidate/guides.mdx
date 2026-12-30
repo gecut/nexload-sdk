@@ -99,7 +99,7 @@ const productHooks = revalidator.hooks("products", {
 });
 ```
 
-A tag with the `id` also covers the page of an old slug: a rename expires it.
+A tag with the `id` also covers the page of an old slug: a rename expires it, also when the slug changed in another locale than the one of the save. A tag with the slug does not cover the other locales, because the rule gets only the slug of the request locale. If you look up the other slugs in the rule, name the old ones in `expire` yourself.
 
 Keep tag builders in a shared `as const` `CACHE_TAGS` object so Payload hooks and Next.js `"use cache"` / `cacheTag()` calls stay aligned.
 
@@ -141,7 +141,7 @@ The receiver has two ways to apply a tag:
 | Change | Expires |
 | --- | --- |
 | Delete, unpublish, trash, or hidden by `isPublic` | the tags that name the `id` or `slug` of the last public document |
-| Rename | the tags that name the `id` or the old slug |
+| Rename, in any locale | the tags that name the `id` or the old slug of the request locale |
 | Unpublish of a global | the tags that name the slug of the global |
 
 A tag names a value when the value stands between separators (`: / . _ -`) or at an end of the tag. `product:12` names `12`, and `product:121` does not. All other tags of the rule, such as `products`, use `"max"`, so a list can show a removed document once more.
@@ -215,7 +215,7 @@ By default, `isPublic(doc)` returns `doc.deletedAt == null && doc._status !== "d
 
 Rules run once per resolved snapshot with `doc` set to that snapshot; results are unioned and deduplicated.
 
-When `previousDoc` is a draft (for example, publishing after a renamed draft or unpublishing after saving a draft), the hook reads the last published version in the same transaction. Payload deletes the oldest versions above `maxPerDoc` (`max` for a global). Each draft save adds one, and autosaves in a row share one. When `maxPerDoc` is smaller than the number of draft saves since the last publish, that version is gone and the old pages keep their cache. The hook then warns with `revalidate.version.pruned`. A document with a full history that was never public gives the same warning, because nothing stored tells the two apart. Set `maxPerDoc` well above the number of drafts that you save between two publishes, or `0` for no limit.
+When `previousDoc` is a draft (for example, publishing after a renamed draft or unpublishing after saving a draft), the hook reads the last published version in the same transaction. A publish over a draft and the restore of a version can change the slugs of all locales, so with a localized `slug` the hook also reads the stored slugs before and after the write. Payload deletes the oldest versions above `maxPerDoc` (`max` for a global). Each draft save adds one, and autosaves in a row share one. When `maxPerDoc` is smaller than the number of draft saves since the last publish, that version is gone and the old pages keep their cache. The hook then warns with `revalidate.version.pruned`. A document with a full history that was never public gives the same warning, because nothing stored tells the two apart. Set `maxPerDoc` well above the number of drafts that you save between two publishes, or `0` for no limit.
 
 ### Custom `isPublic` and `localizeStatus`
 

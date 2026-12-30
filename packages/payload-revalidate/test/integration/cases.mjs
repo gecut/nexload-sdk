@@ -941,6 +941,68 @@ async function runCases(
     );
   });
 
+  await t.test("a slug renamed in another locale than the one of the request expires tags that hold only the ID", async () => {
+    const { id } = await payload.create({
+      collection: "guides",
+      data: { title: "Guide", slug: "fa-old", _status: "published" },
+      locale: "fa",
+    });
+    const published = { _status: "published" };
+    const expired = async (write) =>
+      (await observe(write)).bodies.map(({ expire }) => expire);
+    const update = (data, options) =>
+      expired(() => payload.update({ collection: "guides", id, data, ...options }));
+    const restore = async (locale, slug) => {
+      const { docs } = await payload.findVersions({
+        collection: "guides",
+        where: {
+          and: [
+            { parent: { equals: id } },
+            { "version._status": { equals: "published" } },
+            { "version.slug": { equals: slug } },
+          ],
+        },
+        locale: "en",
+        sort: "-updatedAt",
+        limit: 1,
+      });
+
+      return expired(() =>
+        payload.restoreVersion({ collection: "guides", id: docs[0].id, locale }),
+      );
+    };
+    const liveSlugs = async () =>
+      (await payload.findByID({ collection: "guides", id, locale: "all" })).slug;
+    const own = [`g:fa:${id}`, `g:en:${id}`];
+
+    await update({ slug: "en-old", ...published }, { locale: "en" });
+
+    // A draft that renames nothing, published in the other locale.
+    assert.deepEqual(await update({ title: "Text" }, { draft: true, locale: "en" }), []);
+    assert.deepEqual(await update(published, { locale: "fa" }), [undefined]);
+
+    // A draft that is renamed in one locale and published in the other.
+    assert.deepEqual(await update({ slug: "en-new" }, { draft: true, locale: "en" }), []);
+    assert.deepEqual(await update(published, { locale: "fa" }), [own]);
+    assert.deepEqual(await liveSlugs(), { fa: "fa-old", en: "en-new" });
+
+    // The restore of an older version, over a published document and over a draft of it.
+    assert.deepEqual(await restore("fa", "en-old"), [own]);
+    assert.deepEqual(await liveSlugs(), { fa: "fa-old", en: "en-old" });
+    assert.deepEqual(await restore("fa", "en-old"), [undefined]);
+    assert.deepEqual(await update({ title: "Draft" }, { draft: true, locale: "fa" }), []);
+    assert.deepEqual(await restore("fa", "en-new"), [own]);
+    assert.deepEqual(await liveSlugs(), { fa: "fa-old", en: "en-new" });
+
+    // The slug of the draft stays a draft when only the other locale is published.
+    assert.deepEqual(await update({ slug: "en-draft" }, { draft: true, locale: "en" }), []);
+    assert.deepEqual(
+      await update(published, { locale: "fa", publishSpecificLocale: "fa" }),
+      [undefined],
+    );
+    assert.deepEqual(await liveSlugs(), { fa: "fa-old", en: "en-new" });
+  });
+
   await t.test("restoring a localized version sends the slug that was live", async () => {
     for (const [locale, old, live] of [
       ["fa", "a:lold", "a:lnew"],

@@ -101,7 +101,7 @@ Keep tag builders in a shared `as const` `CACHE_TAGS` object across Payload hook
 
 - **Hooks never wait for the web app,** and a web app that is down never fails a save. An error in a rule is logged as `revalidate.hook.failed`.
 - **One error fails the save:** a read of the hook that fails inside a transaction, because that transaction is lost. Do not catch it.
-- **A removed or renamed document expires its own tags,** the ones with its `id` or old `slug`. `rules.expire` adds tags and never turns this off. An expired tag wins in every merge, and the receiver remembers the last 1,000 of them, so a later `"max"` does not bring the old page back.
+- **A removed or renamed document expires its own tags,** the ones with its `id` or old `slug`. A slug that changes in another locale than the one of the save expires the tags with the `id` only: the rule never gets that slug. `rules.expire` adds tags and never turns this off. An expired tag wins in every merge, and the receiver remembers the last 1,000 of them, so a later `"max"` does not bring the old page back.
 - **Draft isolation:** Without `localizeStatus`, a draft save or autosave sends nothing, over a live and over an unpublished document. Trashed documents count as removed.
 - **Delivery:** One request at a time, merged. Temporary errors (`408`, `429`, `5xx`, network, timeout) are tried again for `retryForMs` (60 s). At most 50,000 targets wait. `flush()` gives `true` only when nothing waits and nothing was given up meanwhile.
 - **`send()` is strict:** It posts at once, does not use that queue, tries `retries` times more, and throws for an invalid target or a failed request.

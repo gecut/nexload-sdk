@@ -20,9 +20,19 @@ export class LookupError extends Error {
   }
 }
 
+/** The `slug` values of a document as the database has them: a localized one is an object by locale. */
+export type StoredSlugs = {
+  /** Before the write, of the public document. */
+  previous: unknown;
+  /** After the write. */
+  current: unknown;
+};
+
 export type Lookups = {
   readMain: MainReader;
   readPublishedVersions: PublishedVersionsReader;
+  /** Is there when the write can change the slug of another locale than the one of the request. */
+  readSlugs?: () => Promise<StoredSlugs>;
 };
 
 const MAIN_SELECT = { _status: true, updatedAt: true } as const;
@@ -98,16 +108,78 @@ async function warnWhenPruned(input: {
   }
 }
 
+/**
+ * True when the write can change the slug of another locale than the one of the request. A publish over
+ * a draft and the restore of a version write all locales. Every other write changes the locale of the
+ * request only, and with `locale: "all"` the hook gets all of them.
+ */
+function canRenameOtherLocale(input: {
+  req: PayloadRequest;
+  collection: SanitizedCollectionConfig;
+  isOverDraft: boolean;
+}): boolean {
+  const { req, collection, isOverDraft } = input;
+
+  return (
+    Boolean(req.payload.config.localization) &&
+    req.locale !== "all" &&
+    (isOverDraft || req.context.isRestoringVersion === true) &&
+    collection.flattenedFields.some(
+      (field) =>
+        field.name === "slug" && "localized" in field && field.localized,
+    )
+  );
+}
+
 export function collectionLookups(input: {
   req: PayloadRequest;
   collection: SanitizedCollectionConfig;
   id: string | number;
+  /** The document before the write was a draft. */
+  isOverDraft: boolean;
+  /** As Payload gives it: after a restore it has the slugs of all locales. */
+  previousSlug: unknown;
   log: Logger;
 }): Lookups {
-  const { req, collection, id, log } = input;
+  const { req, collection, id, isOverDraft, previousSlug, log } = input;
   const { slug } = collection;
 
+  /** Gives the slugs of the published version before the one that this write made. */
+  const readPublishedSlugs = async (): Promise<unknown> => {
+    const { docs } = await lookup(() =>
+      req.payload.db.findVersions<{ slug?: unknown }>({
+        collection: slug,
+        where: { and: [{ parent: { equals: id } }, IS_PUBLISHED] },
+        select: { version: { slug: true } },
+        sort: "-updatedAt",
+        limit: 2,
+        pagination: false,
+        locale: req.locale ?? undefined,
+        req,
+      }),
+    );
+
+    return docs[1]?.version.slug;
+  };
+
   return {
+    ...(canRenameOtherLocale({ req, collection, isOverDraft }) && {
+      readSlugs: async () => {
+        const main = await lookup(() =>
+          req.payload.db.findOne<{ id: string | number; slug?: unknown }>({
+            collection: slug,
+            where: { id: { equals: id } },
+            select: { slug: true },
+            req,
+          }),
+        );
+
+        return {
+          current: main?.slug,
+          previous: isOverDraft ? await readPublishedSlugs() : previousSlug,
+        };
+      },
+    }),
     readMain: () =>
       lookup(() =>
         req.payload.db.findOne<Record<string, unknown> & { id: string | number }>({
