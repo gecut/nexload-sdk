@@ -132,9 +132,11 @@ export async function createOperationsFixture ({ db, key }) {
 
   const payload = await getPayload({ config, key });
 
-  await payload.create({ collection: "users", data: buyer });
-
-  const { token } = await payload.login({ collection: "users", data: buyer });
+  const { token } = await createBuyer(payload).catch(async (error) => {
+    // The caller has no `destroy` yet.
+    await destroyPayload(payload);
+    throw error;
+  });
   const wire = [];
 
   const fetch = async (url, init) => {
@@ -162,6 +164,12 @@ export async function createOperationsFixture ({ db, key }) {
     token,
     wire,
   };
+}
+
+async function createBuyer (payload) {
+  await payload.create({ collection: "users", data: buyer });
+
+  return payload.login({ collection: "users", data: buyer });
 }
 
 /** Ends Payload, then drops the schema of a Postgres boot. The pool stays usable after `payload.destroy()`. */

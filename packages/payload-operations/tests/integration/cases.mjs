@@ -160,6 +160,7 @@ export async function runCases (t, fixture) {
     }
 
     const foreign = await post("/operations/orders/create", valid, { ...buyer, Origin: "https://other.example.com" });
+    assert.equal(foreign.status, 200);
     assert.equal(foreign.headers.get("access-control-allow-origin"), null);
   });
 }
