@@ -27,19 +27,34 @@ async function open({ transactions = true, build = createSeoFixtureConfig, ...op
       ...(transactions ? {} : { transactionOptions: false }),
     }),
   });
-  const payload = await getPayload({ key: schemaName, config });
+  let payload;
 
-  return {
-    payload,
-    async close() {
-      try {
-        await payload.db.pool.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
-      } finally {
-        await payload.destroy();
-        releasePoolHandles(payload);
-      }
-    },
-  };
+  async function close() {
+    try {
+      await payload.db.pool.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
+    } finally {
+      await payload.destroy();
+      releasePoolHandles(payload);
+    }
+  }
+
+  try {
+    await getPayload({
+      key: schemaName,
+      config,
+      // This runs before the `onInit` of the config, so a start that the config refuses can be cleaned up.
+      onInit: (started) => {
+        payload = started;
+      },
+    });
+  } catch (err) {
+    if (payload) {
+      await close();
+    }
+    throw err;
+  }
+
+  return { payload, close };
 }
 
 test("Postgres integration", { skip: !databaseURL }, async (t) => {

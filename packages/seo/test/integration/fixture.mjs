@@ -199,3 +199,55 @@ export async function createNoRedirectsConfig({ db, path }) {
     ],
   });
 }
+
+/**
+ * Posts with fields in a named tab, an unnamed tab and a row, and an upload collection without a path.
+ * `freshness` is the option of the posts, and `onInit` is the hook of the app.
+ */
+export async function createFreshnessConfig({ db, freshness, onInit }) {
+  await separateBootOutput();
+
+  return buildConfig({
+    secret: "nexload-seo-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
+    db,
+    onInit,
+    collections: [
+      {
+        slug: "posts",
+        versions: { drafts: true },
+        fields: [
+          {
+            type: "tabs",
+            tabs: [
+              { name: "details", fields: [{ name: "body", type: "text" }] },
+              { label: "Main", fields: [{ name: "title", type: "text" }] },
+            ],
+          },
+          { type: "row", fields: [{ name: "subtitle", type: "text" }] },
+          { name: "slug", type: "text" },
+        ],
+      },
+      { slug: "pictures", upload: true, fields: [{ name: "alt", type: "text" }] },
+      { slug: "users", auth: true, fields: [] },
+    ],
+    plugins: [
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: { update: () => true },
+        collections: {
+          posts: {
+            freshness,
+            path: (doc) => {
+              if (!doc.slug) {
+                throw new Error("slug is required for path");
+              }
+              return `/blog/${doc.slug}`;
+            },
+          },
+          pictures: { freshness: ["filename"] },
+        },
+      }),
+    ],
+  });
+}

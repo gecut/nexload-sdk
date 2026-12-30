@@ -1,10 +1,11 @@
-import type { CollectionConfig, Config, Field, GlobalConfig } from "payload";
+import type { CollectionConfig, Config, Field, GlobalConfig, Payload } from "payload";
 
 import { assertSiteUrl } from "../url.js";
 
 type GlobalAccess = NonNullable<GlobalConfig["access"]>;
 
 export type NexloadSeoCollectionOptions = {
+  /** Top-level fields whose change moves `contentUpdatedAt`. Payload does not start if one does not exist. */
   freshness?: string[];
   path?: (doc: { slug?: string | null } & Record<string, unknown>) => string;
 };
@@ -157,6 +158,30 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
       if (!targets.has(slug)) {
         throw new Error(
           `[nexload-seo] @payloadcms/plugin-redirects "collections" must include "${slug}"`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Refuse a freshness name that is not a top-level field, because its change would never be seen. This runs on the
+ * started collections: they have the meta group, named tabs, upload fields and the fields of later plugins.
+ */
+export function checkFreshnessFields(payload: Payload, options: NexloadSeoOptions): void {
+  for (const [slug, { freshness = [] }] of Object.entries(options.collections)) {
+    if (freshness.length === 0) {
+      continue;
+    }
+
+    const names = new Set(
+      payload.collections[slug]?.config.flattenedFields.map((field) => field.name),
+    );
+
+    for (const name of freshness) {
+      if (!names.has(name)) {
+        throw new Error(
+          `[nexload-seo] collection "${slug}" has no top-level field "${name}" for freshness`,
         );
       }
     }

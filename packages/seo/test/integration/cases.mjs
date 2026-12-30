@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { createLocalReq, restoreVersionOperation } from "payload";
 
-import { createNoRedirectsConfig } from "./fixture.mjs";
+import { createFreshnessConfig, createNoRedirectsConfig } from "./fixture.mjs";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -1343,6 +1343,63 @@ export async function runSeoCases(t, open) {
   } finally {
     await close();
   }
+
+  await t.test("a freshness field that does not exist stops the start before the onInit of the app", async () => {
+    for (const name of ["titel", "content.body"]) {
+      let started = false;
+
+      await assert.rejects(
+        open({
+          build: createFreshnessConfig,
+          freshness: ["title", name],
+          onInit: () => {
+            started = true;
+          },
+        }),
+        { message: `[nexload-seo] collection "posts" has no top-level field "${name}" for freshness` },
+      );
+      assert.equal(started, false);
+    }
+  });
+
+  await t.test("freshness accepts the meta group, a named tab, a field in a row and the file name", async () => {
+    let started = 0;
+    const { payload, close } = await open({
+      build: createFreshnessConfig,
+      freshness: ["meta", "details", "title", "subtitle"],
+      onInit: () => {
+        started += 1;
+      },
+    });
+
+    try {
+      assert.equal(started, 1);
+
+      let post = await payload.create({
+        collection: "posts",
+        data: { title: "Fresh", slug: "fresh", _status: "published" },
+      });
+
+      for (const data of [
+        { meta: { title: "Changed" } },
+        { details: { body: "Changed" } },
+        { title: "Changed" },
+        { subtitle: "Changed" },
+      ]) {
+        await sleep(10);
+        const changed = await payload.update({
+          collection: "posts",
+          id: post.id,
+          data: { ...data, _status: "published" },
+        });
+
+        assert.ok(changed.contentUpdatedAt > post.contentUpdatedAt, `no new date for ${JSON.stringify(data)}`);
+        post = changed;
+      }
+    } finally {
+      await close();
+    }
+  });
 
   await t.test("a failing redirect write rolls back the rename", async () => {
     const { payload, close } = await open({ failRedirectWrites: true });

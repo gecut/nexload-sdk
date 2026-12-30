@@ -2,7 +2,12 @@ import type { Config, Plugin } from "payload";
 
 import { addPublicationFields, applySeoPlugin } from "./fields.js";
 import { appendSeoSettingsGlobal } from "./global.js";
-import { assertValidEntryOptions, type NexloadSeoOptions, validateOptions } from "./options.js";
+import {
+  assertValidEntryOptions,
+  checkFreshnessFields,
+  type NexloadSeoOptions,
+  validateOptions,
+} from "./options.js";
 import { applyPublication } from "./publication.js";
 import { mergeSeoTranslations, readConsumerFaPluginSeo } from "./translations.js";
 
@@ -21,6 +26,14 @@ export function nexloadSeo(options: NexloadSeoOptions): Plugin {
     config = mergeSeoTranslations(config, consumerFaPluginSeo);
     config = applyPublication(config, options);
 
-    return config;
+    const { onInit } = config;
+
+    return {
+      ...config,
+      onInit: async (payload) => {
+        checkFreshnessFields(payload, options);
+        await onInit?.(payload);
+      },
+    };
   };
 }

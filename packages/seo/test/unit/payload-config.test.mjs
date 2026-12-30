@@ -931,3 +931,24 @@ test("a create does not take over the entry that a refused update left for the s
 
   assert.deepEqual(updates, []);
 });
+
+test("checks the freshness names when Payload starts, before the onInit of the app", async () => {
+  const started = [];
+  const { onInit } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: { freshness: ["title", "meta"] }, media: {} },
+  })(makeBaseConfig({ onInit: (payload) => started.push(payload) }));
+  const payloadWith = (...names) => ({
+    collections: { posts: { config: { flattenedFields: names.map((name) => ({ name })) } } },
+  });
+
+  await assert.rejects(async () => onInit(payloadWith("title")), {
+    message: '[nexload-seo] collection "posts" has no top-level field "meta" for freshness',
+  });
+  assert.deepEqual(started, []);
+
+  const payload = payloadWith("title", "meta");
+  await onInit(payload);
+  assert.deepEqual(started, [payload]);
+});

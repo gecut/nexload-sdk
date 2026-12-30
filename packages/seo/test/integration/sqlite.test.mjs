@@ -20,15 +20,28 @@ async function open({ transactions = true, build = createSeoFixtureConfig, ...op
       ...(transactions ? { transactionOptions: {} } : {}),
     }),
   });
-  const payload = await getPayload({ key: `nexload-seo-sqlite-${randomUUID()}`, config });
+  let payload;
 
-  return {
-    payload,
-    async close() {
-      await payload.destroy();
-      await rm(directory, { force: true, recursive: true });
-    },
-  };
+  async function close() {
+    await payload?.destroy();
+    await rm(directory, { force: true, recursive: true });
+  }
+
+  try {
+    await getPayload({
+      key: `nexload-seo-sqlite-${randomUUID()}`,
+      config,
+      // This runs before the `onInit` of the config, so a start that the config refuses can be cleaned up.
+      onInit: (started) => {
+        payload = started;
+      },
+    });
+  } catch (err) {
+    await close();
+    throw err;
+  }
+
+  return { payload, close };
 }
 
 test("SQLite integration", async (t) => {
