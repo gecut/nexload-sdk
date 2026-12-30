@@ -19,10 +19,16 @@ function touchLikeLocalApi({ req, locale, depth }) {
 }
 
 /** A request whose database and Local API record the arguments of each read and give the stored data. */
-function makeLookups({ main = null, versions = [], fail, ...overrides } = {}) {
+function makeLookups({
+  main = null,
+  versions = [],
+  stored = versions.length,
+  fail,
+  ...overrides
+} = {}) {
   const reads = [];
   const read = (name, result) => async (args) => {
-    if (name.endsWith("ersions")) {
+    if (name.startsWith("find") && name.endsWith("ersions")) {
       touchLikeLocalApi(args);
     }
 
@@ -38,6 +44,8 @@ function makeLookups({ main = null, versions = [], fail, ...overrides } = {}) {
       db: {
         findOne: read("findOne", main),
         findGlobal: read("findGlobal", main),
+        countVersions: read("countVersions", { totalDocs: stored }),
+        countGlobalVersions: read("countGlobalVersions", { totalDocs: stored }),
       },
       findVersions: read("findVersions", docs),
       findGlobalVersions: read("findGlobalVersions", docs),
@@ -55,24 +63,28 @@ const KINDS = {
   collection: {
     main: "findOne",
     versions: "findVersions",
-    run: (revalidator, req, { doc, previousDoc, rules = RULES }) =>
+    count: { name: "countVersions", where: { parent: { equals: 1 } } },
+    meta: { collection: "products", id: 1 },
+    run: (revalidator, req, { doc, previousDoc, max, rules = RULES }) =>
       revalidator.hooks("products", rules).afterChange[0]({
         doc,
         previousDoc,
         operation: "update",
         req,
-        collection: { slug: "products" },
+        collection: { slug: "products", versions: { maxPerDoc: max } },
       }),
   },
   global: {
     main: "findGlobal",
     versions: "findGlobalVersions",
-    run: (revalidator, req, { doc, previousDoc, rules = RULES }) =>
+    count: { name: "countGlobalVersions", where: undefined },
+    meta: { global: "settings" },
+    run: (revalidator, req, { doc, previousDoc, max, rules = RULES }) =>
       revalidator.globalHooks("settings", rules).afterChange[0]({
         doc,
         previousDoc,
         req,
-        global: { slug: "settings" },
+        global: { slug: "settings", versions: { max } },
       }),
   },
 };
@@ -85,6 +97,7 @@ function setup() {
     calls,
     revalidator,
     failures: () => entries.filter((e) => e.event === "revalidate.hook.failed"),
+    warnings: () => entries.filter((e) => e.level === "warn"),
   };
 }
 
@@ -97,7 +110,87 @@ const unpublish = {
   previousDoc: { id: 1, slug: "b", ...DRAFT },
 };
 
-for (const [kind, { main, versions, run }] of Object.entries(KINDS)) {
+for (const [kind, { main, versions, count, meta, run }] of Object.entries(
+  KINDS,
+)) {
+  test(`${kind}: a missing published version gives one warning when the history is full`, async () => {
+    const { revalidator, warnings } = setup();
+    const { reads, req } = makeLookups({
+      versions: [{ slug: "b", ...PUBLISHED }],
+      stored: 3,
+    });
+
+    await run(revalidator, req, { ...publish, max: 3 });
+
+    assert.deepEqual(
+      reads
+        .filter(({ name }) => name.startsWith("count"))
+        .map(({ name, where }) => ({ name, where })),
+      [count],
+    );
+    assert.equal(warnings().length, 1);
+    const { event, collection, global, id } = warnings()[0];
+    assert.equal(event, "revalidate.version.pruned");
+    assert.deepEqual({ collection, global, id }, {
+      collection: undefined,
+      global: undefined,
+      id: undefined,
+      ...meta,
+    });
+  });
+
+  test(`${kind}: a history with room gives no warning, and one without a bound is not counted`, async () => {
+    for (const [max, stored, counts] of [
+      [3, 2, 1],
+      [0, 200, 0],
+    ]) {
+      const { revalidator, warnings } = setup();
+      const { reads, req } = makeLookups({ stored });
+
+      await run(revalidator, req, { ...publish, max });
+
+      assert.equal(
+        reads.filter(({ name }) => name.startsWith("count")).length,
+        counts,
+      );
+      assert.deepEqual(warnings(), []);
+    }
+  });
+
+  test(`${kind}: a stored published version is found without a count`, async () => {
+    const { revalidator, warnings } = setup();
+    const { reads, req } = makeLookups({
+      versions: [
+        { slug: "b", ...PUBLISHED },
+        { slug: "a", ...PUBLISHED },
+      ],
+      stored: 3,
+    });
+
+    await run(revalidator, req, { ...publish, max: 3 });
+
+    assert.ok(!reads.some(({ name }) => name.startsWith("count")));
+    assert.deepEqual(warnings(), []);
+  });
+
+  test(`${kind}: a failed count in a transaction fails the hook`, async () => {
+    const { revalidator } = setup();
+    const error = new Error("count failed");
+    const { req } = makeLookups({
+      transactionID: "tx-1",
+      fail: (name) => {
+        if (name.startsWith("count")) {
+          throw error;
+        }
+      },
+    });
+
+    await assert.rejects(
+      run(revalidator, req, { ...publish, max: 3 }),
+      (err) => err === error,
+    );
+  });
+
   test(`${kind}: the read of the main row asks for the two fields it needs`, async () => {
     const { revalidator } = setup();
     const { reads, req } = makeLookups({ main: PUBLISHED });

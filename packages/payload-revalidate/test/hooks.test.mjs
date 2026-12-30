@@ -793,3 +793,92 @@ test("with afterCommitPlugin a rejected transaction id promise still sends once"
   await revalidator.flush();
   assert.deepEqual(calls, [{ tags: ["p:a"], paths: [] }]);
 });
+
+test("a hook warns about a document without _status only when the collection has drafts", async () => {
+  for (const [drafts, expected] of [
+    [{ autosave: false }, [["_status"], ["_status"]]],
+    [false, []],
+  ]) {
+    const { logger, entries } = createTestLogger();
+    const { revalidator } = createTestRevalidator({ logger });
+    const { afterChange, afterDelete } = revalidator.hooks("products", {
+      tags: ({ doc }) => ["p:" + doc.slug],
+    });
+    const write = {
+      doc: { id: 1, slug: "a" },
+      previousDoc: { id: 1, slug: "a" },
+      operation: "update",
+      req: makeReq(),
+      collection: { slug: "products", versions: { drafts, maxPerDoc: 0 } },
+    };
+
+    await afterChange[0](write);
+    await afterDelete[0](write);
+    await revalidator.flush();
+    assert.deepEqual(
+      entries
+        .filter((e) => e.event === "revalidate.document.stripped")
+        .map(({ missing }) => missing),
+      expected,
+    );
+  }
+});
+
+test("only the previous document of a restored version is flattened to the locale of the request", async () => {
+  const restore = async (overrides, context = { isRestoringVersion: true }) => {
+    const { revalidator, calls } = createTestRevalidator();
+    const req = makeReq({ context, ...overrides });
+    req.payload.config = {
+      localization: { localeCodes: ["fa", "en"], defaultLocale: "fa" },
+    };
+    const tag = ({ slug }) =>
+      typeof slug === "string" ? `p:${slug}` : `p:${Object.keys(slug).join("-")}`;
+    const { afterChange } = revalidator.hooks("products", {
+      tags: ({ doc }) => [tag(doc)],
+    });
+
+    await afterChange[0]({
+      doc: { id: 1, slug: "new" },
+      previousDoc: { id: 1, slug: { fa: "a", en: "b" } },
+      operation: "update",
+      req,
+      collection: {
+        slug: "products",
+        flattenedFields: [{ name: "slug", type: "text", localized: true }],
+      },
+    });
+    await revalidator.flush();
+
+    return calls[0].tags;
+  };
+
+  assert.deepEqual(await restore({ locale: "en" }), ["p:new", "p:b"]);
+  assert.deepEqual(await restore({}), ["p:new", "p:a"]);
+  assert.deepEqual(await restore({ locale: "all" }), ["p:new", "p:fa-en"]);
+  assert.deepEqual(await restore({ locale: "en" }, {}), ["p:new", "p:fa-en"]);
+});
+
+test("the document of a restored global is read from the version row, unless the global has a field `version`", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const { afterChange } = revalidator.globalHooks("app", {
+    tags: ({ doc }) => [doc.version ? "own-field" : `row:${doc.major}`],
+  });
+  const doc = { version: { major: 2 } };
+
+  for (const flattenedFields of [[{ name: "version" }], [{ name: "major" }]]) {
+    const result = await afterChange[0]({
+      doc,
+      previousDoc: {},
+      req: makeReq({ context: { isRestoringVersion: true } }),
+      global: { slug: "app", flattenedFields },
+    });
+
+    assert.equal(result, doc);
+    await revalidator.flush();
+  }
+
+  assert.deepEqual(
+    calls.map(({ tags }) => tags),
+    [["own-field"], ["row:2"]],
+  );
+});

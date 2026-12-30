@@ -47,7 +47,7 @@ export async function runModes(t, { createDb, dialect, dropDb }) {
         const server = await startIntegrationServer(() => payload);
 
         try {
-          const { logger } = createTestLogger();
+          const { logger, entries } = createTestLogger();
           const { config, revalidator, downRevalidator, seenByHooks } =
             await createFixtureConfig({
               db: createDb(mode),
@@ -65,6 +65,7 @@ export async function runModes(t, { createDb, dialect, dropDb }) {
           try {
             await runCases(st, {
               commitAware,
+              entries,
               payload,
               revalidator,
               downRevalidator,
@@ -162,8 +163,39 @@ async function startIntegrationServer(getPayloadInstance) {
 
 async function runCases(
   t,
-  { commitAware, payload, revalidator, downRevalidator, seenByHooks, server },
+  {
+    commitAware,
+    entries,
+    payload,
+    revalidator,
+    downRevalidator,
+    seenByHooks,
+    server,
+  },
 ) {
+  /** Runs one write and gives the bodies that it sent and the warnings that it logged. */
+  const observe = async (write) => {
+    await revalidator.flush();
+    server.reset();
+    const seen = entries.length;
+    const result = await write();
+    await revalidator.flush();
+
+    return {
+      result,
+      bodies: server.requests.map(({ body }) => body),
+      warnings: entries
+        .slice(seen)
+        .filter(({ level }) => level === "warn")
+        .map(({ event, collection, id, missing }) => ({
+          event,
+          collection,
+          id,
+          ...(missing && { missing }),
+        })),
+    };
+  };
+
   await t.test("committed data visible", async () => {
     server.reset();
     const doc = await payload.create({
@@ -745,5 +777,273 @@ async function runCases(
     assert.deepEqual(after, before);
     assert.equal(after.context, before.context);
     assert.equal(after.context.from, "editor");
+  });
+
+  await t.test("draft saves and an autosave after an unpublish send nothing", async () => {
+    const { id } = await payload.create({
+      collection: "products",
+      data: { title: "Unpub", slug: "unpub-quiet", _status: "published" },
+    });
+    const update = (data, options) =>
+      observe(() =>
+        payload.update({ collection: "products", id, data, ...options }),
+      );
+
+    await update({ title: "Draft" }, { draft: true });
+    const unpublish = await update({ _status: "draft" });
+    assert.deepEqual(
+      unpublish.bodies.map(({ tags, expire }) => ({ tags, expire })),
+      [{ tags: ["p:unpub-quiet"], expire: ["p:unpub-quiet"] }],
+    );
+
+    for (const options of [
+      { draft: true },
+      { draft: true },
+      { draft: true, autosave: true },
+    ]) {
+      const { bodies } = await update({ title: "Later" }, options);
+      assert.deepEqual(bodies, []);
+    }
+  });
+
+  await t.test("a renamed draft of a flag-based collection sends the old slug", async () => {
+    const { id } = await payload.create({
+      collection: "flags",
+      data: { slug: "old", isActive: true, _status: "published" },
+    });
+    await payload.update({
+      collection: "flags",
+      id,
+      data: { slug: "new" },
+      draft: true,
+    });
+    const { bodies } = await observe(() =>
+      payload.update({
+        collection: "flags",
+        id,
+        data: { _status: "published" },
+      }),
+    );
+
+    assert.equal(bodies.length, 1);
+    assert.deepEqual(bodies[0].tags, ["f:new", "f:old"]);
+    assert.deepEqual(bodies[0].expire, ["f:old"]);
+  });
+
+  await t.test("restoring a localized version sends the slug that was live", async () => {
+    for (const [locale, old, live] of [
+      ["fa", "a:lold", "a:lnew"],
+      ["en", "a:lold-en", "a:lnew-en"],
+    ]) {
+      const { id } = await payload.create({
+        collection: "articles",
+        data: { slug: "lold", _status: "published" },
+      });
+      const update = (slug, language) =>
+        payload.update({
+          collection: "articles",
+          id,
+          data: { slug, _status: "published" },
+          locale: language,
+        });
+
+      await update("lold-en", "en");
+      const { docs: versions } = await payload.findVersions({
+        collection: "articles",
+        where: { parent: { equals: id } },
+        sort: "-updatedAt",
+        limit: 1,
+      });
+      await update("lnew", "fa");
+      await update("lnew-en", "en");
+
+      const { bodies } = await observe(() =>
+        payload.restoreVersion({
+          collection: "articles",
+          id: versions[0].id,
+          locale,
+        }),
+      );
+
+      assert.equal(bodies.length, 1);
+      assert.deepEqual(bodies[0].tags, [old, live]);
+      assert.deepEqual(bodies[0].expire, [live]);
+    }
+  });
+
+  await t.test("a pruned published version gives one warning", async () => {
+    const { id } = await payload.create({
+      collection: "few",
+      data: { slug: "old", _status: "published" },
+    });
+    for (let save = 0; save < 3; save += 1) {
+      const { warnings } = await observe(() =>
+        payload.update({
+          collection: "few",
+          id,
+          data: { slug: "new" },
+          draft: true,
+        }),
+      );
+      assert.deepEqual(warnings, []);
+    }
+    const publish = (documentId) =>
+      observe(() =>
+        payload.update({
+          collection: "few",
+          id: documentId,
+          data: { _status: "published" },
+        }),
+      );
+    const pruned = await publish(id);
+
+    assert.deepEqual(pruned.bodies[0].tags, ["few:new"]);
+    assert.deepEqual(pruned.warnings, [
+      { event: "revalidate.version.pruned", collection: "few", id },
+    ]);
+
+    const fresh = await payload.create({
+      collection: "few",
+      data: { slug: "first", _status: "draft" },
+      draft: true,
+    });
+    const first = await publish(fresh.id);
+
+    assert.deepEqual(first.bodies[0].tags, ["few:first"]);
+    assert.deepEqual(first.warnings, []);
+  });
+
+  await t.test("a write with select gives a warning when _status is missing", async () => {
+    const updateTitle = async (collection, data) => {
+      const { id } = await payload.create({
+        collection,
+        data: { title: "A", _status: "published", ...data },
+      });
+
+      return observe(() =>
+        payload.update({
+          collection,
+          id,
+          data: { title: "B" },
+          select: { title: true },
+        }),
+      );
+    };
+    const stripped = await updateTitle("products", { slug: "stripped" });
+
+    assert.deepEqual(stripped.warnings, [
+      {
+        event: "revalidate.document.stripped",
+        collection: "products",
+        id: stripped.result.id,
+        missing: ["_status", "slug"],
+      },
+    ]);
+
+    const forced = await updateTitle("flags", {
+      slug: "forced",
+      isActive: true,
+    });
+
+    assert.deepEqual(forced.warnings, []);
+    assert.deepEqual(forced.bodies[0].tags, ["f:forced"]);
+    assert.equal("expire" in forced.bodies[0], false);
+  });
+
+  await t.test("a write with select gives the same warning when only slug is missing", async () => {
+    const { id } = await payload.create({
+      collection: "items",
+      data: { slug: "item-old" },
+    });
+    const { bodies, warnings } = await observe(() =>
+      payload.update({
+        collection: "items",
+        id,
+        data: { slug: "item-new" },
+        select: { cat: true },
+      }),
+    );
+
+    assert.deepEqual(warnings, [
+      {
+        event: "revalidate.document.stripped",
+        collection: "items",
+        id,
+        missing: ["slug"],
+      },
+    ]);
+    assert.deepEqual(bodies[0].expire, ["item:item-old"]);
+  });
+
+  await t.test("a rule that handles both shapes of a relation sends both categories", async () => {
+    const cats = [];
+    for (const title of ["One", "Two"]) {
+      cats.push(await payload.create({ collection: "cats", data: { title } }));
+    }
+    const { id } = await payload.create({
+      collection: "items",
+      data: { slug: "moved", cat: cats[0].id },
+    });
+    const { bodies, result } = await observe(() =>
+      payload.update({ collection: "items", id, data: { cat: cats[1].id } }),
+    );
+
+    assert.equal(result.cat.title, "Two");
+    assert.deepEqual(bodies[0].tags.toSorted(), [
+      `cat:${cats[0].id}`,
+      `cat:${cats[1].id}`,
+      "item:moved",
+    ]);
+  });
+
+  await t.test("a global sends nothing for a draft save and expires on an unpublish", async () => {
+    const update = (data, options) =>
+      observe(() => payload.updateGlobal({ slug: "settings", data, ...options }));
+
+    await update({ title: "Live", _status: "published" });
+    assert.deepEqual((await update({ title: "D1" }, { draft: true })).bodies, []);
+
+    const unpublish = await update({ _status: "draft" });
+    assert.deepEqual(
+      unpublish.bodies.map(({ tags, expire }) => ({ tags, expire })),
+      [{ tags: ["settings"], expire: ["settings"] }],
+    );
+    assert.deepEqual((await update({ title: "D2" }, { draft: true })).bodies, []);
+  });
+
+  await t.test("restoring a version of a global sends what is live and what was live", async () => {
+    const update = (data, options) =>
+      payload.updateGlobal({ slug: "settings", data, ...options });
+    const restoreLatest = async (status) => {
+      const { docs: versions } = await payload.findGlobalVersions({
+        slug: "settings",
+        where: { "version._status": { equals: status } },
+        sort: "-updatedAt",
+        limit: 1,
+      });
+
+      return () =>
+        observe(() =>
+          payload.restoreGlobalVersion({ slug: "settings", id: versions[0].id }),
+        );
+    };
+
+    await update({ home: "old", _status: "published" });
+    const restorePublished = await restoreLatest("published");
+    await update({ home: "new", _status: "published" });
+    const published = await restorePublished();
+
+    assert.equal((await payload.findGlobal({ slug: "settings" })).home, "old");
+    assert.equal(published.bodies.length, 1);
+    assert.deepEqual(published.bodies[0].tags, ["settings", "home:old", "home:new"]);
+    assert.equal("expire" in published.bodies[0], false);
+    assert.deepEqual(published.warnings, []);
+
+    await update({ home: "draft" }, { draft: true });
+    const draft = await (await restoreLatest("draft"))();
+
+    assert.equal(draft.bodies.length, 1);
+    assert.deepEqual(draft.bodies[0].tags, ["settings", "home:old"]);
+    assert.deepEqual(draft.bodies[0].expire, ["settings"]);
   });
 }

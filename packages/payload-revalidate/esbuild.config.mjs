@@ -6,6 +6,7 @@ await buildPackage({
     "src/wire.ts",
     "src/visibility.ts",
     "src/own-tags.ts",
+    "src/localized.ts",
     "src/next/index.ts",
     "src/next/handler.ts",
     "src/testing.ts",

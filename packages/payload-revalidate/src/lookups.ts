@@ -6,6 +6,9 @@ import {
   type Where,
 } from "payload";
 
+import type { Logger } from "@nexload-sdk/logger";
+
+import type { BatchMeta } from "./types.js";
 import type { MainReader, PublishedVersionsReader } from "./visibility.js";
 
 /** A read of the hook itself failed. `cause` is the original error. */
@@ -67,12 +70,41 @@ function versionOptions(req: PayloadRequest, needed: number) {
   };
 }
 
+/**
+ * Warns when a published version is missing from a history that is full. Payload deletes the oldest versions, so the
+ * one that was live can be gone. It can also be that the document was never public: nothing stored tells which.
+ */
+async function warnWhenPruned(input: {
+  found: number;
+  needed: number;
+  max: number | undefined;
+  count: () => Promise<{ totalDocs: number }>;
+  meta: BatchMeta;
+  log: Logger;
+}): Promise<void> {
+  const { found, needed, max, count, meta, log } = input;
+
+  if (found >= needed || !max) {
+    return;
+  }
+
+  const { totalDocs } = await lookup(count);
+
+  if (totalDocs >= max) {
+    log.warn(
+      { event: "revalidate.version.pruned", ...meta },
+      "No older published version is stored. If the document was public under other values, its old pages keep their cache",
+    );
+  }
+}
+
 export function collectionLookups(input: {
   req: PayloadRequest;
   collection: SanitizedCollectionConfig;
   id: string | number;
+  log: Logger;
 }): Lookups {
-  const { req, collection, id } = input;
+  const { req, collection, id, log } = input;
   const { slug } = collection;
 
   return {
@@ -85,27 +117,43 @@ export function collectionLookups(input: {
           req,
         }),
       ),
-    readPublishedVersions: (needed) =>
-      lookup(async () => {
-        const { docs } = await req.payload.findVersions({
+    readPublishedVersions: async (needed) => {
+      const { docs } = await lookup(() =>
+        req.payload.findVersions({
           ...versionOptions(req, needed),
           collection: slug as never,
           where: { and: [{ parent: { equals: id } }, IS_PUBLISHED] },
-        });
+        }),
+      );
 
-        return docs.map(({ version }) => ({
-          ...(version as Record<string, unknown>),
-          id,
-        }));
-      }),
+      await warnWhenPruned({
+        found: docs.length,
+        needed,
+        max: collection.versions?.maxPerDoc,
+        count: () =>
+          req.payload.db.countVersions({
+            collection: slug,
+            where: { parent: { equals: id } },
+            req,
+          }),
+        meta: { collection: slug, id },
+        log,
+      });
+
+      return docs.map(({ version }) => ({
+        ...(version as Record<string, unknown>),
+        id,
+      }));
+    },
   };
 }
 
 export function globalLookups(input: {
   req: PayloadRequest;
   global: SanitizedGlobalConfig;
+  log: Logger;
 }): Lookups {
-  const { req, global } = input;
+  const { req, global, log } = input;
   const { slug } = global;
 
   return {
@@ -113,15 +161,25 @@ export function globalLookups(input: {
       lookup(() =>
         req.payload.db.findGlobal({ slug, select: MAIN_SELECT, req }),
       ),
-    readPublishedVersions: (needed) =>
-      lookup(async () => {
-        const { docs } = await req.payload.findGlobalVersions({
+    readPublishedVersions: async (needed) => {
+      const { docs } = await lookup(() =>
+        req.payload.findGlobalVersions({
           ...versionOptions(req, needed),
           slug: slug as never,
           where: IS_PUBLISHED,
-        });
+        }),
+      );
 
-        return docs.map(({ version }) => version as Record<string, unknown>);
-      }),
+      await warnWhenPruned({
+        found: docs.length,
+        needed,
+        max: global.versions?.max,
+        count: () => req.payload.db.countGlobalVersions({ global: slug, req }),
+        meta: { global: slug },
+        log,
+      });
+
+      return docs.map(({ version }) => version as Record<string, unknown>);
+    },
   };
 }

@@ -21,6 +21,35 @@ function normalizePreviousDoc<D extends Record<string, unknown>>(
   return previousDoc;
 }
 
+function toTime(value: unknown): number {
+  return value == null ? Number.NaN : new Date(value as Date | string).getTime();
+}
+
+/**
+ * True when a write with the status "draft" did not hide a public document: the main row is still
+ * published, it does not exist, or it is older than the document. A draft save writes only a version,
+ * so the main row keeps its older time, and an unpublish writes one time to both. Without both times
+ * the write counts as an unpublish.
+ */
+function isDraftSave(input: {
+  doc: Record<string, unknown>;
+  previousDoc: Record<string, unknown>;
+  main: Record<string, unknown> | null;
+}): boolean {
+  const { doc, previousDoc, main } = input;
+
+  if (main?._status === "published") {
+    return true;
+  }
+
+  // For a global that was never published the database gives an empty object.
+  if (previousDoc._status === "draft" && Object.keys(main ?? {}).length === 0) {
+    return true;
+  }
+
+  return toTime(main?.updatedAt) < toTime(doc.updatedAt);
+}
+
 /**
  * Resolves the public document snapshots affected by a Payload write operation.
  */
@@ -61,7 +90,7 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
 
     const main = await readMain();
 
-    if (main?._status === "published") {
+    if (isDraftSave({ doc, previousDoc, main })) {
       return [];
     }
 
@@ -83,17 +112,14 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
     snapshots.push(doc);
   }
 
-  if (previousDoc) {
-    if (isPublic(previousDoc)) {
-      snapshots.push(previousDoc);
-    } else if (previousDoc._status === "draft") {
-      const versions = await readPublishedVersions(2);
-      const prevPublic = versions[1] as D | undefined;
+  // A draft was never public, whatever `isPublic` says about its other fields.
+  const prevPublic =
+    previousDoc?._status === "draft"
+      ? ((await readPublishedVersions(2))[1] as D | undefined)
+      : previousDoc;
 
-      if (prevPublic && isPublic(prevPublic)) {
-        snapshots.push(prevPublic);
-      }
-    }
+  if (prevPublic && isPublic(prevPublic)) {
+    snapshots.push(prevPublic);
   }
 
   return snapshots;

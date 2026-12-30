@@ -4,9 +4,11 @@ import type {
   CollectionSlug,
   DataFromCollectionSlug,
   DataFromGlobalSlug,
+  FlattenedField,
   GlobalAfterChangeHook,
   GlobalSlug,
   PayloadRequest,
+  SanitizedGlobalConfig,
   TypedLocale,
 } from "payload";
 
@@ -23,6 +25,7 @@ import type {
 } from "./types.js";
 
 import { createBatcher } from "./batch.js";
+import { flattenLocales } from "./localized.js";
 import {
   collectionLookups,
   globalLookups,
@@ -67,6 +70,87 @@ function resolveLocales(req: PayloadRequest): {
   const locale = (req.locale ?? loc.defaultLocale) as TypedLocale;
 
   return { locale, locales };
+}
+
+/**
+ * Payload gives the hooks of a restored version a document with all locales, unlike every other write:
+ * the previous one of a collection, and the new one of a global. The rules and `isPublic` get it in
+ * the locale of the request.
+ */
+function flattenRestored<D extends Record<string, unknown>>(
+  doc: D,
+  fields: FlattenedField[],
+  req: PayloadRequest,
+): D {
+  const { localization } = req.payload.config;
+
+  if (
+    !localization ||
+    req.context.isRestoringVersion !== true ||
+    req.locale === "all"
+  ) {
+    return doc;
+  }
+
+  return flattenLocales(
+    doc,
+    fields,
+    req.locale ?? localization.defaultLocale,
+    localization.localeCodes,
+  );
+}
+
+/**
+ * Gives the document of a global. After the restore of a version Payload passes the row of the new
+ * version, which has the document under `version` and a `_status` that is always "draft".
+ */
+function globalDocument<D extends Record<string, unknown>>(
+  doc: D,
+  global: SanitizedGlobalConfig,
+  req: PayloadRequest,
+): D {
+  const { version } = doc;
+
+  if (
+    req.context.isRestoringVersion !== true ||
+    typeof version !== "object" ||
+    version === null ||
+    global.flattenedFields.some(({ name }) => name === "version")
+  ) {
+    return doc;
+  }
+
+  return flattenRestored(version as D, global.flattenedFields, req);
+}
+
+/**
+ * Warns when `select` or a read access rule left out a field that decides what is public. The hook
+ * cannot tell then what the write changed.
+ */
+function warnWhenStripped(input: {
+  doc: Record<string, unknown>;
+  previousDoc: Record<string, unknown> | undefined;
+  hasDrafts: boolean;
+  meta: BatchMeta;
+  log: Logger;
+}): void {
+  const { doc, previousDoc, hasDrafts, meta, log } = input;
+  const missing: string[] = [];
+
+  if (hasDrafts && doc._status === undefined) {
+    missing.push("_status");
+  }
+
+  if (doc.slug === undefined && previousDoc?.slug != null) {
+    missing.push("slug");
+  }
+
+  if (missing.length > 0) {
+    log.warn(
+      { event: "revalidate.document.stripped", ...meta, missing },
+      "The hook got a document without all fields, so it can send the wrong targets. Put `_status`, `deletedAt`, `updatedAt` and the fields that the rules read in `forceSelect`",
+    );
+  }
 }
 
 function resolveRule<T, C>(
@@ -128,6 +212,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
   req: PayloadRequest;
   rules: Rules<D>;
   meta: BatchMeta;
+  hasDrafts: boolean;
   lookups: Lookups;
   batcher: ReturnType<typeof createBatcher>;
   log: Logger;
@@ -139,10 +224,13 @@ async function processHook<D extends Record<string, unknown>>(input: {
     req,
     rules,
     meta,
+    hasDrafts,
     lookups,
     batcher,
     log,
   } = input;
+
+  warnWhenStripped({ doc, previousDoc, hasDrafts, meta, log });
 
   const isPublic = rules.isPublic ?? defaultIsPublic;
   const snapshots = await resolveSnapshots({
@@ -321,11 +409,18 @@ export function createRevalidatorWith(
             processHook<Doc>({
               operation,
               doc: doc as Doc,
-              previousDoc: previousDoc as Doc | undefined,
+              previousDoc:
+                previousDoc &&
+                flattenRestored(
+                  previousDoc as Doc,
+                  collection.flattenedFields,
+                  req,
+                ),
               req,
               rules: rules as unknown as Rules<Doc>,
               meta,
-              lookups: collectionLookups({ req, collection, id: meta.id }),
+              hasDrafts: Boolean(collection.versions?.drafts),
+              lookups: collectionLookups({ req, collection, id: meta.id, log }),
               batcher,
               log,
             }),
@@ -358,6 +453,7 @@ export function createRevalidatorWith(
               req,
               rules: rules as unknown as Rules<Doc>,
               meta,
+              hasDrafts: Boolean(collection.versions?.drafts),
               lookups: NO_LOOKUPS,
               batcher,
               log,
@@ -401,12 +497,13 @@ export function createRevalidatorWith(
           run: () =>
             processHook<Doc>({
               operation: "update",
-              doc: doc as Doc,
+              doc: globalDocument(doc as Doc, global, req),
               previousDoc: previousDoc as Doc | undefined,
               req,
               rules: rules as unknown as Rules<Doc>,
               meta,
-              lookups: globalLookups({ req, global }),
+              hasDrafts: Boolean(global.versions?.drafts),
+              lookups: globalLookups({ req, global, log }),
               batcher,
               log,
             }),
