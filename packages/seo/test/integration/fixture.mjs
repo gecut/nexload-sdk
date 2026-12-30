@@ -23,10 +23,12 @@ export async function separateBootOutput() {
   process.stdout.write("Booting the SEO fixture\n");
 }
 
+/** `redirectsOptions` are further options of `redirectsPlugin`. */
 export async function createSeoFixtureConfig({
   db,
   logger: _logger,
   failRedirectWrites = false,
+  redirectsOptions = {},
 }) {
   const media = {
     slug: "media",
@@ -46,7 +48,23 @@ export async function createSeoFixtureConfig({
     fields: [
       { name: "title", type: "text" },
       { name: "slug", type: "text" },
-      { name: "content", type: "textarea" },
+      { name: "content", type: "textarea", maxLength: 500_000 },
+      {
+        name: "code",
+        type: "text",
+        // A draft skips the validation but not the hook, so each value refuses its own kind of write.
+        validate: (value) => (value === "bad" ? "This code is not valid" : true),
+        hooks: {
+          beforeChange: [
+            ({ value }) => {
+              if (value === "refused") {
+                throw new Error("Simulated field hook failure");
+              }
+              return value;
+            },
+          ],
+        },
+      },
     ],
   };
 
@@ -114,6 +132,7 @@ export async function createSeoFixtureConfig({
     plugins: [
       redirectsPlugin({
         collections: ["posts", "pages", "articles"],
+        ...redirectsOptions,
         ...(failRedirectWrites
           ? {
               overrides: {
@@ -150,6 +169,97 @@ export async function createSeoFixtureConfig({
         uploadsCollection: "media",
         redirects: true,
         sitemapSources: ["posts", "pages"],
+      }),
+    ],
+  });
+}
+
+/** One collection with drafts and no redirects. `path` is the path callback of the collection. */
+export async function createNoRedirectsConfig({ db, path }) {
+  await separateBootOutput();
+
+  return buildConfig({
+    secret: "nexload-seo-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
+    db,
+    collections: [
+      {
+        slug: "posts",
+        versions: { drafts: true },
+        fields: [
+          { name: "title", type: "text" },
+          { name: "slug", type: "text" },
+        ],
+      },
+    ],
+    plugins: [
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: { update: () => true },
+        redirects: false,
+        collections: { posts: { path } },
+      }),
+    ],
+  });
+}
+
+/**
+ * Posts with fields in a named tab, an unnamed tab and a row, with a virtual field and a join field, which are not
+ * stored, and an upload collection without a path.
+ * `freshness` is the option of the posts, and `onInit` is the hook of the app.
+ */
+export async function createFreshnessConfig({ db, freshness, onInit }) {
+  await separateBootOutput();
+
+  return buildConfig({
+    secret: "nexload-seo-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
+    db,
+    onInit,
+    collections: [
+      {
+        slug: "posts",
+        versions: { drafts: true },
+        fields: [
+          {
+            type: "tabs",
+            tabs: [
+              { name: "details", fields: [{ name: "body", type: "text" }] },
+              { label: "Main", fields: [{ name: "title", type: "text" }] },
+            ],
+          },
+          { type: "row", fields: [{ name: "subtitle", type: "text" }] },
+          { name: "slug", type: "text" },
+          { name: "slugLine", type: "text", virtual: true },
+          { name: "pictures", type: "join", collection: "pictures", on: "post" },
+        ],
+      },
+      {
+        slug: "pictures",
+        upload: true,
+        fields: [
+          { name: "alt", type: "text" },
+          { name: "post", type: "relationship", relationTo: "posts" },
+        ],
+      },
+      { slug: "users", auth: true, fields: [] },
+    ],
+    plugins: [
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: { update: () => true },
+        collections: {
+          posts: {
+            freshness,
+            path: (doc) => {
+              if (!doc.slug) {
+                throw new Error("slug is required for path");
+              }
+              return `/blog/${doc.slug}`;
+            },
+          },
+          pictures: { freshness: ["filename"] },
+        },
       }),
     ],
   });

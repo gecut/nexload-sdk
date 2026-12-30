@@ -147,6 +147,10 @@ export const seoEndpoints: Endpoint[] = [
         }
       }
 
+      if (row?.to?.type === "custom" && row.to.url) {
+        return Response.json({ kind: "redirect", location: row.to.url });
+      }
+
       return Response.json({ kind: "missing" });
     },
   },

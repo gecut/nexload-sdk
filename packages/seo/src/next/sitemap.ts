@@ -6,10 +6,12 @@ import { logger } from "@nexload-sdk/logger";
 
 import type { SeoDocument, SeoSite } from "../types.js";
 
-import { canonicalUrlOf, encodePath, isSelfCanonical, tryAbsoluteUrl } from "../url.js";
+import { canonicalUrlOf, encodePath, isSelfCanonical, tryAssetUrl } from "../url.js";
+import { findControlFlowError } from "./control-flow.js";
 
 const MAX_PAGES = 1000;
 const SIZE_WARNING_THRESHOLD = 45000;
+const MAX_URLS = 50000;
 
 export type SeoSitemapSource = (
   page: number,
@@ -93,7 +95,7 @@ function toSitemapEntry(doc: SeoDocument, site: SeoSite): SitemapEntry {
 
   if (site.sitemap.images && doc.entity?.kind === "product" && doc.entity.images.length > 0) {
     const images = doc.entity.images
-      .map((imageUrl) => tryAbsoluteUrl(site.url, imageUrl))
+      .map((imageUrl) => tryAssetUrl(site.url, imageUrl))
       .filter((url): url is string => url !== undefined);
 
     if (images.length > 0) {
@@ -128,14 +130,44 @@ async function collectSource(
   throw new Error(`Sitemap source exceeded ${MAX_PAGES} pages`);
 }
 
-/** Create a Next.js sitemap collector with fault isolation, pagination, and deduplication. */
+interface SourceFailure {
+  name: string;
+  reason: unknown;
+}
+
+function sourcesFailedError(failures: ReadonlyArray<SourceFailure>): Error {
+  const names = failures.map((failure) => failure.name).join(", ");
+  const reasons = failures.map((failure) => failure.reason);
+
+  return new Error(`Sitemap sources failed: ${names}`, {
+    cause: reasons.length === 1 ? reasons[0] : new AggregateError(reasons),
+  });
+}
+
+/**
+ * Create a Next.js sitemap collector with pagination and deduplication. The sources are read at the
+ * same time and merged in the order of `sources`; of two entries with one URL the first one stays.
+ *
+ * An error that Next.js uses to steer a render, such as the one of `notFound()`, always reaches
+ * Next.js.
+ */
 export function createSitemap(options: {
   site: SeoSite;
   sources: Record<string, SeoSitemapSource>;
   logger?: Logger;
+  /**
+   * What a failed source does. `"throw"` (default) fails the whole sitemap, so that Next.js never
+   * stores a partial one. `"skip"` logs the source and returns the entries of the others; it throws
+   * only if every source failed. Use it only for a sitemap that is not cached.
+   */
+  onSourceError?: "throw" | "skip";
 }): () => Promise<MetadataRoute.Sitemap> {
-  const { site, sources } = options;
+  const { site, sources, onSourceError = "throw" } = options;
   const log = options.logger ?? getDefaultLogger();
+
+  if (!["throw", "skip"].includes(onSourceError)) {
+    throw new TypeError('onSourceError must be "throw" or "skip"');
+  }
 
   return async () => {
     if (!site.indexing) {
@@ -146,41 +178,62 @@ export function createSitemap(options: {
     const excludedPrefixes = site.sitemap.excludePaths
       .filter((prefix) => prefix.startsWith("/"))
       .map(normalizeExcludedPrefix);
-    const entries: MetadataRoute.Sitemap = [];
-    const seen = new Set<string>();
-    let attempted = 0;
-    let failed = 0;
+    const enabled = Object.entries(sources).filter(([name]) => !disabled.has(name));
+    const results = await Promise.allSettled(
+      enabled.map(([, source]) => collectSource(source, site, excludedPrefixes)),
+    );
+    const collected: SitemapEntry[][] = [];
+    const failures: SourceFailure[] = [];
 
-    for (const [name, source] of Object.entries(sources)) {
-      if (disabled.has(name)) {
-        continue;
-      }
+    for (const [index, [name]] of enabled.entries()) {
+      const result = results[index];
 
-      attempted += 1;
-
-      try {
-        const staged = await collectSource(source, site, excludedPrefixes);
-
-        for (const entry of staged) {
-          if (!seen.has(entry.url)) {
-            seen.add(entry.url);
-            entries.push(escapeSitemapEntry(entry));
-          }
-        }
-      } catch (err) {
-        failed += 1;
-        log.warn({ event: "seo.sitemap.source_failed", source: name, err }, "Sitemap source failed");
+      if (result?.status === "fulfilled") {
+        collected.push(result.value);
+      } else {
+        failures.push({ name, reason: result?.reason });
       }
     }
 
-    if (attempted > 0 && failed === attempted) {
+    for (const { reason } of failures) {
+      const signal = findControlFlowError(reason);
+
+      if (signal !== undefined) {
+        throw signal;
+      }
+    }
+
+    if (failures.length > 0 && onSourceError === "throw") {
+      throw sourcesFailedError(failures);
+    }
+
+    for (const { name, reason } of failures) {
+      log.warn(
+        { event: "seo.sitemap.source_failed", source: name, err: reason },
+        "Sitemap source failed",
+      );
+    }
+
+    if (failures.length > 0 && collected.length === 0) {
       throw new Error("All sitemap sources failed");
+    }
+
+    const entries: MetadataRoute.Sitemap = [];
+    const seen = new Set<string>();
+
+    for (const entry of collected.flat()) {
+      if (!seen.has(entry.url)) {
+        seen.add(entry.url);
+        entries.push(escapeSitemapEntry(entry));
+      }
     }
 
     if (entries.length >= SIZE_WARNING_THRESHOLD) {
       log.warn(
         { event: "seo.sitemap.size_warning", count: entries.length },
-        "Sitemap is close to the 50,000 URL limit",
+        entries.length > MAX_URLS
+          ? "Sitemap is over the 50,000 URL limit"
+          : "Sitemap is close to the 50,000 URL limit",
       );
     }
 

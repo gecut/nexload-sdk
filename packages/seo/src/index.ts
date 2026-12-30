@@ -5,6 +5,7 @@ export type {
   SeoDocument,
   SeoEntity,
   SeoImage,
+  SeoProductEntity,
   SeoRoute,
   SeoSettingsDoc,
   SeoSite,

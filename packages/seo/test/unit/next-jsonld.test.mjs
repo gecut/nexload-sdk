@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTestLogger } from "@nexload-sdk/logger/testing";
+import { captureLogs, createTestLogger } from "@nexload-sdk/logger/testing";
 import { toSeoDocument, toSeoSite } from "../../dist/index.js";
-import { resolveSeo } from "../../dist/next/index.js";
+import { resolveJsonLd, resolveMetadata, resolveSeo } from "../../dist/next/index.js";
 
 const site = toSeoSite(
   {
@@ -18,6 +18,20 @@ const site = toSeoSite(
   },
   { url: "https://shop.example" },
 );
+
+function nodeOf(jsonLd, type) {
+  return JSON.parse(jsonLd)["@graph"].find((node) => node["@type"] === type);
+}
+
+function productDoc(entity, source = {}) {
+  return toSeoDocument(
+    { id: "p-1", title: "Shoe X", ...source },
+    {
+      path: "/shop/shoe-x",
+      entity: { kind: "product", sku: "SKU-1", images: [], inStock: true, ...entity },
+    },
+  );
+}
 
 test("escapes script-breaking characters", () => {
   const doc = toSeoDocument(
@@ -267,4 +281,270 @@ test("drops malformed breadcrumb items instead of throwing", () => {
     { "@type": "ListItem", position: 1, name: "Home", item: "https://shop.example/" },
     { "@type": "ListItem", position: 2, name: "Bag", item: "https://shop.example/shop/bag" },
   ]);
+});
+
+test("keeps JSON-LD for a canonical with a redundant trailing slash", () => {
+  const doc = toSeoDocument(
+    { id: 6, title: "Page", meta: { canonicalUrl: "/a/" } },
+    {
+      path: "/a",
+      entity: { kind: "article", author: { id: "1", name: "Author" } },
+    },
+  );
+  const { jsonLd } = resolveSeo(doc, site);
+
+  assert.notEqual(jsonLd, null);
+  const article = JSON.parse(jsonLd)["@graph"].find((node) => node["@type"] === "Article");
+  assert.equal(article.url, "https://shop.example/a");
+});
+
+test("keeps the host of a protocol-relative logo, article image and product image", () => {
+  const image = "//cdn.example/a.jpg";
+  const expected = "https://cdn.example/a.jpg";
+  const cdnSite = { ...site, organization: { ...site.organization, logoUrl: image } };
+  const article = toSeoDocument(
+    { id: 7, title: "News", meta: { image: { url: image, alt: "a" } } },
+    { path: "/news", entity: { kind: "article", author: { id: "1", name: "Author" } } },
+  );
+  const product = toSeoDocument(
+    { id: 8, title: "Bag" },
+    {
+      path: "/bag",
+      entity: { kind: "product", sku: "S", images: [image], inStock: true },
+    },
+  );
+
+  const articleLd = resolveJsonLd(article, cdnSite);
+
+  assert.equal(nodeOf(articleLd, "Organization").logo, expected);
+  assert.equal(nodeOf(articleLd, "Article").image, expected);
+  assert.deepEqual(nodeOf(resolveJsonLd(product, cdnSite), "Product").image, [expected]);
+});
+
+test("a title of only spaces does not name a product", () => {
+  const doc = productDoc({}, { title: "  ", meta: { title: "Shoe X" } });
+
+  assert.equal(nodeOf(resolveJsonLd(doc, site), "Product").name, "Shoe X");
+});
+
+test("a breadcrumb has the spelling of the canonical of its page", () => {
+  const doc = toSeoDocument(
+    { id: 9, title: "Page" },
+    {
+      path: "/a,b",
+      breadcrumbs: [
+        { name: "Other", path: "https://other.example/x%2Cy" },
+        { name: "Path", path: "/a%2Cb" },
+        { name: "URL", path: "https://shop.example/a%2Cb" },
+      ],
+    },
+  );
+
+  assert.deepEqual(
+    nodeOf(resolveJsonLd(doc, site), "BreadcrumbList").itemListElement.map((entry) => entry.item),
+    ["https://other.example/x%2Cy", "https://shop.example/a,b", "https://shop.example/a,b"],
+  );
+});
+
+test("a product with only the required fields has no other key", () => {
+  assert.deepEqual(nodeOf(resolveJsonLd(productDoc({}), site), "Product"), {
+    "@type": "Product",
+    "@id": "https://shop.example/shop/shoe-x#product",
+    name: "Shoe X",
+    sku: "SKU-1",
+    url: "https://shop.example/shop/shoe-x",
+  });
+});
+
+test("a product carries brand, identifiers, attributes and rating", () => {
+  const jsonLd = resolveJsonLd(
+    productDoc({
+      brand: { name: "Acme </script>" },
+      gtin: "04006381333931",
+      mpn: "X-1",
+      color: ["black", "white"],
+      material: "leather",
+      size: "42",
+      additionalProperty: [{ name: "season", value: "winter" }],
+      aggregateRating: { value: 4.5, count: 12 },
+    }),
+    site,
+  );
+  const product = nodeOf(jsonLd, "Product");
+
+  assert.equal(jsonLd.includes("</script>"), false);
+  assert.deepEqual(product.brand, { "@type": "Brand", name: "Acme </script>" });
+  assert.equal(product.gtin, "04006381333931");
+  assert.equal(product.mpn, "X-1");
+  assert.deepEqual(product.color, ["black", "white"]);
+  assert.equal(product.material, "leather");
+  assert.equal(product.size, "42");
+  assert.deepEqual(product.additionalProperty, [
+    { "@type": "PropertyValue", name: "season", value: "winter" },
+  ]);
+  assert.deepEqual(product.aggregateRating, {
+    "@type": "AggregateRating",
+    ratingValue: 4.5,
+    ratingCount: 12,
+  });
+});
+
+test("leaves out product fields without content", () => {
+  const empty = nodeOf(
+    resolveJsonLd(
+      productDoc({
+        brand: { name: "" },
+        gtin: "",
+        mpn: " ",
+        color: [],
+        material: ["", " "],
+        size: "",
+        additionalProperty: [
+          { name: "", value: "winter" },
+          { name: "season", value: "" },
+        ],
+      }),
+      site,
+    ),
+    "Product",
+  );
+  const partial = nodeOf(
+    resolveJsonLd(
+      productDoc({
+        color: ["", "black"],
+        additionalProperty: [
+          { name: "", value: "winter" },
+          { name: "sole", value: "rubber" },
+        ],
+      }),
+      site,
+    ),
+    "Product",
+  );
+
+  assert.deepEqual(Object.keys(empty), ["@type", "@id", "name", "sku", "url"]);
+  assert.deepEqual(partial.color, ["black"]);
+  assert.deepEqual(partial.additionalProperty, [
+    { "@type": "PropertyValue", name: "sole", value: "rubber" },
+  ]);
+});
+
+test("a rating on another scale names its best value", () => {
+  const product = nodeOf(
+    resolveJsonLd(productDoc({ aggregateRating: { value: 8, count: 3, best: 10 } }), site),
+    "Product",
+  );
+
+  assert.deepEqual(product.aggregateRating, {
+    "@type": "AggregateRating",
+    ratingValue: 8,
+    ratingCount: 3,
+    bestRating: 10,
+  });
+});
+
+test("a product that nobody rated has no rating and writes no line", () => {
+  for (const value of [0, 4.5]) {
+    const { logger, entries } = createTestLogger();
+    const doc = productDoc({ aggregateRating: { value, count: 0 } });
+
+    assert.equal("aggregateRating" in nodeOf(resolveJsonLd(doc, site, { logger }), "Product"), false);
+    assert.deepEqual(entries, []);
+  }
+});
+
+test("skips an invalid rating and logs once", () => {
+  for (const aggregateRating of [
+    { value: Number.NaN, count: 3 },
+    { value: 6, count: 3 },
+    { value: 0, count: 3 },
+    { value: 11, count: 3, best: 10 },
+    { value: 4, count: 3, best: Number.POSITIVE_INFINITY },
+    { value: 4, count: 1.5 },
+    { value: 4, count: -1 },
+  ]) {
+    const { logger, entries } = createTestLogger();
+    const jsonLd = resolveJsonLd(productDoc({ aggregateRating }), site, { logger });
+
+    assert.equal("aggregateRating" in nodeOf(jsonLd, "Product"), false);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].event, "seo.schema.rating_skipped");
+    assert.equal(entries[0].level, "warn");
+    assert.equal(entries[0].documentId, "p-1");
+  }
+});
+
+test("writes the language of the site on WebSite and Article", () => {
+  const doc = toSeoDocument(
+    { id: 9, title: "News" },
+    { path: "/news", entity: { kind: "article", author: { id: "1", name: "Author" } } },
+  );
+
+  for (const [locale, language] of [
+    ["fa_IR", "fa-IR"],
+    ["fa-IR", "fa-IR"],
+    ["fa", "fa"],
+  ]) {
+    const jsonLd = resolveJsonLd(doc, { ...site, locale });
+
+    assert.equal(nodeOf(jsonLd, "WebSite").inLanguage, language);
+    assert.equal(nodeOf(jsonLd, "Article").inLanguage, language);
+  }
+
+  assert.equal(resolveJsonLd(doc, site).includes("inLanguage"), false);
+});
+
+test("only resolveJsonLd reads the price and logs", (t) => {
+  const capture = captureLogs();
+  t.after(capture.restore);
+  const doc = productDoc({ price: { amount: 1.5, unit: "IRT" } });
+
+  resolveMetadata(doc, site);
+  assert.deepEqual(capture.entries, []);
+
+  resolveJsonLd(doc, site);
+  assert.deepEqual(
+    capture.entries.map((entry) => entry.event),
+    ["seo.schema.offer_skipped"],
+  );
+});
+
+test("resolveSeo joins the metadata and the JSON-LD", () => {
+  const doc = productDoc(
+    { price: { amount: 100, unit: "IRT" }, brand: { name: "Acme" } },
+    { meta: { title: "Meta", description: "d" } },
+  );
+
+  assert.deepEqual(resolveSeo(doc, site), {
+    metadata: resolveMetadata(doc, site),
+    jsonLd: resolveJsonLd(doc, site),
+  });
+});
+
+test("a product keeps its own name", () => {
+  const doc = productDoc({}, { meta: { title: "Buy cheap shoes | Free shipping" } });
+  const { metadata, jsonLd } = resolveSeo(doc, site);
+
+  assert.equal(nodeOf(jsonLd, "Product").name, "Shoe X");
+  assert.equal(metadata.title.absolute, "Buy cheap shoes | Free shipping | Shop");
+
+  const untitled = productDoc({}, { title: "", meta: { title: "Meta" } });
+  assert.equal(nodeOf(resolveJsonLd(untitled, site), "Product").name, "Meta");
+});
+
+test("Organization and WebSite always have a name", () => {
+  const doc = toSeoDocument({ id: 11, title: "Page" }, { path: "/page" });
+
+  for (const [settings, organization, website] of [
+    [null, "shop.example", "shop.example"],
+    [{ general: { siteName: " " }, organization: { name: " " } }, "shop.example", "shop.example"],
+    [{ general: { siteName: "Shop" } }, "Shop", "Shop"],
+    [{ organization: { name: "Shop Org" } }, "Shop Org", "Shop Org"],
+    [{ general: { siteName: "Shop" }, organization: { name: "Shop Org" } }, "Shop Org", "Shop"],
+  ]) {
+    const jsonLd = resolveJsonLd(doc, toSeoSite(settings, { url: "https://shop.example" }));
+
+    assert.equal(nodeOf(jsonLd, "Organization").name, organization);
+    assert.equal(nodeOf(jsonLd, "WebSite").name, website);
+  }
 });

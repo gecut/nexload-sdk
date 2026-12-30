@@ -86,7 +86,7 @@ await sealer.keyId(); // RFC 7638 thumbprint of the public key
 
 ```ts
 import { createOpener } from "@nexload-sdk/seal/open";
-import { z } from "zod";
+import * as z from "zod";
 
 const opener = createOpener({
   privateKeys: [process.env.NEXLOAD_SEAL_PRIVATE_KEY!],
@@ -99,7 +99,7 @@ const credentials = z.object({ apiKey: z.string() }).parse(await opener.open(tok
 
 `open` checks the header, refuses another purpose before decrypting (`SEAL_PURPOSE_MISMATCH`), picks the key by `kid` (`SEAL_KEY_UNKNOWN` when none matches) and decrypts (`SEAL_INVALID` when the token was tampered with). The header is authenticated: changing `purpose` or `kid` makes decryption fail.
 
-Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry; old entries age out. Each call returns a fresh value.
+Opened values are cached in memory per token, at most 256 of them (oldest evicted first). A re-sealed value is a new token, so new credentials are never served from a stale entry. Each entry leaves memory `cacheTtlMs` after it was opened, also when nobody calls `open` again; the timer for that does not keep the process alive. Each call returns a fresh value.
 
 ## Key rotation
 
@@ -112,12 +112,12 @@ To pin a key to the id you expect, pass `{ pem, kid }` instead of a string; a mi
 
 ## Payload sealed-credentials field
 
-`sealedCredentialsField(options)` returns fields for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
+`sealedCredentialsField(options)` returns `{ fields, willHoldCredentials }` for a collection whose documents carry credentials, with a schema per discriminator value (for example per provider type).
 
 ```ts
 import type { CollectionConfig } from "payload";
 import { sealedCredentialsField } from "@nexload-sdk/seal/payload";
-import { z } from "zod";
+import * as z from "zod";
 
 const credentials = sealedCredentialsField({
   publicKey: process.env.NEXLOAD_SEAL_PUBLIC_KEY!,
@@ -156,6 +156,26 @@ What the field hooks do. They sit on the fields, so spreading `credentials.field
 
 Put the fields at the document's top level, with the input field before the sealed and flag fields (the returned order). Do not add the hooks to the collection. The input and flag show only when the discriminator value has a schema.
 
+`willHoldCredentials({ data, operation, originalDoc })` says whether the document has credentials once a write is stored, by the same rules as the field: an input replaces them, a changed discriminator clears them, a new document or a copy starts without any. Call it from the collection's `beforeChange` hook to refuse a state that needs credentials:
+
+```ts
+hooks: {
+  beforeChange: [
+    ({ data, operation, originalDoc }) => {
+      const isActive = data.isActive ?? originalDoc?.isActive;
+
+      if (isActive && !credentials.willHoldCredentials({ data, operation, originalDoc })) {
+        throw new APIError("Enter the credentials before you activate this provider.", 422, undefined, true);
+      }
+
+      return data;
+    },
+  ],
+},
+```
+
+It does not check the input: the field refuses the write when that is not valid. A copy matters here. Payload passes the source as `originalDoc` when a document is duplicated, so `originalDoc.hasCredentials` is true although the copy holds none.
+
 ## Errors
 
 `SealError` with `code`:
@@ -167,7 +187,7 @@ Put the fields at the document's top level, with the input field before the seal
 | `SEAL_KEY_UNKNOWN` | The token's `kid` is not among the opener's keys. |
 | `SEAL_PURPOSE_MISMATCH` | The token was sealed for another purpose. |
 
-Messages are fixed texts. No message, `cause` or data holds plaintext. `isSealError(error)` and `error instanceof SealError` work across entry points. Map codes to your own errors at your boundary.
+Messages are fixed texts. No message, `cause` or data holds plaintext. `isSealError(error)` and `error instanceof SealError` work across entry points. `instanceof` a subclass of your own holds only for errors of that subclass. Map codes to your own errors at your boundary.
 
 ## Entry points
 
@@ -189,7 +209,7 @@ Messages are fixed texts. No message, `cause` or data holds plaintext. `isSealEr
 
 - `isSealed` is a header check. A token that passes it can still fail to open.
 - Sealing is randomized: the same value sealed twice gives two tokens.
-- The cache holds plaintext in API memory for `cacheTtlMs`. Set `0` if that is not acceptable.
+- The cache holds plaintext in API memory for `cacheTtlMs`, never longer. Set `0` if that is not acceptable.
 - Opened values are unvalidated JSON. Always parse them with a schema.
 
 ## Related packages

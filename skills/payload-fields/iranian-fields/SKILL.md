@@ -41,7 +41,7 @@ Read the Field catalog in the README and the factory source you will use. In the
 | `bankCardField(options?)` | `cardNumber` | 16 digits, Luhn validated |
 | `shebaField(options?)` | `sheba` | 26 characters `IR...`, ISO 7064 validated |
 | `iranAddressField(options?)` | `address` | group: `province` (select of 31 provinces), `city`, `line`, `postalCode`, and `recipientName` / `recipientMobile` unless `recipient: false` |
-| `searchKeyField({ name, sources, localized? })` | none (required) | normalized Persian search key, hidden, read-only, indexed |
+| `searchKeyField({ name, sources, localized?, index? })` | none (required) | normalized Persian search key, hidden, read-only, indexed unless `index: false` |
 | `ltrTextField({ name, ... })` | none (required) | raw text, left-to-right input, optional `monospace`, `minLength`, `maxLength` |
 | `sortOrderField(options?)` | `sortOrder` | non-negative integer, default `0` |
 
@@ -84,9 +84,11 @@ export const Customers = {
 - National code, card number and Sheba are personal or financial data. Restrict `read` access, and never put them in logs or in `searchKeyField` sources that feed a public search.
 - `searchKeyField` with `localized: true`: a change to a non-localized source refreshes the key for the request locale only. Keep all sources localized, or re-save each locale.
 - Sibling `beforeChange` hooks run concurrently, so the key reads each source's incoming value. A transform of a source must run in `beforeValidate`.
-- `index: true` creates a B-tree index, which does not speed up `%word%` searches. On PostgreSQL add a `pg_trgm` GIN index in a migration.
+- `index: true`, the default, creates a B-tree index. It does not speed up `%word%` searches, and on PostgreSQL the save of a key over some 1,300 Persian characters can fail. For long sources set `index: false`. For fast searches add a `pg_trgm` GIN index in a migration.
 - SQLite has no default `LIKE` escape character: pass `toSearchQuery(input, { escape: false })` there.
-- Adding `searchKeyField` to an existing collection needs a backfill: deploy, re-save existing rows in bounded batches, verify, then switch reads.
+- Adding `searchKeyField` to an existing collection needs a backfill: deploy, re-save existing rows in bounded batches, once for each locale of a localized key, verify, then switch reads.
+- An update without `draft` writes the newest version into the document. In a collection with drafts, skip a published document that has a newer draft, or it loses its publication.
+- A new major version of `@nexload-sdk/persian` can change the keys, as version 2 does. Deploy it to every service that writes keys or builds queries, then rebuild the stored keys. The README of the package has one SQL statement for PostgreSQL that saves no document.
 
 ## Verification
 

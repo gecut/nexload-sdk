@@ -44,6 +44,37 @@ test("look-alikes are not SmsErrors", () => {
   assert.equal({ name: "SmsError", code: "PROVIDER_ERROR" } instanceof SmsError, false);
 });
 
+test("the name and a known code do not make an SmsError", () => {
+  const named = Object.assign(new Error("x"), { name: "SmsError", code: "PROVIDER_ERROR" });
+
+  assert.equal(isSmsError(named), false);
+  assert.equal(named instanceof SmsError, false);
+});
+
+test("an error branded by another copy of the package is an SmsError", () => {
+  const branded = (code) => Object.defineProperty(Object.assign(new Error("x"), { code }), Symbol.for("@nexload-sdk/sms/SmsError"), { value: true });
+
+  assert.equal(isSmsError(branded("PROVIDER_ERROR")), true);
+  assert.equal(branded("PROVIDER_ERROR") instanceof SmsError, true);
+  assert.equal(isSmsError(branded("NOT_A_CODE")), false);
+});
+
+test("a subclass accepts only its own errors", () => {
+  class OwnError extends SmsError {
+    name = "OwnError";
+  }
+  const own = new OwnError("PROVIDER_ERROR");
+
+  assert.equal(new SmsError("PROVIDER_ERROR") instanceof OwnError, false);
+  assert.equal(own instanceof OwnError, true);
+  assert.equal(own instanceof SmsError, true);
+  assert.equal(isSmsError(own), true);
+});
+
+test("the brand does not show up in a serialized error", () => {
+  assert.deepEqual(Object.getOwnPropertySymbols(Object.assign({}, new SmsError("PROVIDER_ERROR"))), []);
+});
+
 test("isSmsErrorCode", () => {
   assert.equal(isSmsErrorCode("INVALID_RECEPTOR"), true);
   assert.equal(isSmsErrorCode("kavenegar-411"), false);

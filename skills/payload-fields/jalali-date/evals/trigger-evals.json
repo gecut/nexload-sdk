@@ -18,5 +18,7 @@
   { "query": "Use a generic Gregorian backend date calculation", "should_trigger": false },
   { "query": "Configure Payload collection timestamps", "should_trigger": false },
   { "query": "Validate money min and max bounds", "should_trigger": false },
-  { "query": "Normalize Unicode slug characters", "should_trigger": false }
+  { "query": "Normalize Unicode slug characters", "should_trigger": false },
+  { "query": "Make createdAt and the dates of another Payload plugin Jalali in the Admin", "should_trigger": true },
+  { "query": "The Payload list filter for a Jalali date shows a Gregorian calendar", "should_trigger": true }
 ]

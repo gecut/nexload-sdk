@@ -5,24 +5,25 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Set up @nexload-sdk/seo end-to-end on a Payload CMS + Next.js App Router storefront (collections: 'products' and 'posts' with drafts, 'media' uploads with alt text).",
-      "expected_output": "Configures redirectsPlugin({ collections: ['products', 'posts'] }) before nexloadSeo({ siteUrl, uploadsCollection: 'media', redirects: true, sitemapSources: ['products', 'posts'], settingsAccess: { update: ... }, collections: { ... } }) on a transaction-capable DB adapter, imports @nexload-sdk/seo/payload/admin.css, fetches SEO route and settings over HTTP in Next.js with res.ok checks and cache: 'no-store' (never calling getPayload() from Next.js), returns resolveSeo(route.page, site).metadata in generateMetadata, renders jsonLd only when non-null, exports force-dynamic createSitemap and createRobots, and handles 308 redirects with Cache-Control: no-store in proxy.ts.",
+      "expected_output": "Configures redirectsPlugin({ collections: ['products', 'posts'] }) before nexloadSeo({ siteUrl, uploadsCollection: 'media', redirects: true, sitemapSources: ['products', 'posts'], settingsAccess: { update: ... }, collections: { ... } }) on a transaction-capable DB adapter, creates a migration for the seo_automatic column on SQL, imports @nexload-sdk/seo/payload/admin.css, reads the SEO route and settings over HTTP in Next.js with res.ok checks (never calling getPayload() from Next.js), either cached with \"use cache\" and cacheTag or with cache: 'no-store', returns resolveMetadata(route.page, site) in generateMetadata, renders resolveJsonLd(...) only when non-null, starts app/sitemap.ts and app/robots.ts with await connection() and exports no dynamic, reads SITE_URL inside a function, and answers 308 redirects with Cache-Control: no-store and 404 for unknown addresses in proxy.ts.",
       "expectations": [
         "Configures @payloadcms/plugin-redirects before nexloadSeo in payload.config.ts with every SEO collection ('products' and 'posts') included in redirectsPlugin({ collections }).",
         "Passes a real permission check in settingsAccess.update (not () => true or any signed-in user) and uses a transaction-capable database adapter.",
         "Imports '@nexload-sdk/seo/payload/admin.css' in the Payload admin stylesheet.",
-        "In Next.js, reads CMS data over HTTP with res.ok checks and cache: 'no-store' (never calling getPayload() from Next.js), maps with toSeoSite/toSeoDocument, returns resolveSeo(...).metadata in generateMetadata, and renders the JSON-LD script only when jsonLd !== null.",
-        "Wires app/sitemap.ts and app/robots.ts with export const dynamic = 'force-dynamic', createSitemap, and createRobots, plus proxy.ts issuing 308 redirects with Cache-Control: no-store and a CMS-route matcher."
+        "In Next.js, reads CMS data over HTTP with res.ok checks that throw (never calling getPayload() from Next.js), maps the settings with toSeoSite, returns resolveMetadata(...) or resolveSeo(...).metadata in generateMetadata, and renders the JSON-LD script only when it is not null.",
+        "Wires app/sitemap.ts and app/robots.ts with await connection() from next/server before the reads, createSitemap and createRobots, and does not export dynamic, plus proxy.ts issuing 308 redirects with Cache-Control: no-store and a CMS-route matcher."
       ]
     },
     {
       "id": 2,
       "category": "edge_case",
-      "prompt": "Why does our /sitemap.xml return empty or fail completely when just one of our three CMS sitemap sources times out or returns 500, and how should we fix it with @nexload-sdk/seo/next?",
-      "expected_output": "Replaces manual Promise.all / single-request limit fetching with createSitemap({ site, sources }) from @nexload-sdk/seo/next, explaining that createSitemap paginates each source (up to 1,000 pages), catches per-source failures, logs seo.sitemap.source_failed (warn), emits entries from the healthy sources, and only throws 'All sitemap sources failed' if every attempted source fails.",
+      "prompt": "One of our three CMS sitemap sources sometimes times out. Our hand-written /sitemap.xml then loses those pages, and Next.js keeps that short version for hours. How should we fix it with @nexload-sdk/seo/next?",
+      "expected_output": "Replaces the manual fetching with createSitemap({ site, sources }) from @nexload-sdk/seo/next and keeps the default onSourceError: a failed source makes createSitemap throw 'Sitemap sources failed: <names>', so Next.js keeps the last good entry (or the request fails) and never stores a partial sitemap. Each source callback throws when !res.ok and has a timeout. Says that onSourceError: 'skip' logs seo.sitemap.source_failed (warn) and returns the other sources, and that it fits only a sitemap that is made for each request and not cached or prerendered.",
       "expectations": [
-        "Identifies that manual fetching (e.g. Promise.all without isolation or throwing on the first source) drops the entire sitemap when one source fails.",
+        "Identifies that swallowing the error of one source gives a partial sitemap, which Next.js then stores as complete.",
         "Uses createSitemap({ site, sources }) from '@nexload-sdk/seo/next' with one async (page) => { docs, hasNextPage } callback per source that throws when !res.ok.",
-        "Explains that createSitemap isolates each source: a failing source (or one exceeding 1,000 pages) logs seo.sitemap.source_failed (warn) while remaining sources still emit, and createSitemap only throws if all attempted sources fail."
+        "Keeps the default failure: createSitemap throws and names the failed sources, so a partial sitemap is never stored.",
+        "Says that onSourceError: 'skip' returns the other sources with a seo.sitemap.source_failed warning, and recommends it only for a sitemap that is not cached or prerendered."
       ]
     },
     {
@@ -40,21 +41,22 @@
       "id": 4,
       "category": "redirects",
       "prompt": "When editors rename a published post's slug (or edit a draft before publishing), old URLs return 404 or draft edits create bogus redirects. How does @nexload-sdk/seo handle slug rename redirects?",
-      "expected_output": "Enables redirects: true in nexloadSeo with collection path(doc) functions, @payloadcms/plugin-redirects configured before nexloadSeo with all SEO collections, and a transaction-capable DB adapter. Explains that the plugin reads the stored public document (ignoring drafts, autosaves, trashing, and draft restores), compares toRedirectKey(previousPublicPath) vs toRedirectKey(nextPath), preserves any existing redirect row (seo.redirect.preserved), writes a reference redirect (seo.redirect.written) in the same transaction, and pairs with proxy.ts returning 308 + Cache-Control: no-store using toRedirectKey(pathname) on unknown routes.",
+      "expected_output": "Enables redirects: true in nexloadSeo with collection path(doc) functions, @payloadcms/plugin-redirects configured before nexloadSeo with all SEO collections, and a transaction-capable DB adapter. Explains that the plugin reads the stored public document (ignoring drafts, autosaves, trashing, and draft restores), compares toRedirectKey(previousPublicPath) with toRedirectKey(nextPath), and decides by the row that the old path already has: none is written (seo.redirect.written); a custom row or one to this document is kept (seo.redirect.preserved); a row whose target is gone, or one that the plugin wrote for another document, is replaced (seo.redirect.replaced); a row that a person wrote for another document is kept with a warning. Pairs with a CMS endpoint that also answers custom rows and proxy.ts returning 308 + Cache-Control: no-store.",
       "expectations": [
         "Configures @payloadcms/plugin-redirects before nexloadSeo with every SEO collection in collections, sets redirects: true and per-collection path(doc) in nexloadSeo, and requires database transactions.",
         "Explains that nexloadSeo reads the stored public document in beforeChange/afterChange so draft saves and autosaves do not create redirects, and normalizes paths with toRedirectKey (handling Persian/percent-encoded slugs).",
-        "Notes that existing manual redirect rows are preserved (seo.redirect.preserved) rather than overwritten, while new renames write one reference redirect (seo.redirect.written) and Next.js proxy.ts serves 308 with Cache-Control: no-store."
+        "Gives the decisions for an existing row: a custom row or a manual row is kept (seo.redirect.preserved, warn if it leads to another document), and a row whose target is gone or that the plugin wrote for another document (seoAutomatic) is replaced (seo.redirect.replaced).",
+        "Says that Next.js proxy.ts serves the redirect as 308 with Cache-Control: no-store."
       ]
     },
     {
       "id": 5,
       "category": "schema_pricing",
       "prompt": "Our Payload products store prices in Tomans (IRT), and we want Product JSON-LD Offer schema in Iranian Rials (IRR) without manually multiplying by 10.",
-      "expected_output": "Passes entity: { kind: 'product', sku, images, inStock, price: { amount, unit: 'IRT' } } to toSeoDocument, then passes the SeoDocument to resolveSeo(doc, site). Explains that resolveSeo uses convertMoney(price, 'IRR') from @nexload-sdk/persian/money to emit priceCurrency: 'IRR' with price as a decimal string, and omits the Offer with a seo.schema.offer_skipped warning if the price is invalid or negative (and omits JSON-LD entirely if noindex or non-self-canonical).",
+      "expected_output": "Passes entity: { kind: 'product', sku, images, inStock, price: { amount, unit: 'IRT' } } to toSeoDocument, then passes the SeoDocument to resolveJsonLd(doc, site) or resolveSeo(doc, site). Explains that it uses convertMoney(price, 'IRR') from @nexload-sdk/persian/money to emit priceCurrency: 'IRR' with price as a decimal string, and omits the Offer with a seo.schema.offer_skipped warning if the price is invalid or negative (and omits JSON-LD entirely if noindex or non-self-canonical).",
       "expectations": [
         "Passes price: { amount, unit: 'IRT' } (Money from @nexload-sdk/persian/money) inside entity: { kind: 'product', ... } to toSeoDocument instead of multiplying by 10 manually.",
-        "Explains that resolveSeo converts the price to IRR via convertMoney and emits priceCurrency: 'IRR' with price as a decimal string.",
+        "Explains that resolveJsonLd (also through resolveSeo) converts the price to IRR via convertMoney and emits priceCurrency: 'IRR' with price as a decimal string.",
         "Notes that invalid or negative prices omit the Offer and log seo.schema.offer_skipped (warn), and that jsonLd is null when site.indexing is false, doc.meta.noIndex is true, or the document is not self-canonical."
       ]
     },
@@ -62,11 +64,23 @@
       "id": 6,
       "category": "unsupported_v1",
       "prompt": "We have a bilingual Payload CMS app with config.localization enabled (en and fa locales). How do we configure @nexload-sdk/seo for localized SEO fields and localized sitemaps?",
-      "expected_output": "Explains clearly that @nexload-sdk/seo v1 does not support Payload content localization (config.localization) or experimental.localizeStatus, and throws a startup error ('[nexload-seo] Payload content localization (config.localization) is not supported in v1'). Does not propose a workaround.",
+      "expected_output": "Explains clearly that @nexload-sdk/seo does not support Payload content localization (config.localization) or experimental.localizeStatus, and throws a startup error ('[nexload-seo] Payload content localization (config.localization) is not supported'). Does not propose a workaround.",
       "expectations": [
-        "States directly that Payload content localization (config.localization) and experimental.localizeStatus are not supported in @nexload-sdk/seo v1.",
-        "Mentions that nexloadSeo throws the startup error '[nexload-seo] Payload content localization (config.localization) is not supported in v1' when config.localization is set.",
-        "Does not invent or suggest a workaround for localized SEO in v1."
+        "States directly that Payload content localization (config.localization) and experimental.localizeStatus are not supported in @nexload-sdk/seo.",
+        "Mentions that nexloadSeo throws the startup error '[nexload-seo] Payload content localization (config.localization) is not supported' when config.localization is set.",
+        "Does not invent or suggest a workaround for localized SEO."
+      ]
+    },
+    {
+      "id": 7,
+      "category": "cache_components",
+      "prompt": "After we turned on cacheComponents, next build refuses `dynamic` in app/sitemap.ts, and in production robots.txt shows the URL of the build machine. We use @nexload-sdk/seo. How do we fix both?",
+      "expected_output": "Removes export const dynamic from app/sitemap.ts and app/robots.ts and starts both functions with await connection() from next/server, so they run at request time with and without cacheComponents. Reads process.env.SITE_URL inside a function after connection(), not at module level and not inside a \"use cache\" function, so that one image serves the URL of the running server and next build needs neither SITE_URL nor the CMS. Optionally caches the CMS reads in own functions with \"use cache\", cacheTag and cacheLife that throw when !res.ok, and keeps the default onSourceError of createSitemap.",
+      "expectations": [
+        "Replaces export const dynamic = 'force-dynamic' with await connection() from 'next/server' in app/sitemap.ts and app/robots.ts, and explains that Next.js refuses the segment config with cacheComponents.",
+        "Explains that a prerendered robots.txt keeps the SITE_URL of the build, and reads the variable at request time, not at module level or inside a cached function.",
+        "Does not put createSitemap with onSourceError: 'skip' inside a \"use cache\" function.",
+        "Verifies with next build without SITE_URL and CMS_URL that both routes are dynamic (ƒ), and that robots.txt names the URL of the running server."
       ]
     }
   ]

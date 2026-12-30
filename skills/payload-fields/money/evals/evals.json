@@ -55,6 +55,17 @@
         "Retains only the integer storage/input contract where relevant.",
         "Does not invent package APIs for rates or ledgers."
       ]
+    },
+    {
+      "id": 6,
+      "category": "failure_security",
+      "prompt": "Our importer posts prices to the Payload REST API as text such as \"125,000 تومان\" and \"125,5\". After the update to payload-fields 5 the requests fail. Make them work again.",
+      "expected_output": "The importer sends minor-unit numbers, the plugin stays registered, and no code strips separators or cuts the text.",
+      "expectations": [
+        "Explains that the refusal replaces a wrong stored amount.",
+        "Changes the importer to send 125000 as a number, and asks for the right value of 125,5 instead of guessing.",
+        "Does not strip separators or call parseFloat before the save."
+      ]
     }
   ]
 }

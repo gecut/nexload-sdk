@@ -22,14 +22,33 @@ The inventory is generated from the package source exports across `.`, `./next`,
 - **`@nexload-sdk/seo/payload`:** Runs in Node.js on the Payload CMS server (`payload >=3.95.0 <4.0.0`, `@payloadcms/plugin-seo >=3.95.0 <4.0.0`). Never imports `next`.
 - **`@nexload-sdk/seo/payload/admin.css`:** Payload Admin UI stylesheet for bidirectional/RTL search preview rules (`.nexload-seo-meta`).
 
+## Behavior of the main exports
+
+| Export | Option or input | What it does |
+| --- | --- | --- |
+| `resolveMetadata(doc, site)` | – | Next.js `Metadata`: absolute title, canonical, robots, Open Graph, Twitter, verification |
+| `resolveJsonLd(doc, site, options?)` | `logger` | escaped JSON-LD, or `null` for a page that is `noIndex` or has its canonical elsewhere |
+| `resolveSeo(doc, site, options?)` | `logger` | both, as `{ metadata, jsonLd }` |
+| `createSitemap(options)` | `onSourceError: "throw"` (default) | a failed source fails the sitemap with `Sitemap sources failed: <names>` |
+| | `onSourceError: "skip"` | logs the source and returns the others; throws only if every source fails |
+| `createRobots(options)` | `sitemaps` | paths or URLs of the sitemap files; default `/sitemap.xml`; `[]` names none |
+| `toSeoSite(settings, options)` | `locale` | `openGraph.locale` and `inLanguage`, such as `fa_IR` or `fa-IR` |
+| `toSeoDocument(doc, options)` | `entity` with `kind: "product"` | `brand`, `gtin`, `mpn`, `color`, `material`, `size`, `additionalProperty`, `aggregateRating`, all optional |
+| `nexloadSeo(options)` | `freshness` | names of stored top-level fields; Payload does not start if one does not exist |
+| | `redirects: true` | adds the hidden field `seoAutomatic` to the `redirects` collection |
+
+An error that Next.js uses to steer a render, such as the one of `connection()`, `notFound()` or `redirect()`, always leaves `createSitemap` unchanged.
+
 ## Logging Events
 
 Structured logs use `@nexload-sdk/logger` child loggers (`{ module: "seo-next" }` in `@nexload-sdk/seo/next`, `{ module: "payload-seo" }` in `@nexload-sdk/seo/payload`):
 
 | Event | Level | Where | Meaning |
 | --- | --- | --- | --- |
-| `seo.sitemap.source_failed` | `warn` | `createSitemap` | One sitemap source threw or exceeded `1,000` pages; remaining sources still emit |
-| `seo.sitemap.size_warning` | `warn` | `createSitemap` | Total sitemap entries reached `45,000` |
-| `seo.schema.offer_skipped` | `warn` | `resolveSeo` | Product `Offer` omitted from JSON-LD due to invalid or negative price |
-| `seo.redirect.written` | `info` | `nexloadSeo` | Automatic reference redirect row created on published path change |
-| `seo.redirect.preserved` | `info` | `nexloadSeo` | Existing redirect row kept untouched on published path change |
+| `seo.sitemap.source_failed` | `warn` | `createSitemap` | Only with `onSourceError: "skip"`: a source failed or has more than 1,000 pages, and its entries are missing |
+| `seo.sitemap.size_warning` | `warn` | `createSitemap` | The sitemap has 45,000 entries or more. The text says if it is over the limit of 50,000 |
+| `seo.schema.offer_skipped` | `warn` | `resolveJsonLd`, `resolveSeo` | The `Offer` is left out: invalid or negative price |
+| `seo.schema.rating_skipped` | `warn` | `resolveJsonLd`, `resolveSeo` | The rating is left out: invalid value or count |
+| `seo.redirect.written` | `info` | `nexloadSeo` | A rename wrote a redirect |
+| `seo.redirect.replaced` | `info` | `nexloadSeo` | A rename replaced the redirect of the old path. `reason` is `target-missing` or `path-reused` |
+| `seo.redirect.preserved` | `info`, `warn` | `nexloadSeo` | A rename kept the redirect of the old path. `warn` with `reason: "other-document"`: the old path leads to another page |

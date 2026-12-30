@@ -18,5 +18,6 @@
   { "query": "Add Payload CMS readiness monitoring", "should_trigger": false },
   { "query": "Create a generic React currency input outside Payload", "should_trigger": false },
   { "query": "Normalize Unicode slug characters", "should_trigger": false },
-  { "query": "Choose a Jalali picker mode", "should_trigger": false }
+  { "query": "Choose a Jalali picker mode", "should_trigger": false },
+  { "query": "Payload REST stores 125 when the client sends \"125,000\" for a price", "should_trigger": true }
 ]

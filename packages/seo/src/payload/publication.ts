@@ -11,9 +11,12 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import { logger } from "@nexload-sdk/logger";
 
+import type { PublicationWriteKind } from "./dates.js";
 import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options.js";
 
 import { toRedirectKey } from "../url.js";
+import { resolvePublicDates } from "./dates.js";
+import { readRedirectType } from "./redirect-rows.js";
 import { writeRedirect } from "./redirects.js";
 
 let defaultLogger: Logger | undefined;
@@ -22,14 +25,24 @@ function getDefaultLogger(): Logger {
   return (defaultLogger ??= logger.child({ module: "payload-seo" }));
 }
 
-export type PublicationWriteKind = "draft-only" | "publish" | "public-update";
-
 export type PublicationHandoff = {
   kind: PublicationWriteKind;
+  /** This write may end the publication of a document without `contentUpdatedAt`. Only the stored row can tell. */
+  mayLoseLastPublicDate?: boolean;
   previousPublicPath?: string;
   previousContentUpdatedAt?: string | null;
-  previousFreshnessValues?: Record<string, unknown>;
+  /** A digest of each freshness field. A refused write leaves its entry behind, so an entry holds no field value. */
+  previousFreshness?: Record<string, string>;
 };
+
+/** What a write that cannot change the public page needs of the public row. */
+const PUBLICATION_COLUMNS = {
+  _status: true,
+  contentUpdatedAt: true,
+  createdAt: true,
+  deletedAt: true,
+  publishedAt: true,
+} as const;
 
 function handoffKey(collectionSlug: string, id: unknown): string {
   return `nexload-seo:${collectionSlug}:${String(id)}`;
@@ -65,6 +78,29 @@ function popStack<T>(context: Record<string, unknown>, key: string): T | undefin
   return value;
 }
 
+function hasEntry(context: Record<string, unknown>, key: string): boolean {
+  return Array.isArray(context[key]);
+}
+
+async function digestOf(value: unknown): Promise<string> {
+  // `JSON.stringify` has no text for a field without a value.
+  const text = (JSON.stringify(value) as string | undefined) ?? "";
+  // The package is built for no platform, so this is the global Web Crypto and not `node:crypto`.
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The digest of each freshness field of a stored row. */
+async function digestFreshness(
+  row: Record<string, unknown> | null,
+  freshness: string[],
+): Promise<Record<string, string>> {
+  return Object.fromEntries(
+    await Promise.all(freshness.map(async (field) => [field, await digestOf(row?.[field])] as const)),
+  );
+}
+
 function hasDraftsEnabled(collection: CollectionConfig): boolean {
   return typeof collection.versions === "object" && Boolean(collection.versions.drafts);
 }
@@ -72,24 +108,17 @@ function hasDraftsEnabled(collection: CollectionConfig): boolean {
 function classifyWrite(params: {
   hasDrafts: boolean;
   operation: "create" | "update";
-  incomingStatus: unknown;
-  isTrashing: boolean;
-  isRestoringAsDraft: boolean;
+  isDraftOnly: boolean;
   previousPublic: Record<string, unknown> | null;
 }): PublicationWriteKind {
-  const { hasDrafts, operation, incomingStatus, isTrashing, isRestoringAsDraft, previousPublic } =
-    params;
+  const { hasDrafts, operation, isDraftOnly, previousPublic } = params;
 
-  if (isTrashing || isRestoringAsDraft) {
+  if (isDraftOnly) {
     return "draft-only";
   }
 
   if (!hasDrafts) {
     return operation === "create" ? "publish" : "public-update";
-  }
-
-  if (incomingStatus !== "published") {
-    return "draft-only";
   }
 
   if (!previousPublic || previousPublic._status !== "published") {
@@ -99,13 +128,15 @@ function classifyWrite(params: {
   return "public-update";
 }
 
+/** Reads the row before the write. Only a public write needs all of it, because `path` may read any field. */
 async function readPreviousPublicDoc(args: {
   operation: "create" | "update";
   collectionSlug: string;
   originalDoc: Record<string, unknown> | undefined;
+  isDraftOnly: boolean;
   req: Parameters<CollectionBeforeChangeHook>[0]["req"];
 }): Promise<Record<string, unknown> | null> {
-  const { operation, collectionSlug, originalDoc, req } = args;
+  const { operation, collectionSlug, originalDoc, isDraftOnly, req } = args;
 
   if (operation !== "update") {
     return null;
@@ -120,6 +151,7 @@ async function readPreviousPublicDoc(args: {
   const doc = await req.payload.db.findOne({
     collection: collectionSlug,
     where: { id: { equals: id as string | number } },
+    ...(isDraftOnly ? { select: PUBLICATION_COLUMNS } : {}),
     req,
   });
 
@@ -158,21 +190,17 @@ function createPublicationBeforeChange(
     const isRestoringAsDraft =
       Boolean(context.isRestoringVersion) &&
       popStack<boolean>(context, restoreDraftKey(collection.slug)) === true;
+    const isDraftOnly =
+      isTrashing || isRestoringAsDraft || (hasDrafts && incoming._status !== "published");
     const previousPublic = await readPreviousPublicDoc({
       operation,
       collectionSlug: collection.slug,
       originalDoc: originalDoc as Record<string, unknown> | undefined,
+      isDraftOnly,
       req,
     });
 
-    const kind = classifyWrite({
-      hasDrafts,
-      operation,
-      incomingStatus: incoming._status,
-      isTrashing,
-      isRestoringAsDraft,
-      previousPublic,
-    });
+    const kind = classifyWrite({ hasDrafts, operation, isDraftOnly, previousPublic });
 
     const mayMovePublicPath =
       redirectsEnabled &&
@@ -190,31 +218,37 @@ function createPublicationBeforeChange(
       );
     }
 
-    const now = new Date().toISOString();
-    const prevPublishedAt =
-      typeof previousPublic?.publishedAt === "string" ? previousPublic.publishedAt : null;
-    const prevContentUpdatedAt =
-      typeof previousPublic?.contentUpdatedAt === "string" ? previousPublic.contentUpdatedAt : null;
+    const wasPublic =
+      previousPublic !== null && (!hasDrafts || previousPublic._status === "published");
 
-    incoming.publishedAt = kind === "publish" ? (prevPublishedAt ?? now) : prevPublishedAt;
-    incoming.contentUpdatedAt = kind === "publish" ? now : prevContentUpdatedAt;
+    const dates = resolvePublicDates({
+      kind,
+      wasPublic,
+      stored: previousPublic,
+      incoming,
+      now: new Date().toISOString(),
+    });
 
-    const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
+    Object.assign(incoming, dates);
 
-    if (id !== undefined && id !== null) {
+    const id = (originalDoc as { id?: unknown } | undefined)?.id;
+
+    if (operation === "update" && id !== undefined && id !== null) {
+      const key = handoffKey(collection.slug, id);
       const handoff: PublicationHandoff = { kind };
 
+      if (hasDrafts && kind === "draft-only" && wasPublic && !dates.contentUpdatedAt) {
+        handoff.mayLoseLastPublicDate = true;
+      }
+
       if (kind === "public-update") {
-        handoff.previousContentUpdatedAt = prevContentUpdatedAt;
+        handoff.previousContentUpdatedAt =
+          typeof previousPublic?.contentUpdatedAt === "string"
+            ? previousPublic.contentUpdatedAt
+            : null;
 
         if (freshness.length > 0) {
-          const previousFreshnessValues: Record<string, unknown> = {};
-
-          for (const field of freshness) {
-            previousFreshnessValues[field] = previousPublic?.[field];
-          }
-
-          handoff.previousFreshnessValues = previousFreshnessValues;
+          handoff.previousFreshness = await digestFreshness(previousPublic, freshness);
         }
       }
 
@@ -231,7 +265,15 @@ function createPublicationBeforeChange(
         );
       }
 
-      pushStack(context, handoffKey(collection.slug, id), handoff);
+      // `afterChange` does nothing without an entry. A nested write still needs its own if the outer write has one:
+      // without it, the nested write would take the entry of the outer write.
+      if (
+        kind === "public-update" ||
+        handoff.mayLoseLastPublicDate === true ||
+        hasEntry(context, key)
+      ) {
+        pushStack(context, key, handoff);
+      }
     }
 
     return incoming;
@@ -283,25 +325,73 @@ async function findVersionToStamp(params: {
   return fallback.docs[0];
 }
 
+/**
+ * Gives a document that has just left publication its `publishedAt` as `contentUpdatedAt`, if it has none. The next
+ * publish then sees that the document was public before, and sets the current time. A draft saved over a public
+ * document leaves the row public, so it changes nothing here. `beforeChange` cannot tell these two writes apart.
+ */
+async function keepLastPublicDate(params: {
+  collectionSlug: string;
+  id: string | number;
+  doc: Record<string, unknown>;
+  req: Parameters<CollectionAfterChangeHook>[0]["req"];
+}): Promise<void> {
+  const { collectionSlug, id, doc, req } = params;
+  const row = (await req.payload.db.findOne({
+    collection: collectionSlug,
+    where: { id: { equals: id } },
+    select: PUBLICATION_COLUMNS,
+    req,
+  })) as Record<string, unknown> | null;
+
+  if (!row || row._status === "published" || row.contentUpdatedAt || !row.publishedAt) {
+    return;
+  }
+
+  await req.payload.db.updateOne({
+    collection: collectionSlug,
+    id,
+    // `updatedAt: null` keeps the stored value.
+    data: { contentUpdatedAt: row.publishedAt, updatedAt: null },
+    returning: false,
+    req,
+  });
+
+  if ("contentUpdatedAt" in doc) {
+    doc.contentUpdatedAt = row.publishedAt;
+  }
+}
+
 function createPublicationAfterChange(
   collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
   redirectsEnabled: boolean,
+  redirectType: string | undefined,
 ): CollectionAfterChangeHook {
   const collectionSlug = collection.slug;
   const hasVersions = Boolean(collection.versions);
   const hasDrafts = hasDraftsEnabled(collection);
   const freshness = collectionOptions.freshness ?? [];
 
-  return async ({ context, doc, req }) => {
+  return async ({ context, doc, operation, req }) => {
     const id = (doc as { id?: unknown } | undefined)?.id;
 
-    if (id === undefined || id === null) {
+    // Only an update has an entry. An entry under the id of a new document is of a refused update of a deleted one.
+    if (operation === "create" || id === undefined || id === null) {
       return doc;
     }
 
     const key = handoffKey(collectionSlug, id);
     const handoff = popStack<PublicationHandoff>(context, key);
+
+    if (handoff?.mayLoseLastPublicDate) {
+      await keepLastPublicDate({
+        collectionSlug,
+        id: id as string | number,
+        doc: doc as Record<string, unknown>,
+        req,
+      });
+    }
 
     if (handoff?.kind !== "public-update") {
       return doc;
@@ -328,9 +418,9 @@ function createPublicationAfterChange(
     }
 
     if (needsFreshnessCheck) {
-      const previousValues = handoff.previousFreshnessValues ?? {};
+      const persistedFreshness = await digestFreshness(persistedDoc, freshness);
       const changed = freshness.some(
-        (field) => JSON.stringify(persistedDoc[field]) !== JSON.stringify(previousValues[field]),
+        (field) => persistedFreshness[field] !== handoff.previousFreshness?.[field],
       );
       const persistedContentUpdatedAt =
         typeof persistedDoc.contentUpdatedAt === "string" ? persistedDoc.contentUpdatedAt : null;
@@ -342,6 +432,7 @@ function createPublicationAfterChange(
           collection: collectionSlug,
           id: id as string | number,
           data: { contentUpdatedAt: nextTimestamp },
+          returning: false,
           req,
         });
 
@@ -364,6 +455,7 @@ function createPublicationAfterChange(
                   contentUpdatedAt: nextTimestamp,
                 },
               },
+              returning: false,
               req,
             });
           }
@@ -390,6 +482,7 @@ function createPublicationAfterChange(
         doc: { id: id as string | number },
         previousPath: handoff.previousPublicPath,
         nextPath,
+        ...(redirectType === undefined ? {} : { redirectType }),
         logger: getDefaultLogger(),
       });
     }
@@ -401,6 +494,10 @@ function createPublicationAfterChange(
 /** Attach public publication date hooks (`beforeChange` and `afterChange`) per configured collection. */
 export function applyPublication(config: Config, options: NexloadSeoOptions): Config {
   const redirectsEnabled = options.redirects === true;
+  const redirectsCollection = redirectsEnabled
+    ? config.collections?.find(({ slug }) => slug === "redirects")
+    : undefined;
+  const redirectType = redirectsCollection && readRedirectType(redirectsCollection);
 
   const collections = (config.collections ?? []).map((collection) => {
     const collectionOptions = options.collections[collection.slug];
@@ -422,7 +519,12 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
           createPublicationBeforeChange(collection, collectionOptions, redirectsEnabled),
         ],
         afterChange: [
-          createPublicationAfterChange(collection, collectionOptions, redirectsEnabled),
+          createPublicationAfterChange(
+            collection,
+            collectionOptions,
+            redirectsEnabled,
+            redirectType,
+          ),
           ...(collection.hooks?.afterChange ?? []),
         ],
       },

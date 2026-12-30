@@ -93,6 +93,14 @@ test("toSeoSite normalizes invalid titleTemplate and aiCrawlers", () => {
   assert.equal(duplicatePlaceholder.titleTemplate, "%s");
 });
 
+test("toSeoSite keeps the locale as given and leaves an empty one out", () => {
+  const url = "https://a.example";
+
+  assert.equal(toSeoSite(null, { url, locale: "fa-IR" }).locale, "fa-IR");
+  assert.equal("locale" in toSeoSite(null, { url, locale: "" }), false);
+  assert.equal("locale" in toSeoSite(null, { url }), false);
+});
+
 test("toSeoDocument projects meta, title and timestamps", () => {
   const doc = toSeoDocument(
     {

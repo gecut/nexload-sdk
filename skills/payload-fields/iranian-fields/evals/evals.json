@@ -44,6 +44,17 @@
         "Queries with toSearchQuery(input) from @nexload-sdk/persian/text and a like filter on the search key.",
         "Plans a backfill so existing documents get a search key."
       ]
+    },
+    {
+      "id": 5,
+      "category": "edge_case",
+      "prompt": "We update to payload-fields 5 with a localized searchKey on a products collection with drafts in PostgreSQL. Search for آینه finds fewer products than before.",
+      "expected_output": "A rebuild of the stored keys with the statement of the README after every service runs the new version.",
+      "expectations": [
+        "Explains that the keys of the new version have other letters.",
+        "Updates every service that writes keys or builds queries before the rebuild.",
+        "Uses the SQL statement on the locales and versions tables, and does not save published documents that have a newer draft."
+      ]
     }
   ]
 }

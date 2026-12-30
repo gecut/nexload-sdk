@@ -1,23 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { importAdmin, mountAdmin } from './admin-harness.mjs';
+import { UNREADABLE_ENTRY } from '../dist/index.js';
+import { mountAdmin } from './admin-harness.mjs';
 
-// Stub only the UI module: its Node entry loads browser-only CSS.
-const stub = 'data:text/javascript,' + encodeURIComponent('export function DefaultCell() {}');
-const { FormattedCell } = await importAdmin('formatted-cell', { '@payloadcms/ui': stub });
-
-test('formatted cell forwards link and click props to DefaultCell', () => {
+test('formatted cell forwards link and click props to Payload', async () => {
   const onClick = () => {};
   const props = { cellData: '09123456789', kind: 'mobile', link: true, linkURL: '/record', onClick, rowData: { id: 1 }, field: { name: 'phone', type: 'text' }, collectionSlug: 'users' };
-  const element = FormattedCell(props);
-  assert.equal(element.type.name, 'DefaultCell');
-  assert.equal(element.props.link, true);
-  assert.equal(element.props.linkURL, '/record');
-  assert.equal(element.props.onClick, onClick);
-  assert.equal(element.props.rowData, props.rowData);
-  assert.notEqual(element.props.cellData, props.cellData);
-  assert.equal(FormattedCell({ ...props, cellData: null }).props.cellData, '—');
+  const { clientProps } = (await mountAdmin('formatted-cell', 'FormattedCell', props)).find('RenderDefaultCell').props;
+  assert.equal(clientProps.link, true);
+  assert.equal(clientProps.linkURL, '/record');
+  assert.equal(clientProps.onClick, onClick);
+  assert.equal(clientProps.rowData, props.rowData);
+  assert.notEqual(clientProps.cellData, props.cellData);
+  const plain = await mountAdmin('formatted-cell', 'FormattedCell', { ...props, link: false, cellData: null });
+  assert.equal(plain.find('DefaultCell').props.cellData, '—');
 });
 
 const mountText = (state, props) => mountAdmin('validated-text-field', 'ValidatedTextFieldComponent', {
@@ -48,25 +44,47 @@ test('a text field that the config makes read-only is locked', async () => {
   assert.ok(!await locked({ field: { admin: {} }, readOnly: false }));
 });
 
-test('Jalali date cell forwards Payload cell props', async () => {
-  const { JalaliDateCell } = await importAdmin('jalali-date-cell', { '@payloadcms/ui': stub });
-  const onClick = () => {};
-  const result = JalaliDateCell({ cellData: null, link: true, linkURL: '/item', onClick });
-  assert.equal(result.props.cellData, '—');
-  assert.equal(result.props.link, true);
-  assert.equal(result.props.linkURL, '/item');
-  assert.equal(result.props.onClick, onClick);
+test('the class, width, style and placeholder of the config reach the input', async () => {
+  const placeholder = { fa: 'مثلا ۰۹۱۲', en: 'e.g. 0912' };
+  const admin = { className: 'host', placeholder, width: '50%', style: { color: 'red' } };
+  const { props } = (await mountText({ field: { showError: true } }, { field: { name: 'mobile', admin } })).find('TextInput');
+  // Payload's input adds its own classes, the error class among them, and translates the placeholder.
+  assert.equal(props.className, 'host');
+  assert.equal(props.placeholder, placeholder);
+  assert.deepEqual(props.style, { color: 'red', '--field-width': '50%' });
+  assert.equal(props.showError, true);
 
-  const cell = (field) => JalaliDateCell({ cellData: '2026-12-23T11:00:00.000Z', display: { timeStyle: 'short' }, field }).props;
-  const dated = cell({ name: 'createdAt', type: 'date', admin: { className: 'x' } });
+  const plain = (await mountText()).find('TextInput').props;
+  assert.equal(plain.className, undefined);
+  assert.deepEqual(plain.style, { flex: '1 1 auto' });
+});
+
+test('Jalali date cell forwards Payload cell props', async () => {
+  const onClick = () => {};
+  const linked = await mountAdmin('jalali-date-cell', 'JalaliDateCell', { cellData: null, link: true, linkURL: '/item', onClick });
+  const { clientProps } = linked.find('RenderDefaultCell').props;
+  assert.equal(clientProps.cellData, '—');
+  assert.equal(clientProps.link, true);
+  assert.equal(clientProps.linkURL, '/item');
+  assert.equal(clientProps.onClick, onClick);
+
+  const cell = async (field) => (await mountAdmin('jalali-date-cell', 'JalaliDateCell', { cellData: '2026-12-23T11:00:00.000Z', display: { timeStyle: 'short' }, field })).find('DefaultCell').props;
+  const dated = await cell({ name: 'createdAt', type: 'date', admin: { className: 'x' } });
   assert.deepEqual(dated.field, { name: 'createdAt', type: 'text', admin: { className: 'x' } });
   assert.equal(dated.cellData, '۲ دی ۱۴۰۵، ۱۴:۳۰');
   // A consumer that already passes a text field as a workaround keeps working.
-  assert.deepEqual(cell({ name: 'createdAt', type: 'text', admin: {} }).field, { name: 'createdAt', type: 'text', admin: {} });
+  assert.deepEqual((await cell({ name: 'createdAt', type: 'text', admin: {} })).field, { name: 'createdAt', type: 'text', admin: {} });
 });
 
-test('Jalali date field keeps validation callback stable between unchanged renders', () => {
-  const source = readFileSync(new URL('../src/admin/jalali-date-field.tsx', import.meta.url), 'utf8');
-  assert.match(source, /const validate = useCallback\([\s\S]*?\[invalidMessage\]\s*\)/);
-  assert.match(source, /useField<string \| null>\(\{[\s\S]*?\bvalidate,/);
+test('Jalali date field keeps validation callback stable between unchanged renders', async () => {
+  const view = await mountAdmin('jalali-date-field', 'JalaliDateFieldComponent', { appearance: 'dayOnly', display: {}, field: { name: 'day' }, path: 'day' });
+  for (const [language, message] of [['fa', 'تاریخ معتبر نیست.'], ['en', 'Invalid date.']]) {
+    view.state.language = language;
+    view.all();
+    const { validate } = view.state;
+    view.all();
+    assert.equal(view.state.validate, validate);
+    assert.equal(validate(UNREADABLE_ENTRY), message);
+    for (const value of [null, undefined, '2025-09-24T08:30:00.000Z']) assert.equal(validate(value), true);
+  }
 });

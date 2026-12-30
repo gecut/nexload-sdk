@@ -22,10 +22,15 @@ Factories place package subpath strings such as:
 @nexload-sdk/payload-fields/admin/slug-field#SlugFieldComponent
 @nexload-sdk/payload-fields/admin/jalali-date-field#JalaliDateFieldComponent
 @nexload-sdk/payload-fields/admin/jalali-date-cell#JalaliDateCell
+@nexload-sdk/payload-fields/admin/jalali-date-filter#JalaliDateFilter
 @nexload-sdk/payload-fields/admin/money-field#MoneyFieldComponent
 ```
 
 These subpaths must exist in `package.json` exports and bundler entrypoints. After changing a component path/export, regenerate the consuming Payload Import Map and compile the Admin app.
+
+## Style
+
+`admin.className`, `admin.style`, `admin.width` and `admin.placeholder` work as in Payload's own fields. Every part has a class; the README lists them under "Admin CSS". The calendar style lies in `@layer payload-default`, so a rule of the host without a layer, or in a later layer, wins. Use logical properties: the components follow the direction of the panel.
 
 ## Server/client boundary
 
@@ -37,4 +42,5 @@ Only serializable client props may cross into component descriptors. Slug sends 
 
 Register `payloadFieldsPlugin` when:
 1. A slug field references a named server generator.
-2. Money values can be sent through REST or Local API as strings (e.g. Persian digits or thousands-separated strings). The plugin's `beforeOperation` hook converts string money values to safe integers before Payload's core `parseFloat()` runs. Plain numeric values work without the plugin.
+2. Money values can be sent through REST or Local API as strings (e.g. Persian digits or thousands-separated strings). The plugin's `beforeOperation` hook reads them before Payload's core `parseFloat()` runs, and refuses text that is not exactly one amount. Plain numeric values work without the plugin.
+3. Existing dates, timestamps or dates of other plugins should be Jalali: `jalaliDates: true`.
