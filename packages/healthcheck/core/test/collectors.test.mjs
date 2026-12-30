@@ -58,6 +58,18 @@ test("runs at the same time share one collection", LIMIT, async () => {
   assert.deepEqual(reports.map((report) => metric(report, "calls").value), Array.from({ length: 20 }, () => 1));
 });
 
+test("callers that share a collection can edit their own metrics", LIMIT, async () => {
+  const health = manager([], {
+    collectors: [collector("shared", async () => ({ metrics: [{ name: "size", value: 1 }], resources: { host: "a" } }))],
+  });
+  const [first, second] = await Promise.all([health.run("diagnostics"), health.run("diagnostics")]);
+  metric(first, "size").value = 2;
+  first.resources.host = "b";
+
+  assert.deepEqual(metric(second, "size"), { name: "size", value: 1 });
+  assert.deepEqual(second.resources, { host: "a" });
+});
+
 test("collectors follow their scopes and merge their resources", LIMIT, async () => {
   const seen = [];
   const collect = (name) => (ctx) => {

@@ -129,6 +129,10 @@ export interface HealthLinks {
   diagnostics?: string
 }
 
+/**
+ * Runs at the same time share the calls of their checks and collectors. Each report has its own
+ * metrics, details, errors and resources. Objects nested inside those are shared: treat them as read-only.
+ */
 export interface HealthReport {
   schemaVersion: "2.0"
   service: ServiceIdentity

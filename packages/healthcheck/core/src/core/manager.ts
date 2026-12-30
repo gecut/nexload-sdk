@@ -29,6 +29,8 @@ const DEFAULT_TIMEOUT_MS = 1_000;
 const DEFAULT_CONCURRENCY = 8;
 const DEFAULT_PROFILE: HealthDataProfile = "summary";
 
+type CheckValue = HealthCheckRunResult & Required<Pick<HealthCheckRunResult, "metrics">>;
+
 function isScopeMatch (
   scopes: readonly HealthScope[] | undefined, scope: HealthRunScope
 ): boolean {
@@ -47,6 +49,17 @@ function isCritical (
   }
 
   return scope === "readiness" || scope === "startup";
+}
+
+/** Callers that share a call each get their own copy, so one can edit its report without changing the others. */
+function copyValue ({ status, metrics, details, error, }: CheckValue): CheckValue {
+  return {
+    status,
+    metrics: { ...metrics, },
+    details: details && { ...details, },
+    // The message of an `Error` is not enumerable, so a spread alone would lose it.
+    error: error && { ...error, code: error.code, message: error.message, },
+  };
 }
 
 function asError (value: unknown): Error {
@@ -256,7 +269,7 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
       async function runAttempt (
         check: HealthCheckDefinition, attempt: number
       ): Promise<{ result: HealthCheckResult, retry: boolean }> {
-        const { outcome, ...flight } = await join<Required<Pick<HealthCheckRunResult, "metrics">> & HealthCheckRunResult>(
+        const { outcome, ...flight } = await join<CheckValue>(
           check, async (signal) => {
             // Read here, so a check that returns nothing counts as a check that threw.
             const { status, metrics, details, error, } = await check.run(makeContext(signal));
@@ -283,7 +296,7 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
         );
 
         if (outcome.kind === "value") {
-          return { result: { ...base, ...outcome.value, }, retry, };
+          return { result: { ...base, ...copyValue(outcome.value), }, retry, };
         }
 
         const { stack, ...error } = failure(outcome);
@@ -345,7 +358,7 @@ export function createHealthManager (options: HealthManagerOptions): HealthManag
           );
 
           if (outcome.kind === "value") {
-            metrics.push(...outcome.value.metrics);
+            metrics.push(...outcome.value.metrics.map((metric) => ({ ...metric, })));
             Object.assign(
               resources, outcome.value.resources ?? {}
             );

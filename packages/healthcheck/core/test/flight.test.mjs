@@ -183,6 +183,55 @@ test("aborted runs of a stuck check do not pile up", LIMIT, async () => {
   assert.equal(calls, 1);
 });
 
+test("an abort in the same tick as the run does not start the check", LIMIT, async () => {
+  let calls = 0;
+  const health = manager(check((ctx) => {
+    calls += 1;
+
+    // Like many clients, it listens for an abort but does not look for an earlier one.
+    return calls === 1 && ctx.signal.aborted ? hang() : { status: "ok" };
+  }), { defaults: { timeoutMs: 100 } });
+  const controller = new AbortController();
+  const aborted = health.run("readiness", { signal: controller.signal });
+  controller.abort();
+  const patient = health.run("readiness");
+
+  assert.equal(code(await aborted), "CHECK_ABORTED");
+  assert.equal((await patient).status, "ok");
+  assert.equal((await health.run("readiness")).status, "ok");
+  assert.equal(calls, 2);
+});
+
+test("callers that share a check can edit their own report", LIMIT, async () => {
+  const health = manager(check(async () => {
+    await delay(5);
+
+    return {
+      status: "unhealthy",
+      metrics: { size: 1 },
+      details: { queue: "mail" },
+      error: { code: "QUEUE_FULL", message: "The queue is full." },
+    };
+  }));
+  const [first, second] = await Promise.all([health.run("readiness"), health.run("readiness")]);
+  const [edited] = first.checks;
+  edited.metrics.size = 2;
+  delete edited.details.queue;
+  edited.error.message = "changed";
+
+  assert.deepEqual(second.checks[0].metrics, { size: 1 });
+  assert.deepEqual(second.checks[0].details, { queue: "mail" });
+  assert.deepEqual(second.checks[0].error, { code: "QUEUE_FULL", message: "The queue is full." });
+});
+
+test("an Error given as the error of a result keeps its message", LIMIT, async () => {
+  const error = Object.assign(new Error("The queue is full."), { code: "QUEUE_FULL" });
+  const [result] = (await manager(check(() => ({ status: "unhealthy", error }))).run("readiness")).checks;
+
+  assert.equal(result.error.code, "QUEUE_FULL");
+  assert.equal(result.error.message, "The queue is full.");
+});
+
 test("a short budget does not cancel a check for others", LIMIT, async () => {
   const gate = deferred();
   let calls = 0;

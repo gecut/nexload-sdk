@@ -108,7 +108,12 @@ export function createFlightPool (now: () => number): FlightPool {
     );
     // Starting inside the chain makes a synchronous throw an outcome like any other.
     void Promise.resolve()
-      .then(() => start(controller.signal))
+      .then(() => {
+        // Every caller may be gone by now. A check started here would get a signal that never fires its event.
+        controller.signal.throwIfAborted();
+
+        return start(controller.signal);
+      })
       .then(
         (value) => settle({ kind: "value", value, }), (error: unknown) => settle({ kind: "error", error, })
       );
