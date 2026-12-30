@@ -222,9 +222,22 @@ export const inventoryUpdateSchema = catalogEntity.schema(({ fields }) =>
 ### 4. Inferring TypeScript Types
 
 ```ts
-export type CreateItemInput = z.infer<typeof createItemSchema>;
+export type CreateItemInput = z.input<typeof createItemSchema>;
 export type CatalogCardDTO = z.infer<typeof catalogCardSchema>;
 ```
+
+`z.input` is what a form or a typed client sends, and `z.infer` is what the schema returns. Both are typed for every factory. A relationship takes the input of its ID schema, and a `field.native()` has the types of its own schema.
+
+### 5. Stored Array Rows
+
+A stored row of an array also has the `id` that Payload adds. The row schema refuses it, like every key that is not a field, so extend the row where a schema meets stored rows: in an operation output, or in a form that loads a document. `.strip()` in place of `.extend()` drops the `id`.
+
+```ts
+const { rows } = order.fields;
+const storedRows = z.array(rows.schema.element.extend({ id: z.string().optional() }));
+```
+
+The new array has no `minRows` and `maxRows`. For a `nullable` field, write `rows.schema.unwrap().element`.
 
 ---
 
@@ -539,6 +552,7 @@ const fields = payloadFields(orderEntity).all();
 | Class of the schema of a text with a rule | `ZodPipe` | `ZodString` |
 | Fields of an entity with `relationshipIdSchema`, used in an entity without it | its relationships accept every string or number | they keep the ID schema of the first entity |
 | Nested relationship with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
+| `z.input` of a text, number, boolean, date, select or relationship | `unknown` | typed like the value; a relationship like the input of its ID schema |
 | `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |
 | Entities of another major version | – | refused; update every package that defines or compiles entities together |
 
@@ -553,7 +567,7 @@ Version 3.0 brings browser safety, codec compatibility, blocks fields, and predi
 - **`field.blocks()`**: Discriminated polymorphic block containers with per-block schemas and child validation hooks.
 - **`pick(..., { optional: "auto" })`**: Automatically marks fields without `required: true` as optional in derived schemas while preserving explicit required overrides.
 - **`Date` accepted by the date hook**: The runtime `field.date()` hook accepts JavaScript `Date` instances and normalizes valid dates to ISO 8601 strings.
-- **Composite child optionality & nullability**: Inside `group`, `array`, and `blocks`, non-required child fields are automatically optional and accept `null` (`key?: T | null`), so stored Payload documents with empty fields or rows omitting optional children parse cleanly.
+- **Composite child optionality & nullability**: Inside `group`, `array`, and `blocks`, non-required child fields are automatically optional and accept `null` (`key?: T | null`), so stored Payload documents with empty fields or rows omitting optional children pass. An array row still refuses the `id` that Payload adds: see [Stored Array Rows](#5-stored-array-rows).
 - **Reserved block child names**: Block child fields cannot be named `id`, `blockName`, or `blockType`; doing so throws `PayloadSchemaError` (`INVALID_FIELD_CONFIGURATION`) at definition time.
 
 ### Breaking Changes

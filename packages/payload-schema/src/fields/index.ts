@@ -53,15 +53,8 @@ import {
 import { buildRowsSchema } from "../internal/rows-schema.js";
 import { buildTextSchema, minimumTextLength, normalizeSlug } from "../internal/text-schema.js";
 
-type NullableSchema<TValue, TNullable extends boolean> = z.ZodType<MaybeNullable<TValue, TNullable>>;
-type RelationshipValue<TRelationTo, THasMany extends boolean, TIdSchema extends AnyCanonicalSchema>
-  = TRelationTo extends readonly string[]
-    ? THasMany extends true
-      ? Array<{ relationTo: TRelationTo[number], value: z.output<TIdSchema> }>
-      : { relationTo: TRelationTo[number], value: z.output<TIdSchema> }
-    : THasMany extends true
-      ? Array<z.output<TIdSchema>>
-      : z.output<TIdSchema>;
+type NullableSchema<TValue, TNullable extends boolean>
+  = z.ZodType<MaybeNullable<TValue, TNullable>, MaybeNullable<TValue, TNullable>>;
 
 const unboundPath = "<unbound>";
 
@@ -114,7 +107,7 @@ function validateRange (
 }
 
 function applyNullable<TValue, TNullable extends boolean> (
-  schema: z.ZodType<TValue>,
+  schema: z.ZodType<TValue, TValue>,
   nullable: TNullable | undefined
 ): NullableSchema<TValue, TNullable> {
   return (nullable ? schema.nullable() : schema) as NullableSchema<TValue, TNullable>;
@@ -463,8 +456,9 @@ function select<
     );
   }
   const enumSchema = z.enum(values as [string, ...string[]]);
-  const valueSchema = (options.hasMany ? z.array(enumSchema) : enumSchema) as unknown as z.ZodType<
-    THasMany extends true ? TValues[number][] : TValues[number]
+  const valueSchema = (options.hasMany ? z.array(enumSchema) : enumSchema) as unknown as NullableSchema<
+    THasMany extends true ? TValues[number][] : TValues[number],
+    false
   >;
   const schema = applyNullable(
     valueSchema, options.nullable
@@ -549,10 +543,7 @@ function relationship<
   );
   const schema = applyNullable(
     base, options.nullable
-  ) as NullableSchema<
-    RelationshipValue<TRelationTo, THasMany, TIdSchema extends AnyCanonicalSchema ? TIdSchema : typeof defaultIdSchema>,
-    TNullable
-  >;
+  );
 
   return createFieldDefinition(withDefaults(
     {
@@ -605,10 +596,7 @@ function upload<
     createRelationshipSchema(
       relationTo, options.hasMany ?? false, idSchema
     ), options.nullable
-  ) as NullableSchema<
-    RelationshipValue<TRelationTo, THasMany, TIdSchema extends AnyCanonicalSchema ? TIdSchema : typeof defaultIdSchema>,
-    TNullable
-  >;
+  );
 
   return createFieldDefinition(withDefaults(
     {

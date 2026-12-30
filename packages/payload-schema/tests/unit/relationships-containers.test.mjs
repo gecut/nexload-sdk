@@ -57,6 +57,19 @@ test("group and array consumer schemas are strict and exclude Payload row IDs", 
   assert.throws(() => array.schema.parse([{ id: "row", alt: "x" }]));
 });
 
+test("a row schema extended with id accepts stored rows, and strip drops the id", () => {
+  const { schema } = field.array({ minRows: 2, nullable: true, fields: { alt: field.text({ required: true }) } });
+  const rowSchema = schema.unwrap().element;
+  const withId = z.array(rowSchema.extend({ id: z.string().optional() }));
+  const stored = [{ id: "row", alt: "x" }];
+
+  assert.deepEqual(z.encode(withId, stored), stored);
+  assert.deepEqual(withId.parse([{ alt: "x" }]), [{ alt: "x" }]);
+  assert.throws(() => withId.parse([{ id: "row", alt: "x", other: 1 }]));
+  assert.throws(() => withId.parse([{ id: "row", alt: 1 }]));
+  assert.deepEqual(z.encode(z.array(rowSchema.strip()), stored), [{ alt: "x" }]);
+});
+
 test("group with required and optional children parses null and omitted optional children but rejects missing required", () => {
   const group = field.group({
     fields: {

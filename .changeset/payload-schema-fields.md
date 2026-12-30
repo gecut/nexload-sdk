@@ -14,6 +14,7 @@ Correct empty values, slugs, row bounds, text length and the types of nested rel
 | A datetime without seconds, such as `2026-01-01T10:00Z` or `2026-01-01T10:00+03:30` | accepted with Zod 4.4 and earlier | refused: Zod 4.5 and later need the seconds. As `minimum`, `maximum` or `defaultValue` it fails when the module loads |
 | Class of the schema of a text with a rule or a normalization | `ZodPipe` | `ZodString` |
 | A relationship in a `group`, `array` or `blocks`, with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
+| `z.input` of a text, number, boolean, date, select or relationship | `unknown` | typed like the value; a relationship like the input of its ID schema |
 | Fields of an entity with `relationshipIdSchema`, used in a second entity that sets none | its relationships accept every string or number | they keep the ID schema of the first entity; set `relationshipIdSchema` on the second one to replace it |
 | `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |
 | Entities and fields of version 3 | – | not accepted by version 4: `payloadFields()` throws `INVALID_ENTITY`, `defineEntity()` a `TypeError` |
@@ -64,6 +65,23 @@ What to do:
 
   const before: Buyer = { user: 7 }; // compiled in version 3, a type error now
   const after: Buyer = { user: "4b1c3a52-7f0e-4c55-9d0e-0a6f4f6a2f11" };
+  ```
+
+- Fix the new type errors where a form or a typed client gives a derived schema a value of the wrong type. Before, it compiled and failed at run time:
+
+  ```ts
+  const post = defineEntity({ name: "Post", fields: { slug: field.slug({ required: true }) } });
+  const operations = defineCMSOperations({
+    posts: { get: operation({ input: z.object({ slug: post.fields.slug.schema }), output: z.object({}) }) },
+  });
+
+  client.posts.get({ slug: 123 }); // compiled in version 3, a type error now
+  ```
+
+- Extend the rows of an `array` in a schema for stored documents. This is not new: Payload adds an `id` to each row, and the row schema refuses it.
+
+  ```ts
+  const storedRows = z.array(order.fields.rows.schema.element.extend({ id: z.string().optional() }));
   ```
 
 - Use `field.native({ payload: { type: "blocks", blockReferences: ["hero"], blocks: [] } })` for shared blocks.

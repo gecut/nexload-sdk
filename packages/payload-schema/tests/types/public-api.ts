@@ -364,3 +364,83 @@ void explicitKept;
 const inheritingEntity = defineEntity({ name: "InheritingRelations", fields: uuidEntity.fields });
 const inheritedGroup: Exact<z.infer<typeof inheritingEntity.fields.group.schema>, RelationValues<string>> = true;
 void inheritedGroup;
+
+// The input of a derived schema is typed too, so a form or a typed client sees a wrong value at compile time.
+const inputFields = {
+  text: field.text({ required: true }),
+  nullableText: field.textarea({ required: true, nullable: true }),
+  slug: field.slug({ required: true }),
+  number: field.number({ required: true }),
+  money: field.money({ currency: "IRR", required: true }),
+  boolean: field.boolean({ required: true }),
+  date: field.date({ required: true }),
+  select: field.select({ values: ["a", "b"], required: true }),
+  nullableSelects: field.select({ values: ["a", "b"], hasMany: true, nullable: true, required: true }),
+  owner: field.relationship({ relationTo: "users", required: true }),
+  photos: field.upload({ relationTo: "media", hasMany: true, nullable: true, required: true }),
+  subject: field.relationship({ relationTo: ["posts", "users"], required: true, idSchema: z.uuid() }),
+  subjects: field.relationship({ relationTo: ["posts", "users"], hasMany: true, required: true }),
+};
+type InputValues<TId> = {
+  text: string;
+  nullableText: string | null;
+  slug: string;
+  number: number;
+  money: number;
+  boolean: boolean;
+  date: string;
+  select: "a" | "b";
+  nullableSelects: ("a" | "b")[] | null;
+  owner: TId;
+  photos: TId[] | null;
+  subject: { relationTo: "posts" | "users"; value: string };
+  subjects: { relationTo: "posts" | "users"; value: TId }[];
+};
+const inputEntity = defineEntity({
+  name: "Inputs",
+  fields: {
+    ...inputFields,
+    group: field.group({ required: true, fields: { ...inputFields, note: field.text() } }),
+    rows: field.array({ required: true, fields: inputFields }),
+    layout: field.blocks({ required: true, blocks: { hero: { fields: inputFields } } }),
+  },
+});
+const inputSchema = inputEntity.schema(({ pick }) => pick([
+  "text", "nullableText", "slug", "number", "money", "boolean", "date", "select", "nullableSelects", "owner",
+  "photos", "subject", "subjects",
+]));
+const scalarInputs: Exact<z.input<typeof inputSchema>, InputValues<string | number>> = true;
+const groupInput: Exact<
+  z.input<typeof inputEntity.fields.group.schema>, InputValues<string | number> & { note?: string | null } extends infer T
+    ? { [TKey in keyof T]: T[TKey] } : never
+> = true;
+const rowsInput: Exact<z.input<typeof inputEntity.fields.rows.schema>, InputValues<string | number>[]> = true;
+const heroInput: Exact<
+  Flat<z.input<typeof inputEntity.fields.layout.schema>[number]>,
+  Flat<InputValues<string | number> & { blockType: "hero"; id?: string; blockName?: string | null }>
+> = true;
+const autoInput: Exact<z.input<typeof autoSchema>, { title: string; bio?: string }> = true;
+void [scalarInputs, groupInput, rowsInput, heroInput, autoInput];
+
+// A relationship takes the input form of its ID schema: a plain ID for a branded one, and a number as text here.
+type BrandedInputs = typeof brandedEntity.fields;
+const brandedOwnerInput: Exact<z.input<BrandedInputs["owner"]["schema"]>, string | number> = true;
+const brandedNestedInput: Exact<z.input<BrandedInputs["group"]["schema"]>["owner"], string | number> = true;
+const numericIdField = field.relationship({
+  relationTo: "users", hasMany: true, idSchema: z.codec(z.string(), z.number(), { decode: Number, encode: String }),
+});
+const codecInput: Exact<z.input<typeof numericIdField.schema>, string[]> = true;
+const codecOutput: Exact<z.output<typeof numericIdField.schema>, number[]> = true;
+const reboundInput: Exact<z.input<ReboundFields["owner"]["schema"]>, number> = true;
+void [brandedOwnerInput, brandedNestedInput, codecInput, codecOutput, reboundInput];
+
+// Code that names only the output of a schema, or passes a parsed value back in, still compiles.
+const outputOnly: z.ZodType<string> = inputEntity.fields.text.schema;
+const parsedAgain: z.input<typeof inputSchema> = null as unknown as z.output<typeof inputSchema>;
+const brandedAgain: z.input<BrandedInputs["group"]["schema"]> = null as unknown as z.output<BrandedInputs["group"]["schema"]>;
+void [outputOnly, parsedAgain, brandedAgain];
+
+// Payload adds an `id` to each stored row of an array. An output schema for stored rows adds the key itself.
+const storedRows = z.array(inputEntity.fields.rows.schema.element.extend({ id: z.string().optional() }));
+const storedRow: Exact<Flat<z.output<typeof storedRows>[number]>, Flat<InputValues<string | number> & { id?: string }>> = true;
+void storedRow;

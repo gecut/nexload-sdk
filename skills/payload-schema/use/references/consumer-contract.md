@@ -76,7 +76,7 @@ Built-in field normalizations (`trim`, `lowercase`, `uppercase`, `slug`, `date`)
 
 ## Composite child optionality
 
-- **Composite child optionality:** Inside `field.group()`, `field.array()`, and `field.blocks()`, any child field not declared `required: true` is automatically optional and nullable in the canonical schema (`key?: T | null`, via `child.schema.nullable().optional()`). This allows stored Payload documents with empty fields (`null`) or omitted keys to parse cleanly.
+- **Composite child optionality:** Inside `field.group()`, `field.array()`, and `field.blocks()`, any child field not declared `required: true` is automatically optional and nullable in the canonical schema (`key?: T | null`, via `child.schema.nullable().optional()`). This allows stored Payload documents with empty fields (`null`) or omitted keys to pass. The `id` of a stored array row is still refused: see [field selection](field-selection.md).
 - **Reserved block child names:** Block child fields cannot be named `id`, `blockName`, or `blockType`; attempting to do so throws `PayloadSchemaError` with code `INVALID_FIELD_CONFIGURATION` at definition time.
 - **Row bounds:** `minRows` and `maxRows` are part of the derived schema. `[]` passes unless `required: true`.
 - **Relationship IDs:** `relationshipIdSchema` of the entity also reaches, and types, the relationships inside containers.

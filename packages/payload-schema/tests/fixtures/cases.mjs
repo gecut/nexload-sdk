@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 
 import { ValidationError } from "payload";
 import { generateTypes } from "payload/node";
+import * as z from "zod";
 
+import { field } from "../../dist/index.js";
 import { runRegressionCases } from "./regression.mjs";
 
 const validCode = "0123456789";
@@ -209,6 +211,17 @@ export async function runSchemaCases({ t, config, payload, generatedTypesPath, i
       await payload.update({ collection: "records", id, data: { title } });
       assert.equal((await payload.findByID({ collection: "records", id })).stamp, "h:a");
     }
+  });
+
+  await t.test("a stored array row has an id, which the row schema takes only after an extension", async () => {
+    const { id } = await payload.create({ collection: "records", data: { title: "Rows", rows: [{ label: "a" }] } });
+    const { rows } = await payload.findByID({ collection: "records", id });
+    const { schema } = field.array({ fields: { label: field.text() } });
+
+    assert.equal(typeof rows[0].id, "string");
+    assert.deepEqual(z.safeEncode(schema, rows).error.issues.map(({ code, path }) => [code, path]), [["unrecognized_keys", [0]]]);
+    assert.deepEqual(z.encode(z.array(schema.element.extend({ id: z.string().optional() })), rows), rows);
+    assert.deepEqual(z.encode(z.array(schema.element.strip()), rows), [{ label: "a" }]);
   });
 
   await t.test("a dynamic default is normalized and checked", async () => {
