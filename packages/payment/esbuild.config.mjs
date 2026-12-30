@@ -10,6 +10,8 @@ const entries = [
   // The reconcile clock, for the same reason.
   "src/payload/attempts/clock.ts",
   "src/server/index.ts",
+  // How a provider answer becomes a report, for the same reason.
+  "src/server/report.ts",
   "src/server/adapters/index.ts",
   "src/testing/index.ts",
 ];

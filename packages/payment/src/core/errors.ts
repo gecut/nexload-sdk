@@ -12,6 +12,7 @@ export type PaymentErrorCode =
   | "AMOUNT_MISMATCH"
   | "GATEWAY_TIMEOUT"
   | "GATEWAY_ERROR"
+  | "CMS_TIMEOUT"
   | "VERIFY_WINDOW_MISSED"
   | "INVALID_CREDENTIALS"
   | "TEST_CREDENTIALS_IN_LIVE"
@@ -36,6 +37,7 @@ export const paymentErrorMessagesFa: Record<PaymentErrorCode, string> = {
   AMOUNT_MISMATCH: "مبلغ تأییدشده با مبلغ فاکتور مطابقت ندارد.",
   GATEWAY_TIMEOUT: "درگاه پرداخت در زمان مقرر پاسخ نداد.",
   GATEWAY_ERROR: "درگاه پرداخت با خطا مواجه شد.",
+  CMS_TIMEOUT: "پاسخ سرور به‌موقع دریافت نشد. لطفاً وضعیت پرداخت را دوباره بررسی کنید.",
   VERIFY_WINDOW_MISSED: "مهلت تأیید تراکنش نزد درگاه به پایان رسیده است.",
   INVALID_CREDENTIALS: "اطلاعات اتصال به درگاه نامعتبر است.",
   TEST_CREDENTIALS_IN_LIVE: "اطلاعات آزمایشی در حالت واقعی مجاز نیست.",

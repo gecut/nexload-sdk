@@ -37,6 +37,8 @@ const errorDefinitions: Record<PaymentErrorCode, ErrorDefinition> = {
   AMOUNT_MISMATCH: { message: "Verified amount does not match the payable amount.", status: 409 },
   GATEWAY_TIMEOUT: { message: "Gateway did not answer in time.", status: 504 },
   GATEWAY_ERROR: { message: "Gateway returned an error.", status: 502 },
+  // Raised by API itself when CMS is silent, so no operation declares it.
+  CMS_TIMEOUT: { message: "CMS did not answer in time.", status: 504 },
   VERIFY_WINDOW_MISSED: { message: "Verify window at the gateway has ended.", status: 409 },
   INVALID_CREDENTIALS: { message: "Gateway credentials are invalid.", status: 422 },
   TEST_CREDENTIALS_IN_LIVE: { message: "Test credentials are not allowed in live mode.", status: 422 },

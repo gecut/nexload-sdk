@@ -402,6 +402,24 @@ test("a pending task result is a retry; a failed result fails the task and the r
   assert.equal((await h.getInvoice(refused.invoiceId)).status, "paid");
 });
 
+test("a task answer without a usable status is tried again, not failed", async () => {
+  const { attemptId, invoiceId } = await paidInvoice("mock-cancel");
+
+  await refund(invoiceId, { baseAmount: money(1_000_000), reason: "Order cancelled", mode: "provider" });
+  cancelPlan.push("done");
+  await worker.tick();
+
+  const [task] = await tasksOf(attemptId);
+
+  assert.equal(task.status, "queued");
+  assert.equal(task.lastError, "GATEWAY_ERROR");
+  assert.notEqual((await h.getInvoice(invoiceId)).status, "refunded");
+
+  await runTaskIn(task.id, -1_000);
+  await worker.tick();
+  assert.equal((await getTask(task.id)).status, "succeeded");
+});
+
 test("a deliver task passes the delivery to the adapter and the invoice becomes delivered", async () => {
   const attempt = await h.verifying({ type: "mock-deliver", providerRef: { requiresDelivery: true }, methodData: { credentialsInput } });
 

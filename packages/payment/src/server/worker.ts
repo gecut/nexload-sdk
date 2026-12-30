@@ -4,11 +4,12 @@ import type { Money } from "@nexload-sdk/persian";
 
 import { adapterErrorFields, createWorkerLoop } from "@nexload-sdk/plugin-kit/api";
 
-import type { AdapterContext, InvoiceItem, PaymentAdapter, TaskResult, VerifyResult } from "../adapter/types.js";
+import type { AdapterContext, InvoiceItem, PaymentAdapter, TaskResult } from "../adapter/types.js";
 
 import { InvoiceItemSchema, MoneySchema } from "../contract/schemas.js";
 import { isPaymentError } from "../core/errors.js";
-import { callCms, contextFor, credentialsFor, isTimeout, lacksVerifiedAmount, type ServerRuntime, toReport, withDeadline } from "./runtime.js";
+import { safeReport, type SafeTaskResult, safeTaskResult, UnusableAnswerError, type VerifyReport } from "./report.js";
+import { contextFor, credentialsFor, isTimeout, type ServerRuntime, withDeadline } from "./runtime.js";
 
 export type WorkerOptions = {
   /** Time between passes. Default: the smallest `reconcileAfterMs` among registered adapters, floored at 30 s. */
@@ -51,12 +52,12 @@ type ReconcileOutcome = "recorded" | "window-missed" | "unresolved" | "adapter-m
 /** How long past its verify deadline an unresolved attempt goes before every pass logs it as an error. */
 const UNRESOLVED_ALERT_MS = 24 * 60 * 60 * 1000;
 
-/** Asks the provider through `inquiry`, or `verify` when the adapter has none. Throws on failure or timeout. */
-async function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt): Promise<VerifyResult> {
+/** Asks the provider through `inquiry`, or `verify` when the adapter has none. Throws on failure, timeout or an answer without a status. */
+async function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt): Promise<VerifyReport> {
   const credentials = await credentialsFor(runtime, adapter, stuck.sealedCredentials);
   const ask = (adapter.inquiry ?? adapter.verify).bind(adapter);
 
-  return withDeadline(runtime.adapterTimeoutMs, (signal) =>
+  const answer = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
     ask(
       contextFor(
         runtime,
@@ -71,6 +72,11 @@ async function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuc
       ),
     ),
   );
+  const report = safeReport(adapter, answer, runtime.log, { attemptId: stuck.attemptId, provider: stuck.methodType });
+
+  if (!report) throw new UnusableAnswerError();
+
+  return report;
 }
 
 /**
@@ -79,7 +85,7 @@ async function askProvider(runtime: ServerRuntime, adapter: PaymentAdapter, stuc
  * attempt's `updatedAt`, so the oldest-first scan reaches newer attempts next pass.
  */
 async function leaveUnresolved(runtime: ServerRuntime, adapter: PaymentAdapter, stuck: StuckAttempt, failureCode: string): Promise<ReconcileOutcome> {
-  await callCms(runtime.cms.recordVerification({ attemptId: stuck.attemptId, result: { status: "retryable", failureCode } }));
+  await runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId: stuck.attemptId, result: { status: "retryable", failureCode } }, { signal }));
 
   const ageMs = Date.now() - Date.parse(stuck.createdAt);
 
@@ -109,7 +115,7 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
   if (!adapter) {
     // Recorded `retryable`, which touches `updatedAt`, so this attempt does not keep its
     // oldest-first slot and starve newer stuck attempts while the API lacks the adapter.
-    await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: "METHOD_UNAVAILABLE" } }));
+    await runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId, result: { status: "retryable", failureCode: "METHOD_UNAVAILABLE" } }, { signal }));
     runtime.log.error(
       { event: "payment.attempt.adapter_missing", attemptId, provider, outcome: "failure" },
       "No adapter is registered for the stuck attempt's method type; it cannot be reconciled",
@@ -120,13 +126,13 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
   if (stuck.authority === undefined) return "skipped";
 
   if (stuck.status === "redirected") {
-    const begun = await callCms(runtime.cms.beginVerify({ attemptId }));
+    const begun = await runtime.callCms((signal) => runtime.cms.beginVerify({ attemptId }, { signal }));
 
     // Another request ended it meanwhile.
     if (begun.state === "final") return "skipped";
 
     if (!adapter.inquiry && stuck.pastVerifyDeadline) {
-      await callCms(runtime.cms.recordVerification({ attemptId, result: { status: "failed", failureCode: "VERIFY_WINDOW_MISSED" } }));
+      await runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId, result: { status: "failed", failureCode: "VERIFY_WINDOW_MISSED" } }, { signal }));
       runtime.log.error(
         { event: "payment.attempt.verify_window_missed", attemptId, provider, outcome: "failure" },
         "Provider verify window passed without a verify; attempt failed, the provider has reversed the payment",
@@ -137,10 +143,10 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
   }
 
   const startedAt = Date.now();
-  let result: VerifyResult;
+  let report: VerifyReport;
 
   try {
-    result = await askProvider(runtime, adapter, stuck);
+    report = await askProvider(runtime, adapter, stuck);
   } catch (error) {
     // Handled: the outcome is unknown, so the attempt keeps its status for the next pass.
     runtime.log.warn(
@@ -151,23 +157,15 @@ async function reconcileAttempt(runtime: ServerRuntime, stuck: StuckAttempt): Pr
     return leaveUnresolved(runtime, adapter, stuck, isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR");
   }
 
-  if (lacksVerifiedAmount(result)) {
-    runtime.log.error(
-      { event: "payment.provider.verified_amount_missing", attemptId, provider, status: result.status, outcome: "retry" },
-      "Provider reported success without the verified amount; attempt left for the next reconcile pass",
-    );
-
-    return leaveUnresolved(runtime, adapter, stuck, "VERIFIED_AMOUNT_MISSING");
-  }
-  if (result.status === "pending" || result.status === "retryable") return leaveUnresolved(runtime, adapter, stuck, result.failureCode ?? "PENDING");
+  if (report.status === "pending" || report.status === "retryable") return leaveUnresolved(runtime, adapter, stuck, report.failureCode ?? "PENDING");
 
   // Without inquiry this is `verify` asked without a callback: while the window is open, "not paid" may only mean
   // the customer is still on the provider's page, so it is not final. Past the window the answer stands.
-  if (!adapter.inquiry && !stuck.pastVerifyDeadline && (result.status === "failed" || result.status === "cancelled")) {
-    return leaveUnresolved(runtime, adapter, stuck, result.failureCode ?? "NOT_PAID");
+  if (!adapter.inquiry && !stuck.pastVerifyDeadline && (report.status === "failed" || report.status === "cancelled")) {
+    return leaveUnresolved(runtime, adapter, stuck, report.failureCode ?? "NOT_PAID");
   }
 
-  await callCms(runtime.cms.recordVerification({ attemptId, result: toReport(adapter, result) }));
+  await runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId, result: report }, { signal }));
 
   return "recorded";
 }
@@ -219,15 +217,6 @@ function taskCall(adapter: PaymentAdapter, task: ClaimedTask): TaskCall | string
   }
 }
 
-/** The task result CMS stores; provider data is redacted by the adapter first. */
-function taskReportResult(adapter: PaymentAdapter, result: TaskResult): Record<string, unknown> {
-  return {
-    ...(result.refNumber === undefined ? {} : { refNumber: result.refNumber }),
-    ...(result.failureCode === undefined ? {} : { failureCode: result.failureCode }),
-    ...(result.providerData === undefined ? {} : { providerData: adapter.redact(result.providerData) }),
-  };
-}
-
 type TaskReport = { outcome: ReportOutcome; error?: string; result?: Record<string, unknown> };
 
 /**
@@ -256,8 +245,10 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
   const startedAt = Date.now();
   const fields = { taskId: task.taskId, kind: task.kind, attemptId: task.attemptId, provider, attempt: task.tries + 1 };
 
+  let result: SafeTaskResult;
+
   try {
-    const result = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
+    const answer = await withDeadline(runtime.adapterTimeoutMs, (signal) =>
       call.run(
         contextFor(
           runtime,
@@ -273,22 +264,11 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
         ),
       ),
     );
-    const durationMs = Date.now() - startedAt;
-    const reported = taskReportResult(adapter, result);
+    const read = safeTaskResult(adapter, answer, runtime.log, fields);
 
-    if (result.status === "succeeded") {
-      runtime.log.info({ event: "payment.provider.task_succeeded", ...fields, durationMs, outcome: "success" }, "Provider task succeeded");
+    if (!read) throw new UnusableAnswerError();
 
-      return { outcome: "succeeded", result: reported };
-    }
-    if (result.status === "pending") return { outcome: "retry", error: "PENDING", result: reported };
-
-    runtime.log.warn(
-      { event: "payment.provider.task_refused", ...fields, failureCode: result.failureCode, durationMs, outcome: "failure" },
-      "Provider refused the task",
-    );
-
-    return { outcome: "failed", error: String(result.failureCode ?? "GATEWAY_ERROR"), result: reported };
+    result = read;
   } catch (error) {
     const code = isTimeout(error) ? "GATEWAY_TIMEOUT" : "GATEWAY_ERROR";
 
@@ -300,6 +280,23 @@ async function runTask(runtime: ServerRuntime, task: ClaimedTask): Promise<TaskR
 
     return { outcome: "retry", error: code };
   }
+
+  const durationMs = Date.now() - startedAt;
+  const { status, ...reported } = result;
+
+  if (status === "succeeded") {
+    runtime.log.info({ event: "payment.provider.task_succeeded", ...fields, durationMs, outcome: "success" }, "Provider task succeeded");
+
+    return { outcome: "succeeded", result: reported };
+  }
+  if (status === "pending") return { outcome: "retry", error: "PENDING", result: reported };
+
+  runtime.log.warn(
+    { event: "payment.provider.task_refused", ...fields, failureCode: result.failureCode, durationMs, outcome: "failure" },
+    "Provider refused the task",
+  );
+
+  return { outcome: "failed", error: result.failureCode ?? "GATEWAY_ERROR", result: reported };
 }
 
 type PassCounts = Record<string, number>;
@@ -314,7 +311,7 @@ function bump(counts: PassCounts, key: string): void {
  * for the next worker.
  */
 async function reconcilePass(runtime: ServerRuntime, shouldStop: () => boolean): Promise<PassCounts> {
-  const { attempts } = await callCms(runtime.cms.listStuckAttempts({ limit: RECONCILE_BATCH }));
+  const { attempts } = await runtime.callCms((signal) => runtime.cms.listStuckAttempts({ limit: RECONCILE_BATCH }, { signal }));
   const counts: PassCounts = { scanned: attempts.length };
 
   for (const stuck of attempts) {
@@ -352,7 +349,7 @@ function taskBatch(runtime: ServerRuntime, leaseMs: number): number {
  * the ones left stay claimed until their lease runs out, then another worker takes them.
  */
 async function taskPass(runtime: ServerRuntime, leaseMs: number, shouldStop: () => boolean): Promise<PassCounts> {
-  const { tasks } = await callCms(runtime.cms.claimTasks({ limit: taskBatch(runtime, leaseMs), leaseMs }));
+  const { tasks } = await runtime.callCms((signal) => runtime.cms.claimTasks({ limit: taskBatch(runtime, leaseMs), leaseMs }, { signal }));
   const counts: PassCounts = { claimed: tasks.length };
 
   for (const task of tasks) {
@@ -364,7 +361,7 @@ async function taskPass(runtime: ServerRuntime, leaseMs: number, shouldStop: () 
     const report = await runTask(runtime, task);
 
     try {
-      await callCms(runtime.cms.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, ...report }));
+      await runtime.callCms((signal) => runtime.cms.reportTask({ taskId: task.taskId, claimedAt: task.claimedAt, ...report }, { signal }));
       bump(counts, report.outcome);
     } catch (error) {
       // Handled: the lease runs out and the task runs again, so provider task calls must be idempotent.

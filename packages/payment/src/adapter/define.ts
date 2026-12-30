@@ -4,6 +4,7 @@ import type { AdapterCapabilities, AdapterDescriptor, AdapterImplementation, Pay
 
 const TYPE_PATTERN = /^[a-z][a-z0-9-]*$/;
 const RESERVED_TYPES = new Set(["card-to-card"]);
+const CALLBACK_AUTHORITIES = new Set<AdapterDescriptor["callbackAuthority"]>([undefined, "required", "none"]);
 const CAPABILITY_KEYS = ["inquiry", "eligibility", "deliver", "cancel", "update"] as const satisfies readonly (keyof AdapterCapabilities)[];
 
 export function defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescriptor<C>): Readonly<AdapterDescriptor<C>> {
@@ -12,6 +13,7 @@ export function defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescrip
   const { verifyDeadlineMs, reconcileAfterMs } = d.timing;
 
   if (![verifyDeadlineMs, reconcileAfterMs].every((ms) => Number.isFinite(ms) && ms > 0)) throw new Error("Adapter timing values must be positive");
+  if (!CALLBACK_AUTHORITIES.has(d.callbackAuthority)) throw new Error(`Adapter "${d.type}" has an invalid callbackAuthority: use "required" or "none"`);
 
   return Object.freeze(d);
 }

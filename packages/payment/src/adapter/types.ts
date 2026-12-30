@@ -44,6 +44,12 @@ export type AdapterDescriptor<C extends z.ZodObject = z.ZodObject> = {
   timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
   requiresItems: boolean;
   /**
+   * Whether the provider sends the authority back on the callback. With `required`, the default, a callback without one
+   * changes nothing: the reconciler asks the provider instead. Use `none` only for a provider that never sends it. Then
+   * anyone who knows an attempt id can start a verify of that attempt.
+   */
+  callbackAuthority?: "required" | "none";
+  /**
    * Method syntax on purpose: a descriptor for a specific credentials schema must still be
    * assignable to `AdapterDescriptor` (for example in `paymentPlugin({ methodTypes })`).
    */
@@ -69,6 +75,7 @@ export type InvoiceItem = { id: string; title: string; quantity: number; unitPri
 export type DeliveryInput = { deliveredAt: Date; invoiceNumber: string; products: string[] };
 
 export type ParsedCallback = {
+  /** The authority that the callback carries. Leave it out only when the callback has none (see `callbackAuthority`). */
   authority?: string;
   outcomeHint: "success" | "cancelled" | "failed" | "unknown";
   providerRef?: Record<string, unknown>;
