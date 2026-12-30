@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   formatNumber,
+  normalizeNumberText,
   parseNumber,
   toEnglishDigits,
   toPersianDigits,
@@ -56,4 +57,56 @@ test("formatNumber is deterministic", () => {
 });
 test("rejects unsafe integer text", () => {
   assert.equal(parseNumber("۱۲۳۴۵۶۷۸۹۰۱۲۳۴۵۶۷۸۹"), null);
+});
+test("parseNumber accepts separators only between groups of three", () => {
+  for (const [text, value] of [
+    ["1,234,567", 1234567],
+    ["1,234.5", 1234.5],
+    ["1 234 567", 1234567],
+    ["1\u00a0234", 1234],
+    ["1,234 567", 1234567],
+    ["-1,234", -1234],
+    ["00012", 12],
+    ["0.125", 0.125],
+  ])
+    assert.equal(parseNumber(text), value, text);
+  for (const text of [
+    "125,5",
+    "1,2,3",
+    "1 2 3",
+    "12,34",
+    "1234,567",
+    "1,234,56",
+    "1,234,56.5",
+    "1,234567",
+    "0,125",
+    "1,",
+    ",123",
+    "1,,234",
+    "1  234",
+    "1,.5",
+    "1.234,5",
+    "1.234,567",
+  ])
+    assert.equal(parseNumber(text), null, text);
+});
+test("an unfinished group is never read as another number", () => {
+  const typed = [..."125,000"].map((_, i) => parseNumber("125,000".slice(0, i + 1)));
+
+  assert.deepEqual(typed, [1, 12, 125, null, null, null, 125000]);
+});
+test("parseNumber reads the Persian comma, the minus signs and text with invisible marks", () => {
+  assert.equal(parseNumber("۱۲۵،۰۰۰"), 125000);
+  for (const text of ["\u22125", "\u20135", "-5", "- 5", "\u200e\u2212۵", "\u200f-\u200e۵", "\u2066\u2212۵\u2069"])
+    assert.equal(parseNumber(text), -5, text);
+  for (const text of ["\u2212", "\u2212\u22125", "5-", "+5"])
+    assert.equal(parseNumber(text), null, text);
+});
+test("normalizeNumberText keeps the written digits", () => {
+  assert.equal(normalizeNumberText("\u200e\u2212۱٬۲۳۴٫۵۰"), "-1234.50");
+  assert.equal(normalizeNumberText("9007199254740993"), "9007199254740993");
+  assert.equal(normalizeNumberText("٠٠١٢"), "0012");
+  assert.equal(normalizeNumberText(12.5), "12.5");
+  for (const input of ["", "125,5", "5.", ".5", "1.2.3", NaN, 1e21, null, undefined])
+    assert.equal(normalizeNumberText(input), null, String(input));
 });

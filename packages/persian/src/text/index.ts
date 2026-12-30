@@ -1,13 +1,9 @@
 import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
+import { stripInvisible } from "../shared/invisible.js";
+export { stripInvisible } from "../shared/invisible.js";
 export { slugify } from "./slugify.js";
 export function normalizePersianLetters(input: string | number | null | undefined): string {
   return (typeof input === "string" || typeof input === "number" ? String(input) : "").replace(/[يى]/g, "ی").replace(/(?:\u0643|\u06aa)/g, "ک");
-}
-export function stripInvisible(input: string | number | null | undefined): string {
-  return (typeof input === "string" || typeof input === "number" ? String(input) : "").replace(
-    /(?:\u061c|\u200b|\u200d|\u200e|\u200f|[\u202a-\u202e]|[\u2066-\u2069]|\ufeff)/gu,
-    "",
-  );
 }
 export function removeDiacritics(input: string | number | null | undefined): string {
   return (typeof input === "string" || typeof input === "number" ? String(input) : "").replace(/[\u064b-\u065f\u0670]/g, "");

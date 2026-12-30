@@ -1,4 +1,4 @@
-import { formatNumber, parseNumber } from "../digits/index.js";
+import { formatNumber, normalizeNumberText } from "../digits/index.js";
 export type CurrencyUnit = "IRR" | "IRT";
 export type Money = Readonly<{ amount: number; unit: CurrencyUnit }>;
 export type MoneyRounding = "error" | "floor" | "round" | "ceil";
@@ -34,12 +34,12 @@ export function parseMoney(
   input: string | number | null | undefined,
   unit: CurrencyUnit,
 ): Money | null {
-  if (typeof input === "string" && /[.٫]/.test(input.replace(/[٬,\s]/g, ""))) return null;
-  const value = parseNumber(input);
+  const text = normalizeNumberText(input);
 
-  return value !== null && Number.isSafeInteger(value)
-    ? money(value, unit)
-    : null;
+  if (text === null || text.includes(".")) return null;
+  const amount = Number(text);
+
+  return Number.isSafeInteger(amount) ? money(amount, unit) : null;
 }
 export type MoneyFormatOptions = {
   digits?: "persian" | "latin";

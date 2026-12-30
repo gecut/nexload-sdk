@@ -74,3 +74,15 @@ test("formatMoney rejects invalid values before formatting", () => {
     assert.equal(formatMoney(value, { displayUnit: "IRT" }), null);
   }
 });
+
+test("parseMoney follows the separators and signs of parseNumber", () => {
+  assert.deepEqual(parseMoney("۱۲۵،۰۰۰", "IRT"), { amount: 125000, unit: "IRT" });
+  assert.deepEqual(parseMoney("\u2212۵", "IRR"), { amount: -5, unit: "IRR" });
+  for (const value of ["125,5", "1,2,3", "1,250.50", "125,000 تومان", "125هزار"])
+    assert.equal(parseMoney(value, "IRT"), null, value);
+});
+test("parseMoney reads number values and refuses fractions", () => {
+  assert.deepEqual(parseMoney(1250, "IRT"), { amount: 1250, unit: "IRT" });
+  for (const value of [12.5, NaN, Infinity, 2 ** 53, null, undefined])
+    assert.equal(parseMoney(value, "IRT"), null, String(value));
+});

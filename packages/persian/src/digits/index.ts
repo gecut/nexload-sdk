@@ -1,3 +1,5 @@
+import { stripInvisible } from "../shared/invisible.js";
+
 export function toEnglishDigits(input: string | number | null | undefined): string {
   return (typeof input === "string" || typeof input === "number" ? String(input) : "").replace(/[۰-۹٠-٩]/g, (c) =>
     String(c.charCodeAt(0) - (c >= "۰" ? 1776 : 1632)),
@@ -8,21 +10,63 @@ export function toPersianDigits(input: string | number | null | undefined): stri
     String.fromCharCode(1776 + Number(c)),
   );
 }
+function isGroupSeparator(char: string): boolean {
+  return char === "," || char === "٬" || char === "،" || /\s/.test(char);
+}
+/**
+ * Reads the text of one number and returns it as ASCII `-?\d+(\.\d+)?`, or
+ * `null` when the text is not a number. The digits stay as written, so leading
+ * zeros, trailing decimal zeros and digits beyond the safe integers are kept.
+ *
+ * - Persian, Arabic-Indic and ASCII digits. Invisible marks and outer
+ *   whitespace are ignored.
+ * - An optional sign first: `-`, U+2212 or U+2013.
+ * - Group separators are `٬`, `,`, `،` or one whitespace character. They may be
+ *   mixed. The first group has one to three digits and does not start with a
+ *   zero; each later group has exactly three.
+ * - One decimal point, `.` or `٫`, with a digit on both sides and no separator
+ *   after it.
+ */
+export function normalizeNumberText(input: string | number | null | undefined): string | null {
+  const text = toEnglishDigits(stripInvisible(input)).trim();
+  const negative = /^[-\u2212\u2013]/.test(text);
+  let result = negative ? "-" : "";
+  let run = 0;
+  let runStartsWithZero = false;
+  let grouped = false;
+  let fraction = false;
+
+  for (const char of negative ? text.slice(1).trimStart() : text) {
+    if (char >= "0" && char <= "9") {
+      if (run === 0) runStartsWithZero = char === "0";
+      run++;
+      result += char;
+    } else if (fraction) {
+      return null;
+    } else if (char === "." || char === "٫") {
+      if (grouped ? run !== 3 : run === 0) return null;
+      fraction = true;
+      run = 0;
+      result += ".";
+    } else if (isGroupSeparator(char)) {
+      if (grouped ? run !== 3 : run === 0 || run > 3 || runStartsWithZero) return null;
+      grouped = true;
+      run = 0;
+    } else {
+      return null;
+    }
+  }
+
+  return (grouped && !fraction ? run === 3 : run > 0) ? result : null;
+}
+/** Reads the forms of `normalizeNumberText`. Returns `null` for other text and beyond the safe integers. */
 export function parseNumber(input: string | number | null | undefined): number | null {
-  if (typeof input !== "string" && typeof input !== "number") return null;
-  const normalized = toEnglishDigits(input).trim();
+  const text = normalizeNumberText(input);
 
-  if (/[.٫][^]*[٬,\s]/.test(normalized)) return null;
-  const value = normalized
-    .replace(/[٬,\s]/g, "")
-    .replace(/٫/g, ".");
+  if (text === null) return null;
+  const value = Number(text);
 
-  if (!/^-?\d+(?:\.\d+)?$/.test(value)) return null;
-  const result = Number(value);
-
-  return Number.isFinite(result) && Math.abs(result) <= Number.MAX_SAFE_INTEGER
-    ? result
-    : null;
+  return Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value : null;
 }
 export type NumberFormatOptions = {
   digits?: "persian" | "latin";
