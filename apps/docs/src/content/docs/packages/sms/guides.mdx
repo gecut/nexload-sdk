@@ -117,7 +117,7 @@ await enqueueSms(req, message, { idempotencyKey: "order:1042:created" }); // { q
 - A message that rolls back frees its key. On Postgres, a call waits for another open transaction that queued the same key: it returns `duplicate` when that one commits, and queues the message when it rolls back.
 - The key says "queued once", not "delivered once". See [Delivery](#delivery).
 - Administrators can read the key in the panel, so put no secret and no phone number in it. The package does not log it.
-- With a key, the database writes the row directly: hooks that a host added to `sms-messages` do not run, and a required field without a default that a host added makes the insert fail.
+- With a key, the database writes the row directly: hooks that a host added to `sms-messages` do not run, and neither do Payload's field defaults and validation. A field that a host added stays empty unless the database has a default for it. When that field is required, the insert fails, which on Postgres also ends the transaction of `req`.
 
 ## API setup
 
@@ -354,7 +354,7 @@ export const purgeSms: TaskConfig = {
 - Call it outside a transaction. Each batch is then stored on its own.
 - A deleted message frees its idempotency key. Keep at least the time in which the same key can come again.
 - A host that counts rows of `sms-messages`, for example for a daily limit, keeps at least the window of that count.
-- Collection hooks do not run. A relationship of the host to a deleted message becomes empty. When that field is required, the database refuses the delete and the call fails until that row is gone.
+- Collection hooks do not run. A relationship of the host to a deleted message becomes empty. When that field is required, the database refuses the delete and the call throws. Batches before it stay deleted, but their count is lost. Until that host row is gone, every call throws and no newer message is deleted.
 
 ## Database migrations
 

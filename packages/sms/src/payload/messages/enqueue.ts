@@ -45,7 +45,9 @@ async function storeMessage(req: PayloadRequest, data: Record<string, unknown>, 
  *
  * With `idempotencyKey` a repeated call returns `{ queued: false, reason: "duplicate", id }` and the transaction stays usable. On
  * Postgres it waits for another open transaction that queued the key: when that one rolls back, this call queues the message.
- * Such a message is written by the database directly, so hooks that a host added to `sms-messages` do not run for it.
+ * Such a message is written by the database directly, without the hooks, field defaults and validation of Payload. So a field that
+ * a host added to `sms-messages` stays empty unless the database has a default for it. When that field is required, the insert
+ * fails, which on Postgres also ends the transaction of `req`.
  */
 export async function enqueueSms<T extends AnySmsTemplates = RegisteredSmsTemplates>(req: PayloadRequest, input: SmsMessageInput<T>, options: EnqueueSmsOptions = {}): Promise<EnqueueSmsResult> {
   const idempotencyKey = readKey(options);

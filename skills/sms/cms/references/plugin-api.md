@@ -35,7 +35,7 @@ A key is taken as long as its message exists, also when it failed; the content i
 
 ## `purgeSmsMessages(req, { batchSize?, maxBatches? })`
 
-Deletes `sent` and `failed` messages past `retention`, the oldest first, at most 500 x 20 rows for each call. Returns `{ deleted, more }`. Throws a `TypeError` without `retention`. Call it from a job, outside a transaction. Collection hooks do not run. A required relationship of the host to a message makes the delete fail.
+Deletes `sent` and `failed` messages past `retention`, the oldest first, at most 500 x 20 rows for each call. Returns `{ deleted, more }`. Throws a `TypeError` without `retention`. Call it from a job, outside a transaction. Collection hooks do not run. A required relationship of the host to a message makes the call throw, and nothing newer is deleted until that host row is gone.
 
 ## Error codes
 

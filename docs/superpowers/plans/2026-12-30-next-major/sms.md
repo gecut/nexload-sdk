@@ -59,6 +59,8 @@ Test gaps: activation, REST refusals, `MessageRetryAction` (2); concurrent opens
 
 Open: two separate requests that activate two providers at the same moment, on SQLite without transactions, can switch each other off and leave no provider active. Postgres always keeps at least one. It was so before this unit.
 
+Open, small: `sendNow` loses its log row, with one error line, when the `redact` of a custom adapter returns data that JSON cannot hold. The worker reports such a result again without the data; `sendNow` does not.
+
 Not taken, as the verifier corrected: shared decryption in `createOpener` (under 2 ms), a background log write as the default (loses rows at shutdown), a contract operation for retention.
 
 ## Decisions
@@ -448,3 +450,11 @@ Coverage from each package folder: `node --test --experimental-test-coverage --e
 Expected: all green, a clean tree after the commit. Report the suite counts and each file changed outside the two packages.
 
 - [ ] **Step 4: Commit** `docs(sms): describe delivery, limits and retention`, `docs(seal): describe the credentials rule and the cache`, `chore(changeset): describe the sms and seal changes`
+
+## Final state
+
+All findings in the table above are fixed and have a test. sms-seal-18 and sms-seal-19 are deferred. Decisions of the final review:
+
+- A credentials field that leaves the page while it seals keeps the token. Payload unmounts the fields of a tab that is not open, and the token is then the valid value of the form. A cleanup that dropped it would leave the refused value `"invalid"` there, and the save would fail. A change of type drops the token already, because the field sees the new type before it is hidden.
+- A message with an idempotency key gets `createdAt` and `updatedAt` from the call, as one without a key. The default of the table was the start of the transaction on Postgres.
+- The limits of a key (no field defaults, no validation, no hooks) and of `purgeSmsMessages` (one message that a required host field needs holds back every newer one) are in the JSDoc and the guides.

@@ -43,7 +43,8 @@ function pastRetention({ sentMs, failedMs }: SmsRetention, now: number): Where {
  *
  * Call it outside a transaction: each batch is then stored on its own, and an error keeps the batches before it. The hooks of
  * `sms-messages` do not run. A deleted message frees its idempotency key. A relationship of the host to a deleted message
- * becomes empty; when that field is required, the database refuses to delete the message and the call fails.
+ * becomes empty. When that field is required, the database refuses to delete the message and the call throws, without the count
+ * of the batches before it. Every later call throws too and no newer message is deleted, until that host row is gone.
  */
 export async function purgeSmsMessages(req: PayloadRequest, options: PurgeSmsMessagesOptions = {}): Promise<PurgeSmsMessagesResult> {
   const { retention, logger } = smsRuntime(req, "purgeSmsMessages");

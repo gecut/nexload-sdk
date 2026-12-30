@@ -15,7 +15,7 @@ const result = await enqueueSms(req, { template, to, tokens }, { idempotencyKey:
 // { queued: false, reason: "duplicate", id } when a message with this key exists
 ```
 
-A key has 1 to 200 characters and is taken as long as its message exists, also when that message failed. The content is not compared. A rollback frees the key. Hooks that a host added to `sms-messages` do not run for a message with a key. The key is a new column with a unique index, `null` in existing rows; see the database list of this release.
+A key has 1 to 200 characters and is taken as long as its message exists, also when that message failed. The content is not compared. A rollback frees the key. Hooks that a host added to `sms-messages` do not run for a message with a key, and neither do Payload's field defaults and validation. The key is a new column with a unique index, `null` in existing rows; see the database list of this release.
 
 **Retention.** Nothing is deleted by default. Set the times and call `purgeSmsMessages` from a job of the host:
 
