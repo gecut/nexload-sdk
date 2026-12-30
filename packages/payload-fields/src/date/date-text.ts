@@ -14,11 +14,15 @@ type JalaliDay = { year: number, month: number, day: number };
 type DateText = { instant: Date, hasTime: boolean, absolute: boolean };
 
 const JALALI_TEXT = /^(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?:\s+(\d{1,2}:\d{2}))?$/;
-/** The text starts with a year that people write as a Jalali one: 1200 to 1599. */
 const JALALI_YEAR = /^1[2-5]\d{2}/;
 const ISO_IN_JALALI_YEAR = /^1[2-5]\d{2}-/;
 const TIME_WITH_ZONE = /[T ].*(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
 const DATE_ONLY_LENGTH = "2025-09-24".length;
+
+/** The text starts with a year that people write as a Jalali one: 1200 to 1599. */
+export function startsWithJalaliYear (text: string): boolean {
+  return JALALI_YEAR.test(toEnglishDigits(text));
+}
 
 /**
  * Slashes are Jalali only, dashes are Jalali without a time and ISO with one.
@@ -28,7 +32,7 @@ function readDateText (value: string, timeZone: string): DateText | null {
   const text = toEnglishDigits(value.trim());
   const [, year, separator, month, day, time] = text.match(JALALI_TEXT) ?? [];
 
-  if (year && JALALI_YEAR.test(year) && (separator === "/" || !time)) {
+  if (year && startsWithJalaliYear(year) && (separator === "/" || !time)) {
     const instant = parseJalaliDate(`${year}/${month}/${day}`, { timeZone, time: time ?? "00:00", });
 
     return instant && { instant, hasTime: Boolean(time), absolute: false, };

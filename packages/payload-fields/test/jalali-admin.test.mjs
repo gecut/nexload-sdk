@@ -90,6 +90,23 @@ test("an unreadable date is sent", async () => {
   assert.deepEqual(alerts(view), []);
 });
 
+test("a Gregorian date is not read as a Jalali one, like on the server", async () => {
+  for (const day of ["2025/09/24", "2025-09-24", "۲۰۲۵/۰۹/۲۴", "1199/12/29", "1600/01/01"]) {
+    for (const [appearance, text] of [["dayOnly", day], ["monthOnly", day], ["dayAndTime", `${day} 10:00`]]) {
+      const view = await mountDate(appearance);
+      type(view, text);
+      assert.deepEqual(view.state.sent, [UNREADABLE_ENTRY], `${appearance} ${text}`);
+      await leaveInput(view);
+      assert.deepEqual([alerts(view), view.find("input").props.value], [[messages.fa["date.invalid"]], text]);
+    }
+  }
+  for (const [text, value] of [["1200/01/01", "1821-03-21T08:34:16.000Z"], ["1599/12/29", "2221-03-20T08:30:00.000Z"]]) {
+    const view = await mountDate("dayOnly");
+    type(view, text);
+    assert.deepEqual(view.state.sent, [value]);
+  }
+});
+
 test("the calendar keeps the last readable day", async () => {
   const view = await mountDate("dayAndTime");
   type(view, "1404/07/05 08:00");

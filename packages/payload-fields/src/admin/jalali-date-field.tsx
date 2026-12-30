@@ -21,7 +21,7 @@ import {
 
 import type { JalaliPickerAppearance } from "../date/picker-types.js";
 
-import { jalaliParts } from "../date/date-text.js";
+import { jalaliParts, startsWithJalaliYear } from "../date/date-text.js";
 import { formatJalaliDate, type JalaliDateDisplayOptions } from "../date/format-date.js";
 import { toStoredJalaliInstant } from "../date/stored-instant.js";
 import { type Language, resolveLanguage, t } from "../i18n/messages.js";
@@ -66,6 +66,8 @@ function parseInput (
   const hasTime = appearance === "dayAndTime" || appearance === "timeOnly";
 
   if (hasTime !== Boolean(time)) return null;
+  // `2025/09/24` is a Gregorian date, not the Jalali year 2025. The day of a `timeOnly` value is not from the person.
+  if (appearance !== "timeOnly" && !startsWithJalaliYear(day)) return null;
 
   // Month-only input needs calendar parts before applying the target timezone.
   const parsed = parseJalaliDate(day, { timeZone: appearance === "monthOnly" ? "UTC" : timeZone, time, });
