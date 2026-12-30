@@ -7,7 +7,7 @@ import {
   parseCpuList,
   readContainerResourceSnapshot
 } from "../dist/index.js";
-import { fixture, fullOfCache, GiB, MiB, stub, usage } from "./support/helpers.mjs";
+import { denyRead, fixture, fullOfCache, GiB, MiB, stub, usage } from "./support/helpers.mjs";
 
 const hostCpus = os.cpus().length;
 const allCpus = `0-${hostCpus - 1}`;
@@ -166,6 +166,57 @@ test("without a limit in the files the process gives it", async (t) => {
     assert.equal(none.memory.source, "cgroup-v2");
     assert.equal(none.isContainerLikely, null);
   }
+});
+
+test("without a root option the process is asked by default", async (t) => {
+  // The host is this small so that no limit in the files of this machine can be the lower one.
+  stub(t, process, { memoryUsage: () => usage, constrainedMemory: () => 4096 });
+  stub(t, os, { totalmem: () => 8192 });
+
+  const { memory } = await readContainerResourceSnapshot({ platform: "linux" });
+  assert.equal(memory.limitBytes, 4096);
+  assert.equal(memory.source, "process");
+
+  const files = await readContainerResourceSnapshot({ platform: "linux", processLimit: false });
+  assert.equal(files.memory.limitBytes, null);
+});
+
+test("a limit in the files above the memory of the host is no limit", async (t) => {
+  let limit = 0;
+  stub(t, process, { memoryUsage: () => usage, constrainedMemory: () => limit });
+  stub(t, os, { totalmem: () => 8 * GiB });
+
+  for (const files of [
+    { "memory.current": GiB, "memory.max": 9 * GiB },
+    { "memory/memory.usage_in_bytes": GiB, "memory/memory.limit_in_bytes": 9 * GiB },
+  ]) {
+    const root = await fixture(t, files);
+    limit = 0;
+    const none = await read(root, { processLimit: true });
+    assert.equal(none.memory.limitBytes, null);
+    assert.equal(none.memory.isLimited, false);
+    assert.equal(none.memory.usageRatio, null);
+    assert.equal(none.memory.workingSetBytes, GiB);
+    assert.equal(none.confidence, "medium");
+    assert.equal(none.isContainerLikely, null);
+
+    // It does not hide a smaller limit of the process.
+    limit = GiB;
+    const own = await read(root, { processLimit: true });
+    assert.equal(own.memory.limitBytes, GiB);
+    assert.equal(own.memory.source, "process");
+  }
+
+  const equal = await read(await fixture(t, { "memory.current": GiB, "memory.max": 8 * GiB }));
+  assert.equal(equal.memory.limitBytes, 8 * GiB);
+  assert.equal(equal.memory.usageRatio, 0.125);
+});
+
+test("an unreadable file is a warning, also for root", async (t) => {
+  const root = await fixture(t, { "memory.current": 5, "memory.max": 10 });
+  denyRead(t, join(root, "memory.max"));
+
+  assert.deepEqual((await read(root)).warnings, [`permission-denied:${join(root, "memory.max")}`]);
 });
 
 test("a file without permission is a warning", async (t) => {

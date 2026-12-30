@@ -4,8 +4,12 @@ import os from "node:os";
 export interface ContainerMemorySnapshot {
   /** Usage of the group that the files describe, with its page cache. */
   currentBytes: number | null
-  /** Usage without the page cache that the kernel can free at once. */
+  /**
+   * Usage without the page cache that the kernel can free at once. With `source: "process"`
+   * it is the resident memory (RSS) of this process, not the usage of the group.
+   */
   workingSetBytes: number | null
+  /** `null` without a limit, and for a limit above the memory of the host: that one never takes effect. */
   limitBytes: number | null
   highBytes: number | null
   swapCurrentBytes: number | null
@@ -376,6 +380,12 @@ async function readCgroupV1 (
   };
 }
 
+function withoutIdleLimit (memory: ContainerMemorySnapshot): ContainerMemorySnapshot {
+  return memory.limitBytes !== null && memory.limitBytes > os.totalmem()
+    ? { ...memory, limitBytes: null, isLimited: false, usageRatio: null, }
+    : memory;
+}
+
 /** The files can describe another group than the one of this process, so its limit goes with its own usage. */
 function withProcessLimit (memory: ContainerMemorySnapshot): ContainerMemorySnapshot {
   const limitBytes = process.constrainedMemory?.() ?? 0;
@@ -423,7 +433,7 @@ export async function readContainerResourceSnapshot (options: ContainerResourceO
   const files = v2 ?? await readCgroupV1(
     root, warnings
   );
-  const fileMemory = files?.memory ?? emptyMemory("none");
+  const fileMemory = files ? withoutIdleLimit(files.memory) : emptyMemory("none");
   const memory = processLimit ? withProcessLimit(fileMemory) : fileMemory;
   const cpu = files?.cpu ?? emptyCpu("os");
   const isContainerLikely = memory.isLimited || cpu.isLimited ? true : null;

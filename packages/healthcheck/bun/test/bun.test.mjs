@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import test from "node:test";
 import {
   createHealthManager,
@@ -66,12 +67,19 @@ test("the adapter reports Bun and its memory limit", async (t) => {
 
 test("no limit on Bun is healthy", async (t) => {
   fakeBun(t);
-  fakeMemory(t, 2 ** 64);
-  const { status, checks: [result] } = await manager(memoryCheck()).run("readiness");
+  // Less than the process uses, so a limit of this size would be unhealthy.
+  stub(t, os, { totalmem: () => 200 * MiB });
 
-  assert.equal(status, "ok");
-  assert.equal(result.metrics.constrainedBytes, null);
-  assert.equal(result.metrics.availableRatio, null);
+  // Bun gives the memory of the host when there is no limit.
+  for (const limit of [200 * MiB, 2 ** 64]) {
+    fakeMemory(t, limit);
+    const { status, checks: [result] } = await manager(memoryCheck()).run("readiness");
+
+    assert.equal(status, "ok", `limit ${limit}`);
+    assert.equal(result.metrics.constrainedBytes, null);
+    assert.equal(result.metrics.usedRatio, null);
+    assert.equal(result.metrics.availableRatio, null);
+  }
 });
 
 test("the adapter adds no signal support", () => {

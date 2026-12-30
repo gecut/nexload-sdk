@@ -1,4 +1,5 @@
 // Runs on Bun. Prints one JSON line for real-bun.test.mjs.
+import os from "node:os";
 import { createHealthManager, memoryCheck } from "@nexload-sdk/healthcheck";
 import {
   bunRuntimeAdapter,
@@ -20,10 +21,14 @@ try {
     checks: [memoryCheck(), bunRuntimeInfoCheck(), bunServerMetricsCheck(server)],
   }).run("diagnostics");
 
+  // What Bun gives without a limit. The machine of the test can have one.
+  process.constrainedMemory = () => os.totalmem();
+
   process.stdout.write(JSON.stringify({
     info: runtime.getRuntimeInfo(),
     uptimeSeconds: runtime.uptimeSeconds(),
     checks: Object.fromEntries(report.checks.map((check) => [check.name, check])),
+    unlimited: runtime.getMemory(),
   }));
 } finally {
   await server.stop(true);

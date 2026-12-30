@@ -20,6 +20,7 @@ type ProcessLike = {
   }) & { rss?: () => number }
   constrainedMemory?: () => number
   availableMemory?: () => number
+  getBuiltinModule?: (id: "node:os") => { totalmem?: () => number } | undefined
 };
 
 type BunLike = {
@@ -76,11 +77,22 @@ function runtimeInfo (): RuntimeIdentity {
   return { name: "unknown", };
 }
 
+function memoryLimit (processLike: ProcessLike | undefined): number | null {
+  const limitBytes = finitePositive(processLike?.constrainedMemory?.());
+
+  if (limitBytes === null || limitBytes >= UNLIMITED_BYTES) return null;
+  if (!getBun()) return limitBytes;
+
+  // Without a limit Bun gives the memory of the host.
+  const hostBytes = finitePositive(processLike?.getBuiltinModule?.("node:os")?.totalmem?.());
+
+  return hostBytes !== null && limitBytes >= hostBytes ? null : limitBytes;
+}
+
 function memorySnapshot (): RuntimeMemorySnapshot {
   const processLike = getProcess();
   const memory = processLike?.memoryUsage?.();
-  const reportedLimit = finitePositive(processLike?.constrainedMemory?.());
-  const constrainedBytes = reportedLimit !== null && reportedLimit < UNLIMITED_BYTES ? reportedLimit : null;
+  const constrainedBytes = memoryLimit(processLike);
   const rssBytes = finitePositive(memory?.rss);
   let availableBytes: number | null = null;
 

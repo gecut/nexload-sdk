@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import os from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createHealthManager, memoryCheck } from "@nexload-sdk/healthcheck";
 import {
@@ -8,7 +9,7 @@ import {
   nodeRuntimeAdapter,
   processMetricsCollector
 } from "../dist/index.js";
-import { fixture, fullOfCache, GiB, MiB, stub, usage } from "./support/helpers.mjs";
+import { denyRead, fixture, fullOfCache, GiB, MiB, stub, usage } from "./support/helpers.mjs";
 
 const run = async (check, runtime) => {
   const health = createHealthManager({ service: { name: "test" }, runtime, checks: [check] });
@@ -86,6 +87,42 @@ test("the limit of the process counts when the files give none", async (t) => {
   assert.equal(memory.usedRatio, 0.25);
   assert.equal(memory.availableBytes, 768 * MiB);
   assert.equal(memory.source, "process");
+});
+
+test("a limit that cannot be read is not \"no limit\"", async (t) => {
+  let limit = 0;
+  stub(t, process, { memoryUsage: () => usage, constrainedMemory: () => limit });
+  stub(t, os, { totalmem: () => 8 * GiB });
+
+  for (const [files, file] of [
+    [{ "memory.current": GiB, "memory.max": 2 * GiB }, "memory.max"],
+    [{ "memory/memory.usage_in_bytes": GiB, "memory/memory.limit_in_bytes": 2 * GiB }, "memory/memory.limit_in_bytes"],
+  ]) {
+    await t.test(file, async (st) => {
+      const root = await fixture(st, files);
+      denyRead(st, join(root, file));
+      const runtime = nodeRuntimeAdapter({ root, platform: "linux", processLimit: true });
+
+      limit = 0;
+      const result = await run(memoryCheck(), runtime);
+      assert.equal(result.status, "degraded");
+      assert.equal(result.error.code, "METRIC_UNAVAILABLE");
+      assert.equal(result.metrics.constrainedBytes, null);
+      assert.equal(result.metrics.rssBytes, usage.rss);
+
+      // The process can still know its limit.
+      limit = GiB;
+      const known = await run(memoryCheck(), runtime);
+      assert.equal(known.status, "ok");
+      assert.equal(known.metrics.constrainedBytes, GiB);
+    });
+  }
+
+  // Another file does not matter for the limit.
+  const root = await fixture(t, { "memory.current": 1, "memory.max": "max", "memory.high": "max" });
+  denyRead(t, join(root, "memory.high"));
+  limit = 0;
+  assert.equal((await run(memoryCheck(), nodeRuntimeAdapter({ root, platform: "linux" }))).status, "ok");
 });
 
 test("containerResourceCheck thresholds and low confidence", async (t) => {

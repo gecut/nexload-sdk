@@ -32,14 +32,12 @@ function finitePositive (value: unknown): number | null {
     : null;
 }
 
+const MEMORY_LIMIT_FILE = /^permission-denied:.*\/memory\.(?:max|limit_in_bytes)$/;
+
 async function nodeMemory (options: ContainerResourceOptions): Promise<RuntimeMemorySnapshot> {
   const memory = process.memoryUsage();
-  const { memory: container, } = await readContainerResourceSnapshot(options);
-  const hostBytes = os.totalmem();
-  // A limit above the memory of the host never takes effect.
-  const constrainedBytes = container.limitBytes !== null && container.limitBytes <= hostBytes
-    ? container.limitBytes
-    : null;
+  const { memory: container, warnings, } = await readContainerResourceSnapshot(options);
+  const constrainedBytes = container.limitBytes;
   const usedBytes = container.workingSetBytes ?? memory.rss;
   const availableBytes = constrainedBytes === null
     ? finitePositive(process.availableMemory?.())
@@ -54,8 +52,9 @@ async function nodeMemory (options: ContainerResourceOptions): Promise<RuntimeMe
     externalBytes: memory.external,
     arrayBuffersBytes: memory.arrayBuffers,
     constrainedBytes,
+    limitUnknown: constrainedBytes === null && warnings.some((warning) => MEMORY_LIMIT_FILE.test(warning)),
     availableBytes,
-    totalBytes: constrainedBytes ?? hostBytes,
+    totalBytes: constrainedBytes ?? os.totalmem(),
     usedRatio: constrainedBytes === null ? null : usedBytes / constrainedBytes,
     availableRatio: constrainedBytes === null || availableBytes === null ? null : availableBytes / constrainedBytes,
     source: container.source !== "none" ? container.source : "process",

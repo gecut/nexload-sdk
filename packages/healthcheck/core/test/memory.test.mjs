@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import test from "node:test";
 import {
   autoRuntimeAdapter,
@@ -19,13 +20,15 @@ const usage = {
 };
 
 /** Replaces functions of `process` until the test ends. */
-function stubProcess(t, values) {
+const stubProcess = (t, values) => stub(t, process, values);
+
+function stub(t, target, values) {
   for (const [name, value] of Object.entries(values)) {
-    const descriptor = Object.getOwnPropertyDescriptor(process, name);
-    Object.defineProperty(process, name, { configurable: true, writable: true, value });
+    const descriptor = Object.getOwnPropertyDescriptor(target, name);
+    Object.defineProperty(target, name, { configurable: true, writable: true, value });
     t.after(() => {
-      if (descriptor) Object.defineProperty(process, name, descriptor);
-      else delete process[name];
+      if (descriptor) Object.defineProperty(target, name, descriptor);
+      else delete target[name];
     });
   }
 }
@@ -89,6 +92,48 @@ test("a runtime without the limit functions has no limit", async (t) => {
   assert.equal(result.status, "ok");
   assert.equal(result.constrainedBytes, null);
   assert.equal(result.availableBytes, null);
+});
+
+test("Bun reports the memory of the host when there is no limit", async (t) => {
+  let limit = GiB;
+  // The process uses 98 % of the host, which would be unhealthy against a real limit.
+  stub(t, os, { totalmem: () => GiB });
+  stubProcess(t, {
+    memoryUsage: () => ({ ...usage, rss: 1_004 * MiB }),
+    constrainedMemory: () => limit,
+    availableMemory: () => 20 * MiB,
+  });
+  // On Node.js the same number is a limit: some containers show their limit as the host memory.
+  assert.equal((await runMemory()).status, "unhealthy");
+
+  stub(t, globalThis, { Bun: { version: "1.4.5" } });
+  for (const value of [GiB, GiB + 1]) {
+    limit = value;
+    const none = await runMemory();
+    assert.equal(none.status, "ok", `limit ${value}`);
+    assert.equal(none.constrainedBytes, null);
+    assert.equal(none.totalBytes, null);
+    assert.equal(none.usedRatio, null);
+    assert.equal(none.availableRatio, null);
+    assert.equal(none.availableBytes, 20 * MiB);
+  }
+
+  limit = GiB - 1;
+  assert.equal((await runMemory()).constrainedBytes, GiB - 1);
+
+  // Without a way to read the host memory the number is taken as it is.
+  limit = GiB;
+  stubProcess(t, { getBuiltinModule: undefined });
+  assert.equal((await runMemory()).constrainedBytes, GiB);
+});
+
+test("a limit that cannot be read is missing data", async () => {
+  const unknown = await withSnapshot({ constrainedBytes: null, totalBytes: null, limitUnknown: true });
+  assert.equal(unknown.status, "degraded");
+  assert.equal(unknown.check.error.code, "METRIC_UNAVAILABLE");
+  assert.equal(unknown.rssBytes, 100);
+
+  assert.equal((await withSnapshot({ constrainedBytes: null, totalBytes: null, limitUnknown: false })).status, "ok");
 });
 
 test("a limit is measured against the memory of the process", async (t) => {

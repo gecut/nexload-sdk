@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { dirname, join } from "node:path";
 
@@ -44,4 +45,19 @@ export function stub(t, target, values) {
       else delete target[name];
     });
   }
+}
+
+/** Makes this file unreadable for the package until the test ends, also when root runs the test. */
+export function denyRead(t, path) {
+  const { readFile } = fs;
+  t.after(() => {
+    fs.readFile = readFile;
+    syncBuiltinESMExports();
+  });
+  fs.readFile = async (file, ...rest) => {
+    if (file === path) throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+
+    return readFile(file, ...rest);
+  };
+  syncBuiltinESMExports();
 }

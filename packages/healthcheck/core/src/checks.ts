@@ -166,6 +166,18 @@ export function memoryCheck (options: {
         };
       }
 
+      if (snapshot.constrainedBytes === null && snapshot.limitUnknown) {
+        return {
+          status: "degraded",
+          metrics,
+          details: { source: snapshot.source, },
+          error: {
+            code: HEALTH_ERROR_CODES.METRIC_UNAVAILABLE,
+            message: "The memory limit could not be read.",
+          },
+        };
+      }
+
       // Without a limit there is no ratio to judge. With one, a missing ratio is missing data.
       const ratioStatus = (
         value: number | null, limits: { degraded: number, unhealthy: number }, direction: "above" | "below"
