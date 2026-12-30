@@ -24,7 +24,7 @@ Runs on the API server. Imports no `payload` (a test checks the built file).
 
 - A scheduled pass has a new `traceId` and nothing else in its log context. It does not see the context of the code that called `start()`.
 - A pass from `tick()` runs in the context of its caller and keeps its `traceId`. It gets a new one when there is none. A shared pass uses the context of the first caller.
-- `runPass(pass)` wraps every pass, for a host with a request context of its own. Await `pass()` once. The loop waits until both have ended. The pass counts as failed when the wrapper rejects, never calls `pass()`, or catches its error.
+- `runPass(pass)` wraps every pass, for a host with a request context of its own. Await `pass()` once. The loop waits until both have ended. The pass counts as failed when the wrapper rejects, does not call `pass()` before it ends, or catches its error.
 - The clean context is the one in which the module was loaded. Import it at startup, not first inside a request.
 
 ```ts

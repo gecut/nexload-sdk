@@ -274,6 +274,70 @@ test("a runPass that never runs the pass is a failure", async () => {
   assert.equal(passes, 0);
 });
 
+/** A wrapper that does not wait: it calls the pass some microtasks after it was called itself. */
+const callsLate = (microtasks) => async (pass) => {
+  void (async () => {
+    for (let count = 0; count < microtasks; count += 1) await null;
+    await pass();
+  })().catch(() => {});
+};
+
+test("a pass that a runPass calls around its own end runs or is a failure", async () => {
+  const results = [];
+
+  for (let microtasks = 0; microtasks < 6; microtasks += 1) {
+    let passes = 0;
+    const { worker, log } = loop(
+      async () => {
+        passes += 1;
+      },
+      { runPass: callsLate(microtasks) },
+    );
+
+    await worker.tick();
+    // A call that came too late must not run the pass afterwards.
+    await sleep(2);
+    results.push({ passes, outcome: worker.status().lastPass?.outcome, lines: failures(log).map((entry) => entry.fields.err.message) });
+  }
+
+  const ran = { passes: 1, outcome: "success", lines: [] };
+  const missed = { passes: 0, outcome: "failure", lines: ["runPass ended without calling the pass."] };
+
+  assert.deepEqual(results[0], ran);
+  assert.deepEqual(results.at(-1), missed);
+  for (const [microtasks, result] of results.entries()) assert.deepEqual(result, result.passes === 1 ? ran : missed, `${microtasks} microtasks`);
+});
+
+test("a pass that never began does not take over the more of the pass before it", async () => {
+  let wrapped = 0;
+  let passes = 0;
+  const { worker, log } = loop(
+    async () => {
+      passes += 1;
+
+      return { more: true };
+    },
+    {
+      intervalMs: 60_000,
+      runPass(pass) {
+        wrapped += 1;
+
+        // Two microtasks: right after the wrapper ended, while the loop is closing the turn.
+        return wrapped === 1 ? pass() : callsLate(2)(pass);
+      },
+    },
+  );
+
+  worker.start();
+  await worker.tick();
+  await sleep(30);
+
+  // The first pass had more work, so the second turn followed at once; that one failed and the third waits.
+  assert.deepEqual({ wrapped, passes }, { wrapped: 2, passes: 1 });
+  assert.equal(worker.status().lastPass.outcome, "failure");
+  assert.equal(failures(log).length, 1);
+});
+
 test("a runPass that swallows the error still counts as a failure", async () => {
   let caught;
   const { worker, log } = loop(
@@ -298,33 +362,39 @@ test("a runPass that swallows the error still counts as a failure", async () => 
   );
 });
 
-test("a runPass that fails after a good pass makes the loop wait its interval", async () => {
-  let passes = 0;
-  const { worker, log } = loop(
-    async () => {
-      passes += 1;
+for (const [name, result] of [
+  ["a good pass", { more: true }],
+  ["a pass that handled its own failure", { more: true, outcome: "failure" }],
+]) {
+  test(`a runPass that fails after ${name} makes the loop wait its interval`, async () => {
+    let passes = 0;
+    const { worker, log } = loop(
+      async () => {
+        passes += 1;
 
-      return { more: true, outcome: "failure" };
-    },
-    {
-      intervalMs: 60_000,
-      async runPass(pass) {
-        await pass();
-        throw new Error("the host wrapper failed");
+        return result;
       },
-    },
-  );
+      {
+        intervalMs: 60_000,
+        async runPass(pass) {
+          await pass();
+          throw new Error("the host wrapper failed");
+        },
+      },
+    );
 
-  worker.start();
-  await worker.tick();
-  await sleep(20);
-  assert.equal(passes, 1);
-  // The pass handled its own error, so the line of the loop tells what the wrapper did.
-  assert.deepEqual(
-    failures(log).map((entry) => entry.fields.err.message),
-    ["the host wrapper failed"],
-  );
-});
+    worker.start();
+    await worker.tick();
+    await sleep(20);
+    assert.equal(passes, 1);
+    assert.equal(worker.status().lastPass.outcome, "failure");
+    // The pass itself threw nothing, so the line of the loop tells what the wrapper did.
+    assert.deepEqual(
+      failures(log).map((entry) => entry.fields.err.message),
+      ["the host wrapper failed"],
+    );
+  });
+}
 
 test("a pass does not begin when stop came while runPass was preparing", async () => {
   const entered = gate();

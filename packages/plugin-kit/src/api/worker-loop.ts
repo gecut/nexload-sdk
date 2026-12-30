@@ -40,7 +40,7 @@ export type WorkerLoopOptions = {
   /**
    * Wraps every pass, scheduled or from `tick()`, for a host that keeps a request context of its own. Await `pass()`
    * once: it rejects when the pass threw, which the loop logs and counts as a failure even if the wrapper catches it.
-   * A wrapper that rejects or never calls it is a failed pass too. `getLogContext().traceId` is already the one of the pass.
+   * A wrapper that rejects or ends without calling it is a failed pass too. `getLogContext().traceId` is already the one of the pass.
    */
   runPass?: (pass: () => Promise<void>) => Promise<void>;
   /** Logs one warning when a pass runs longer than this, for example the lease of its rows. Same range as `intervalMs`. */
@@ -126,14 +126,18 @@ async function runWrapped(wrapper: (pass: () => Promise<void>) => Promise<void>,
     return running;
   };
 
+  /** The pass, when it was called in time. Taken before the wait below, because a late call can come during it. */
+  let begun: Promise<void> | undefined;
+
   try {
     await wrapper(once);
   } finally {
     ended = true;
-    await running?.catch(() => {});
+    begun = running;
+    await begun?.catch(() => {});
   }
 
-  if (!running) throw new Error("runPass ended without calling the pass.");
+  if (!begun) throw new Error("runPass ended without calling the pass.");
 }
 
 /** Resolves when `work` ends, `ms` passed or `signal` aborted, whatever comes first. `work` never rejects. */
@@ -181,7 +185,8 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
   const abandon = new AbortController();
   const shouldStop = () => stopped;
 
-  const run = async (): Promise<void> => {
+  /** Runs one pass. Resolves to true when the next one follows at once. */
+  const run = async (): Promise<boolean> => {
     // `performance.now()` only moves forward; the system clock can step back during a pass.
     const from = performance.now();
     const startedAt = new Date().toISOString();
@@ -229,6 +234,8 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
     clearTimeout(slowTimer);
     runningSince = null;
     if (end.outcome) lastPass = { startedAt, durationMs: Math.round(performance.now() - from), outcome: end.outcome, more: end.more };
+
+    return end.more && end.outcome === "success";
   };
 
   const begin = (): Promise<void> => {
@@ -236,12 +243,12 @@ export function createWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
     clearTimeout(timer);
 
     active = Promise.resolve()
-      .then(() => (stopped ? undefined : withTraceId(run)))
-      .then(() => {
+      .then(() => (stopped ? false : withTraceId(run)))
+      .then((atOnce) => {
         if (queued) return;
 
         active = undefined;
-        if (started && !stopped) schedule(lastPass?.more && lastPass.outcome === "success" ? 0 : intervalMs);
+        if (started && !stopped) schedule(atOnce ? 0 : intervalMs);
       });
 
     return active;
