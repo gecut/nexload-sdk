@@ -6,11 +6,14 @@ import { AppRouterContext, en, fa, SearchParamsContext } from "virtual:next";
 import { JalaliDateFieldComponent } from "../../dist/admin/jalali-date-field.js";
 import { MoneyFieldComponent } from "../../dist/admin/money-field.js";
 import { SlugFieldComponent } from "../../dist/admin/slug-field.js";
+import { CellsPage } from "./cells-app.jsx";
 import { FilterPage } from "./filter-app.jsx";
 
 /** The check writes it before this script runs: the fields with the props that their factories give. */
 const { fixture } = window;
 const language = document.documentElement.lang;
+const pages = { cells: CellsPage, filter: FilterPage, form: FormPage };
+const Page = pages[fixture.page ?? "form"];
 const components = { date: JalaliDateFieldComponent, number: MoneyFieldComponent, text: SlugFieldComponent };
 
 const router = { back() {}, forward() {}, prefetch() {}, push() {}, refresh() {}, replace: (url) => window.history.replaceState(null, "", url) };
@@ -32,12 +35,14 @@ function FormValues() {
   return null;
 }
 
-function FormPage() {
-  const state = Object.fromEntries(fixture.fields.map(({ field, value = null }) => [field.name, { initialValue: value, valid: true, value }]));
+/** `values` holds the fields of the form that the page does not show. */
+function FormPage({ fields }) {
+  const values = { ...fixture.values, ...Object.fromEntries(fields.map(({ field, value = null }) => [field.name, value])) };
+  const state = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { initialValue: value, valid: true, value }]));
 
   return (
     <Form initialState={state}>
-      {fixture.fields.map(({ field, clientProps }) => {
+      {fields.map(({ field, clientProps }) => {
         const Field = components[field.type];
 
         return <Field field={field} key={field.name} path={field.name} {...clientProps} />;
@@ -59,7 +64,7 @@ createRoot(document.getElementById("root")).render(
           >
             <ServerFunctionsProvider serverFunction={async () => ({})}>
               <UploadHandlersProvider>
-                {fixture.page === "filter" ? <FilterPage fields={fixture.fields} /> : <FormPage />}
+                <Page fields={fixture.fields} />
               </UploadHandlersProvider>
             </ServerFunctionsProvider>
           </TranslationProvider>

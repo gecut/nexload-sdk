@@ -25,6 +25,9 @@ const uiModule = [
   reexport("TranslationProvider, useTranslation", `${ui}providers/Translation/index.js`),
   reexport("ListQueryProvider, useListQuery", `${ui}providers/ListQuery/index.js`),
   reexport("WhereBuilder", `${ui}elements/WhereBuilder/index.js`),
+  reexport("DefaultCell", `${ui}elements/Table/DefaultCell/index.js`),
+  reexport("RenderDefaultCell", `${ui}providers/TableColumns/RenderDefaultCell/index.js`),
+  reexport("ListDrawerContextProvider", `${ui}elements/ListDrawer/Provider.js`),
 ].join("\n");
 
 const nextModule = [

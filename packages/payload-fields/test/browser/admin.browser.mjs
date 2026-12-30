@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test, { after, before } from "node:test";
 
-import { jalaliDateField, moneyField, slugField, UNREADABLE_ENTRY, withJalaliDates } from "../../dist/index.js";
+import { iranMobileField, jalaliDateField, moneyField, slugField, UNREADABLE_ENTRY, withJalaliDates } from "../../dist/index.js";
 import { bundleAdmin } from "./bundle.mjs";
 
 function findPlaywright() {
@@ -27,7 +27,9 @@ let assets;
 let browser;
 
 before(async () => {
-  [assets, browser] = await Promise.all([bundleAdmin(), chromium.launch()]);
+  // A browser that starts beside a bundle that fails would keep this process alive.
+  assets = await bundleAdmin();
+  browser = await chromium.launch();
 });
 after(() => browser?.close());
 
@@ -205,6 +207,68 @@ for (const { dir, lang } of [{ dir: "rtl", lang: "fa" }, { dir: "ltr", lang: "en
       assert.equal(await page.evaluate(() => window.presses), 1);
       assert.equal(await page.locator("#field-price").inputValue(), "125,5");
       assert.equal(await formValue(page, "price"), UNREADABLE_ENTRY);
+    });
+
+    await t.test("the minus of an amount stands in front of its digits", async (t) => {
+      const amount = (name, digits, readOnly) => clientField(moneyField({ name, currency: "IRT", allowNegative: true, display: { digits }, overrides: { admin: { readOnly } } }), "Field", -5000);
+      const page = await open(t, mode, { fields: [amount("latin", "latin", true), amount("persian", "persian", true), amount("typed", "latin", false)] });
+      // The edges of the minus and of the first digit after it. Digits run from left to right in both scripts.
+      const inFront = (id) => page.locator(id).evaluate((element) => {
+        const text = element.firstChild;
+        const left = (index) => {
+          const range = document.createRange();
+
+          range.setStart(text, index);
+          range.setEnd(text, index + 1);
+
+          return range.getBoundingClientRect().left;
+        };
+        const minus = text.data.search(/[-\u2212]/);
+
+        return left(minus) < left(minus + 1);
+      });
+
+      assert.deepEqual([await inFront("#field-latin"), await inFront("#field-persian")], [true, true]);
+      // An input shows its text by the same rules.
+      const typed = page.locator("#field-typed");
+
+      assert.equal(await typed.inputValue(), await page.locator("#field-latin").textContent());
+      await typed.press("End");
+      await page.keyboard.type("1");
+      assert.equal(await formValue(page, "typed"), -50001);
+    });
+
+    await t.test("a failed generator is named below the button, also in a small window", async (t) => {
+      // The width at which Payload hides its own messages.
+      const page = await open(t, mode, { fields: [clientField(slugField({ generator: "ai" })[0], "Field", "winter-hat")], values: { slugLock: true, title: "Felt hat" }, width: 900 });
+      const button = page.locator(".slug-field-component .btn");
+
+      await press(page, button);
+      await page.waitForTimeout(600); // Longer than a double click.
+      await press(page, button);
+      await page.locator(`.slug-field-component > ${alerts}`).waitFor();
+      assert.ok(await button.isEnabled());
+      assert.equal(await formValue(page, "slug"), "winter-hat");
+    });
+
+    await t.test("a linked cell opens the document on a page and chooses the row in a drawer", async (t) => {
+      const page = await open(t, mode, {
+        fields: [
+          clientField(moneyField({ name: "price", currency: "IRT", display: { digits } }), "Cell", 125000),
+          clientField(jalaliDateField({ name: "day", display: { digits } }), "Cell", "2025-09-24T08:30:00.000Z"),
+          clientField(iranMobileField(), "Cell", "09123456789"),
+        ],
+        page: "cells",
+      });
+      const texts = await page.locator("#page > a").allTextContents();
+
+      assert.equal(texts.length, 3);
+      assert.equal(texts[0], `${shown("125,000")} تومان`);
+      assert.deepEqual(await page.locator("#page > a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), Array(3).fill("/admin/collections/orders/7"));
+      assert.deepEqual(await page.locator("#drawer > button").allTextContents(), texts);
+      for (const cell of await page.locator("#drawer > button").all()) await press(page, cell);
+      assert.deepEqual(await page.evaluate(() => window.chosen), Array(3).fill(["orders", 7]));
+      assert.equal(page.url(), ORIGIN);
     });
 
     await t.test("the calendar ends at min and max and stays inside a narrow window", async (t) => {
