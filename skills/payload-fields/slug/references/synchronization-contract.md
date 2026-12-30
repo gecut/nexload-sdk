@@ -35,7 +35,7 @@ The follow rule is `regenerateOnSourceChange` (type `SlugFollowRule`, default `t
 
 Dot-path source lookup works on `data` and `originalDoc`. Explicitly present null/undefined is a clear, not fallback to the old source.
 
-With `locale: "all"` every locale runs through these rules with its own source, slug and lock. A slug that is not localized comes from the default locale, or else from the first locale that gives one.
+With `locale: "all"` every locale runs through these rules with its own source, slug and lock. A slug that is not localized comes from the default locale, or else from the first locale that gives one. This needs a localized slug field. In a localized group or named tab Payload runs no field hook for each locale, and the slug stays `null` without an error: write one locale at a time there.
 
 Consumer `beforeValidate` hooks run first; package synchronization/normalization is appended last. Do not replace hooks after factory creation.
 
@@ -60,7 +60,9 @@ Only a top-level slug with `unique: true` (the default) looks for other document
 
 The other locales are settled in a `beforeChange` hook, which replaces the slugs in `siblingDocWithLocales`. A duplicate builds each slug from the source of its locale. In a group or a row it gets a random suffix, because nobody looks that slug up. A `beforeDuplicate` hook in `overrides.slug` replaces this.
 
-A slug that one save has chosen is taken for the other saves of its transaction, or of its request without a transaction, until the document is stored. So the documents of a bulk update get different slugs. A save that fails in a longer request keeps its slug until the request ends.
+A slug that one save has chosen is taken for the other saves of its transaction, or of its request without a transaction, until the document is stored. So the documents of a bulk update get different slugs. The document itself keeps its slug in the later saves of that transaction, also when a hook of the collection returns a copy of `data` or saves the document again. A slug that it gives up is free at once.
+
+Two cases hold a slug until the transaction or the request ends: a save that fails, and a copy without a slug in the locale of the request, for its slugs in the other locales.
 
 Two requests at the same moment can still collide. The unique index refuses the second with a `ValidationError` at the slug. A field hook cannot run the insert again, so the caller does.
 

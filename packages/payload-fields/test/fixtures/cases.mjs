@@ -736,6 +736,22 @@ async function slugLocales(t, boot) {
     });
   });
 
+  await t.test("a localized group is written one locale at a time", async () => {
+    const collection = "boxes";
+    const [fa, en] = [{ title: "كتاب", mobile: "+98 912 345 6789" }, { title: "Book", mobile: "+98 912 345 6780" }];
+    const read = async (id) => {
+      const { box } = await readAll(collection, id);
+
+      return [box.fa.mobile, box.fa.searchKey, box.en.mobile, box.en.searchKey];
+    };
+    const { id } = await payload.create({ collection, data: { box: fa }, locale: "fa" });
+    await payload.update({ collection, id, data: { box: en }, locale: "en" });
+    assert.deepEqual(await read(id), ["09123456789", "کتاب", "09123456780", "book"]);
+    // The README names this limit: Payload runs no hook for each locale in such a group.
+    const all = await payload.create({ collection, data: { box: { fa, en } }, locale: "all" });
+    assert.deepEqual(await read(all.id), [fa.mobile, null, en.mobile, null]);
+  });
+
   // An autosave gives a draft its slug in the versions only, so the rows do not hold it yet.
   const draftOf = async (collection, titles) => {
     const { doc: { id } } = await send("POST", `${collection}?draft=true&autosave=true&locale=fa`, {});
@@ -789,6 +805,71 @@ async function slugLocales(t, boot) {
     const both = await Promise.all([save(null, { title: "swap" }), payload.create({ collection, data: { title: "swap" }, req: { transactionID, headers: req.headers } })]);
     assert.deepEqual(both.map((doc) => doc.slug).sort(), ["swap", "swap-2"]);
     if (transactionID) await payload.db.commitTransaction(transactionID);
+  });
+
+  await t.test("a new document keeps its slug in the transaction that created it", async (t) => {
+    const collection = "seeds";
+    // One request and one transaction for all saves of a case, as in a seed, an import or a job.
+    const inTransaction = async (run) => {
+      const transactionID = await payload.db.beginTransaction() ?? undefined;
+      const req = { transactionID, headers: new Headers() };
+      const slugOf = async (id) => (await payload.findByID({ collection, id, locale: "all", draft: true, req })).slug;
+      const create = (title, data) => payload.create({ collection, data: { title, ...data }, draft: true, locale: "fa", req });
+
+      try {
+        await run({ req, slugOf, create, update: (id, data, locale = "fa") => payload.update({ collection, id, data, locale, req }) });
+      } finally {
+        if (transactionID) await payload.db.rollbackTransaction(transactionID);
+      }
+    };
+
+    await t.test("when a hook of the collection returns a copy of the data", () => inTransaction(async ({ req, create, update }) => {
+      const { id, slug } = await create("hello");
+      assert.equal(slug, "hello");
+      assert.equal((await update(id, { _status: "published" })).slug, "hello");
+      // Another document gets the next number, and the slug when it is free again.
+      assert.equal((await create("hello")).slug, "hello-2");
+      assert.equal((await update(id, { title: "moved" })).slug, "moved");
+      const second = await create("hello");
+      assert.equal(second.slug, "hello");
+      await payload.delete({ collection, id: second.id, req });
+      assert.equal((await create("hello")).slug, "hello");
+      assert.deepEqual((await Promise.all([create("twin"), create("twin")])).map((doc) => doc.slug).sort(), ["twin", "twin-2"]);
+    }));
+
+    await t.test("when a hook of the collection saves it again", async () => {
+      const { id, slug } = await payload.create({ collection: "echoes", data: { title: "hello" }, draft: true });
+      const stored = await payload.findByID({ collection: "echoes", id, draft: true });
+      assert.deepEqual([slug, stored.slug, stored.note], ["hello", "hello", "saved"]);
+    });
+
+    await t.test("when a hook of the collection sets another slug", () => inTransaction(async ({ create, update }) => {
+      const { id, slug } = await create("chosen", { note: "rename" });
+      assert.equal(slug, "renamed");
+      assert.equal((await update(id, { _status: "published" })).slug, "renamed");
+      assert.equal((await create("chosen")).slug, "chosen");
+    }));
+
+    await t.test("in every locale of a copy", () => inTransaction(async ({ req, slugOf, update }) => {
+      const source = await payload.create({ collection, data: { title: { fa: "رمان", en: "Novel" } }, draft: true, locale: "all", req });
+      const copy = await payload.duplicate({ collection, id: source.id, locale: "fa", req });
+      const slugs = { fa: "رمان-2", en: "Novel-2" };
+      assert.deepEqual(await slugOf(copy.id), slugs);
+      await update(copy.id, { _status: "published" });
+      assert.deepEqual(await slugOf(copy.id), slugs);
+      await update(copy.id, { _status: "published" }, "en");
+      assert.deepEqual(await slugOf(copy.id), slugs);
+      // The copy gives both slugs up.
+      await payload.update({ collection, id: copy.id, data: { title: { fa: "قصه", en: "Tale" } }, locale: "all", req });
+      assert.deepEqual(await slugOf((await payload.duplicate({ collection, id: source.id, locale: "fa", req })).id), slugs);
+    }));
+
+    await t.test("also when the copy has no title in the locale of the request", () => inTransaction(async ({ req, slugOf, update }) => {
+      const source = await payload.create({ collection, data: { title: { en: "Alone" } }, draft: true, locale: "all", req });
+      const { id } = await payload.duplicate({ collection, id: source.id, locale: "fa", req });
+      await update(id, { _status: "published" });
+      assert.equal((await slugOf(id)).en, "Alone-2");
+    }));
   });
 
   await t.test("a publication in one locale finds a free slug for the others", async (t) => {

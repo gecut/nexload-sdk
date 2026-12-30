@@ -33,7 +33,7 @@ What to do:
   ```
 
 - Remove `digits: "latin"` where the panel must keep Persian digits. A `locale` that you set still wins.
-- Run `pnpm payload generate:importmap` for the new list filter, `@nexload-sdk/payload-fields/admin/money-filter`. It reads an amount in the currency that the list shows. Until then, and for an amount in a named group, tab or row, Payload shows its own filter, which takes minor units of the stored currency. Links with a filter keep their meaning, because the query still holds minor units.
+- Run `pnpm payload generate:importmap` for the new list filter, `@nexload-sdk/payload-fields/admin/money-filter`. It reads an amount in the currency that the list shows. Until then, and for an amount in any container (a group, a tab, a `row` or a `collapsible`, with or without a name), Payload shows its own filter, which takes minor units of the stored currency. Links with a filter keep their meaning, because the query still holds minor units.
 - Send `blockType` with each row of a `blocks` field. Without it an amount is read only when every block that has the name uses it as an amount.
 - Look for amounts that an older version cut, for example prices under 1,000 in a table of large ones.
 

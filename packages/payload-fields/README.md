@@ -169,7 +169,7 @@ An update that does not send the lock, for example a partial update through the 
 - The saves of one transaction never choose the same slug. So a bulk update can publish drafts with one title together: they get `news`, `news-2` and `news-3`.
 - A localized slug is unique in each locale. A save that writes a draft into the document writes the slugs of all locales, so it looks for a free one in the others too, with one query for each. A publication in Persian can therefore add a number to the English slug.
 - A duplicate builds its slugs from the titles and gets the next free number in each locale. A slug in a group or a row gets a random suffix. `overrides.slug.hooks.beforeDuplicate` replaces that.
-- A write with `locale: "all"` treats each locale like a save of its own. One slug for a localized title comes from the default locale, or else from the first locale that gives one.
+- A write with `locale: "all"` treats each locale like a save of its own. One slug for a localized title comes from the default locale, or else from the first locale that gives one. That needs a localized field, not a [localized container](#localized-containers).
 - Two requests at the same moment can still choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that save again.
 - A slug is never `""`. A title without a letter or a digit (`"!!!"`) keeps the stored slug on an update and gives `null` on a create. A cleared slug is `null`. An old row keeps its `""` until its next save, so a query for a missing slug asks for both:
 
@@ -290,7 +290,7 @@ The list filter reads an amount like the input of the field, in the currency tha
 - "In" takes amounts with a comma and a space, or a semicolon, between them: `1,250, 2,000`.
 - An amount that the field cannot store, such as `12505` rials in a toman field, is unreadable. The message comes after the press or the key that leaves the input.
 - The list cell rounds, and the filter does not: `1,234` toman does not find 12,345 rials.
-- Payload shows a field filter only for top-level fields. An amount in a named group, tab or row keeps Payload's filter, which takes minor units of the stored currency. `admin.disableListFilter: true` removes it.
+- Payload shows a field filter only for top-level fields. An amount in any container keeps Payload's filter, which takes minor units of the stored currency: a group, a tab, a `row` or a `collapsible`, with or without a name. `admin.disableListFilter: true` removes it.
 - `overrides.admin.components.Filter` replaces the filter of the factory.
 
 ### Copies of a unique number
@@ -496,6 +496,17 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 
 > [!NOTE]
 > `iranAddressField` and `jalaliDateRangeField` are not included in `@nexload-sdk/payload-fields/schema`. Also, the plugin only sees collections and globals that exist when it runs. If another plugin with `order >= 900` adds money fields or dates, place it before `payloadFieldsPlugin()` when it uses order 900, or give it an order below 900.
+
+### Localized containers
+
+`locale: "all"` works with a localized field, also in a plain group or in rows. It does not work with a localized container such as `{ type: "group", localized: true, fields: [...] }` or a localized tab with a name: Payload then does not run the hooks of the inner fields for each locale. The values are stored as they came, without an error. A mobile keeps the text of the client, and a slug or a search key stays `null`. Write one locale at a time, or localize the fields instead of the container:
+
+```ts
+await payload.update({ collection: "branches", id, data: { contact: { mobile: "+98 912 345 6789" } }, locale: "fa" });
+await payload.update({ collection: "branches", id, data: { contact: { mobile: "+98 912 345 6780" } }, locale: "en" });
+```
+
+Payload 3.97 refuses a localized array or localized blocks in such a write with `This field has an invalid input.`.
 
 ## Migration
 

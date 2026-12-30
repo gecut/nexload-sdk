@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { importSource } from "./admin-harness.mjs";
 
-const { holdSlug, releaseSlugs } = await importSource("slug/held-slugs.ts");
+const { holdSlug, keepSlugs, releaseSlugs } = await importSource("slug/held-slugs.ts");
 
 /** Two requests of one transaction, as an adapter with sessions gives them. */
 const createTransaction = () => {
@@ -35,13 +35,38 @@ test("without a transaction the copies of one request share their slugs", async 
 
 test("a stored slug is left to the database", async () => {
   const req = createTransaction()();
-  const data = {};
-  await hold(req, data);
+  await hold(req, "1");
   await hold(req, "2");
-  await releaseSlugs(req, [data]);
+  await releaseSlugs(req, "1");
   assert.equal(await hold(req, "3"), "a");
-  await releaseSlugs(req, ["unknown"]);
+  await releaseSlugs(req, "unknown");
   assert.equal(await hold(req, "4"), "c");
+});
+
+test("a new document gives all its slugs back by one of them", async () => {
+  const req = createTransaction()();
+  const [creator, other] = [{}, {}];
+  const en = "posts.slug.en";
+  await hold(req, creator);
+  await hold(req, creator, [], en);
+  await hold(req, other);
+  await releaseSlugs(req, "1", [{ place: "posts.slug.", slug: "unknown" }, { place: en, slug: "a" }]);
+  assert.equal(await hold(req, "2"), "a");
+  assert.equal(await hold(req, "2", [], en), "a");
+  // The slug of the other new document is still held, and a document that nobody knows gives nothing back.
+  await releaseSlugs(req, "3", [{ place: "posts.slug.", slug: "unknown" }]);
+  assert.equal(await hold(req, "4"), "c");
+});
+
+test("a new document keeps only the slugs that it stores", async () => {
+  const req = createTransaction()();
+  const creator = {};
+  await hold(req, creator);
+  await keepSlugs(req, creator, [{ place: "posts.slug.", slug: "b" }]);
+  assert.equal(await hold(req, "1"), "a");
+  assert.equal(await hold(req, "2"), "c");
+  await releaseSlugs(req, "3", [{ place: "posts.slug.", slug: "b" }]);
+  assert.equal(await hold(req, "4"), "b");
 });
 
 test("a lookup that began before another document was stored does not give its slug away", async () => {
@@ -50,7 +75,7 @@ test("a lookup that began before another document was stored does not give its s
   await hold(req, "1");
   const slow = hold(req, "2", () => new Promise((resolve) => { answer = resolve; }));
   await new Promise((resolve) => { setImmediate(resolve); });
-  await releaseSlugs(req, ["1"]);
+  await releaseSlugs(req, "1");
   answer([]);
   assert.equal(await slow, "b");
   // Now a lookup sees what the database says.

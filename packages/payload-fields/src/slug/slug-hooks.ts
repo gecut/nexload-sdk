@@ -2,18 +2,22 @@ import type { FieldHook, FieldHookArgs, TextField } from "payload";
 
 import { inLocale, isLocaleMap } from "../internal/in-locale.js";
 import { formatSlugHook, type SlugHookOptions } from "./format-slug.js";
-import { releaseSlugs, type SlugOwner } from "./held-slugs.js";
-import { findFreeSlug, needsSlugLookup } from "./unique-slug.js";
+import { keepSlugs, type PlacedSlug, releaseSlugs, type SlugOwner } from "./held-slugs.js";
+import { findFreeSlug, needsSlugLookup, slugPlace } from "./unique-slug.js";
 
 type Options = SlugHookOptions & { unique: boolean, localized: boolean };
 
 const documentId = (args: FieldHookArgs): string | number | undefined => args.originalDoc?.id ?? (args as { id?: string | number }).id;
 
-/** The document, or for a new one the data of its save, which stays the same object until the document is stored. */
+/**
+ * The document. A new one has no id, so the object that Payload gives the hooks of its create as the original document
+ * stands for it: it stays the same until the document is stored. The data does not, because a hook of the collection can
+ * return a copy.
+ */
 function ownerOf (args: FieldHookArgs): SlugOwner {
   const id = documentId(args);
 
-  return id === undefined || id === null ? args.data : String(id);
+  return id === undefined || id === null ? args.originalDoc ?? args.data : String(id);
 }
 
 /**
@@ -130,14 +134,38 @@ export function slugHooks ({ unique, localized, ...options }: Options): NonNulla
     return undefined;
   };
 
+  /** The slugs of a value that holds one locale, or all of them. */
+  const placed = (value: unknown, { collection, req }: FieldHookArgs): PlacedSlug[] =>
+    Object.entries(localized && isLocaleMap(value) ? value : { [req.locale ?? ""]: value })
+      .flatMap(([locale, slug]) => (collection && typeof slug === "string" && slug
+        ? [{ place: slugPlace(collection.slug, name, localized ? locale : undefined), slug }]
+        : []));
+
+  /** Runs after every hook of the collection, and knows the slugs that a create stores. */
+  const keep: FieldHook = async (args) => {
+    const { operation, req, siblingDocWithLocales: stored, value } = args;
+
+    if (operation !== "create" || !isIndexed(args)) return undefined;
+    const others = localized && req.locale !== "all" ? placed(stored?.[name], args) : [];
+    const own = placed(value, args);
+
+    await keepSlugs(req, ownerOf(args), [...others.filter(({ place }) => !own.some((slug) => slug.place === place)), ...own]);
+
+    return undefined;
+  };
+
   const release: FieldHook = async (args) => {
-    await releaseSlugs(args.req, [String(args.originalDoc?.id), args.data]);
+    const { operation, originalDoc, req, siblingData, value } = args;
+    // A hook can change the slug that is read, and a selection can leave it out. The data still has it.
+    const created = operation === "create" && isIndexed(args) ? [...placed(value, args), ...placed(siblingData?.[name], args)] : [];
+
+    await releaseSlugs(req, String(originalDoc?.id), created);
 
     return undefined;
   };
 
   return {
     beforeValidate: [build],
-    ...(unique ? { ...(localized ? { beforeChange: [settleOtherLocales] } : {}), afterChange: [release], beforeDuplicate: [copySlug] } : {}),
+    ...(unique ? { beforeChange: [...(localized ? [settleOtherLocales] : []), keep], afterChange: [release], beforeDuplicate: [copySlug] } : {}),
   };
 }

@@ -15,5 +15,6 @@ What to do:
 - Send a new value with the duplicate of a document that has a required unique Iranian text field: `payload.duplicate({ collection, id, data: { mobile } })`. Without one it is refused with "This field is required.".
 - Set `overrides: { hooks: { beforeDuplicate: [...] } }` where a copy needs another value. A hook that you set there works as before.
 - Look for drafts that hold a number with " - Copy" at its end.
+- Write one locale at a time when the container is localized and not the field, such as `{ type: "group", localized: true }` or a named tab. Payload runs no hook for each locale in it, so `locale: "all"` still stores the text of the client there.
 
 A unique `ltrTextField` still gets " - Copy" from Payload.

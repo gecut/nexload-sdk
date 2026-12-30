@@ -203,6 +203,28 @@ const fixtures = {
         { slug: "news", access, trash: true, versions: autosave, fields: [title, { name: "stock", type: "number" }, ...localizedSlug()] },
         { slug: "drafts", access, versions: autosave, fields: [{ name: "title", type: "text" }, { name: "stock", type: "number" }, ...slugField()] },
         { slug: "fixed", versions: autosave, fields: [{ name: "stock", type: "number" }, title, ...localizedSlug({ regenerateOnSourceChange: false })] },
+        { slug: "boxes", fields: [{ name: "box", type: "group", localized: true, fields: [{ name: "title", type: "text" }, iranMobileField(), searchKeyField({ name: "searchKey", sources: ["title"] })] }] },
+        // Hooks that return a copy of the data, as many projects write them. One of them can also set the slug.
+        {
+          slug: "seeds",
+          versions: { drafts: true },
+          hooks: {
+            beforeValidate: [({ data }) => ({ ...data })],
+            beforeChange: [({ data }) => ({ ...data, ...(data.note === "rename" ? { slug: "renamed", note: null } : {}) })],
+          },
+          fields: [title, { name: "note", type: "text" }, ...localizedSlug()],
+        },
+        {
+          slug: "echoes",
+          versions: { drafts: true },
+          hooks: {
+            beforeValidate: [({ data }) => ({ ...data })],
+            afterChange: [async ({ doc, operation, req }) => {
+              if (operation === "create") await req.payload.update({ collection: "echoes", id: doc.id, data: { note: "saved" }, req });
+            }],
+          },
+          fields: [{ name: "title", type: "text" }, { name: "note", type: "text" }, ...slugField()],
+        },
         {
           slug: "rows",
           fields: [

@@ -28,6 +28,9 @@ export function needsSlugLookup ({ base, storedSlug, operation, storedStatus, ne
   return nextStatus !== "draft" || !draftRequested;
 }
 
+/** The unique index of a slug. A localized slug has one place for each locale in it. */
+export const slugPlace = (collection: string, name: string, locale?: string): string => `${collection}.${name}.${locale ?? ""}`;
+
 type FreeSlugArgs = {
   base: string
   name: string
@@ -53,15 +56,15 @@ async function requestIn (locale: string, req: PayloadRequest): Promise<PayloadR
 
 /**
  * The slug, or the slug with the first free number, or with a random suffix. One query, which also sees the trash. A slug
- * that another save of the same transaction has just taken is not free either.
+ * that another save of the same transaction has just taken is not free either. A slug in the row of this document is its
+ * own, whoever holds it: a hook can save a new document again before the holds of its create are gone.
  */
 export async function findFreeSlug ({ base, name, collection, id, owner, req, locale }: FreeSlugArgs): Promise<string> {
   const candidates = Array.from({ length: CANDIDATES }, (_, index) => index === 0 ? base : `${base}-${index + 1}`);
-  const hasId = id !== undefined && id !== null;
   const queryReq = locale === undefined || locale === req.locale ? req : await requestIn(locale, req);
   const lookUp = () => req.payload.find({
     collection: collection as CollectionSlug,
-    where: { and: [{ [name]: { in: candidates } }, ...(hasId ? [{ id: { not_equals: id } }] : [])] },
+    where: { and: [{ [name]: { in: candidates } }] },
     select: { [name]: true },
     limit: CANDIDATES,
     pagination: false,
@@ -75,12 +78,15 @@ export async function findFreeSlug ({ base, name, collection, id, owner, req, lo
     req: queryReq,
   });
 
-  return holdSlug({ req, owner, place: `${collection}.${name}.${locale ?? ""}`, }, lookUp, ({ docs }, isHeld) => {
-    const taken = new Set(docs.map((doc) => (doc as unknown as Record<string, unknown>)[name]));
+  return holdSlug({ req, owner, place: slugPlace(collection, name, locale), }, lookUp, ({ docs }, isHeld) => {
+    const rows = docs as unknown as Record<string, unknown>[];
+    const isOwn = (row: Record<string, unknown>) => String(row.id) === String(id);
+    const own = rows.find(isOwn)?.[name];
+    const taken = new Set(rows.filter((row) => !isOwn(row)).map((row) => row[name]));
     // A read hook can change the slug that is shown. Then nobody can tell which candidate is taken.
     const isReadable = [...taken].every((slug) => typeof slug === "string" && candidates.includes(slug));
 
-    return (isReadable ? candidates.find((candidate) => !taken.has(candidate) && !isHeld(candidate)) : undefined)
+    return (isReadable ? candidates.find((candidate) => candidate === own || (!taken.has(candidate) && !isHeld(candidate))) : undefined)
       ?? `${base}-${crypto.randomUUID().slice(0, 8)}`;
   });
 }
