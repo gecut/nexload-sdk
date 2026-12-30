@@ -1,6 +1,6 @@
 # Endpoint assembly
 
-Pass the same contract to `createPayloadEndpoints`. The handler object mirrors every namespace and operation exactly; missing, extra, non-function, or malformed leaves fail during endpoint creation. Access overrides mirror only leaves that need a different policy and may be partial.
+Pass the same contract to `createPayloadEndpoints`. The handler object mirrors every namespace and operation exactly; missing, extra, inherited, non-function, or malformed leaves fail during endpoint creation. Access overrides mirror only leaves that need a different policy and may be partial.
 
 ```ts
 createPayloadEndpoints({

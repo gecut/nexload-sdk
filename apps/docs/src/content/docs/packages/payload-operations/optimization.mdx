@@ -14,7 +14,7 @@ Use a codec or overwrite for output and declared error data that need conversion
 
 ## Keep schemas synchronous
 
-A synchronous schema is encoded and decoded two to four times as fast as with `async: true`. Set `async: true` only on the operation whose refinement, transform or codec returns a promise, and do slow checks in the handler.
+On Node.js, a synchronous run of an object schema takes about a quarter to a half of the time of a run with `async: true`. Set `async: true` only on the operation whose refinement, transform or codec returns a promise, and do slow checks in the handler.
 
 ## Preserve access control
 

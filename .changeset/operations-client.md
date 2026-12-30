@@ -19,7 +19,7 @@ timeoutPlugin({
 
 The timer of an operation keeps a Node.js process alive until the call ends or times out. Before, a script could end first.
 
-New for plugins: `request.onSettled(callback)` of an operation request runs once when the call has ended, its body included. `defineClientPlugin` no longer freezes the plugin, so a plugin can keep state on itself.
+New for plugins: `request.onSettled(callback)` of an operation request runs once when the call has ended, its body included. An error of the callback fails only a call that succeeded. `defineClientPlugin` no longer freezes the plugin, so a plugin can keep state on itself.
 
 Fixed:
 

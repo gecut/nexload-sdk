@@ -16,7 +16,7 @@ On success:
 - Other 2xx responses contain valid JSON.
 - The client decodes the JSON response with the output schema to produce `z.output<OutputSchema>`, reconstructing rich types like `Date` (configured via `z.codec`).
 
-A body that is not JSON or does not fit the output schema is `INTERNAL_SERVER_ERROR` with status 500 and the failure as `cause`. Decoding is synchronous; an asynchronous schema needs `async: true` on the operation.
+A body that is not JSON or does not fit the output schema is `INTERNAL_SERVER_ERROR` with status 500 and the failure as `cause`. Decoding is synchronous; an asynchronous schema needs `async: true` on the operation, and without it the `cause` says so.
 
 ## Failed calls
 

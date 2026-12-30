@@ -125,7 +125,7 @@ An access function must not read the request body. After `req.json()` or `req.te
 - Streams the request body while counting bytes, aborting if the limit is exceeded.
 - Oversized requests return **HTTP 413 Payload Too Large** (`PAYLOAD_TOO_LARGE`).
 
-One operation can have a limit of its own. `overrides` has the shape of the operations, and the rest get `default`:
+One operation can have a limit of its own. `overrides` has the shape of the operations, and the rest get `default`. Leave an operation out to give it the default; `undefined` is refused:
 
 ```ts
 createPayloadEndpoints({
@@ -255,7 +255,7 @@ export const redeemCoupon = operation({
 });
 ```
 
-Without it, the call fails with `Operation "coupons.redeem" has an asynchronous schema. Set async: true in operation().` You find this text on the client as a `TypeError`, or as the `cause` of an `INTERNAL_SERVER_ERROR`, and on the server in the failure log. The input schema also runs on the client, so do not query a database in it.
+Without it, the call fails with `Operation "coupons.redeem" has an asynchronous schema. Set async: true in operation().` You find this text on the client as a `TypeError`, or as the `cause` of a `CMSOperationError`, and on the server in the failure log. The input schema also runs on the client, so do not query a database in it.
 
 ### Handling Dates with `z.codec`
 
@@ -385,7 +385,7 @@ export const inFlightPlugin = (gauge: { add: (value: number) => void }) =>
   });
 ```
 
-A callback that throws makes the call fail. Pass the rest of the request on with `{ ...request, init }`, so that the next plugin gets `onSettled` too.
+A callback that throws makes a successful call fail, so handle errors inside it. A call that failed keeps its own error. Pass the rest of the request on with `{ ...request, init }`, so that the next plugin gets `onSettled` too.
 
 ### 4. Pure Operations Client (Without Payload SDK)
 
@@ -458,6 +458,7 @@ A call rejects with a `CMSOperationError` in these cases. `defined` is `true` on
 | --- | --- | --- | --- |
 | The handler threw a declared error | the code of the contract | its status | `true` |
 | The input does not fit its schema. The client checks it before it sends, the server again before the handler | `INPUT_VALIDATION_FAILED`, with `data.issues` | 422 | `false` |
+| JSON cannot hold the input, for example a `bigint`. Nothing is sent | `BAD_REQUEST` | 400 | `false` |
 | The package answered with a framework error, such as a denied access | `UNAUTHORIZED`, `FORBIDDEN`, `PAYLOAD_TOO_LARGE`, … | the HTTP status | `false` |
 | Something else answered, for example a proxy or Payload for an unknown route | the code of the HTTP status | the HTTP status | `false` |
 | The time ran out | `TIMEOUT` | 408 | `false` |
@@ -482,7 +483,7 @@ The codes of an answer that did not come from the package:
 > [!CAUTION]
 > A code with `defined: false` is not a business answer. A wrong `baseURL` gives `NOT_FOUND` for every operation, and a proxy can answer 401. Check `isDefinedError(error, "ORDER_NOT_FOUND")`, not `error.code`.
 
-A network failure rejects with the error of `fetch`, and an abort with the reason of the caller's signal. Neither is a `CMSOperationError`.
+Three failures are not a `CMSOperationError`: a network failure rejects with the error of `fetch`, an abort with the reason of the caller's signal, and an asynchronous input schema without `async: true` with a `TypeError`.
 
 ---
 
@@ -513,7 +514,7 @@ export async function placeOrderAction(formData: FormData) {
     }
   }
 
-  if (error) {
+  if (error || !order) {
     return { ok: false, error: "An unexpected error occurred." };
   }
 
@@ -524,7 +525,7 @@ export async function placeOrderAction(formData: FormData) {
 
 ### Reading operations in `"use cache"`
 
-An error that leaves a `"use cache"` function loses its class, code and data in production, so code outside cannot tell a missing product from an outage. Call `toResult` inside the cached function. A declared error becomes plain data, and every other error is thrown:
+An error that leaves a `"use cache"` function loses its class, code and data in production, so code outside cannot tell a missing product from an outage. Call `toResult` inside the cached function. The directive needs `cacheComponents: true` in `next.config.ts`. A declared error becomes plain data, and every other error is thrown:
 
 ```tsx
 import { toResult } from "@nexload-sdk/payload-operations";
@@ -711,6 +712,8 @@ await handleEndpoints({ config, request });
 
 See [Endpoints & Tests](#endpoints--tests).
 
+The trees of `handlers` and overrides are read by own keys only. A tree that inherits a rule, for example an instance of a class with methods, is refused at start.
+
 #### 4. Undeclared errors of a handler stay on the server
 
 ```ts
@@ -750,6 +753,8 @@ The server no longer accepts other media types that start with this text, such a
 #### 9. Types
 
 A handler of an operation without `errors` has no error factories. `errors.ANYTHING()` was allowed there by the types in a tree, and failed at runtime.
+
+The new type `CMSOperationPromise` is the return type of a call. A package that emits declarations can now export a function such as `() => client.orders.create(input)` without an annotation.
 
 #### Code that can go
 

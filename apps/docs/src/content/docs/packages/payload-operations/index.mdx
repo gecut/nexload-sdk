@@ -233,7 +233,7 @@ export async function submitOrder() {
     return;
   }
 
-  if (error) {
+  if (error || !order) {
     alert("Unexpected order failure.");
     return;
   }

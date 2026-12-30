@@ -179,7 +179,7 @@ if (isDefined && isDefinedError(error, "OUT_OF_STOCK")) {
 
 ### Cached functions of Next.js
 
-An error loses its class, code and data when it leaves a `"use cache"` function. `toResult` turns a declared error into plain data and throws every other error, so the cache never stores a timeout or an outage:
+An error loses its class, code and data when it leaves a `"use cache"` function. `toResult` turns a declared error into plain data and throws every other error, so the cache never stores a timeout or an outage. The directive needs `cacheComponents: true` in the Next.js config:
 
 ```ts
 import { toResult } from "@nexload-sdk/payload-operations";

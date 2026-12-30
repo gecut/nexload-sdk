@@ -9,6 +9,7 @@ Register one `POST` and one `OPTIONS` endpoint per operation set, limit bodies p
 | `endpoints.find((e) => e.path === "/operations/orders/create")` | two endpoints with a path pattern; in tests call `handleEndpoints` from `payload` |
 | two endpoint sets for one large body | `maxBodyBytes: { overrides: { returns: { create: 21_000_000 } } }`; two sets still work |
 | `application/jsonp` and other media types that start with `application/json` accepted | only `application/json`, parameters allowed |
+| `access.overrides` that inherits a rule from a prototype or a class | refused at start, like a key with a dot; set each rule on the tree itself |
 | a hand-written wrapper around the handler tree for logs | `onSettled`, with `logFailures: false` when it logs failures itself |
 
 ```ts

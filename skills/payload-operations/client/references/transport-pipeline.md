@@ -14,7 +14,7 @@ Every request carries:
 request.onSettled?.(() => release());
 ```
 
-The callback runs once after the body, for a success, a failure, a timeout and an abort. A callback that throws fails the call. Native SDK requests have no `onSettled`. Pass `{ ...request, init }` to `next`, so that the next plugin keeps it.
+The callback runs once after the body, for a success, a failure, a timeout and an abort. A callback that throws fails a call that succeeded; a failed call keeps its own error. Native SDK requests have no `onSettled`. Pass `{ ...request, init }` to `next`, so that the next plugin keeps it.
 
 `defineClientPlugin` returns the object as it is, so a plugin may keep state on itself.
 

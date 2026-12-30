@@ -34,7 +34,7 @@ operation({
 });
 ```
 
-Without it the call fails: on the client with a `TypeError`, or with it as the `cause` of `INTERNAL_SERVER_ERROR`; on the server with a logged 500. When the promise rejects, Node.js also reports an unhandled rejection. The input schema runs on the client too, so keep database checks in the handler.
+Without it the call fails: on the client with a `TypeError`, or with it as the `cause` of a `CMSOperationError`; on the server with a logged 500. When the promise rejects, Node.js also reports an unhandled rejection. The input schema runs on the client too, so keep database checks in the handler.
 
 ## Date handling with `z.codec`
 
