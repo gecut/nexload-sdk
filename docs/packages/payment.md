@@ -27,6 +27,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 
 ## Invariants
 
+- An enabled method of a provider type has credentials: a write that enables one without them is refused with 422 and a message for the admin.
 - Every CMS state change is an optimistic conditional update. A unique `successKey` on verifications guarantees one success per attempt; a concurrent callback and reconciler leave one verification and one `onInvoicePaid`.
 - A move of an attempt that can meet a payment (`verifying`, `paid`, `failed`, `cancelled`, `expired`) is one update of the changed columns (`updateAttempt`), never a claim and a second write of the row. Moves of invoices, refunds and tasks go through `moveRow` for the same reason. Without adapter transactions a second write could undo a payment that was recorded in between.
 - A timeout or an error of a provider or of CMS is an unknown outcome, never a failure. Only the provider's own answer, or an abandoned attempt past its window, ends an attempt.

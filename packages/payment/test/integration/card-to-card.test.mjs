@@ -153,7 +153,7 @@ test("a second submission on the same invoice is REVIEW_PENDING", async () => {
 });
 
 test("submit on a gateway attempt is INVALID_TRANSITION", async () => {
-  const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox" } });
+  const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const s = await started({ method });
 
   await assert.rejects(submit(claim(s.attemptId)), operationCode("INVALID_TRANSITION"));

@@ -65,9 +65,9 @@ function looksLikePaymentError(value: unknown): boolean {
 }
 
 export class PaymentError extends Error {
-  /** `instanceof PaymentError` holds across entry points too (see `isPaymentError`). */
+  /** `instanceof PaymentError` holds across entry points too (see `isPaymentError`). A subclass accepts only its own errors. */
   static override [Symbol.hasInstance](value: unknown): boolean {
-    return looksLikePaymentError(value);
+    return this === PaymentError ? looksLikePaymentError(value) : super[Symbol.hasInstance](value);
   }
 
   readonly code: PaymentErrorCode;

@@ -52,7 +52,7 @@ export async function setup(options = {}) {
     async created({ type = "mock", amount = money(1_000_000), payable = amount, items, methodData = {} } = {}) {
       seq += 1;
       const idempotencyKey = `k-${seq}`;
-      const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox", ...methodData } });
+      const method = await payload.create({ collection: "payment-methods", data: { type, title: type, isEnabled: true, mode: "sandbox", ...(type === "card-to-card" ? {} : { credentialsInput: { merchant: "m" } }), ...methodData } });
       const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: `o-${seq}` }, owner: owner.id, amount, ...(items ? { items } : {}) });
       const started = await client.payment.startAttempt(
         { ownerId, invoiceId: invoice.id, methodId: String(method.id), idempotencyKey, expectedPayable: payable },

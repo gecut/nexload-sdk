@@ -78,6 +78,14 @@ paymentPlugin({ events: { onAttemptFailed: ({ payload }) => notify(payload) } })
 | `receiptUploadCollection` that is no collection | the submit of the customer failed | `TypeError` when the config is built. Add the collection before `paymentPlugin` |
 | `roundingStep` below one unit of the invoice, such as 1 IRR for an IRT invoice | a `RangeError` for each method | counts as one unit |
 
+**Payment methods in the admin panel**
+
+| | Before | After |
+| --- | --- | --- |
+| Enabling a provider method without credentials, or duplicating an enabled one | allowed. The customer saw the method and each start failed | refused with 422 and a Persian message. Pass `credentialsInput` in seeds and tests that create an enabled method. A method that is enabled already stays editable |
+| A refused credentials input | a `PaymentError`, which Payload shows as 500 "Something went wrong." | a Payload `APIError` (422) that names the wrong fields. The `PaymentError` is its `cause` |
+| `instanceof` with an own subclass of `PaymentError` | true for each `PaymentError` | true for its own errors only |
+
 New options of `paymentPlugin`: `blockWhileVerifying`, `schedules`, `onSettled` and `logFailures`. New exports of `./payload`: `REDISPATCH_TASK_SLUG` and `REVIEW_OVERDUE_TASK_SLUG`. With `schedules` Payload adds the table `payload_jobs_stats` and the column `payload_jobs.meta`, so it needs a migration too.
 
 ```ts

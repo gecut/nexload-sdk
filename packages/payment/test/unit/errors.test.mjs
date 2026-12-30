@@ -48,3 +48,13 @@ test("an error named PaymentError with an unknown code is not a PaymentError", (
   assert.equal({ name: "PaymentError", code: "PRICE_CHANGED" } instanceof PaymentError, false);
   assert.equal(new Error("x") instanceof PaymentError, false);
 });
+
+test("a subclass accepts only its own errors", () => {
+  class OwnError extends PaymentError {}
+  const own = new OwnError("PRICE_CHANGED");
+
+  assert.equal(new PaymentError("PRICE_CHANGED") instanceof OwnError, false);
+  assert.equal(own instanceof OwnError, true);
+  assert.equal(own instanceof PaymentError, true);
+  assert.equal(isPaymentError(own), true);
+});

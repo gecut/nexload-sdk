@@ -29,6 +29,17 @@ test.after(async () => {
 
 const money = (amount, unit = "IRR") => ({ amount, unit });
 const paymentCode = (code) => (error) => isPaymentError(error) && error.code === code;
+/** A refused write of a method: the admin reads the message and the code, a Local API caller finds the `PaymentError` in `cause`. */
+const refusedWrite = (reason) => (error) => {
+  assert.equal(paymentCode("INVALID_CREDENTIALS")(error.cause), true);
+  assert.equal(error.status, 422);
+  assert.equal(error.isPublic, true);
+  assert.match(error.message, /[\u0600-\u06FF]/);
+  assert.equal(error.data.code, "INVALID_CREDENTIALS");
+  if (reason !== undefined) assert.equal(error.data.reason, reason);
+
+  return true;
+};
 const rawMethod = (id) => payload.db.findOne({ collection: "payment-methods", where: { id: { equals: id } } });
 
 let seq = 0;
@@ -36,7 +47,7 @@ let seq = 0;
 function createMethod(data = {}) {
   return payload.create({
     collection: "payment-methods",
-    data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...data },
+    data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...((data.type ?? "mock") === "mock" ? { credentialsInput: { merchant: "m" } } : {}), ...data },
   });
 }
 
@@ -98,10 +109,10 @@ test("non-admins cannot read methods", async () => {
 });
 
 test("invalid credentials rejected", async () => {
-  await assert.rejects(createMethod({ credentialsInput: {} }), paymentCode("INVALID_CREDENTIALS"));
+  await assert.rejects(createMethod({ credentialsInput: {} }), refusedWrite());
   await assert.rejects(createMethod({ credentialsInput: { merchant: 42 } }), (error) => {
-    assert.equal(paymentCode("INVALID_CREDENTIALS")(error), true);
-    assert.equal(JSON.stringify({ message: error.message, details: error.details }).includes("42"), false);
+    assert.equal(refusedWrite()(error), true);
+    assert.equal(JSON.stringify({ message: error.message, data: error.data, details: error.cause.details }).includes("42"), false);
 
     return true;
   });
@@ -152,10 +163,10 @@ test("a pre-sealed input must be a token for the configured key and purpose", as
   const parts = token.split(".");
 
   for (const credentialsInput of ["not-a-blob", foreignKey, foreignPurpose, `${parts.slice(0, 4).join(".")}`, `${token}.extra`]) {
-    await assert.rejects(createMethod({ credentialsInput }), paymentCode("INVALID_CREDENTIALS"));
+    await assert.rejects(createMethod({ credentialsInput }), refusedWrite());
   }
   // Card-to-card has no provider credentials to seal.
-  await assert.rejects(createMethod({ type: "card-to-card", credentialsInput: token }), paymentCode("INVALID_CREDENTIALS"));
+  await assert.rejects(createMethod({ type: "card-to-card", credentialsInput: token }), refusedWrite());
 });
 
 test("changing the method type clears the stored blob", async () => {
@@ -167,6 +178,46 @@ test("changing the method type clears the stored blob", async () => {
 
   assert.equal(raw.sealedCredentials ?? null, null);
   assert.equal(raw.hasCredentials, false);
+});
+
+test("a provider method without credentials cannot be enabled", async () => {
+  const update = (id, data) => payload.update({ collection: "payment-methods", id, data });
+
+  await assert.rejects(createMethod({ credentialsInput: undefined }), refusedWrite("missing"));
+
+  const draft = await createMethod({ credentialsInput: undefined, isEnabled: false });
+
+  await assert.rejects(update(draft.id, { isEnabled: true }), refusedWrite("missing"));
+  assert.equal((await rawMethod(draft.id)).isEnabled, false);
+  await update(draft.id, { isEnabled: true, credentialsInput: { merchant: "m" } });
+  assert.equal((await rawMethod(draft.id)).isEnabled, true);
+
+  // The provider changes under an enabled method: its credentials belong to the old one.
+  const card = await createMethod({ type: "card-to-card", title: "Card", cards: [{ number: "6037991234567890", holderName: "Ali", bankName: "Melli" }] });
+
+  await assert.rejects(update(card.id, { type: "mock" }), refusedWrite("missing"));
+});
+
+test("a copy of an enabled method holds no credentials, so it is refused until it is disabled", async () => {
+  const source = await createMethod();
+
+  await assert.rejects(payload.duplicate({ collection: "payment-methods", id: source.id }), refusedWrite("missing"));
+
+  const copy = await payload.duplicate({ collection: "payment-methods", id: source.id, data: { isEnabled: false } });
+
+  assert.equal((await rawMethod(copy.id)).hasCredentials, false);
+});
+
+test("an enabled method from before the rule can still be edited and disabled", async () => {
+  const method = await createMethod();
+
+  await payload.db.updateOne({ collection: "payment-methods", where: { id: { equals: method.id } }, data: { sealedCredentials: null, hasCredentials: false }, returning: false });
+  await payload.update({ collection: "payment-methods", id: method.id, data: { title: "Renamed" } });
+  await payload.update({ collection: "payment-methods", id: method.id, data: { isEnabled: false } });
+
+  const raw = await rawMethod(method.id);
+
+  assert.deepEqual([raw.title, raw.isEnabled], ["Renamed", false]);
 });
 
 test("sealedCredentials and hasCredentials cannot be written by admins directly", async () => {

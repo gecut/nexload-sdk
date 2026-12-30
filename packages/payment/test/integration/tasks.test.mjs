@@ -262,7 +262,7 @@ test("listStuckAttempts honours each type's reconcileAfterMs and verifyDeadlineM
 });
 
 test("listStuckAttempts expires created attempts past expiresAt and does not return them", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "m", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "m", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const { createInvoice } = await import("../../dist/payload/index.js");
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "stuck-created" }, owner: h.owner.id, amount: money(1_000_000) });
   const started = await h.client.payment.startAttempt(

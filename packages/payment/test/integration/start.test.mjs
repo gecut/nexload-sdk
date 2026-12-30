@@ -50,7 +50,7 @@ const newInvoice = async (input = {}) =>
   createInvoice(await req(), { ref: { type: "order", id: `o-${(seq += 1)}` }, owner: owner.id, amount: money(1_000_000), ...input });
 
 const createMethod = (data = {}) =>
-  payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...data } });
+  payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", ...((data.type ?? "mock") === "card-to-card" ? {} : { credentialsInput: { merchant: "m" } }), ...data } });
 
 const createCardMethod = (data = {}) =>
   createMethod({

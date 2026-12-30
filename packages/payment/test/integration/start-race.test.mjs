@@ -35,7 +35,7 @@ test("the races run in transactions on Postgres", async () => {
 });
 
 test("concurrent starts with one key create one attempt", async () => {
-  const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox" } });
+  const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await createLocalReq({}, payload), { ref: { type: "order", id: "race" }, owner: owner.id, amount: money(1_000_000) });
   const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId: String(owner.id), idempotencyKey: "race-key", expectedPayable: money(1_000_000) };
   const results = await Promise.all(Array.from({ length: 5 }, () => client.payment.startAttempt(input, auth)));
@@ -48,7 +48,7 @@ test("concurrent starts with one key create one attempt", async () => {
 });
 
 test("concurrent attaches of different authorities: exactly one wins", async () => {
-  const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox" } });
+  const method = await payload.create({ collection: "payment-methods", data: { type: "mock", title: "Mock", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await createLocalReq({}, payload), { ref: { type: "order", id: "race-2" }, owner: owner.id, amount: money(1_000_000) });
   const { attemptId } = await client.payment.startAttempt(
     { invoiceId: invoice.id, methodId: String(method.id), ownerId: String(owner.id), idempotencyKey: "k", expectedPayable: money(1_000_000) },

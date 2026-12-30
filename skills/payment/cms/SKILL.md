@@ -48,6 +48,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 | Refunding by hand on `onInvoicePaidLate` or `AMOUNT_MISMATCH` without a look at `cancelQueued` | `true`: the engine cancels at the provider, so give nothing back. `false`: the refund is yours. |
 | Refunding by hand right after `onTaskFailed` | Check at the provider first: a call whose answer was lost can have worked. Then retry in the panel or refund by hand, never both. |
 | Slow work in a handler | The customer's browser waits up to 3 s for each event. Queue the slow part. |
+| Creating an enabled method in a seed or a test without `credentialsInput` | Refused with 422 (`INVALID_CREDENTIALS`, reason `missing`). Pass `credentialsInput`, or `isEnabled: false`. A copy never has credentials. |
 | Editing mode or credentials of a method that customers use | Create a new method and disable the old one. Open payments are verified with the credentials of their method. |
 | Two invoice lines with one item id | Give each line its own id, or a partial provider refund is `REFUND_NOT_SUPPORTED`. |
 | `paymentPlugin` before the plugin that adds the receipt collection | The collection must exist first, or the build throws a `TypeError`. |

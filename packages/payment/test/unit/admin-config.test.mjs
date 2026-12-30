@@ -105,7 +105,8 @@ test("credential fields keep their names and order, hide for card-to-card and fo
   assert.equal(field("payment-methods", "hasCredentials").admin.condition({ type: "card-to-card" }), false);
   assert.equal(field("payment-methods", "credentialsInput").hooks.beforeChange.length, 1);
   assert.equal(field("payment-methods", "sealedCredentials").hooks.afterRead.length, 1);
-  assert.equal((collection("payment-methods").hooks?.beforeChange ?? []).length, 0);
+  // The seal hooks sit on the fields. The collection has only the guard that keeps a method without credentials disabled.
+  assert.equal((collection("payment-methods").hooks?.beforeChange ?? []).length, 1);
   assert.equal((collection("payment-methods").hooks?.afterRead ?? []).length, 0);
 });
 

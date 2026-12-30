@@ -161,6 +161,8 @@ Admins enter provider credentials on a payment method. The browser checks them a
 
 Writing credentials through the Local API with an object value works too: CMS then validates them with the real zod schema and seals them server-side.
 
+A method of a provider type can be enabled only while it has credentials: enabling it, creating it enabled or changing its type is refused otherwise (`INVALID_CREDENTIALS`, reason `missing`). A copy of a method never has credentials, so duplicate it with `isEnabled: false`, or disable the source first. A refused credentials input or a refused enabling is a Payload `APIError` (422) with a Persian message for the admin and `data: { code, ... }`; the `PaymentError` is its `cause`.
+
 For the admin panel path, the credentials schema is converted with `z.toJSONSchema(..., { io: "input" })` and rebuilt with `z.fromJSONSchema`. `.refine` and transforms do not survive that round trip, so keep credential schemas to flat primitives and enums. A schema that cannot be converted makes the plugin config build throw. Nested objects and nullable props are not editable in the panel. API parses the opened credentials with the real schema when it uses them.
 
 ## API setup

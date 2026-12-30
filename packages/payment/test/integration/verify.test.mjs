@@ -36,7 +36,7 @@ test("beginVerify on paid attempt returns final", async () => {
 });
 
 test("beginVerify refuses an attempt with no authority and a missing attempt", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "m", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "m", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-created" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
@@ -68,7 +68,7 @@ test("beginVerify on an ended attempt with an authority returns verify and leave
 });
 
 test("beginVerify on an ended attempt without an authority returns final", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "ended-no-auth", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "ended-no-auth", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-ended-no-auth" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
@@ -209,7 +209,7 @@ test("late success on cancelled invoice → invoice stays cancelled, onInvoicePa
 test("late success on an invoice another attempt paid → onInvoicePaidLate, paidAttempt unchanged", async () => {
   const first = await h.verifying();
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "second", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "second", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const second = await h.client.payment.startAttempt(
     { ownerId: String(h.owner.id), invoiceId: first.invoiceId, methodId: String(method.id), idempotencyKey: "k-second", expectedPayable: money(1_000_000) },
     auth,
@@ -308,7 +308,7 @@ test("a success after the attempt ended pays an invoice that is still open", asy
 test("a success after the attempt failed, on an invoice another attempt paid → onInvoicePaidLate", async () => {
   const first = await h.verifying();
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "late-after-fail", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "late-after-fail", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const second = await h.client.payment.startAttempt(
     { ownerId: String(h.owner.id), invoiceId: first.invoiceId, methodId: String(method.id), idempotencyKey: "k-late-after-fail", expectedPayable: money(1_000_000) },
     auth,
@@ -327,7 +327,7 @@ test("a success after the attempt failed, on an invoice another attempt paid →
 });
 
 test("a success is refused only for an attempt that never reached the provider", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "no-auth", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "no-auth", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-no-auth" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
@@ -545,7 +545,7 @@ test("event row rolls back with a failed transaction", async () => {
 });
 
 test("failAttempt writes one onAttemptFailed event", async () => {
-  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "f", isEnabled: true, mode: "sandbox" } });
+  const method = await h.payload.create({ collection: "payment-methods", data: { type: "mock", title: "f", isEnabled: true, mode: "sandbox", credentialsInput: { merchant: "m" } } });
   const invoice = await createInvoice(await h.req(), { ref: { type: "order", id: "o-fail" }, owner: h.owner.id, amount: money(1_000) });
   const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
   const started = await h.client.payment.startAttempt(
