@@ -11,18 +11,42 @@ Rule for consumers: no public `.d.ts` may reference `@nexload-sdk/payload-db`. W
 | Function | What it does |
 | --- | --- |
 | `claimField(req, collection, id, field, from, to)` | Sets `field` to `to` where it holds one of `from`. Returns whether a row changed. |
-| `holdRow(req, collection, id, statuses)` | Holds a row in one of `statuses` until the request's transaction ends. Throws a `TypeError` when there is no open transaction: none was started, it has ended, or the adapter runs without transactions. |
-| `touchRow(req, collection, id, statuses)` | Bumps `updatedAt` on a row in one of `statuses`. Needs no transaction and holds nothing. |
-| `claimLease(req, collection, id, now, leaseCutoff)` | Claims a `queued` row, or a `claimed` row whose lease ran out. |
+| `holdRow(req, collection, id, statuses)` | Holds a row in one of `statuses` until the request's transaction ends. Returns whether it holds the row. Throws a `TypeError` when there is no open transaction: none was started, it has ended, or the adapter runs without transactions. |
+| `touchRow(req, collection, id, statuses)` | Bumps `updatedAt` on a row in one of `statuses`. Returns whether a row changed. Holds nothing. |
+| `claimLease(req, collection, id, now, leaseCutoff)` | Claims a `queued` row, or a `claimed` row whose lease ran out. Returns whether this caller won it. |
 | `claimLeases(req, collection, rows, now, leaseCutoff, { counter }?)` | Claims a batch of such rows and returns the ids that this caller won, in the order of `rows`. |
-| `claimUnset(req, collection, id, field, value, statuses?)` | Sets `field` only while it is empty, so one caller wins. An empty string counts as set. |
-| `endLease(req, collection, id, claimedAt, data)` | Ends a lease only if the caller still holds it, then applies `data`. |
-| `transition(req, collection, id, from, data)` | Moves `status` from one of `from` to `data.status` and applies `data`. |
+| `claimUnset(req, collection, id, field, value, statuses?)` | Sets `field` only while it is empty, so one caller wins. Returns whether a row changed. An empty string counts as set. |
+| `endLease(req, collection, id, claimedAt, data)` | Ends a lease only if the caller still holds it, then applies `data`. Returns the updated document, or `null` when the lease is gone. |
+| `transition(req, collection, id, from, data)` | Moves `status` from one of `from` to `data.status` and applies `data`. Returns the updated document, or `null` when the status had already moved. |
 | `withTransaction(req, work)` | Runs `work` on the request's transaction, opening and committing one when there is none. Rejects when that transaction was rolled back before its commit. |
 
 Every helper runs on the request's transaction when there is one. Any other database adapter throws a `TypeError`.
 
 `field` is a column key: the `status` of a group `delivery` is `delivery_status`. A field that the collection does not store as one column of its table (unknown, localized, `hasMany`, `array`, `blocks`, a relationship to several collections) throws a `TypeError`. Only `touchRow`, `holdRow`, `endLease` and `transition` change `updatedAt`.
+
+### Which function needs a transaction
+
+| Function | Without an open transaction on `req` |
+| --- | --- |
+| `holdRow` | Throws a `TypeError`: the write would release at once and hold nothing. |
+| `claimField`, `claimUnset`, `touchRow`, `claimLease` | One statement, stored at once. |
+| `claimLeases` | One statement for each counter value, each stored at once. |
+| `endLease`, `transition` | Open their own. On an adapter without transactions, the status update and the update of `data` are stored one after the other. |
+| `withTransaction` | Opens one. On an adapter without transactions, `work` just runs. |
+
+To read a row and write it back safely, hold it first:
+
+```ts
+await withTransaction(req, async () => {
+  if (!(await holdRow(req, "jobs", id, ["queued"]))) return;
+
+  const job = await req.payload.findByID({ collection: "jobs", id, req });
+
+  await req.payload.update({ collection: "jobs", id, data: { total: job.total + 1 }, req });
+});
+```
+
+To move `updatedAt` only, use `touchRow`.
 
 ### Claiming a batch
 
