@@ -128,6 +128,8 @@ examples, troubleshooting, migration, and compatibility.
 The site documents the current released version of each package. Historical
 versioned pages are not hosted; use the package changelog and migration guide
 when upgrading.
+[Upgrade to the next major](https://gecut.github.io/nexload-sdk/start/upgrade-next-major/)
+gives the whole order for a project with a CMS, an API and a storefront.
 
 ## Repository development
 
