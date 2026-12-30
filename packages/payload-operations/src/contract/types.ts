@@ -36,6 +36,7 @@ export type CMSOperationsTree = Readonly<{ [key: string]: CMSOperationContract |
 
 export type CMSOperationCallOptions = Omit<RequestInit, "body" | "method">;
 
+/** What a call returns: a promise that names the declared errors of its operation in its type. */
 export type CMSOperationPromise<TData, TError> = Promise<TData> & { readonly [CMS_OPERATION_PROMISE_ERROR_SYMBOL]?: TError };
 
 export type InferOperationInput<TOperation extends CMSOperationContract>

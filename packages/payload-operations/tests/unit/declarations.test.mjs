@@ -69,6 +69,9 @@ for (const [name, code, expected] of [
   ["toResult", "export async function cached() { \"use cache\"; return toResult(client.buy()); }", /CMSOperationResult<\{\s*id: string;\s*\}, .*"SOLD_OUT"/su],
   ["toResult of an operation without errors", "export const cached = () => toResult(client.ping());", /import\("@nexload-sdk\/payload-operations"\)\.CMSOperationResult<string, /u],
   ["toResult of a promise that does not name its errors", "export const cached = () => toResult(Promise.resolve(1));", /import\("@nexload-sdk\/payload-operations"\)\.CMSOperationResult<number, /u],
+  ["a call", "export const buy = () => client.buy();", /import\("@nexload-sdk\/payload-operations"\)\.CMSOperationPromise<\{\s*id: string;\s*\}, .*"SOLD_OUT"/su],
+  ["a call of an operation without errors", "export const ping = () => client.ping();", /CMSOperationPromise<string, never>/u],
+  ["the client", "export const getClient = () => client;", /InferOperationsClient</u],
   ["safe", "export const tried = () => safe(client.buy());", /CMSSafeResult<\{\s*id: string;\s*\}, .*"SOLD_OUT"/su],
 ]) {
   test(`a package that emits declarations can export a function that returns ${name}`, () => {
