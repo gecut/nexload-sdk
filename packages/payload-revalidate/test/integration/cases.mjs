@@ -33,8 +33,8 @@ async function announceBoot() {
  * Runs all cases twice, each time on its own database: without a plugin, where the batch waits for the transaction by
  * polling, and with `afterCommitPlugin()`.
  *
- * `createDb(mode)` gives the adapter for `buildConfig`, and `dropDb(payload, mode)` removes the data before the instance
- * is destroyed.
+ * `createDb(mode)` gives the adapter for `buildConfig`, and `dropDb(mode)` removes the data before the instance is
+ * destroyed. It also runs when the boot failed, so it must not need the instance.
  */
 export async function runModes(t, { createDb, dialect, dropDb }) {
   for (const mode of ["polling", "commit"]) {
@@ -76,7 +76,7 @@ export async function runModes(t, { createDb, dialect, dropDb }) {
           }
         } finally {
           try {
-            await dropDb?.(payload, mode);
+            await dropDb?.(mode);
           } finally {
             await payload?.destroy();
             await server.close();
@@ -290,7 +290,7 @@ async function runCases(
     assert.deepEqual(server.requests[0].body.expire, ["p:unpub-1"]);
   });
 
-  await t.test("trash sends previous doc tags", async () => {
+  await t.test("trash sends previous doc tags, a purge after it nothing", async () => {
     const doc = await payload.create({
       collection: "products",
       data: { title: "TrashMe", slug: "trash-1", _status: "published" },
@@ -298,16 +298,89 @@ async function runCases(
     await revalidator.flush();
     server.reset();
 
-    await payload.delete({
+    await payload.update({
       collection: "products",
       id: doc.id,
-      trash: true,
+      data: { deletedAt: new Date().toISOString() },
     });
     await revalidator.flush();
 
     assert.equal(server.requests.length, 1);
+    assert.ok(!server.requests[0].seenDocs.some(({ id }) => id === doc.id));
     assert.ok(server.requests[0].body.tags.includes("p:trash-1"));
     assert.deepEqual(server.requests[0].body.expire, ["p:trash-1"]);
+    server.reset();
+
+    await payload.delete({ collection: "products", id: doc.id, trash: true });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 0);
+  });
+
+  await t.test("trash under a renamed draft expires the live slug", async () => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "TrashDraft", slug: "trash-live", _status: "published" },
+    });
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { slug: "trash-draft" },
+      draft: true,
+    });
+    await revalidator.flush();
+    server.reset();
+
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { deletedAt: new Date().toISOString() },
+    });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+    assert.deepEqual(server.requests[0].body.expire, ["p:trash-live"]);
+  });
+
+  await t.test("bulk trash expires the slug of every document", async () => {
+    const slugs = ["trash-bulk-1", "trash-bulk-2"];
+
+    for (const slug of slugs) {
+      await payload.create({
+        collection: "products",
+        data: { title: "TrashBulk", slug, _status: "published" },
+      });
+    }
+    await revalidator.flush();
+    server.reset();
+
+    await payload.update({
+      collection: "products",
+      where: { slug: { in: slugs } },
+      data: { deletedAt: new Date().toISOString() },
+    });
+    await revalidator.flush();
+
+    assert.deepEqual(
+      server.requests.flatMap(({ body }) => body.expire).toSorted(),
+      slugs.map((slug) => `p:${slug}`),
+    );
+  });
+
+  await t.test("a permanent delete with trash: true sends previous doc tags", async () => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "PurgeMe", slug: "purge-1", _status: "published" },
+    });
+    await revalidator.flush();
+    server.reset();
+
+    await payload.delete({ collection: "products", id: doc.id, trash: true });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+    assert.ok(server.requests[0].body.tags.includes("p:purge-1"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:purge-1"]);
   });
 
   await t.test("hard delete sends tags", async () => {
