@@ -144,7 +144,12 @@ Set `replaceDefaults: true` to replace `DEFAULT_REDACT_PATHS`, or `censor` to ch
 Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and to what it returns.
 
 > [!NOTE]
-> Pino censors your own paths on a copy of the value, and it does not always copy every level. If an exact path and a wildcard path meet in the same value, such as `customer.address.zip` and `customer.*.geo.lat`, it can write the censor into your object, or fail on a frozen one. Use only one of the two forms for a value. The default paths never change your object.
+> Pino censors your own paths on a copy of the value, and it does not copy every level. In two cases it can write the censor into your object, or fail on a frozen one:
+>
+> - One path names a key that another path matches with a wildcard, such as `customer.address.zip` and `customer.*.geo.lat`, or `*.a` and `*.*.code`. Use only one of the two forms for a value.
+> - A path goes through a getter of an object that is deeper in the field, such as `order.customer.address.zip` with a getter `address` in the class of `customer`.
+
+A getter of the field itself can give an object that the instance keeps in a private field or a closure, such as the headers of a request. The logger censors that object in its place while it writes the line, for the default paths and for your own, and then puts the values back. Your object is the same after the call. If such an object is frozen and only the instance can reach it, the line has `"[unable to serialize]"` for the field.
 
 ### Error serialization
 

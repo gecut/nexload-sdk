@@ -1,8 +1,8 @@
-import type { Fields as AnyFields } from "./copy.js";
 import type { LoggerPaths, Stringify } from "./custom-paths.js";
 
-import { cloneInstance, isObject, replaceObject, setOwn } from "./copy.js";
-import { findSymbol, hasGetters, pathsOf, readCensored, UNSERIALIZABLE } from "./custom-paths.js";
+import { cloneInstance, copyTree, isObject, replaceObject, setOwn } from "./copy.js";
+import { censorSource, findSymbol, hasGetters, namesOf, pathsOf, readGiven, UNSERIALIZABLE } from "./custom-paths.js";
+import { createHiddenValues } from "./hidden.js";
 import { serializeError } from "./serialize-error.js";
 
 const KEYS = ["password", "token", "secret", "apiKey", "authorization", "cookie", "otp", "phone", "mobile", "merchant"];
@@ -77,52 +77,11 @@ function markNumbers(json: string): string {
     token.startsWith("\"") || String(Number(token)) === token ? token : `"${NUMBER_MARK}${token}"`);
 }
 
-/**
- * A copy that keeps the prototype, so that `toJSON` and getters read the censored values. It is the source itself
- * when there is nothing to censor. `maskChild` gets the objects under the names in `children`.
- */
-function maskInstance(
-  source: Fields,
-  censor: string,
-  keys: readonly string[],
-  children: Iterable<string> = NO_KEYS,
-  maskChild: (name: string, child: Fields) => Fields = (_name, child) => child,
-): Fields {
-  let result = source;
+/** Pino assigns the properties of its clone, which fails on a getter with the same name. */
+function isCloneable(source: Fields): boolean {
+  const prototype = Object.getPrototypeOf(source) as object;
 
-  const set = (name: string, value: unknown) => {
-    if (result === source) result = cloneInstance(source);
-    setOwn(result, name, value);
-  };
-
-  for (const name of children) {
-    const child = result[name];
-
-    if (!isObject(child) || Array.isArray(child)) continue;
-
-    const masked = maskChild(name, child);
-
-    if (masked === child) continue;
-    if (!Object.hasOwn(source, name)) {
-      // A getter gives an object that the source keeps under another name. It must also give the masked one, so that
-      // a custom path through it still reaches that name.
-      result = replaceObject(result, child, masked);
-      if (result[name] === masked) continue;
-    }
-    set(name, masked);
-  }
-  for (const key of keys) {
-    const property = Object.getOwnPropertyDescriptor(source, key);
-
-    if (property && !("value" in property && property.value === undefined)) set(key, censor);
-  }
-
-  return result;
-}
-
-/** What JSON writes for an object without `toJSON`. */
-function ownProperties(this: unknown): Fields {
-  return { ...this as Fields };
+  return Object.keys(source).every((key) => !(key in prototype));
 }
 
 /** `%s` and `%d` of a format string read the original value, only `%j` reads the censored one. */
@@ -145,6 +104,69 @@ export function createRedactor(options: {
   const keysOf = (keys: string[]) => options.defaults ? keys : NO_KEYS;
   const topKeys = new Set(keysOf(KEYS_AND_BODY));
 
+  /** The objects behind getters are censored in their place while a line is written. */
+  const hidden = createHiddenValues();
+
+  /**
+   * Censors own keys, so that `toJSON` and getters read the censored values. It works on a copy that keeps the
+   * prototype, and gives the source itself when nothing changes. `maskChild` gets the objects under the names in
+   * `children`.
+   * An object behind a getter `isShared`: the instance can also reach it in a way that a copy does not cover. So it
+   * is changed in its place until the end of the line. A copy is only for one that cannot change.
+   */
+  function maskInstance(
+    source: Fields,
+    keys: readonly string[],
+    isShared: boolean,
+    children: Iterable<string> = NO_KEYS,
+    maskChild: (name: string, child: Fields, isShared: boolean) => Fields = (_name, child) => child,
+  ): Fields {
+    const given: { name: string; child: Fields; masked: Fields }[] = [];
+    let result = source;
+
+    const set = (name: string, value: unknown, isInPlace = isShared) => {
+      if (result === source) {
+        if (isInPlace && hidden.set(source, name, value)) return;
+        result = cloneInstance(source);
+      }
+      setOwn(result, name, value);
+    };
+
+    for (const name of children) {
+      const child = source[name];
+
+      if (!isObject(child) || Array.isArray(child)) continue;
+
+      const isOwn = Object.hasOwn(source, name);
+      const before = hidden.count();
+      const masked = maskChild(name, child, isShared || !isOwn);
+
+      if (!isOwn && (masked !== child || hidden.count() > before)) given.push({ name, child, masked });
+      else if (masked !== child) set(name, masked);
+    }
+
+    for (const key of keys) {
+      const property = Object.getOwnPropertyDescriptor(source, key);
+
+      if (property && !("value" in property && property.value === undefined)) set(key, censor);
+    }
+
+    // The getters must give the censored objects, also on a copy.
+    for (const { name, child, masked } of given) {
+      const next = readGiven(result, source, name, child);
+
+      if (next === child && masked !== child) {
+        // It is frozen: only a copy of the objects that hold it can give the censored one.
+        result = replaceObject(result, child, masked);
+        if (result[name] !== masked) throw new Error(UNSERIALIZABLE);
+      } else if (next !== child) {
+        set(name, next ? maskChild(name, next, true) : masked, true);
+      }
+    }
+
+    return result;
+  }
+
   /** A plain copy with censored keys, or the source itself when it has none of them. */
   function mask(source: Fields, keys: readonly string[]): Fields {
     if (!hasOwnKey(source, keys)) return source;
@@ -161,10 +183,11 @@ export function createRedactor(options: {
   const isRequest = (key: string) => options.defaults && key === "req";
 
   /** What the default paths reach in the value of a field. */
-  function maskField(key: string, source: Fields): Fields {
+  function maskField(key: string, source: Fields, isShared = false): Fields {
     return isRequest(key)
-      ? maskInstance(source, censor, KEYS_AND_BODY, ["headers"], (_, headers) => maskInstance(headers, censor, HEADER_KEYS))
-      : maskInstance(source, censor, keysOf(KEYS));
+      ? maskInstance(source, KEYS_AND_BODY, isShared, ["headers"],
+        (_, headers, isHeadersShared) => maskInstance(headers, HEADER_KEYS, isHeadersShared))
+      : maskInstance(source, keysOf(KEYS), isShared);
   }
 
   /** What the default paths reach in a format argument. It is like a whole record. */
@@ -176,18 +199,19 @@ export function createRedactor(options: {
     // The paths also reach what the prototype shows.
     for (const name in source) children.add(name);
 
-    return maskInstance(source, censor, KEYS_AND_BODY, children, maskField);
+    return maskInstance(source, KEYS_AND_BODY, false, children, maskField);
   }
 
   /** The paths of the pino instance that writes a line now. A line is written without a pause. */
   let paths: LoggerPaths | undefined;
 
+  /** Runs a call that writes a line or bindings. The hidden values come back after it. */
   function withPaths<Result>(next: LoggerPaths | undefined, call: () => Result): Result {
     const previous = paths;
 
     paths = next;
     try {
-      return call();
+      return hidden.run(call);
     } finally {
       paths = previous;
     }
@@ -209,7 +233,7 @@ export function createRedactor(options: {
 
   /**
    * Takes the result of `toJSON` before the keys are read, because it can show a key that the value does not have.
-   * `toJSON` itself reads a copy that `maskSource` and the custom paths censored, because it can rename or move a value.
+   * `toJSON` itself reads what the custom paths and `maskSource` censored, because it can rename or move a value.
    */
   function toPlain(
     source: Fields,
@@ -218,29 +242,55 @@ export function createRedactor(options: {
     finish: (plain: unknown) => unknown,
     censorPaths: Stringify | undefined,
   ): unknown {
-    const { toJSON } = source as { toJSON?: unknown };
+    const hasToJSON = typeof source.toJSON === "function";
+    // Pino cannot censor bytes, and a copy of them is large.
     const isBytes = ArrayBuffer.isView(source);
-    let write: ToJSON = ownProperties;
 
-    if (typeof toJSON === "function") write = toJSON as ToJSON;
     // A path can reach the own properties through a getter.
-    else if (isBytes || !hasGetters(source)) return finish(source);
-
+    if (!hasToJSON && (isBytes || !hasGetters(source))) return finish(source);
     if (source instanceof Date) return new Date(source.getTime()).toJSON();
 
-    const read = (target: AnyFields) => {
-      const result = write.call(target, key);
+    const convert = (): unknown => {
+      const before = hidden.count();
+      let target = source;
+      let hasReadGetter = false;
+
+      if (censorPaths && !isBytes) {
+        const censored = censorSource(source, censorPaths, hidden);
+
+        if (!censored) return UNSERIALIZABLE;
+        ({ target, hasReadGetter } = censored);
+      }
+      if (!isBytes) target = maskSource(target);
+
+      if (!hasToJSON) {
+        const isUnchanged = target === source && hidden.count() === before;
+
+        // A console shows more of an instance than JSON does.
+        if (isUnchanged && (!censorPaths || (!hasReadGetter && isCloneable(source)))) return finish(source);
+
+        return finish(censorPaths ? copyTree({ ...target }, false, namesOf(censorPaths)) : { ...target });
+      }
+
+      let result = (target.toJSON as ToJSON).call(target, key);
 
       // JSON does not call `toJSON` on the result again.
-      return finish(isObject(result) && typeof result.toJSON === "function" ? { ...result, toJSON: undefined } : result);
+      if (isObject(result) && typeof result.toJSON === "function") result = { ...result, toJSON: undefined };
+      if (censorPaths && !isBytes) {
+        result = copyTree(isObject(result) && hasGetters(result) ? { ...result } : result, false, namesOf(censorPaths));
+      }
+
+      return finish(result);
     };
 
-    // Pino cannot censor bytes, and a copy of them is large.
-    if (isBytes) return read(source as Fields);
+    if (hidden.isActive()) return convert();
 
-    const target = maskSource(source);
+    // Without a line around it, as in the browser, the hidden values come back now. So the result must not share them.
+    return hidden.run(() => {
+      const plain = convert();
 
-    return censorPaths ? readCensored(target, censorPaths, read) : read(target);
+      return hidden.count() > 0 ? copyTree(plain, true) : plain;
+    });
   }
 
   function headersOf(headers: Fields, censorPaths: Stringify | undefined): unknown {
@@ -248,7 +298,7 @@ export function createRedactor(options: {
       return toPlain(
         headers,
         "headers",
-        (source) => maskInstance(source, censor, HEADER_KEYS),
+        (source) => maskInstance(source, HEADER_KEYS, false),
         (plain) => isObject(plain) ? mask(plain, HEADER_KEYS) : plain,
         censorPaths,
       );
@@ -269,7 +319,7 @@ export function createRedactor(options: {
         const masked = mask(plain, keysOf(isRequest(key) ? KEYS_AND_BODY : KEYS));
 
         // JSON does not write headers that are only a getter.
-        if (!isRequest(key) || !Object.keys(masked).includes("headers") || !isObject(masked.headers)) return masked;
+        if (!isRequest(key) || !Object.prototype.propertyIsEnumerable.call(masked, "headers") || !isObject(masked.headers)) return masked;
 
         const headers = headersOf(masked.headers, censorIn(censorPaths, "headers"));
 

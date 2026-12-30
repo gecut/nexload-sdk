@@ -435,6 +435,188 @@ for (const [name, create] of Object.entries(loggers)) {
     assert.equal(inner._data.zip, SECRET);
   });
 
+  /** Ways to keep an object that only a getter and `toJSON` can reach. */
+  const stores = {
+    "a private field": (value) => {
+      class Raw {
+        #value = value;
+        get() {
+          return this.#value;
+        }
+      }
+      const raw = new Raw();
+
+      return () => raw.get();
+    },
+    "a Map": (value) => {
+      const map = new Map([["value", value]]);
+
+      return () => map.get("value");
+    },
+    "a closure": (value) => () => value,
+  };
+
+  const frozen = Object.freeze({ authorization: SECRET, host: "h" });
+
+  /** A request whose `toJSON` does not read `headers` through the getter. */
+  class WrappedRequest {
+    constructor(read) {
+      this.read = read;
+    }
+    get headers() {
+      return this.read();
+    }
+    toJSON() {
+      const { authorization, host } = this.read();
+
+      return { request: { headers: this.read() }, text: `${authorization} ${host}` };
+    }
+  }
+
+  for (const [store, keep] of Object.entries(stores)) {
+    test(`${name}: headers that a request keeps in ${store} are censored`, () => {
+      for (const [redact, host] of [
+        [undefined, "h"], [{ paths: ["*.iban"] }, "h"], [{ paths: ["req.headers.host"] }, CENSORED], [{ paths: ["*.headers.host"] }, CENSORED],
+      ]) {
+        const { lineOf } = setup(redact);
+        const headers = { authorization: SECRET, host: "h" };
+        const req = new WrappedRequest(keep(headers));
+        const written = { request: { headers: { authorization: CENSORED, host } }, text: `${CENSORED} ${host}` };
+
+        for (const call of [(log) => log.info({ req }), (log) => log.child({ req }).info("m")]) {
+          assert.deepEqual(JSON.parse(lineOf(call)).req, written);
+        }
+        if (name !== "SDK logger") {
+          assert.equal(JSON.parse(lineOf((log) => log.info("%j", { req }))).msg, JSON.stringify({ req: written }));
+        }
+        assert.deepEqual(headers, { authorization: SECRET, host: "h" });
+      }
+    });
+  }
+
+  test(`${name}: values behind a getter are back in their place after each line`, () => {
+    class Failing extends WrappedRequest {
+      toJSON() {
+        throw new Error("no");
+      }
+    }
+    class Writing extends WrappedRequest {
+      toJSON() {
+        this.read().authorization = "new";
+
+        return { headers: this.read() };
+      }
+    }
+    class Customer {
+      constructor() {
+        const address = { zip: SECRET, city: "c" };
+        this.read = () => address;
+      }
+      get address() {
+        return this.read();
+      }
+      toJSON() {
+        return { place: this.read(), address: this.read() };
+      }
+    }
+    const { lineOf } = setup({ paths: ["*.address.zip"] });
+    const headers = { authorization: SECRET, host: "h" };
+    const customer = new Customer();
+
+    assert.equal(JSON.parse(lineOf((log) => log.info({ req: new Failing(() => headers) }))).req, "[unable to serialize]");
+    assert.deepEqual(headers, { authorization: SECRET, host: "h" });
+
+    lineOf((log) => log.info({ req: new Writing(() => headers) }));
+    assert.deepEqual(headers, { authorization: "new", host: "h" });
+
+    for (const call of [(log) => log.info({ customer }), (log) => log.child({ customer }).info("m")]) {
+      const address = { zip: CENSORED, city: "c" };
+      assert.deepEqual(JSON.parse(lineOf(call)).customer, { place: address, address });
+      assert.deepEqual(customer.read(), { zip: SECRET, city: "c" });
+    }
+  });
+
+  test(`${name}: frozen and fresh values behind a getter are censored`, () => {
+    class Kept {
+      constructor(headers) {
+        this.state = Object.freeze({ headers: Object.freeze(headers) });
+      }
+      get headers() {
+        return this.state.headers;
+      }
+      toJSON() {
+        return { h: this.state.headers };
+      }
+    }
+    class Fresh {
+      #count = 0;
+      key = SECRET;
+      get headers() {
+        return { authorization: SECRET, host: "h", count: ++this.#count > 0, key: this.key };
+      }
+      toJSON() {
+        return { h: this.headers };
+      }
+    }
+    for (const [redact, host] of [[undefined, "h"], [{ paths: ["req.headers.host"] }, CENSORED]]) {
+      const { lineOf } = setup(redact);
+      const reqOf = (req) => JSON.parse(lineOf((log) => log.info({ req }))).req;
+
+      assert.deepEqual(reqOf(new Kept({ authorization: SECRET, host: "h" })), { h: { authorization: CENSORED, host } });
+      assert.deepEqual(reqOf(new Fresh()), { h: { authorization: CENSORED, host, count: true, key: SECRET } });
+
+      // Nothing can censor a frozen object that only the instance can reach.
+      assert.equal(reqOf(new WrappedRequest(() => frozen)), "[unable to serialize]");
+    }
+  });
+
+  test(`${name}: a value is not searched for what its toJSON does not return`, () => {
+    let visits = 0;
+    const context = new Proxy({ a: { b: 1 } }, {
+      ownKeys(target) {
+        visits++;
+
+        return Reflect.ownKeys(target);
+      },
+    });
+    class Request {
+      id = 1;
+      app = { context };
+      _h = { authorization: SECRET, host: "h" };
+      get headers() {
+        return this._h;
+      }
+      toJSON() {
+        return { id: this.id, host: this.headers.host, auth: this.headers.authorization };
+      }
+    }
+    for (const [redact, host] of [
+      [undefined, "h"], [{ paths: ["*.iban"] }, "h"], [{ paths: ["req.headers.host"] }, CENSORED],
+    ]) {
+      const { lineOf } = setup(redact);
+
+      for (const call of [(log) => log.info({ req: new Request() }), (log) => log.child({ req: new Request() }).info("m")]) {
+        assert.deepEqual(JSON.parse(lineOf(call)).req, { id: 1, host, auth: CENSORED });
+      }
+    }
+    assert.equal(visits, 0);
+  });
+
+  test(`${name}: a custom path keeps a result of toJSON that is very deep or wide`, () => {
+    const { lineOf } = setup({ paths: ["*.iban"] });
+    let list = { id: 0 };
+
+    for (let id = 1; id < 20_000; id++) list = { id, next: list };
+
+    const deep = JSON.parse(lineOf((log) => log.info({ value: { toJSON: () => ({ iban: SECRET, list }) } }))).value;
+    assert.equal(deep.iban, CENSORED);
+    assert.equal(deep.list.next.id, 19_998);
+
+    const wide = Object.fromEntries(Array.from({ length: 5000 }, (_, id) => [`k${id}`, id]));
+    const value = JSON.parse(lineOf((log) => log.info({ value: { toJSON: () => ({ iban: SECRET, wide }) } }))).value;
+    assert.deepEqual(value, { iban: CENSORED, wide });
+  });
+
   test(`${name}: a value with private fields keeps its form when no custom path matches`, () => {
     class Money {
       currency = { code: "EUR" };
@@ -673,6 +855,55 @@ for (const name of ["test logger", "Payload's pino"]) {
         child.info("m");
       },
     ]) assert.deepEqual(JSON.parse(lineOf(call)).value, { code: "[Redacted]" });
+  });
+
+  test(`${name}: remove and a censor function of a child apply to what toJSON reads`, () => {
+    class Customer {
+      #address = { zip: SECRET, city: "c" };
+      code = SECRET;
+      profile = { iban: SECRET, name: "n" };
+      get address() {
+        return this.#address;
+      }
+      toJSON() {
+        return { a: this.code, b: this.profile, c: this.#read() };
+      }
+      #read() {
+        return this.#address;
+      }
+    }
+    class Plain extends Customer {
+      toJSON() {
+        return { a: this.code, b: this.profile };
+      }
+    }
+    const { lineOf } = setup();
+    const lastFour = (value) => `*${String(value).slice(-4)}`;
+
+    for (const [options, written] of [
+      [{ paths: ["*.code", "*.profile.iban"], remove: true }, { b: { name: "n" } }],
+      [{ paths: ["value.code", "value.profile.iban"], censor: lastFour }, { a: "*cret", b: { iban: "*cret", name: "n" } }],
+      [{ paths: ["value.*.iban", "value.code"], censor: lastFour }, { a: "*cret", b: { iban: "*cret", name: "n" } }],
+    ]) {
+      const value = new Plain();
+
+      assert.deepEqual(JSON.parse(lineOf((log) => log.child({}, { redact: options }).info({ value }))).value, written);
+      assert.deepEqual([value.code, value.profile.iban], [SECRET, SECRET]);
+    }
+
+    // The instance needs its private field, and pino changes nothing that is its own.
+    for (const [options, c] of [
+      [{ paths: ["*.address.zip"], remove: true }, { city: "c" }],
+      [{ paths: ["value.address.zip"], censor: lastFour }, { zip: "*cret", city: "c" }],
+      [{ paths: ["value.address.*"], censor: (value) => value.toUpperCase() }, { zip: "S3CRET", city: "C" }],
+    ]) {
+      const value = new Customer();
+
+      assert.deepEqual(JSON.parse(lineOf((log) => log.child({}, { redact: options }).info({ value }))).value, {
+        a: SECRET, b: { iban: SECRET, name: "n" }, c,
+      });
+      assert.deepEqual(value.address, { zip: SECRET, city: "c" });
+    }
   });
 
   test(`${name}: format arguments keep their text and number form`, () => {

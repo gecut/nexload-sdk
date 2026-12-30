@@ -158,3 +158,105 @@ test("browser logger prints the result of toJSON, censored by default and custom
     globalThis[state] = previous;
   }
 });
+
+/** Gives a function that logs one record with a configuration and returns what the console got. */
+async function browserPrinter(t) {
+  const write = t.mock.method(console, "info", () => {});
+  const state = Symbol.for("@nexload-sdk/logger/state");
+  const previous = globalThis[state];
+  const { configureLogger, logger } = await importBrowser();
+
+  delete globalThis[state];
+  t.after(() => { globalThis[state] = previous; });
+
+  return (redact, call) => {
+    configureLogger({ service: "edge", level: "info", redact, force: true });
+    call(logger);
+
+    return write.mock.calls.at(-1).arguments[0];
+  };
+}
+
+test("browser logger gives native objects to the console as they are", async (t) => {
+  const print = await browserPrinter(t);
+
+  class Session {
+    #id = 1;
+    name = "n";
+    get id() {
+      return this.#id;
+    }
+  }
+  const fields = {
+    map: new Map([["a", 1]]), set: new Set([1]), headers: new Headers({ a: "b" }), event: new Event("click"), session: new Session(),
+  };
+
+  for (const call of [(log) => log.info(fields, "m"), (log) => log.child(fields).info("m")]) {
+    const record = print(undefined, call);
+
+    for (const [key, value] of Object.entries(fields)) {
+      // On Bun `Headers` has a `toJSON`, and the console gets its result.
+      if (typeof value.toJSON === "function") assert.deepEqual(record[key], value.toJSON());
+      else assert.equal(record[key], value, key);
+    }
+  }
+  // Pino clones each value for a wildcard path, but the call must not fail.
+  assert.equal(print({ paths: ["*.iban"] }, (log) => log.info(fields, "m")).session.name, "n");
+  assert.equal(print({ paths: ["user.iban"] }, (log) => log.info(fields, "m")).map, fields.map);
+  assert.equal(print({ paths: ["user.iban"] }, (log) => log.info(fields, "m")).event, fields.event);
+});
+
+test("browser logger prints censored copies of what a request keeps behind a getter", async (t) => {
+  const print = await browserPrinter(t);
+  const headers = { authorization: "s3cret", host: "h" };
+
+  class Raw {
+    #headers = headers;
+    get headers() {
+      return this.#headers;
+    }
+  }
+  class Request {
+    raw = new Raw();
+    get headers() {
+      return this.raw.headers;
+    }
+    toJSON() {
+      return { request: { headers: this.raw.headers }, again: [new Map([["h", this.raw.headers]]), new Set([this.raw.headers])] };
+    }
+  }
+  class Listed {
+    all = new Map([["h", headers]]);
+    get headers() {
+      return this.all.get("h");
+    }
+  }
+  for (const [redact, host] of [[undefined, "h"], [{ paths: ["req.headers.host"] }, "[REDACTED]"]]) {
+    const censored = { authorization: "[REDACTED]", host };
+
+    for (const wrap of [(req) => (log) => log.info({ req }, "m"), (req) => (log) => log.child({ req }).info("m")]) {
+      assert.deepEqual(print(redact, wrap(new Request())).req, {
+        request: { headers: censored }, again: [new Map([["h", censored]]), new Set([censored])],
+      });
+      assert.deepEqual(print(redact, wrap(new Listed())).req, { all: new Map([["h", censored]]) });
+      assert.deepEqual(headers, { authorization: "s3cret", host: "h" });
+    }
+  }
+
+  // Behind the limits of the copy the console gets a mark, not the clear object.
+  const deep = Array.from({ length: 20 }).reduce((child) => ({ child }), headers);
+  const wide = [...Array.from({ length: 5000 }, () => 0), headers];
+
+  for (const result of [deep, wide]) {
+    const req = new class extends Request {
+      toJSON() {
+        return { id: 1, result };
+      }
+    }();
+    const record = print(undefined, (log) => log.info({ req }, "m"));
+
+    assert.equal(record.req.id, 1);
+    assert.doesNotMatch(inspect(record, { depth: 99, maxArrayLength: null }), /s3cret/);
+    assert.match(inspect(record, { depth: 99 }), /\[Truncated\]/);
+  }
+});

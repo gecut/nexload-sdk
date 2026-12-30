@@ -5,6 +5,8 @@
  *   bun bench/log-line.mjs
  * `DIST=<path to another dist>/` measures another build.
  */
+import { createServer, request } from "node:http";
+
 process.env.NODE_ENV = "production";
 
 const dist = process.env.DIST ? new URL(process.env.DIST, "file://") : new URL("../dist/", import.meta.url);
@@ -16,14 +18,14 @@ const configure = (redact) => configureLogger({ service: "bench", level: "info",
 function measure(name, call, rounds = 40_000) {
   let best = Infinity;
 
-  for (let index = 0; index < 8000; index++) call(index);
+  for (let index = 0; index < Math.min(rounds, 8000); index++) call(index);
   for (let round = 0; round < 3; round++) {
     const start = process.hrtime.bigint();
 
     for (let index = 0; index < rounds; index++) call(index);
     best = Math.min(best, Number(process.hrtime.bigint() - start) / rounds);
   }
-  console.log(name.padEnd(40), best.toFixed(0).padStart(7), "ns");
+  console.log(name.padEnd(48), best.toFixed(0).padStart(7), "ns");
 }
 
 const fields = {
@@ -39,6 +41,20 @@ const customer = new class Customer {
     return { id: this.id, contact: this.phone };
   }
 }();
+/** Holds much more than it logs, like a request that knows its application. */
+const largeRequest = new class Request {
+  id = 1;
+  context = Object.fromEntries(Array.from({ length: 20_000 }, (_, index) => [`key${index}`, { index }]));
+  raw = { headers: { authorization: "a", host: "h" } };
+
+  get headers() {
+    return this.raw.headers;
+  }
+
+  toJSON() {
+    return { id: this.id };
+  }
+}();
 const err = new Error("outer", { cause: new Error("inner") });
 
 configure();
@@ -51,6 +67,32 @@ withLogContext({ traceId: "t", requestId: "r" }, () => {
   measure("9 flat fields in a context", () => logger.info(fields, "m"));
 });
 
+/** Runs a call with a request as a Node server gets it. */
+async function withRawRequest(call) {
+  const server = createServer((req, res) => {
+    call(req);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => {
+    const { port } = server.address();
+
+    request({ port, headers: { authorization: "a", cookie: "c" } }, (res) => res.resume().on("end", resolve)).on("error", reject).end();
+  });
+  server.close();
+}
+
+/** The cases whose cost must not depend on what the value could lead to. */
+async function measureRequests(suffix) {
+  measure(`a class with a large context${suffix}`, () => logger.info({ req: largeRequest }, "m"), 2000);
+  await withRawRequest((req) => {
+    measure(`a raw Node request${suffix}`, () => logger.info({ req }, "m"), 1000);
+  });
+}
+
+await measureRequests("");
+
 const child = logger.child({ component: "x" });
 measure("disabled trace, long-lived child", () => child.trace(fields, "m"), 500_000);
 measure("new child, then a disabled trace", (index) => logger.child({ traceId: `t${index}` }).trace(fields, "m"));
@@ -59,3 +101,7 @@ measure("getPayloadLoggerConfig()", () => getPayloadLoggerConfig());
 
 configure({ paths: ["customer.nationalCode", "*.iban"] });
 measure("9 flat fields, custom paths", () => logger.info(fields, "m"));
+measure("a class with toJSON, custom paths", () => logger.info({ event: "a.b.c", customer }, "m"));
+await measureRequests(", other paths");
+configure({ paths: ["req.headers.host"] });
+await measureRequests(", used path");

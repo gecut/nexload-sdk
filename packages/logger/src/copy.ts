@@ -1,13 +1,12 @@
 export type Fields = Record<PropertyKey, unknown>;
 
+/** A log call must stay cheap, also if a value leads to the whole application. Pino has limits like these too. */
+const MAX_KEYS = 1000;
+const MAX_DEPTH = 8;
+const TRUNCATED = "[Truncated]";
+
 export function isObject(value: unknown): value is Fields {
   return typeof value === "object" && value !== null;
-}
-
-export function isPlain(value: object): boolean {
-  const prototype = Object.getPrototypeOf(value) as object | null;
-
-  return prototype === null || prototype === Object.prototype || Array.isArray(value);
 }
 
 /** The own properties, ready to change, also those of a frozen object. */
@@ -36,55 +35,39 @@ export function setOwn(target: object, key: PropertyKey, value: unknown): void {
 
 /** A shallow copy with the prototype, so that methods and getters still work. */
 export function cloneInstance(source: object): Fields {
+  if (Array.isArray(source)) return [...source as unknown[]] as unknown as Fields;
+
   return Object.create(Object.getPrototypeOf(source) as object | null, propertiesOf(source)) as Fields;
 }
 
-/**
- * A deep copy of the objects that `isCopied` accepts. The copy shares all others with the source.
- * `copies` holds what is already copied: an object that is in the source twice is one object in the copy too.
- */
-export function copyGraph(source: unknown, isCopied: (value: object) => boolean, copies = new Map<object, unknown>()): unknown {
-  if (!isObject(source)) return source;
-  if (copies.has(source)) return copies.get(source);
-  if (!isCopied(source)) return source;
-
-  const copy = Array.isArray(source) ? [...source as unknown[]] as unknown as Fields : cloneInstance(source);
-
-  copies.set(source, copy);
-  copies.set(copy, copy);
-
-  for (const key of Reflect.ownKeys(copy)) {
-    const value = Object.getOwnPropertyDescriptor(copy, key)?.value as unknown;
-
-    if (isObject(value)) copy[key] = copyGraph(value, isCopied, copies);
-  }
-
-  return copy;
+/** The value of an own property, without a call of its getter. */
+function ownValue(source: object, key: PropertyKey): unknown {
+  return Object.getOwnPropertyDescriptor(source, key)?.value;
 }
 
-/** The objects through which `source` reaches `target`, with `source` itself. */
+/** The objects through which `source` reaches `target`, with `source` itself. The nearest objects come first. */
 function holdersOf(source: object, target: object): Set<object> {
   const parents = new Map<object, object[]>([[source, []]]);
-  const open = [source];
+  let keysLeft = MAX_KEYS;
 
-  for (let holder = open.pop(); holder; holder = open.pop()) {
+  // A `Map` also gives the objects that are added during the loop.
+  for (const holder of parents.keys()) {
     // Bytes hold no objects.
-    if (ArrayBuffer.isView(holder)) continue;
+    if (holder === target || ArrayBuffer.isView(holder)) continue;
 
     for (const key of Reflect.ownKeys(holder)) {
-      const value = Object.getOwnPropertyDescriptor(holder, key)?.value as unknown;
+      if (--keysLeft < 0) break;
+
+      const value = ownValue(holder, key);
 
       if (!isObject(value)) continue;
 
       const known = parents.get(value);
 
-      if (known) {
-        known.push(holder);
-      } else {
-        parents.set(value, [holder]);
-        if (value !== target) open.push(value);
-      }
+      if (known) known.push(holder);
+      else parents.set(value, [holder]);
     }
+    if (keysLeft < 0) break;
   }
 
   const holders = new Set<object>();
@@ -101,22 +84,114 @@ function holdersOf(source: object, target: object): Set<object> {
   return holders;
 }
 
-/** Puts `replacement` where `source` holds `target`, at any depth. Copies only the objects on the way to it. */
+/**
+ * Puts `replacement` where `source` holds `target`. Copies only the objects on the way to it, and gives `source`
+ * itself if it finds none. It is for frozen objects.
+ */
 export function replaceObject(source: Fields, target: object, replacement: object): Fields {
   const holders = holdersOf(source, target);
+  const copies = new Map<object, object>([[target, replacement]]);
 
-  return copyGraph(source, (value) => holders.has(value), new Map([[target, replacement]])) as Fields;
+  function copy(value: object): object {
+    const known = copies.get(value);
+
+    if (known) return known;
+    if (!holders.has(value)) return value;
+
+    const result = cloneInstance(value);
+
+    copies.set(value, result);
+    for (const key of Reflect.ownKeys(value)) {
+      const child = ownValue(value, key);
+
+      if (isObject(child)) setOwn(result, key, copy(child));
+    }
+
+    return result;
+  }
+
+  return copy(source) as Fields;
 }
 
-/** Whether two values have the same enumerable content. */
-export function isSame(left: unknown, right: unknown, compared = new Set<object>()): boolean {
-  if (Object.is(left, right)) return true;
-  if (!isObject(left) || !isObject(right)) return false;
-  if (compared.has(left)) return true;
-  compared.add(left);
+function isPlain(value: object): boolean {
+  const prototype = Object.getPrototypeOf(value) as object | null;
 
-  const keys = Object.keys(left);
+  return prototype === null || prototype === Object.prototype;
+}
 
-  return keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && isSame(left[key], right[key], compared));
+/** Whether a copy of the properties can stand for the object. A `URL`, a `Map` or an error needs its original. */
+function isCopyable(value: Fields, keys: PropertyKey[]): boolean {
+  return Array.isArray(value) || isPlain(value) ||
+    (keys.length > 0 && Object.prototype.toString.call(value) === "[object Object]");
+}
+
+/**
+ * A copy of the result of `toJSON`, because pino does not clone all that it censors: not behind a getter, and not
+ * if an exact path and a wildcard path meet. What is beyond the limits stays shared with the source.
+ *
+ * `isDetached` is for a console, which keeps the objects after the hidden values are back in their place. The copy
+ * then shares nothing that could hold such a value, and ends at the limits.
+ *
+ * With `names`, only these properties of the source are copied, because pino changes no others.
+ */
+export function copyTree(source: unknown, isDetached: boolean, names?: ReadonlySet<PropertyKey>): unknown {
+  const copies = new Map<object, unknown>();
+  let keysLeft = MAX_KEYS;
+
+  function copy(value: unknown, depth: number): unknown {
+    if (!isObject(value)) return value;
+    if (copies.has(value)) return copies.get(value);
+
+    const isCollection = isDetached && (value instanceof Map || value instanceof Set);
+
+    // An instance with `toJSON` can need its private fields.
+    if (!isCollection && !isDetached && !isPlain(value) && typeof value.toJSON === "function") return value;
+
+    const keys = ArrayBuffer.isView(value) ? [] : Reflect.ownKeys(value);
+    const size = isCollection ? value.size : keys.length;
+
+    if (!isCollection && !isCopyable(value, keys)) return value;
+    if (depth > MAX_DEPTH || size > keysLeft) return isDetached ? TRUNCATED : value;
+    keysLeft -= size;
+
+    if (value instanceof Map && isCollection) {
+      const map = new Map<unknown, unknown>();
+
+      copies.set(value, map);
+      for (const [key, item] of value) map.set(copy(key, depth + 1), copy(item, depth + 1));
+
+      return map;
+    }
+    if (value instanceof Set && isCollection) {
+      const set = new Set<unknown>();
+
+      copies.set(value, set);
+      for (const item of value) set.add(copy(item, depth + 1));
+
+      return set;
+    }
+
+    const result = cloneInstance(value);
+
+    copies.set(value, result);
+    for (const key of keys) {
+      const child = ownValue(value, key);
+
+      if (isObject(child)) setOwn(result, key, copy(child, depth + 1));
+    }
+
+    return result;
+  }
+
+  if (!names || !isObject(source) || !isPlain(source)) return copy(source, 0);
+
+  let result = source;
+
+  for (const name of names) {
+    if (!Object.hasOwn(source, name)) continue;
+    if (result === source) result = { ...source };
+    result[name] = copy(source[name], 1);
+  }
+
+  return result;
 }

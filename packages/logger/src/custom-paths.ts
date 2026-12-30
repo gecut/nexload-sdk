@@ -1,6 +1,7 @@
 import type { Fields } from "./copy.js";
+import type { HiddenValues } from "./hidden.js";
 
-import { cloneInstance, copyGraph, isObject, isPlain, isSame, setOwn } from "./copy.js";
+import { cloneInstance, isObject, replaceObject, setOwn } from "./copy.js";
 
 export const UNSERIALIZABLE = "[unable to serialize]";
 
@@ -38,6 +39,9 @@ export function findSymbol(logger: object, description: string): symbol | undefi
   return undefined;
 }
 
+/** By a function of pino. The empty entry of a function that was not used yet has no `isRead`. */
+const knownNames = new WeakMap<Stringify, { names?: ReadonlySet<PropertyKey>; isRead?: true }>();
+
 const knownPaths = new WeakMap<object, LoggerPaths>();
 
 /**
@@ -67,159 +71,407 @@ export function pathsOf(logger: object): LoggerPaths | undefined {
       argument: others || Object.keys(byKey).length > 0 ? find("pino.redactFmt") : undefined,
     };
     knownPaths.set(byKey, paths);
+    for (const censor of [...Object.values(paths.byKey), paths.others, paths.argument]) {
+      if (censor) knownNames.set(censor, {});
+    }
   }
 
   return paths;
 }
 
-type Getters = { name: PropertyKey; get: () => unknown; enumerable: boolean }[];
+const knownGetters = new WeakMap<object, boolean>();
 
-const knownGetters = new WeakMap<object, Getters>();
-
-/** The getters that an instance inherits. */
-function gettersOf(prototype: object | null): Getters {
-  if (!prototype || prototype === Object.prototype) return [];
-
-  let getters = knownGetters.get(prototype);
-
-  if (!getters) {
-    const own: Getters = [];
-
-    for (const name of Reflect.ownKeys(prototype)) {
-      const property = Object.getOwnPropertyDescriptor(prototype, name);
-
-      if (property?.get) own.push({ name, get: property.get, enumerable: property.enumerable === true });
-    }
-
-    const inherited = gettersOf(Object.getPrototypeOf(prototype) as object | null);
-
-    getters = [...own, ...inherited.filter(({ name }) => !Object.hasOwn(prototype, name))];
-    knownGetters.set(prototype, getters);
-  }
-
-  return getters;
-}
-
+/** Whether an instance inherits getters. */
 export function hasGetters(source: object): boolean {
-  return gettersOf(Object.getPrototypeOf(source) as object | null).length > 0;
-}
-
-/** Objects without properties that a path can censor, such as a `URL`, a `Map` or a `Buffer`. */
-function isOpaque(value: unknown): value is object {
-  return isObject(value) && (ArrayBuffer.isView(value) || (!Array.isArray(value) && Object.keys(value).length === 0));
-}
-
-/** Objects that a copy can replace. An opaque object needs its original. */
-function isWritable(value: object): boolean {
-  return Array.isArray(value) || (!isOpaque(value) && Object.prototype.toString.call(value) === "[object Object]");
-}
-
-/**
- * Stands for `source` while pino censors it. Pino works on a clone with the same prototype, and it ends with a call
- * of `toJSON`, which gives the clone to `onClone`.
- * Pino clones only what its paths name, so a path through a getter would write into the objects of the caller.
- * Here such a getter first gives the clone its own copies.
- */
-function createView(source: Fields, onClone: (clone: Fields) => void): Fields {
   const prototype = Object.getPrototypeOf(source) as object | null;
-  const shared = Object.create(prototype) as Fields;
-  const view = Object.create(shared) as Fields;
-  const copies = new Map<object, unknown>();
-  let isIsolated = false;
 
-  for (const { name, get, enumerable } of gettersOf(prototype)) {
-    Object.defineProperty(shared, name, {
-      configurable: true,
-      enumerable,
-      get(this: Fields) {
-        if (!isIsolated) {
-          isIsolated = true;
-          for (const key of Reflect.ownKeys(source)) {
-            if (key === "toJSON" || !(key in this)) continue;
+  if (!prototype || prototype === Object.prototype) return false;
 
-            const original = isOpaque(source[key]) && isObject(this[key]) ? source[key] : this[key];
+  let result = knownGetters.get(prototype);
 
-            setOwn(this, key, copyGraph(original, isWritable, copies));
-          }
-        }
-
-        let value: unknown;
-
-        try {
-          value = get.call(this);
-        } catch {
-          // The getter needs the original, for a private field.
-          value = copyGraph(get.call(source), isWritable, copies);
-        }
-        // A getter can give a new object each time. Pino and `toJSON` must see the same one.
-        if (isObject(value)) setOwn(this, name, value);
-
-        return value;
-      },
-    });
-  }
-
-  for (const key of Reflect.ownKeys(source)) {
-    // Pino does not clone symbols.
-    const owner = typeof key === "symbol" ? shared : view;
-
-    // Pino assigns the properties of its clone, which fails on a getter or a read-only property of the prototype.
-    if (key in shared) Object.defineProperty(shared, key, { value: undefined, writable: true, configurable: true });
-    // The clone of an opaque object is broken, and pino would call its getters.
-    const value = isOpaque(source[key]) ? {} : source[key];
-
-    Object.defineProperty(owner, key, { value, enumerable: true, writable: true, configurable: true });
-  }
-  delete view.toJSON;
-  Object.defineProperty(shared, "toJSON", {
-    configurable: true,
-    value(this: Fields) {
-      onClone(this);
-    },
-  });
-
-  return view;
-}
-
-/** The source with the properties that pino changed in the clone, or the source itself. */
-function applyChanges(source: Fields, clone: Fields): Fields {
-  let result = source;
-
-  const change = () => result === source ? (result = cloneInstance(source)) : result;
-
-  for (const key of Reflect.ownKeys(clone)) {
-    if (isObject(clone[key]) && isOpaque(source[key])) continue;
-    if (!isSame(clone[key], source[key])) setOwn(change(), key, clone[key]);
-  }
-  for (const key of Object.getOwnPropertyNames(source)) {
-    // The `remove` option of pino.
-    if (key !== "toJSON" && !Object.hasOwn(clone, key)) delete change()[key];
+  if (result === undefined) {
+    result = Reflect.ownKeys(prototype).some((name) => Object.getOwnPropertyDescriptor(prototype, name)?.get) ||
+      hasGetters(prototype);
+    knownGetters.set(prototype, result);
   }
 
   return result;
 }
 
-/**
- * Runs `read`, which calls `toJSON`, on the source as the paths of the caller censor it: only pino knows them.
- * The result is plain, so pino can then censor the paths in it like in any other value, and a console can print it.
- */
-export function readCensored(source: Fields, censor: Stringify, read: (source: Fields) => unknown): unknown {
-  // What remains if pino censored the whole value, or if the value cannot be read.
-  let result: unknown = UNSERIALIZABLE;
+/** The method with which pino ends: `JSON.stringify` calls it on the clone. */
+function endWith(onClone: (clone: unknown) => void) {
+  return function toJSON(this: unknown): void {
+    onClone(this);
+  };
+}
 
-  if (Object.getOwnPropertyNames(source).some((name) => name !== "toJSON")) {
-    censor(createView(source, (clone) => {
-      result = read(applyChanges(source, clone));
-    }));
-  } else {
-    // Without own properties, such as in a `URL`, only the result has something to censor.
-    result = read(source);
+/**
+ * The properties of a value at which the paths of `censor` start, or nothing if it can be any property.
+ * There is only the function of pino. So it once censors a probe, which records the names that pino asks for.
+ */
+export function namesOf(censor: Stringify): ReadonlySet<PropertyKey> | undefined {
+  const known = knownNames.get(censor);
+
+  // Other functions are made for one value. A probe for each of them would cost more than it saves.
+  if (!known || known.isRead) return known?.names;
+  known.isRead = true;
+
+  const names = new Set<PropertyKey>();
+  const anyName = "any";
+  const anyValue = { isRead: false };
+  let result: unknown;
+
+  const note = (key: PropertyKey) => {
+    if (key !== "toJSON" && typeof key === "string") names.add(key);
+  };
+  // What pino finds under a name that no path has. Only a wildcard path makes it look inside.
+  const child = new Proxy({}, {
+    getPrototypeOf() {
+      anyValue.isRead = true;
+
+      return Object.prototype;
+    },
+  });
+  const prototype = new Proxy(Object.create(null) as object, {
+    has(_target, key) {
+      note(key);
+
+      return false;
+    },
+    get(_target, key) {
+      if (key === "toJSON") return endWith((clone) => { result = clone; });
+      note(key);
+
+      return undefined;
+    },
+    set: (_target, key, value, clone: object) =>
+      Reflect.defineProperty(clone, key, { value, enumerable: true, writable: true, configurable: true }),
+  });
+  const probe = Object.create(prototype, { [anyName]: { value: child, enumerable: true } }) as object;
+
+  try {
+    censor(probe);
+  } catch {
+    // The caller's own censor function can fail on the probe.
+    result = undefined;
   }
 
-  // Pino does not clone all that it changes: not behind a getter, and not if an exact path and a wildcard meet.
-  // An instance with `toJSON` can need its private fields, so it stays.
-  return copyGraph(
-    isObject(result) && hasGetters(result) ? { ...result } : result,
-    (value) => isPlain(value) || (isWritable(value) && typeof (value as Fields).toJSON !== "function"),
-  );
+  // The clone of a wildcard path has the censor in the place of the child.
+  if (isObject(result) && result !== probe && result[anyName] === child && !anyValue.isRead) known.names = names;
+
+  return known.names;
+}
+
+/** What pino changed in one object that it cloned: new values, or the changes of a nested clone. */
+type Changes = Map<string, { value: unknown } | { nested: Changes } | "removed">;
+
+/** Adds an entry to a map of maps. */
+function setIn<Value>(map: Map<object, Map<PropertyKey, Value>>, owner: object, key: PropertyKey, value: Value): void {
+  const entries = map.get(owner);
+
+  if (entries) entries.set(key, value);
+  else map.set(owner, new Map([[key, value]]));
+}
+
+/**
+ * Lets pino censor `source`, and records what it reads and writes.
+ * Pino clones only what its paths name, and only own properties. It reads and changes all other objects as they are,
+ * such as the value of a getter. So it gets proxies: they show the objects of the caller and keep each change for
+ * themselves. The cost depends on what the paths reach, not on the size of the objects.
+ */
+function recordCensoring(source: Fields, censor: Stringify, names: ReadonlySet<PropertyKey> | undefined) {
+  const views = new Map<object, object>();
+  const originals = new Map<object, object>();
+  const prototypes = new Map<object, object>();
+  /** What pino changed in objects that it did not clone. */
+  const writes = new Map<object, Map<PropertyKey, unknown>>();
+  /** The objects that getters gave. A getter can give a new one each time, so pino must always see the first. */
+  const given = new Map<object, Map<PropertyKey, Fields>>();
+  let hasReadGetter = false;
+  let result: unknown;
+
+  // A large value can have many properties that no path names.
+  const isShown = (owner: object, key: PropertyKey) => owner !== source || (key !== "toJSON" && (!names || names.has(key)));
+  const original = (value: unknown) => isObject(value) ? originals.get(value) ?? value : value;
+
+  function read(owner: object, key: PropertyKey): unknown {
+    const known = given.get(owner)?.get(key);
+
+    if (known) return known;
+
+    const property = Object.getOwnPropertyDescriptor(owner, key);
+
+    if (property && "value" in property) return property.value;
+
+    const value = (owner as Fields)[key];
+
+    // Pino reads the own getters of a clone always, and it can.
+    if (!property && value !== undefined && typeof value !== "function") hasReadGetter = true;
+    if (isObject(value)) setIn(given, owner, key, value);
+
+    return value;
+  }
+
+  function show(owner: object, key: PropertyKey): unknown {
+    // Pino ends with a call of `toJSON` on its clone, or on the view if it cloned nothing.
+    if (owner === source && key === "toJSON") return endWith((clone) => { result = clone; });
+
+    const written = writes.get(owner);
+
+    return viewOf(written?.has(key) ? written.get(key) : read(owner, key));
+  }
+
+  /** The prototype of a clone. The getters read the original, which can need its private fields. */
+  function prototypeOf(owner: object): object | null {
+    const prototype = Object.getPrototypeOf(owner) as object | null;
+
+    if (Array.isArray(owner) || (owner !== source && (!prototype || prototype === Object.prototype))) return prototype;
+
+    let view = prototypes.get(owner);
+
+    if (!view) {
+      view = new Proxy(Object.create(owner === source && names ? null : prototype) as object, {
+        has: (_target, key) => key in owner,
+        get: (_target, key) => show(owner, key),
+        // An assignment to a clone must not fail on a getter with the same name.
+        set: (_target, key, value, clone: object) =>
+          Reflect.defineProperty(clone, key, { value, enumerable: true, writable: true, configurable: true }),
+      });
+      prototypes.set(owner, view);
+    }
+
+    return view;
+  }
+
+  function viewOf(value: unknown): unknown {
+    if (!isObject(value)) return value;
+
+    let view = views.get(value);
+
+    if (!view) {
+      const isArray = Array.isArray(value);
+
+      // Pino needs the real object of a date, and a copy of bytes is large. No path can censor a part of them.
+      view = value instanceof Date || ArrayBuffer.isView(value) ? {} : new Proxy(isArray ? [] : {}, {
+        get: (_target, key) => show(value, key),
+        set(_target, key, next) {
+          setIn(writes, value, key, original(next));
+
+          return true;
+        },
+        deleteProperty(_target, key) {
+          setIn(writes, value, key, undefined);
+
+          return true;
+        },
+        has: (_target, key) => key in value,
+        ownKeys: () => value === source && names
+          ? [...names].filter((key) => Object.hasOwn(value, key)) as string[]
+          : Reflect.ownKeys(value).filter((key) => isShown(value, key)),
+        getOwnPropertyDescriptor(target, key) {
+          if (isArray && key === "length") return Reflect.getOwnPropertyDescriptor(target, key);
+
+          const property = Object.getOwnPropertyDescriptor(value, key);
+
+          return property && { value: undefined, writable: true, configurable: true, enumerable: property.enumerable === true };
+        },
+        getPrototypeOf: () => prototypeOf(value),
+      });
+      views.set(value, view);
+      originals.set(view, value);
+    }
+
+    return view;
+  }
+
+  /** The changes in a clone of pino. All that it did not clone is still the same view. */
+  function changesIn(clone: Fields, owner: Fields): Changes | undefined {
+    const changes: Changes = new Map();
+
+    for (const key of Object.keys(clone)) {
+      const value = original(clone[key]);
+      const before = read(owner, key);
+
+      if (Object.is(value, before)) continue;
+      if (!isObject(value) || !isObject(before)) {
+        changes.set(key, { value });
+      } else if (!(before instanceof Date || ArrayBuffer.isView(before))) {
+        const nested = changesIn(value, before);
+
+        if (nested) changes.set(key, { nested });
+      }
+    }
+    for (const key of Object.keys(owner)) {
+      // The `remove` option of pino.
+      if (!Object.hasOwn(clone, key) && isShown(owner, key)) changes.set(key, "removed");
+    }
+
+    return changes.size > 0 ? changes : undefined;
+  }
+
+  censor(viewOf(source));
+
+  if (!isObject(result)) return undefined;
+
+  return {
+    writes,
+    given,
+    hasReadGetter,
+    isViewed: (value: object) => views.has(value),
+    changes: original(result) === source ? undefined : changesIn(result, source),
+  };
+}
+
+export type Censored = {
+  /** What `toJSON` must read: the source itself, or a copy with changed properties. */
+  target: Fields;
+  /** Whether a path goes through an inherited getter. Pino cannot do this on a clone of an instance with private fields. */
+  hasReadGetter: boolean;
+};
+
+/**
+ * Censors what `toJSON` reads. Only pino knows the paths of the caller. The own properties change in a copy, as pino
+ * does it. What a getter gives changes in its place until the end of the line, see `HiddenValues`.
+ * Gives nothing if pino censored the whole value. Throws if a value cannot be censored.
+ */
+export function censorSource(source: Fields, censor: Stringify, hidden: HiddenValues): Censored | undefined {
+  const names = namesOf(censor);
+  // Often no path names a property of the source. Then only the result has something to censor.
+  const isNamed = names
+    ? [...names].some((name) => name in source)
+    : hasGetters(source) || Object.getOwnPropertyNames(source).some((name) => name !== "toJSON");
+
+  if (!isNamed) return { target: source, hasReadGetter: false };
+
+  const record = recordCensoring(source, censor, names);
+
+  if (!record) return undefined;
+
+  const { writes, given, isViewed, changes, hasReadGetter } = record;
+
+  if (writes.size === 0 && !changes) return { target: source, hasReadGetter };
+
+  /** The censored copies of objects that cannot change, such as frozen ones. */
+  const copies = new Map<object, Fields>();
+  const replaced = new Set<object>();
+
+  /** Changes an object in its place, or gives a changed copy. */
+  function write(object: Fields, values: Map<PropertyKey, unknown> | undefined): Fields {
+    let result = object;
+
+    for (const [key, value] of values ?? []) {
+      if (result === object && !hidden.set(object, key, value)) result = cloneInstance(object);
+      if (result !== object) setOwn(result, key, value);
+    }
+
+    return result;
+  }
+
+  for (const [owner, values] of writes) {
+    const result = write(owner as Fields, values);
+
+    if (result !== owner) copies.set(owner, result);
+  }
+
+  function isTouched(value: Fields, done = new Set<object>()): boolean {
+    if (writes.has(value)) return true;
+    if (done.has(value)) return false;
+    done.add(value);
+
+    return Object.values(value).some((child) => isObject(child) && isViewed(child) && isTouched(child, done));
+  }
+
+  /** Censors `next` like `first`: a getter gave the two one after the other. */
+  function repeat(first: Fields, next: Fields, done = new Set<object>()): Fields {
+    if (first === next || done.has(first)) return next;
+    done.add(first);
+    replaced.add(first);
+
+    const nested = new Map(writes.get(first));
+
+    for (const key of Object.keys(first)) {
+      const child = first[key];
+      const nextChild = next[key];
+
+      if (!isObject(child) || !isObject(nextChild) || !isViewed(child) || nested.has(key)) continue;
+
+      const result = repeat(child, nextChild, done);
+
+      if (result !== nextChild) nested.set(key, result);
+    }
+
+    return write(next, nested);
+  }
+
+  /** Makes sure that the getters of `target` give censored objects. It is `owner` or its copy. */
+  function keepGiven(owner: Fields, target: Fields): Fields {
+    let result = target;
+
+    for (const [name, first] of given.get(owner) ?? []) {
+      const next = readGiven(result, owner, name, first);
+
+      if (next === first || (next && !isTouched(first))) continue;
+
+      const censored = next ? repeat(first, next) : copies.get(first) ?? first;
+
+      if (result !== owner) setOwn(result, name, censored);
+      else result = write(owner, new Map([[name, censored]]));
+    }
+
+    return result;
+  }
+
+  function apply(owner: Fields, ownerChanges: Changes | undefined): Fields {
+    if (!ownerChanges) return keepGiven(owner, copies.get(owner) ?? owner);
+
+    const result = cloneInstance(copies.get(owner) ?? owner);
+
+    replaced.add(owner);
+    for (const [key, change] of ownerChanges) {
+      if (change === "removed") delete result[key];
+      else setOwn(result, key, "nested" in change ? apply(owner[key] as Fields, change.nested) : change.value);
+    }
+
+    return keepGiven(owner, result);
+  }
+
+  for (const owner of given.keys()) {
+    if (owner === source) continue;
+
+    const result = keepGiven(owner as Fields, copies.get(owner) ?? owner as Fields);
+
+    if (result !== owner) copies.set(owner, result);
+  }
+
+  let target = apply(source, changes);
+
+  for (const [owner, copy] of copies) {
+    const next = replaceObject(target, owner, copy);
+
+    if (next === target && !replaced.has(owner) && owner !== source) throw new Error(UNSERIALIZABLE);
+    target = next;
+  }
+  for (const [name, first] of given.get(source) ?? []) {
+    if (copies.has(first) && target[name] === first) throw new Error(UNSERIALIZABLE);
+  }
+
+  return { target, hasReadGetter };
+}
+
+/**
+ * Reads a getter again on `copy`, which can be a changed copy of `owner`. Gives `first` if the getter still gives it,
+ * another object if the getter makes a new one each time, and nothing if only `owner` has what the getter needs.
+ */
+export function readGiven(copy: Fields, owner: Fields, name: PropertyKey, first: object): Fields | undefined {
+  let next: unknown;
+
+  try {
+    next = copy[name];
+  } catch {
+    // A private field.
+  }
+  if (isObject(next)) return next;
+  if (copy === owner || owner[name] !== first) throw new Error(UNSERIALIZABLE);
+
+  return undefined;
 }
