@@ -32,6 +32,7 @@ This document is the compact, cross-domain map for an LLM or coding agent workin
 | **Public Docsite** | Astro Starlight documentation portal. | `apps/docs` | Published to `https://gecut.github.io/nexload-sdk/` |
 | **Demo Playground** | Minimal Vite client for development verification. | `apps/web` | Internal playground |
 | **Fixture App** | Next.js app with `cacheComponents` that uses the packages as a host does. Its suite `test:app` builds it once and tests the running server. | `apps/next-fixture` | Tests only |
+| **Lifecycle Tests** | One API and one CMS process that use the packages together. The suite proves that repeated work does not grow and that an ordered shutdown ends the process. | `tools/lifecycle` | Tests only |
 
 ---
 
