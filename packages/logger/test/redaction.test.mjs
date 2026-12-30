@@ -145,10 +145,9 @@ for (const [name, create] of Object.entries(loggers)) {
         return { contact: this.phone };
       }
     }
-    const { lineOf, log } = setup();
+    const { lineOf } = setup();
 
-    // The first child of a raw logger that the SDK did not build is only read as text.
-    log.child({});
+    // The line comes first: a logger that Payload built is protected from its first line on.
     for (const call of [
       (target) => target.info({ value: new Contact() }),
       (target) => target.child({ value: new Contact() }).info("m"),
@@ -156,11 +155,98 @@ for (const [name, create] of Object.entries(loggers)) {
     ]) assert.deepEqual(JSON.parse(lineOf(call)).value, { contact: CENSORED });
   });
 
+  test(`${name}: toJSON of a request cannot rename or move a header`, () => {
+    const { lineOf } = setup();
+    const request = (toJSON) => ({ req: { method: "GET", body: SECRET, headers: { authorization: SECRET, cookie: SECRET, host: "h" }, toJSON } });
+    const plain = { authorization: CENSORED, cookie: CENSORED, host: "h" };
+
+    for (const [toJSON, written] of [
+      [function () { return { h: this.headers }; }, { h: plain }],
+      [function () { return { auth: this.headers.authorization, host: this.headers.host }; }, { auth: CENSORED, host: "h" }],
+      [function () { return { all: { ...this, toJSON: undefined } }; }, { all: { method: "GET", body: CENSORED, headers: plain } }],
+    ]) {
+      const fields = request(toJSON);
+
+      for (const call of [(log) => log.info(fields), (log) => log.child(fields).info("m")]) {
+        const line = lineOf(call);
+        assert.doesNotMatch(line, /s3cret/);
+        assert.deepEqual(JSON.parse(line).req, written);
+      }
+      assert.equal(fields.req.headers.authorization, SECRET);
+    }
+
+    class LazyRequest {
+      state = { authorization: SECRET, host: "h" };
+      get headers() {
+        return this.state;
+      }
+      toJSON() {
+        return { h: this.headers };
+      }
+    }
+    const lazy = new LazyRequest();
+
+    assert.deepEqual(JSON.parse(lineOf((log) => log.info({ req: lazy }))).req, { h: { authorization: CENSORED, host: "h" } });
+    assert.equal(lazy.state.authorization, SECRET);
+  });
+
+  test(`${name}: custom paths censor what toJSON reads and what it returns`, () => {
+    class Headers {
+      constructor() {
+        Object.assign(this, { "x-key": SECRET, host: "h" });
+      }
+      toJSON() {
+        return { k: this["x-key"], host: this.host };
+      }
+    }
+    class Customer {
+      name = "n";
+      code = SECRET;
+      address = { zip: SECRET, city: "c" };
+      get nationalCode() {
+        return this.code;
+      }
+      toJSON() {
+        return { name: this.name, nationalCode: this.nationalCode, place: this.address, home: { zip: SECRET, city: "c" } };
+      }
+    }
+    const paths = ["req.headers.x-key", "*.nationalCode", "*.address.zip", "*.home.zip"];
+    const { lineOf } = setup({ paths });
+    const customer = new Customer();
+    const fields = { req: { headers: new Headers() }, customer };
+
+    for (const call of [(log) => log.info(fields), (log) => log.child(fields).info("m")]) {
+      const { req, customer: written } = JSON.parse(lineOf(call));
+      assert.deepEqual(req, { headers: { k: CENSORED, host: "h" } });
+      assert.equal(written.name, "n");
+      assert.deepEqual(written.place, { zip: CENSORED, city: "c" });
+    }
+    assert.equal(customer.address.zip, SECRET);
+
+    // Only values of the result match here. The class also has a getter with the name of one of them.
+    const returned = setup({ paths: ["*.nationalCode", "*.home.zip"] });
+
+    for (const call of [(log) => log.info({ customer }), (log) => log.child({ customer }).info("m")]) {
+      const written = JSON.parse(returned.lineOf(call)).customer;
+      assert.equal(written.nationalCode, CENSORED);
+      assert.equal(written.name, "n");
+    }
+    class Order {
+      id = 1;
+      toJSON() {
+        return { id: this.id, nationalCode: SECRET, home: { zip: SECRET, city: "c" } };
+      }
+    }
+    assert.deepEqual(JSON.parse(returned.lineOf((log) => log.info({ order: new Order() }))).order, {
+      id: 1, nationalCode: CENSORED, home: { zip: CENSORED, city: "c" },
+    });
+  });
+
   test(`${name}: an error in bindings is written like err`, () => {
     const { entryOf, log } = setup();
     const error = Object.assign(new Error("m"), { params: [SECRET], code: "23505" });
 
-    log.child({});
+    log.info("first line");
     for (const key of ["error", "err"]) {
       const written = entryOf((target) => target.child({ [key]: error }).info("m"))[key];
       assert.equal(written.message, "m");
@@ -212,6 +298,22 @@ for (const [name, create] of Object.entries(loggers)) {
   });
 }
 
+// The test logger does not keep the text of a line.
+for (const name of ["SDK logger", "Payload's pino"]) {
+  test(`${name}: large numbers in bindings stay exact`, () => {
+    const { log, last } = loggers[name]();
+    const note = "a 12345678901234567890 \"b\"";
+
+    log.child({
+      n: 12345678901234567890n, phone: SECRET, note, user: { id: 98765432109876543210n, otp: SECRET },
+    }).info("m");
+    assert.match(last(), /"n":12345678901234567890,/);
+    assert.match(last(), /"id":98765432109876543210[,}]/);
+    assert.equal(JSON.parse(last()).note, note);
+    assert.doesNotMatch(last(), /s3cret/);
+  });
+}
+
 for (const name of ["test logger", "Payload's pino"]) {
   const setup = (redact) => {
     const { log, last } = loggers[name](redact);
@@ -249,6 +351,59 @@ for (const name of ["test logger", "Payload's pino"]) {
       (log) => log.info("x %j", { phone: SECRET, toJSON() { return this.phone; } }),
       (log) => log.info("x %j", { phone: SECRET, toJSON() { return { contact: this.phone }; } }),
     ]) assert.doesNotMatch(lineOf(call), /s3cret/);
+  });
+
+  test(`${name}: toJSON of a format argument cannot rename a nested value`, () => {
+    const { lineOf, messageOf } = setup();
+    const user = { phone: SECRET, id: 1 };
+
+    assert.equal(
+      messageOf((log) => log.info("%j", { user, toJSON() { return { u: this.user.phone, id: this.user.id }; } })),
+      `{"u":"${CENSORED}","id":1}`,
+    );
+    for (const argument of [
+      { user, toJSON() { return { u: this.user }; } },
+      { req: { body: SECRET }, toJSON() { return { h: this.req }; } },
+      { req: { headers: { cookie: SECRET } }, toJSON() { return { h: this.req.headers }; } },
+      { headers: { authorization: SECRET }, toJSON() { return { h: { ...this.headers } }; } },
+      { user: { phone: SECRET, toJSON() { return { p: this.phone }; } }, toJSON() { return { u: this.user }; } },
+    ]) assert.doesNotMatch(lineOf((log) => log.info("%j", argument)), /s3cret/);
+    assert.equal(user.phone, SECRET);
+  });
+
+  test(`${name}: custom paths apply to array items in format arguments`, () => {
+    class Customer {
+      nationalCode = SECRET;
+      toJSON() {
+        return { code: this.nationalCode };
+      }
+    }
+    const { messageOf } = setup({ paths: ["[0].nationalCode"] });
+
+    assert.equal(messageOf((log) => log.info("%j", [new Customer()])), `[{"code":"${CENSORED}"}]`);
+  });
+
+  test(`${name}: the redact option of a child censors values with toJSON`, () => {
+    class Customer {
+      nationalCode = SECRET;
+      toJSON() {
+        return { code: this.nationalCode };
+      }
+    }
+    const { lineOf } = setup();
+    const redact = ["*.nationalCode"];
+
+    for (const call of [
+      (log) => log.child({ value: new Customer() }, { redact }).info("m"),
+      (log) => log.child({}, { redact }).info({ value: new Customer() }),
+      (log) => log.child({}, { redact }).child({ value: new Customer() }).info("m"),
+      (log) => log.child({}, { redact, serializers: { value: () => new Customer() } }).info({ value: 1 }),
+      (log) => {
+        const child = log.child({}, { redact });
+        child.setBindings({ value: new Customer() });
+        child.info("m");
+      },
+    ]) assert.deepEqual(JSON.parse(lineOf(call)).value, { code: "[Redacted]" });
   });
 
   test(`${name}: format arguments keep their text and number form`, () => {
@@ -321,6 +476,32 @@ for (const name of ["test logger", "Payload's pino"]) {
     }
   });
 
+  test(`${name}: a serializer in bindings can return a value with toJSON`, () => {
+    class Contact {
+      phone = SECRET;
+      toJSON() {
+        return { contact: this.phone };
+      }
+    }
+    const serializers = { user: () => new Contact() };
+
+    for (const call of [
+      (log) => log.child({ user: 1 }, { serializers }),
+      (log) => log.child({}, { serializers }).child({ user: 1 }),
+      (log) => {
+        const child = log.child({}, { serializers });
+        child.setBindings({ user: 1 });
+
+        return child;
+      },
+    ]) {
+      const { log, last } = loggers[name]();
+      log.info("first line");
+      call(log).info("m");
+      assert.deepEqual(JSON.parse(last()).user, { contact: CENSORED });
+    }
+  });
+
   test(`${name}: a log formatter of a child runs before the redaction`, () => {
     const { lineOf } = setup();
     const line = lineOf((log) => log
@@ -350,6 +531,78 @@ test("options that Payload's pino gets with more serializers or a log formatter 
     assert.deepEqual(JSON.parse(line).user, { phone: CENSORED });
   }
   assert.equal(lines.length, 2);
+});
+
+test("paths that a caller adds to the options for Payload censor values with toJSON", () => {
+  class Customer {
+    nationalCode = SECRET;
+    toJSON() {
+      return { code: this.nationalCode };
+    }
+  }
+  sdk.configureLogger({ service: "test", destination: { write() {} }, force: true });
+  const { options } = sdk.getPayloadLoggerConfig();
+  const lines = [];
+  const log = payloadPino()(
+    { ...options, redact: { ...options.redact, paths: [...options.redact.paths, "*.nationalCode"] } },
+    { write: (line) => lines.push(line) },
+  );
+
+  log.info({ value: new Customer() });
+  log.child({ value: new Customer() }).info("m");
+  assert.deepEqual(lines.map((line) => JSON.parse(line).value), [{ code: CENSORED }, { code: CENSORED }]);
+});
+
+test("base fields stay censored when a caller replaces the formatters for Payload", () => {
+  sdk.configureLogger({ service: "test", destination: { write() {} }, force: true });
+  const { options } = sdk.getPayloadLoggerConfig();
+  const lines = [];
+  const create = () => payloadPino()({
+    ...options, base: { ...options.base, token: SECRET, region: "eu" }, formatters: { level: options.formatters.level },
+  }, { write: (line) => lines.push(line) });
+
+  create().info("m");
+  create().child({ a: 1 }).info("m");
+  const parent = create();
+  parent.child({ a: 1 });
+  parent.info("m");
+  const bound = create();
+  bound.setBindings({ phone: SECRET });
+  bound.info("m");
+  assert.equal(lines.length, 4);
+  for (const line of lines) {
+    assert.doesNotMatch(line, /s3cret/);
+    assert.equal(JSON.parse(line).token, CENSORED);
+    assert.equal(JSON.parse(line).region, "eu");
+  }
+});
+
+test("the limit of the first child of a raw logger that has written no line: only its text is censored", () => {
+  class Contact {
+    phone = SECRET;
+    toJSON() {
+      return { contact: this.phone };
+    }
+  }
+  const lines = [];
+  sdk.configureLogger({ service: "test", destination: { write() {} }, force: true });
+  const { options } = sdk.getPayloadLoggerConfig();
+  const create = () => payloadPino()(options, { write: (line) => lines.push(line) });
+  const bindings = () => ({ value: new Contact(), error: Object.assign(new Error("m"), { params: ["p"] }) });
+  const entry = () => JSON.parse(lines.at(-1));
+
+  create().child(bindings()).info("m");
+  assert.deepEqual([entry().value, entry().error], [{ contact: SECRET }, { params: ["p"] }]);
+
+  // One line, or one child, is enough to protect the next ones.
+  for (const start of [(log) => log.info("first"), (log) => log.child({})]) {
+    const log = create();
+    start(log);
+    log.child(bindings()).info("m");
+    assert.deepEqual(entry().value, { contact: CENSORED });
+    assert.equal(entry().error.message, "m");
+    assert.equal("params" in entry().error, false);
+  }
 });
 
 test("the first child of a raw logger is censored too", () => {

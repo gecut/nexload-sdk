@@ -31,12 +31,21 @@ const fields = {
   component: "cms", service: "web", outcome: "success", origin: "http://a.example",
 };
 const sensitive = { event: "a.b.c", phone: "0912", user: { id: 1, token: "t" } };
+const customer = new class Customer {
+  id = 1;
+  phone = "0912";
+
+  toJSON() {
+    return { id: this.id, contact: this.phone };
+  }
+}();
 const err = new Error("outer", { cause: new Error("inner") });
 
 configure();
 measure("message only", () => logger.info("m"));
 measure("9 flat fields", () => logger.info(fields, "m"));
 measure("sensitive fields, two levels", () => logger.info(sensitive, "m"));
+measure("a class with toJSON", () => logger.info({ event: "a.b.c", customer }, "m"));
 measure("err with a cause", () => logger.error({ err, event: "a.b.c" }, "m"));
 withLogContext({ traceId: "t", requestId: "r" }, () => {
   measure("9 flat fields in a context", () => logger.info(fields, "m"));

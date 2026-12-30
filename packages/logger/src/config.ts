@@ -51,7 +51,7 @@ function resolveLevel(): LogLevel {
 function buildPinoOptions(options: Partial<LoggerOptions>) {
   const { paths = [], censor = "[REDACTED]", replaceDefaults = false } = options.redact ?? {};
   const customPaths = replaceDefaults ? [...paths] : paths.filter((path) => !DEFAULT_REDACT_PATHS.includes(path));
-  const redactor = createRedactor({ censor, defaults: !replaceDefaults, paths: customPaths });
+  const redactor = createRedactor({ censor, defaults: !replaceDefaults, hasCustomPaths: customPaths.length > 0 });
 
   return {
     redact: { paths: customPaths, censor },
