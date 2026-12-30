@@ -495,6 +495,8 @@ A probe with today's package already built and ran these recipes on 16.5.3; `/tm
 | A published document that is older than the plugin | `publishedAt` stays `null` | gets its `createdAt` at the next public save |
 | Unknown name in `freshness` | accepted, the date never moves | Payload does not start |
 | `from` of a redirect | stored as typed | stored as the lookup key |
+| `toRedirectKey("/blog/c%23")`, the same for `%3F` and an encoded space at the end | `/blog/c#` | `/blog/c%23` |
+| `toRedirectKey("/a//")` | `/a/` | `/a` |
 | A reference row to a deleted page, or one that the plugin wrote for another page | kept | replaced |
 
   - Database (R8): with `redirects: true`, `redirects` gets the boolean column `seo_automatic`, and `_redirects_v` gets `version_seo_automatic` if the collection has versions. Create the migration and run it before the new CMS takes traffic, because every write to `redirects` names the column. Take the exact names from `payload.db.tables`.
@@ -502,7 +504,7 @@ A probe with today's package already built and ran these recipes on 16.5.3; `/tm
     - documents imported under the last major have the time of the import as both dates. A stored date is never replaced, not even by a trusted `payload.update`, so they need the same `payload.db.updateOne` call with a filter of their own, for example the time range of the import, and with both dates in `data`
     - documents that were already unpublished when the plugin arrived get the time of their next publish; to keep the old date, write `publishedAt` and `contentUpdatedAt` in the same way
     - trashed documents, because `payload.find` leaves them out without `trash: true`
-  - `seo-redirects.md`: rows from before the upgrade count as manual; a script that saves each row once with `payload.update({ collection: "redirects", id, data: { from } })` normalizes `from`, and two rows that become equal are refused, so delete one.
+  - `seo-redirects.md`: rows from before the upgrade count as manual; a script that saves each row once with `payload.update({ collection: "redirects", id, data: { from } })` normalizes `from`, and two rows that become equal are refused, so delete one. Before the script, look at each row whose `from` has a literal `?` or `#`. The last major stored an encoded one decoded; the key now keeps it as `%3F` or `%23`. If the character belongs to the path, write it encoded. If it starts a query or a fragment, the script drops that part.
   - `seo-sitemap.md`: needs the logger of the same release. What an app can delete: code that adds a brand to the JSON-LD string, and code that restores `openGraph.locale`.
   - Deploy order (R7): the JSON of the endpoints only gained optional fields, so web and CMS can deploy in any order.
 - [ ] **Step 4: Verify the unit.** With `$HEAVY` and `--concurrency=2`: `pnpm exec turbo run build lint test --filter=@nexload-sdk/seo`; all files of `test/integration` one by one, with `SEO_POSTGRES_URL`; `pnpm skills:check`; `node --test scripts/tests/*.test.mjs`; `pnpm --filter docs build`; `pnpm exec changeset status`. Measure line coverage of the package's own source with `node --test --experimental-test-coverage --enable-source-maps`: at least 90 %, or name what a unit test cannot reach. Then `git status --short`: restore generated docs that the build changed, only those files.
