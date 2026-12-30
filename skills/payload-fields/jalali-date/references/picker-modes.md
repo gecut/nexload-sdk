@@ -9,6 +9,8 @@
 
 ## Calendar
 
+The calendar comes from `@daypicker/persian` 10 with `react-day-picker` 10, both dependencies of this package. A Persian calendar of your own needs both in your project.
+
 - The calendar is closed at first. A click on the input or `ArrowDown` opens it; focus alone does not. The focus stays in the input.
 - The side is chosen at each opening, before the first paint: below the input when the calendar fits there in the window, above only when it fits there completely, otherwise below. The room above ends at the top of the window or of a scroll box around the field (every ancestor whose `overflow-y` is not `visible`, for example the sidebar of a document), whichever is lower. `data-side` (`below` or `above`) on `jalali-date-field__calendar` names it, for example for the space between input and calendar. The side stays until the calendar closes. A bar fixed to the top of the window counts as free room. When the calendar fits on neither side, its last rows are below the window; above, the month and the arrows could be out of reach. In such a low window the focus on the input after a choice can scroll the page, when the input was scrolled out of sight before.
 - The page does not move when the calendar opens, and the calendar never covers the input. Keep it so: whatever moves the page can put another day or button under the pointer between two clicks. For the same reason every month has six rows (`fixedWeeks`); above the input a longer month would move the arrows.
