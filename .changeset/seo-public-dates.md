@@ -37,7 +37,7 @@ for (;;) {
 }
 ```
 
-- Do not use `payload.update` for this. It starts from the newest version, so it would publish a pending draft.
+- Do not use `payload.update` for this. It starts from the newest version, so a pending draft would replace the published content and the page would go offline.
 - For a collection without drafts, leave out the `_status` filter.
 - No hook runs, so revalidate the cached pages afterwards. The admin shows the date after the next save of the document.
 - `updatedAt: null` is tested on Postgres and SQLite, not on MongoDB.
