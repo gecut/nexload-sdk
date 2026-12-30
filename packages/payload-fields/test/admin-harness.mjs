@@ -206,7 +206,7 @@ export async function renderAdmin(file, exportName, props, initial = {}) {
   return renderToString(createElement(component, props));
 }
 
-const OWN_CHILDREN = ["JalaliCalendar", "JalaliDateInput", "LinkableCell"];
+const OWN_CHILDREN = ["ExistsSelect", "JalaliCalendar", "JalaliDateInput", "LinkableCell"];
 
 /**
  * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.

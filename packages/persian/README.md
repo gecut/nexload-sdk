@@ -348,7 +348,7 @@ The root entry `@nexload-sdk/persian` re-exports every module except `./zod`. Ea
 > `formatRelativeTime` without `now` reads the clock. In a Next.js application with Cache Components, `next build` stops with an "unstable value" error when a prerendered component does this, also in a Client Component without a `<Suspense>` parent. See [Relative time in Next.js](#relative-time-in-nextjs).
 
 > [!NOTE]
-> `parseJalaliDate` accepts `yyyy/mm/dd` or `yyyy-mm-dd` Jalali dates with a four-digit year, plus an optional `time` (`HH:MM`, default `12:00`) in `options.timeZone` (`Asia/Tehran` by default).
+> `parseJalaliDate` accepts `yyyy/mm/dd` or `yyyy-mm-dd` Jalali dates with a four-digit year, plus an optional `time` (`HH:MM`, default `12:00`) in `options.timeZone` (`Asia/Tehran` by default). Outer spaces and invisible marks, such as U+200E and U+200F, do not count.
 >
 > Gregorian ISO-shaped `DateInput` strings passed to `formatJalali`, `toJalali`, and `formatRelativeTime` follow separate rules: offsetless date-times are wall time in `options.timeZone`, and date-only strings are wall midnight there. Date-times accept `T` or a space and offsets `Z`, `±HH`, `±HHMM`, or `±HH:MM`. Fractional seconds accept 1–9 digits and truncate to milliseconds. Date formatters and parsers return `null` for bad input or an invalid time zone.
 

@@ -21,7 +21,7 @@ test("builds every documented server subpath", async () => {
 test("every admin entry starts with \"use client\" and reaches no payload import", () => {
   const dist = new URL("../dist/", import.meta.url);
   const admin = globSync("admin/*.js", { cwd: dist });
-  assert.equal(admin.length, 8);
+  assert.equal(admin.length, 9);
   for (const file of admin) {
     assert.match(readFileSync(new URL(file, dist), "utf8"), /^\/\/ .+\n"use client";\n/, file);
     assert.doesNotMatch(readClosure(new URL(file, dist)), /["']payload(?:\/[^"']*)?["']/, file);
@@ -48,7 +48,7 @@ test("the calendar style lies in the layer of Payload, so a style of the host wi
 test("every component that a field names in the import map is an export of the package", async () => {
   const { exports } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const [field] = withJalaliDates([{ name: "startsAt", type: "date" }]);
-  for (const component of Object.values(field.admin.components)) {
+  for (const component of [field, moneyField({ name: "price", currency: "IRT" })].flatMap(({ admin }) => Object.values(admin.components))) {
     const [specifier, name] = component.path.split("#");
     const file = exports[specifier.replace("@nexload-sdk/payload-fields", ".")].import;
     assert.match(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), new RegExp(`export \\{[^}]*\\b${name}\\b`), component.path);

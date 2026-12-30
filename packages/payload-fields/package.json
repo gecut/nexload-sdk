@@ -85,6 +85,11 @@
       "import": "./dist/admin/money-cell.js",
       "default": "./dist/admin/money-cell.js"
     },
+    "./admin/money-filter": {
+      "types": "./dist/admin/money-filter.d.ts",
+      "import": "./dist/admin/money-filter.js",
+      "default": "./dist/admin/money-filter.js"
+    },
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "import": "./dist/schema/index.js",

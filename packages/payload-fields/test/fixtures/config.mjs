@@ -7,6 +7,7 @@ import {
   iranMobileField,
   jalaliDateField,
   jalaliDateRangeField,
+  ltrTextField,
   moneyField,
   nationalCodeField,
   payloadFieldsPlugin,
@@ -177,6 +178,86 @@ const fixtures = {
       fields: [{ name: "title", type: "text" }, { name: "stock", type: "number" }, ...slugField()],
     }],
   }),
+  slugLocales: () => {
+    const title = { name: "title", type: "text", localized: true };
+    const localizedSlug = (options) => slugField({ ...options, overrides: { slug: { localized: true }, lock: { localized: true } } });
+    // Some cases save through REST, where nobody is signed in.
+    const access = { create: () => true, delete: () => true, read: () => true, update: () => true };
+    const autosave = { drafts: { autosave: true } };
+
+    return {
+      collections: [
+        {
+          slug: "books",
+          access,
+          fields: [
+            title,
+            { name: "sku", type: "text" },
+            ...localizedSlug(),
+            iranMobileField({ overrides: { localized: true } }),
+            searchKeyField({ name: "searchKey", sources: ["title", "sku"] }),
+            searchKeyField({ name: "ownKey", sources: ["title", "sku"], localized: true }),
+          ],
+        },
+        { slug: "pages", fields: [{ name: "meta", type: "group", fields: [title] }, ...slugField({ source: "meta.title" })] },
+        { slug: "news", access, trash: true, versions: autosave, fields: [title, { name: "stock", type: "number" }, ...localizedSlug()] },
+        { slug: "drafts", access, versions: autosave, fields: [{ name: "title", type: "text" }, { name: "stock", type: "number" }, ...slugField()] },
+        { slug: "fixed", versions: autosave, fields: [{ name: "stock", type: "number" }, title, ...localizedSlug({ regenerateOnSourceChange: false })] },
+        { slug: "boxes", fields: [{ name: "box", type: "group", localized: true, fields: [{ name: "title", type: "text" }, iranMobileField(), searchKeyField({ name: "searchKey", sources: ["title"] })] }] },
+        // Hooks that return a copy of the data, as many projects write them. One of them can also set the slug.
+        {
+          slug: "seeds",
+          versions: { drafts: true },
+          hooks: {
+            beforeValidate: [({ data }) => ({ ...data })],
+            beforeChange: [({ data }) => ({ ...data, ...(data.note === "rename" ? { slug: "renamed", note: null } : {}) })],
+          },
+          fields: [title, { name: "note", type: "text" }, ...localizedSlug()],
+        },
+        {
+          slug: "coded",
+          fields: [
+            { name: "title", type: "text" },
+            { name: "code", type: "text" },
+            // A slow hook of another field, which runs beside the ones of the slugs.
+            { name: "note", type: "text", hooks: { beforeChange: [({ context, value }) => (value === "wait" ? context.wait() : value)] } },
+            ...slugField(),
+            ...slugField({ name: "short", source: "code" }),
+          ],
+        },
+        {
+          slug: "echoes",
+          versions: { drafts: true },
+          hooks: {
+            beforeValidate: [({ data }) => ({ ...data })],
+            afterChange: [async ({ doc, operation, req }) => {
+              if (operation === "create") await req.payload.update({ collection: "echoes", id: doc.id, data: { note: "saved" }, req });
+            }],
+          },
+          fields: [{ name: "title", type: "text" }, { name: "note", type: "text" }, ...slugField()],
+        },
+        {
+          slug: "rows",
+          fields: [
+            { name: "title", type: "text" },
+            { name: "part", type: "group", fields: [...slugField({ source: "part.title" })] },
+          ],
+        },
+      ],
+      localization: { defaultLocale: "fa", locales: ["fa", "en"], fallback: true },
+    };
+  },
+  copies: () => {
+    const fields = () => [iranMobileField({ unique: true }), ltrTextField({ name: "code", unique: true })];
+
+    return {
+      collections: [
+        { slug: "customers", fields: fields() },
+        { slug: "leads", versions: { drafts: true }, fields: fields() },
+        { slug: "accounts", fields: [iranMobileField({ unique: true, required: true })] },
+      ],
+    };
+  },
   dateFilter: () => ({
     collections: [
       { slug: "events", fields: withJalaliDates([{ name: "at", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } }, { name: "day", type: "date" }]) },

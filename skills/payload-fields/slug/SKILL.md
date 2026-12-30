@@ -47,16 +47,16 @@ Read `src/slug/index.ts`, `format-slug.ts`, `unique-slug.ts`, `src/admin/slug-fi
 - `slugField` returns `[slug, lock]` and must be spread into collection fields.
 - Lock localization exactly matches slug localization; it is not inferred from the source.
 - Lock is active unless its resolved value is exactly false. An update without the lock uses the stored one; a create never does.
-- Locked create derives from a non-empty source; locked update does so only for a changed source, when the follow rule (`regenerateOnSourceChange`) allows it. Clearing preserves the previous slug.
+- Locked create derives from a non-empty source; locked update does so only for a changed source, when the follow rule (`regenerateOnSourceChange`) allows it. An update of a document or a locale without a slug always builds one. Clearing preserves the previous slug.
 - Unlocked manual strings are normalized; package normalization runs last.
 - A slug is never `""`. Text without a letter or a digit gives `null` on a create and keeps the stored slug on a locked update; a cleared slug is `null`.
-- A top-level slug is unique by default: one query, then `-2` to `-50`, then a random suffix. Nested slugs are only formatted, so use `unique: false` there.
+- A top-level slug is unique by default: one query, then `-2` to `-50`, then a random suffix. Nested slugs are only formatted, so use `unique: false` there. A localized slug is unique in each locale, also after a publication, a duplicate or `locale: "all"`.
 - Generator implementation and request stay server-side; client props contain only the key.
 - Endpoint checks auth before access, resolves own registered keys only, and normalizes final output.
 
 ## Security and edge cases
 
-Two creates at the same moment can still choose one slug. The unique index refuses the second with a `ValidationError` at the slug: run it again. Do not claim lowercase Latin, reserved-word handling, rate limiting, timeout, audit logging, or CSRF policy. Use explicit `generateSlugAccess` for sensitive generators. An exception of the access callback is not normalized; add tests before changing that.
+The saves of one transaction choose different slugs, but two requests at the same moment can still choose one. The unique index refuses the second with a `ValidationError` at the slug: run it again. Do not claim lowercase Latin, reserved-word handling, rate limiting, timeout, audit logging, or CSRF policy. Use explicit `generateSlugAccess` for sensitive generators. An exception of the access callback is not normalized; add tests before changing that.
 
 ## Verification
 

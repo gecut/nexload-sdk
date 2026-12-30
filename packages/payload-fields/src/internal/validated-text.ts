@@ -3,6 +3,7 @@ import type { TextField, TextFieldSingleValidation } from "payload";
 import { text } from "payload/shared";
 
 import { t } from "../i18n/messages.js";
+import { convertEntry } from "./convert-entry.js";
 import { assertProtected } from "./protect.js";
 
 export type ValidatedTextKind = "mobile" | "landline" | "nationalCode" | "legalId" | "postalCode" | "card" | "sheba" | "ltr";
@@ -48,14 +49,18 @@ export function createValidatedTextField (options: ValidatedTextOptions): TextFi
       Cell: { path: "@nexload-sdk/payload-fields/admin/formatted-cell#FormattedCell", clientProps: { kind: options.kind, }, },
     };
 
+  const unique = options.unique ?? overrides.unique;
+  // Payload would add " - Copy" to a unique text, which is no number any more. Only free text can take that.
+  const emptiesCopy = unique && options.kind !== "ltr" && !overrides.hooks?.beforeDuplicate?.length;
+
   return {
     ...overrides,
     name: options.name,
     type: "text",
     label: overrides.label ?? options.label,
-    unique: options.unique ?? overrides.unique,
+    unique,
     required: options.required ?? overrides.required,
-    index: (options.unique ?? overrides.unique) ? true : overrides.index,
+    index: unique ? true : overrides.index,
     validate,
     admin: {
       ...overrides.admin,
@@ -66,13 +71,14 @@ export function createValidatedTextField (options: ValidatedTextOptions): TextFi
       ...overrides.hooks,
       beforeValidate: [
         ...(overrides.hooks?.beforeValidate ?? []),
-        ({ value, }) => {
+        (args) => convertEntry(args, (value) => {
           if (typeof value !== "string") return value;
           if (value.trim() === "") return null;
 
           return options.normalize(value) ?? value;
-        },
+        })
       ],
+      ...(emptiesCopy ? { beforeDuplicate: [() => null], } : {}),
     },
     custom: {
       ...overrides.custom,

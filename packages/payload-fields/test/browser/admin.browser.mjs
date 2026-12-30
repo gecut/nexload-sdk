@@ -331,6 +331,28 @@ for (const { dir, lang } of [{ dir: "rtl", lang: "fa" }, { dir: "ltr", lang: "en
       assert.equal(await page.locator(".rdp-today:not(.rdp-outside)").evaluate((day) => getComputedStyle(day).color), "rgb(1, 2, 3)");
     });
 
+    await t.test("the list filter reads an amount in the shown currency, also after a change of the operator", async (t) => {
+      const price = moneyField({ name: "price", currency: "IRR", displayCurrency: "IRT", display: { digits } });
+      const page = await open(t, mode, { fields: [clientField(price, "Filter")], page: "filter" });
+      const inQuery = async (expected) => {
+        // Payload writes the value of its own state 300 ms after the operator has changed.
+        await page.waitForTimeout(450);
+        assert.deepEqual(await page.evaluate(() => window.where.or[0].and[0].price), expected);
+      };
+
+      await page.locator(".where-builder__add-first-filter").click();
+      const input = page.locator(".money-filter input");
+      await input.click();
+      await page.keyboard.type("1250");
+      await inQuery({ equals: "12500" });
+
+      await page.locator(".condition__operator .rs__control").click();
+      await page.locator(".rs__option").filter({ hasText: lang === "fa" ? "بزرگتر از" : "is greater than" }).first().click();
+      await inQuery({ greater_than: "12500" });
+      assert.equal(await input.inputValue(), shown("1,250"));
+      assert.equal(await input.getAttribute("placeholder"), "تومان");
+    });
+
     await t.test("the list filter keeps the right day in the query", async (t) => {
       const fields = withJalaliDates([
         { name: "createdAt", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } },

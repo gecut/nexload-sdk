@@ -87,7 +87,7 @@ If using the optional `./schema` adapter with `@nexload-sdk/payload-schema` and 
 
 ### 1. Slugs & SlugLock
 `slugField({ source: "title" })` returns an array of two Payload fields: `[slug, slugLock]`.
-- Slugs are unique by default (`unique: true`). Top-level slug collisions automatically receive numeric suffixes (`-2` to `-50`) in the active locale, and then a random one.
+- Slugs are unique by default (`unique: true`). Top-level slug collisions automatically receive numeric suffixes (`-2` to `-50`) in each locale of a localized slug, and then a random one.
 - A slug is never `""`: without a letter or a digit it is `null`, or the stored slug on an update.
 - **Scope note:** Slug uniqueness collision resolution only applies to top-level slug fields. Slugs placed inside arrays or groups receive character formatting only.
 - `slugLock` defaults to `true`. A locked slug follows its source field; pass `regenerateOnSourceChange: false` or a function of the stored document to protect indexed URLs. A slug that someone changes in the Admin is unlocked and never follows.

@@ -4,7 +4,7 @@ import { slugField } from '../dist/slug/index.js';
 
 const numbered = (base) => [base, ...Array.from({ length: 49 }, (_, index) => `${base}-${index + 2}`)];
 /** Runs the hook of the slug against a collection that holds the slugs `taken`. */
-const lookUp = async ({ taken = [], shown = (slug) => slug, name = 'slug', ...args }) => {
+const lookUp = async ({ taken = [], own, shown = (slug) => slug, name = 'slug', ...args }) => {
   const [slug] = slugField({ name });
   const calls = [];
   const req = {
@@ -14,7 +14,7 @@ const lookUp = async ({ taken = [], shown = (slug) => slug, name = 'slug', ...ar
         calls.push(query);
         const wanted = query.where.and[0][name].in;
 
-        return { docs: taken.filter((entry) => wanted.includes(entry)).map((entry) => ({ [name]: shown(entry) })) };
+        return { docs: taken.filter((entry) => wanted.includes(entry)).map((entry) => ({ id: entry === own ? 7 : `of ${entry}`, [name]: shown(entry) })) };
       },
     },
   };
@@ -31,7 +31,7 @@ test('suffixes collisions and preserves request context', async () => {
   assert.equal(usedReq, req);
   assert.deepEqual(query, {
     collection: 'posts',
-    where: { and: [{ slug: { in: numbered('ketab') } }, { id: { not_equals: 7 } }] },
+    where: { and: [{ slug: { in: numbered('ketab') } }] },
     select: { slug: true },
     limit: 50,
     pagination: false,
@@ -61,6 +61,15 @@ test('a random suffix follows when every number is taken', async () => {
   const { result, calls } = await lookUp({ taken: numbered('ketab') });
   assert.match(result, /^ketab-[0-9a-f]{8}$/);
   assert.equal(calls.length, 1);
+});
+test('the slug in the row of the document itself is its own', async () => {
+  for (const id of [7, '7']) {
+    const save = { operation: 'update', originalDoc: { id } };
+    assert.equal((await lookUp({ ...save, taken: ['ketab'], own: 'ketab' })).result, 'ketab');
+    assert.equal((await lookUp({ ...save, taken: ['ketab', 'ketab-2'], own: 'ketab-2' })).result, 'ketab-2');
+    // A read hook shows it in another form, and no other document has the slug.
+    assert.equal((await lookUp({ ...save, taken: ['ketab'], own: 'ketab', shown: (slug) => `/${slug}` })).result, 'ketab');
+  }
 });
 test('a slug that a read hook changes is not taken for a free one', async () => {
   const { result } = await lookUp({ taken: ['ketab'], shown: (slug) => `/${slug}` });

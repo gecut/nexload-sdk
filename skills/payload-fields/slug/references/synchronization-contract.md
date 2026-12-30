@@ -20,6 +20,7 @@ Slug localization is enabled only by `overrides.slug.localized === true`. Lock l
 Lock is active unless the resolved lock value is exactly false. The lock of the incoming data counts first. An update without it, such as a partial update through the API, uses the lock of the stored document or row; without that one too, the lock is active. A create never looks at a stored lock, because on a duplicate the stored document is the source of the copy.
 
 - create + locked + non-empty string source: return normalized source;
+- update + locked + no stored slug + non-empty string source: return normalized source, also when the source did not change;
 - update + locked + source changed + non-empty + the follow rule says yes: regenerate;
 - update + locked otherwise: preserve previous slug;
 - source changed to empty string or null: preserve previous slug;
@@ -30,9 +31,11 @@ Lock is active unless the resolved lock value is exactly false. The lock of the 
 
 To set a slug through the API while the stored lock is on, send the lock as `false` in the same save. Without it the save succeeds and keeps the previous slug.
 
-The follow rule is `regenerateOnSourceChange` (type `SlugFollowRule`, default `true`): a boolean, or a function of the stored document. The function gets the whole document as it was before the save (the latest draft), not the incoming data, and must return its answer synchronously. It is asked only on an update with an active lock and a changed, non-empty source. Create always builds the slug.
+The follow rule is `regenerateOnSourceChange` (type `SlugFollowRule`, default `true`): a boolean, or a function of the stored document. The function gets the whole document as it was before the save (the latest draft), not the incoming data, and must return its answer synchronously. It is asked only on an update with an active lock, a stored slug and a changed, non-empty source. A document or a locale without a slug always builds one. With `drafts.autosave` use a function, not `false`: an autosave can send half a title, and with `false` the slug of that first title stays.
 
 Dot-path source lookup works on `data` and `originalDoc`. Explicitly present null/undefined is a clear, not fallback to the old source.
+
+With `locale: "all"` every locale runs through these rules with its own source, slug and lock. A slug that is not localized comes from the default locale, or else from the first locale that gives one. This needs a localized slug field. In a localized group or named tab Payload runs no field hook for each locale, and the slug stays `null` without an error: write one locale at a time there.
 
 Consumer `beforeValidate` hooks run first; package synchronization/normalization is appended last. Do not replace hooks after factory creation.
 
@@ -44,18 +47,24 @@ Consumer `beforeValidate` hooks run first; package synchronization/normalization
 
 ## Uniqueness
 
-Only a top-level slug with `unique: true` (the default) looks for other documents, in the locale of the request. One query reads the slug and its numbers `-2` to `-50`, in the trash too. The first free one wins; without one the slug gets a random suffix of eight characters. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
+Only a top-level slug with `unique: true` (the default) looks for other documents, in the locale of the slug. One query reads the slug and its numbers `-2` to `-50`, in the trash too. The first free one wins; without one the slug gets a random suffix of eight characters. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
 
 | Save | Query |
 | --- | --- |
-| create | one |
+| create, duplicate | one for each locale that has a slug |
 | update with the same slug | none |
 | update with another slug | one |
-| publication of a draft, and any other save that writes a draft into the document | one, because the slug of a draft stands only in the versions |
+| publication of a draft, and any other save that writes a draft into the document | one for each locale that has a slug, because the slug of a draft stands only in the versions |
 | draft save through REST or the Admin (`?draft=true`) with the same slug | none |
 | draft save through the Local API or GraphQL with the same slug, also from a hook in the draft request of another document | one |
 
-Two creates at the same moment can still collide. The unique index refuses the second with a `ValidationError` at the slug. A field hook cannot run the insert again, so the caller does.
+The other locales are settled in a `beforeChange` hook, which replaces the slugs in `siblingDocWithLocales`. A duplicate builds each slug from the source of its locale. In a group or a row it gets a random suffix, because nobody looks that slug up. A `beforeDuplicate` hook in `overrides.slug` replaces this.
+
+A slug that one save has chosen is taken for the other saves of its transaction, or of its request without a transaction, until the document is stored. So the documents of a bulk update get different slugs. The document itself keeps its slug in the later saves of that transaction, also when a hook of the collection returns a copy of `data` or saves the document again. A slug that it gives up is free at once.
+
+Two cases hold a slug until the transaction or the request ends: a save that fails, and a copy without a slug in the locale of the request, for its slugs in the other locales.
+
+Two requests at the same moment can still collide. The unique index refuses the second with a `ValidationError` at the slug. A field hook cannot run the insert again, so the caller does.
 
 A stored `""` of an older version becomes `null` with the next save. Until then ask for both: `{ or: [{ slug: { equals: null } }, { slug: { equals: "" } }] }`.
 

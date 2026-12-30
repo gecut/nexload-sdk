@@ -75,6 +75,7 @@ export const Customers = {
 ## Invariants
 
 - Stored values are canonical ASCII digits in the documented form; validation messages are bilingual (`fa`, `en`) and follow the request language.
+- A duplicate leaves a unique field empty; a required unique one then refuses the copy until it gets a new value. `ltrTextField` keeps Payload's " - Copy".
 - `searchKeyField` overwrites any client-supplied value on every create and update. A partial update that omits a source keeps that source's previous value; an explicit `null` clears it.
 - `searchKeyField` works at the top level and inside groups, arrays, named tabs and blocks.
 - National code, legal ID, card and Sheba checks are checksum checks only. They do not prove that the identifier belongs to the person.
@@ -82,7 +83,8 @@ export const Customers = {
 ## Security and edge cases
 
 - National code, card number and Sheba are personal or financial data. Restrict `read` access, and never put them in logs or in `searchKeyField` sources that feed a public search.
-- `searchKeyField` with `localized: true`: a change to a non-localized source refreshes the key for the request locale only. Keep all sources localized, or re-save each locale.
+- `searchKeyField` with `localized: true`: a change to a non-localized source refreshes the key for the request locale only. Keep all sources localized, or re-save each locale. With `locale: "all"` a localized key gets the text of each locale, and any other key gets the texts of all locales. A save in one locale gives a key that is not localized only the text of that locale.
+- With `locale: "all"` a localized field is normalized in each locale, but no field in a localized group or named tab: Payload runs no field hook for each locale there, and stores the number as typed and the key as `null`, without an error. Write one locale at a time.
 - Sibling `beforeChange` hooks run concurrently, so the key reads each source's incoming value. A transform of a source must run in `beforeValidate`.
 - `index: true`, the default, creates a B-tree index. It does not speed up `%word%` searches, and on PostgreSQL the save of a key over some 1,300 Persian characters can fail. For long sources set `index: false`. For fast searches add a `pg_trgm` GIN index in a migration.
 - SQLite has no default `LIKE` escape character: pass `toSearchQuery(input, { escape: false })` there.

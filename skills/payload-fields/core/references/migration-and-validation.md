@@ -17,7 +17,7 @@ Update REST, GraphQL, Local API clients, hooks, fixtures, and stored data togeth
 ## From version 4 to 5
 
 1. Update `payload-fields` 5, `payload-schema` 4 and `persian` together, on Payload 3.95 or later.
-2. Run `pnpm payload generate:importmap`: dates have a list filter now.
+2. Run `pnpm payload generate:importmap`: dates and amounts have a list filter now.
 3. Money: replace text such as `"125,000 تومان"` in clients with `125000`. Remove code that strips separators before `parseMoneyToMinorUnits`.
 4. Dates: check clients that send text without `Z`, and every `min` and `max`. Read the table in `payload-fields-jalali-date`.
 5. Slugs: look for `null` next to `""`.
