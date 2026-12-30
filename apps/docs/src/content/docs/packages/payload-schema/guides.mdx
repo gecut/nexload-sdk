@@ -377,7 +377,7 @@ const code = field.text({
 As in Payload, a `validate` of your own replaces the one of Payload. The canonical rule still holds, but Payload no longer asks:
 
 - whether a `required` field has a value: a missing one is stored without an error;
-- whether a relationship or upload fits its `filterOptions`;
+- whether a value fits the `filterOptions` of a `select`, `relationship`, `upload` or `blocks` field;
 - the check of the editor of a rich text.
 :::
 
@@ -407,7 +407,7 @@ These errors do not come together with the others, and their label is the one of
 ### Drafts and the Trash
 
 - A draft is stored with wrong values, as with native fields, and publishing refuses them. With `versions: { drafts: { validate: true } }` a draft is checked too. Code that reads drafts must accept unfinished values.
-- In a draft, a value that the column cannot hold is not refused at its path. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path.
+- In a draft, a value that the column cannot hold is not refused at its path. A date that is no date fails in the database adapter without a 400, but Postgres stores a word that it knows, such as `tomorrow`, as that date. An unknown `select` value fails the same way on Postgres, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path.
 - A stored wrong value in a field that is refused alone does not block a write that leaves a draft behind, also with `drafts.validate`. Publishing refuses it.
 - A document with a stored value that breaks a rule can go to the trash and back.
 
@@ -535,8 +535,9 @@ const fields = payloadFields(orderEntity).all();
 | `minRows`, `maxRows` | not in a derived schema | in it; a static default outside the bounds fails in `defineEntity` |
 | Optional `array` or `blocks` with `minRows` and no rows | refused | accepted; set `required: true` to refuse it |
 | Text length | code points | UTF-16 units |
-| A datetime without seconds, such as `2026-01-01T10:00Z` | accepted with Zod 4.4 and earlier | refused; send `2026-01-01T10:00:00Z`, also as `minimum`, `maximum` or `defaultValue` |
+| A datetime without seconds, such as `2026-01-01T10:00Z` | accepted with Zod 4.4 and earlier | refused; send `2026-01-01T10:00:00Z`, also as `minimum`, `maximum` or `defaultValue`. An `<input type="datetime-local">` leaves the seconds out |
 | Class of the schema of a text with a rule | `ZodPipe` | `ZodString` |
+| Fields of an entity with `relationshipIdSchema`, used in an entity without it | its relationships accept every string or number | they keep the ID schema of the first entity |
 | Nested relationship with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
 | `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |
 | Entities of another major version | – | refused; update every package that defines or compiles entities together |

@@ -151,6 +151,20 @@ export const editor = createEditor({
 });
 ```
 
+To change a few classes only, start from the configuration of Payload:
+
+```ts
+import { defaultEditorLexicalConfig } from "@payloadcms/richtext-lexical";
+
+export const editor = createEditor({
+  preset: "compact",
+  lexical: {
+    ...defaultEditorLexicalConfig,
+    theme: { ...defaultEditorLexicalConfig.theme, paragraph: "docs-paragraph" },
+  },
+});
+```
+
 ### Recognising a configuration error
 
 ```ts

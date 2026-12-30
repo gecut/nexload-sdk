@@ -1,3 +1,4 @@
+import { defaultEditorLexicalConfig } from "@payloadcms/richtext-lexical";
 import {
   createEditor,
   defineEditorPreset,
@@ -38,3 +39,11 @@ try {
     void [code, path];
   }
 }
+
+createEditor({
+  preset: "compact",
+  lexical: {
+    ...defaultEditorLexicalConfig,
+    theme: { ...defaultEditorLexicalConfig.theme, paragraph: "docs-paragraph" },
+  },
+});

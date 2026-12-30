@@ -190,7 +190,7 @@ const code = field.text({
 A rule that needs the request, or a field without a `schema` option, takes `payload.validate`. It gets the normalized value when the canonical check passes, and also `null` or `undefined` when there is no value.
 
 > [!WARNING]
-> As in Payload, a `validate` of your own replaces the one of Payload, with the check for `required`. With `required: true`, a missing value is then stored without an error. The `filterOptions` of a relationship or upload, and the check of the editor of a rich text, are not asked either. Call the function of Payload for the rest:
+> As in Payload, a `validate` of your own replaces the one of Payload, with the check for `required`. With `required: true`, a missing value is then stored without an error. The `filterOptions` of a `select`, `relationship`, `upload` or `blocks` field, and the check of the editor of a rich text, are not asked either. Call the function of Payload for the rest:
 
 ```ts
 import type { TextFieldSingleValidation } from "payload";
@@ -265,7 +265,7 @@ Field factories accept options including `required`, `nullable`, `defaultValue`,
 > Child fields inside `field.blocks()` cannot be named `id`, `blockName`, or `blockType`; configuring them throws `PayloadSchemaError` (`INVALID_FIELD_CONFIGURATION`) at definition time.
 
 > [!WARNING]
-> In a draft, a value that the column cannot hold is not refused at its path. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `versions: { drafts: { validate: true } }` refuses such a value at its path.
+> In a draft, a value that the column cannot hold is not refused at its path. A date that is no date fails in the database adapter without a 400, but Postgres stores a word that it knows, such as `tomorrow`, as that date. An unknown `select` value fails the same way on Postgres, and a text in a number field is stored as `null`. A native field does the same. `versions: { drafts: { validate: true } }` refuses such a value at its path.
 
 > [!NOTE]
 > `null` and `undefined` skip the canonical check, so Payload's required check handles missing values with its own message, unless a `payload.validate` of your own replaces it. An optional text, textarea, slug or date that is empty or blank is stored as `null`. Rows from version 3 can still hold `""` until the next write of the document. A derived schema does not accept `""` where a rule forbids it.

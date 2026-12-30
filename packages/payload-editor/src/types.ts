@@ -64,7 +64,10 @@ export interface DefineEditorPresetOptions { readonly features: Readonly<EditorF
 interface CommonEditorOptions {
   readonly admin?: LexicalEditorProps["admin"]
   readonly extendFeatures?: readonly NativeEditorFeature[]
-  /** Namespace and theme of Lexical. It replaces the default of Payload, so a theme must name every class that it needs. */
+  /**
+   * Namespace and theme of Lexical. It replaces the default of Payload, so a theme must name every class that it needs.
+   * To change a few classes only, spread `defaultEditorLexicalConfig` of `@payloadcms/richtext-lexical` and its theme.
+   */
   readonly lexical?: LexicalEditorProps["lexical"]
   /**
    * Words for the editor, by language, then `lexical`, then the key of the feature. Words that are not given stay.
