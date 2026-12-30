@@ -79,6 +79,21 @@ test("a report that fails with its provider data is sent once more without it", 
   assert.ok(h.logs.some((entry) => entry.event === "sms.message.report_retried"));
 });
 
+// Postgres cannot store a NUL character; SQLite can.
+test("provider data that the database refuses does not lose the report", async () => {
+  let sends = 0;
+  const adapter = adapterWith(async () => ({ status: "sent", messageId: `m-${++sends}`, providerData: {} }), () => ({ statustext: "a\u0000b" }));
+  const id = await enqueue("notice", "09120000015", { token: "A" });
+  const worker = serverWith({ adapters: [adapter] }).worker();
+
+  await worker.tick();
+  await worker.tick();
+
+  const row = await h.message(id);
+
+  assert.deepEqual([row.status, row.providerMessageId, sends], ["sent", "m-1", 1]);
+});
+
 test("stop during a pass starts no new provider call", async () => {
   let release;
   let calls = 0;

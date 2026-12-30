@@ -115,11 +115,22 @@ test("a log write that ends in time is there when sendNow answers", async () => 
   assert.equal(cms.rows.length, 1);
 });
 
-test("recordWaitMs Infinity waits for the write", async () => {
+test("recordWaitMs Infinity waits longer than the default", { timeout: 5_000 }, async () => {
   const cms = createFakeCms();
+  const started = createGate();
+  const gate = createGate();
 
-  delayRecord(cms, () => sleep(100));
-  await serverWith(cms, { recordWaitMs: Infinity }).server.sendNow(notice);
+  delayRecord(cms, () => (started.open(), gate.opened));
+
+  let answered = false;
+  const send = serverWith(cms, { recordWaitMs: Infinity }).server.sendNow(notice).then(() => { answered = true; });
+
+  await started.opened;
+  // The default wait is one second.
+  await sleep(1_200);
+  assert.equal(answered, false);
+  gate.open();
+  await send;
   assert.equal(cms.rows.length, 1);
 });
 

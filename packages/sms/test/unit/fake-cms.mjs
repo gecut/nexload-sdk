@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { createSealer } from "@nexload-sdk/seal";
 
-import { SMS_SEAL_PURPOSE, SmsError, smsContract } from "../../dist/index.js";
+import { isHeldRetryCode, SMS_SEAL_PURPOSE, SmsError, smsContract } from "../../dist/index.js";
 
 const keys = generateKeyPairSync("x25519", { publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 
@@ -19,12 +19,14 @@ export const fakeProvider = {
 const MAX_TRIES = 3;
 /** Claims without a report before a message ends: the default `maxTries` plus 5. */
 const CLAIM_LIMIT = MAX_TRIES + 5;
-const RETRY_DELAY_MS = 30_000;
+/** Delay before try or held try `count + 1`, with the default options. */
+const backoffMs = (count) => Math.min(600_000, 30_000 * 2 ** (count - 1));
 
 /**
  * The four operations of `smsContract` on a queue in memory, for server tests without Payload. It follows the rules of the
- * real handlers: leases, the claim limit, one claim for a sensitive message, expiry, `released`. Input and output pass the
- * schemas of the contract, so a test cannot rely on a field that CMS never sees.
+ * real handlers with the default options: leases, the claim limit, one claim for a sensitive message, expiry, `released`,
+ * backoff, and held codes, which spend no try. Input and output pass the schemas of the contract, so a test cannot rely on a
+ * field that CMS never sees.
  *
  * `messages` are rows; missing fields get the values of a queued message. `provider: null` means that none is active. `now` is
  * the clock of CMS. `rows` holds the messages and the records of immediate sends, `calls` counts the calls of each operation,
@@ -40,6 +42,7 @@ export function createFakeCms({ messages = [], provider = fakeProvider, now = Da
     mode: "queued",
     status: "queued",
     tries: 0,
+    heldTries: 0,
     claims: 0,
     claimedAt: null,
     nextAttemptAt: now(),
@@ -97,11 +100,14 @@ export function createFakeCms({ messages = [], provider = fakeProvider, now = Da
 
       if (result.outcome === "released") {
         queue(row, time);
+      } else if (result.outcome === "retry" && isHeldRetryCode(result.code)) {
+        row.heldTries += 1;
+        queue(row, time + backoffMs(row.heldTries), { lastError: result.code });
       } else {
         row.tries += 1;
 
-        if (result.outcome === "sent") end(row, { status: "sent", lastError: null, providerMessageId: result.providerMessageId ?? null, providerData: result.providerData ?? null });
-        else if (result.outcome === "retry" && row.tries < MAX_TRIES) queue(row, time + RETRY_DELAY_MS, { lastError: result.code });
+        if (result.outcome === "sent") end(row, { status: "sent", heldTries: 0, lastError: null, providerMessageId: result.providerMessageId ?? null, providerData: result.providerData ?? null });
+        else if (result.outcome === "retry" && row.tries < MAX_TRIES) queue(row, time + backoffMs(row.tries), { lastError: result.code });
         else end(row, { status: "failed", lastError: result.code });
       }
 

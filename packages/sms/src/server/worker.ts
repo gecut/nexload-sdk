@@ -1,4 +1,5 @@
-import { createWorkerLoop, isAbortLike } from "@nexload-sdk/plugin-kit/api";
+import { isCMSOperationError } from "@nexload-sdk/payload-operations/errors";
+import { createWorkerLoop } from "@nexload-sdk/plugin-kit/api";
 
 import { isSmsError } from "../core/errors.js";
 import { clipCode, deliver, immediateResult, type SmsRuntime } from "./runtime.js";
@@ -30,16 +31,22 @@ type PassCounts = { claimed: number; sent: number; failed: number; retry: number
 type ReportInput = Parameters<SmsRuntime["cms"]["reportMessage"]>[0];
 
 /**
- * Reports a result to CMS. The provider has accepted a `sent` message, so when CMS refuses the report because of the provider
- * data (validation, size, a value that cannot be serialized) it is reported once more without it: a lost report would get the
- * message sent again when its lease runs out. A defined CMS error (message gone) is not retried, and neither is a call without an
- * answer: CMS did not refuse that one.
+ * Answers of the operations client that the provider data can cause: it does not fit the schema or JSON, it is too large, or
+ * CMS failed to store it (a database refuses some text), which the client sees as an internal error.
+ */
+const DATA_REFUSALS: ReadonlySet<string> = new Set(["INPUT_VALIDATION_FAILED", "BAD_REQUEST", "PAYLOAD_TOO_LARGE", "INTERNAL_SERVER_ERROR"]);
+
+/**
+ * Reports a result to CMS. The provider has accepted a `sent` message, so when CMS refuses the report and the provider data can
+ * be the reason (`DATA_REFUSALS`), it is reported once more without it: a lost report would get the message sent again when its
+ * lease runs out. Any other failure goes to the caller, because the data does not change it: the message is gone, CMS gave no
+ * answer (a timeout here or in the client, a lost connection), or it refuses every call.
  */
 async function report(runtime: SmsRuntime, input: ReportInput): Promise<{ status: string }> {
   try {
     return await runtime.callCms((signal) => runtime.cms.reportMessage(input, { signal }));
   } catch (error) {
-    if (isSmsError(error) || isAbortLike(error) || input.result.outcome !== "sent" || input.result.providerData === undefined) throw error;
+    if (input.result.outcome !== "sent" || input.result.providerData === undefined || !isCMSOperationError(error) || !DATA_REFUSALS.has(error.code)) throw error;
 
     runtime.log.warn({ event: "sms.message.report_retried", messageId: input.messageId, err: error, outcome: "retry" }, "CMS refused the SMS report; reporting again without the provider data");
 
