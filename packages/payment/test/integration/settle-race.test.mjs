@@ -343,6 +343,20 @@ for (const first of ["redirected", "expired"]) {
   });
 }
 
+test("a failed start beside the authority of another start: a redirect only for an attempt that is open", async () => {
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const { attemptId, invoiceId } = await h.created(mockOptions);
+    const [failed, attached] = await race(round, () => h.fail(attemptId, "GATEWAY_ERROR"), () => h.attach(attemptId));
+    const { status, redirect } = await h.getAttempt(attemptId);
+
+    assert.notEqual(failed.status, attached.status, `round ${round}: ${String(failed.reason)} / ${String(attached.reason)}`);
+    operationCode("INVALID_TRANSITION")((failed.reason ?? attached.reason));
+    assert.equal(status, attached.status === "fulfilled" ? "redirected" : "failed", `round ${round}`);
+    assert.equal(Boolean(redirect), status === "redirected");
+    assert.deepEqual(await eventsOf(invoiceId, "onAttemptFailed"), status === "failed" ? [attemptId] : []);
+  }
+});
+
 test("two reports without an answer keep the references of both", async () => {
   for (let round = 0; round < ROUNDS; round += 1) {
     const { attemptId } = await h.verifying({ ...mockOptions, providerRef: { a: 1 } });

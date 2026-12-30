@@ -111,20 +111,47 @@ test("only the collection that a person edits has document locks", () => {
   assert.notEqual(locks("payment-methods"), false);
 });
 
-test("a hook that the host adds to an invoice still runs when it is paid", async () => {
-  const { attemptId, invoiceId } = await h.verifying({ items });
-  const { hooks } = h.payload.collections["payment-invoices"].config;
+/** Runs `work` with a hook of the host on `collection`. Returns what `read` gives for each change that the hook saw. */
+async function seenByHook(collection, read, work) {
+  const { hooks } = h.payload.collections[collection].config;
+  const before = hooks.afterChange;
   const seen = [];
-  const hook = ({ doc }) => void seen.push([String(doc.id), doc.status, doc.items.length]);
 
-  hooks.afterChange = [...(hooks.afterChange ?? []), hook];
+  hooks.afterChange = [...(before ?? []), ({ doc }) => void seen.push(read(doc))];
 
   try {
-    await h.record(attemptId, paid());
+    await work();
   } finally {
-    hooks.afterChange = hooks.afterChange.filter((candidate) => candidate !== hook);
+    hooks.afterChange = before;
   }
+
+  return seen;
+}
+
+test("a hook that the host adds to an invoice still runs when it is paid", async () => {
+  const { attemptId, invoiceId } = await h.verifying({ items });
+  const seen = await seenByHook("payment-invoices", (doc) => [String(doc.id), doc.status, doc.items.length], () => h.record(attemptId, paid()));
 
   assert.deepEqual(seen, [[invoiceId, "paid", items.length]]);
   assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+});
+
+test("a hook that the host adds runs once for markDelivered and once for the report of a task", async () => {
+  const { attemptId, invoiceId } = await h.verifying({ type: "mock-deliver", providerRef: { requiresDelivery: true } });
+
+  await h.record(attemptId, paid());
+
+  const delivered = await seenByHook("payment-invoices", (doc) => [String(doc.id), doc.delivery.status, doc.delivery.invoiceNumber], async () =>
+    markDelivered(await h.req(), invoiceId, { deliveredAt: new Date(), invoiceNumber: "INV-2", products: ["A"] }),
+  );
+
+  assert.deepEqual(delivered, [[invoiceId, "queued", "INV-2"]]);
+
+  const { tasks } = await h.client.payment.claimTasks({ limit: 50, leaseMs: 60_000 }, auth);
+  const { taskId, claimedAt } = tasks.find((task) => task.attemptId === attemptId);
+  const reported = await seenByHook("payment-tasks", (doc) => [String(doc.id), doc.status], () =>
+    h.client.payment.reportTask({ taskId, claimedAt, outcome: "succeeded" }, auth),
+  );
+
+  assert.deepEqual(reported, [[taskId, "succeeded"]]);
 });
