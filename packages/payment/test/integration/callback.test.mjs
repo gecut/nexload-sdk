@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { setTimeout as sleep } from "node:timers/promises";
+import { Readable } from "node:stream";
+import { setImmediate, setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
@@ -279,6 +280,27 @@ test("a body over 64 KiB is refused", async () => {
   assert.equal(s.calls.parse, 0);
   assert.equal(await statusOf(attemptId), "redirected");
   assert.deepEqual(s.events("payment.callback.parse_failed").map((entry) => entry.error.code), Array(3).fill("CALLBACK_BODY_TOO_LARGE"));
+});
+
+test("a body that a Node host streams can be given up while a chunk is on its way", async () => {
+  const { attemptId, authority } = await redirected();
+  const s = serverWith();
+  // As a host makes it from a Node request. It has the next chunk ready when the one that is too much has been read.
+  const nodeBody = (hang) => {
+    const source = new Readable({ read() {} });
+
+    for (let n = 0; n < 6; n += 1) source.push(Buffer.alloc(hang ? 1_000 : 40_000));
+    if (!hang) source.push(null);
+
+    return { method: "POST", body: Readable.toWeb(source), duplex: "half" };
+  };
+
+  // A chunk that arrives in a cancelled stream is an uncaught error, which fails this test.
+  assert.deepEqual(await s.callback(attemptId, { authority }, nodeBody()), { status: "error" });
+  assert.deepEqual(await s.callback(attemptId, { authority }, { ...nodeBody(), headers: { "content-length": "240000" } }), { status: "error" });
+  assert.deepEqual(await s.callback(attemptId, { authority }, nodeBody(true)), { status: "pending" });
+  await setImmediate();
+  assert.equal(await statusOf(attemptId), "redirected");
 });
 
 test("a body of 64 KiB arrives whole", async () => {

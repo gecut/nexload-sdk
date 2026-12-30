@@ -17,13 +17,27 @@ function discard(stream: { cancel(): Promise<void> }): void {
   stream.cancel().catch(() => {});
 }
 
+/**
+ * Refuses a body that is too large, one turn of the event loop later. A host on Node makes the stream of a request with
+ * `Readable.toWeb`, and that one can have a chunk scheduled at this moment. Given to a stream that is cancelled already,
+ * the chunk is an uncaught error that ends the process.
+ */
+async function refuse(stream: { cancel(): Promise<void> }): Promise<never> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  discard(stream);
+
+  throw new CallbackBodyTooLargeError();
+}
+
 /** Reads the whole body. Rejects when it is over the limit, and with the reason of `signal` when that aborts. */
 async function readBody(body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   const onAbort = () => {
-    // Also ends a pending `read()`.
+    // Also ends a pending `read()`. At once: this runs in a timer, when no chunk is scheduled (see `refuse`).
     discard(reader);
   };
 
@@ -38,10 +52,7 @@ async function readBody(body: ReadableStream<Uint8Array>, signal: AbortSignal): 
       if (done) break;
 
       size += value.byteLength;
-      if (size > MAX_CALLBACK_BODY_BYTES) {
-        discard(reader);
-        throw new CallbackBodyTooLargeError();
-      }
+      if (size > MAX_CALLBACK_BODY_BYTES) await refuse(reader);
       chunks.push(value);
     }
   } finally {
@@ -68,8 +79,7 @@ export async function readCallbackRequest(request: Request, signal: AbortSignal)
 
   if (!body || request.bodyUsed || body.locked) return request;
   if (Number(request.headers.get("content-length")) > MAX_CALLBACK_BODY_BYTES) {
-    discard(body);
-    throw new CallbackBodyTooLargeError();
+    return refuse(body);
   }
 
   const bytes = await readBody(body, signal);
