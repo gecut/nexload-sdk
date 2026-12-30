@@ -111,6 +111,7 @@ jobs:
       PAYLOAD_FIELDS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_HOOKS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_OPERATIONS_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      PAYLOAD_PRESET_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_REVALIDATE_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYLOAD_SCHEMA_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       PAYMENT_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
@@ -150,8 +151,7 @@ jobs:
           node scripts/ci/set-payload-version.mjs ${{ matrix.payload }}
           pnpm install --no-frozen-lockfile
 
-      # payload-db, payment, sms, payload-operations, payload-schema and payload-revalidate run all their cases on both
-      # databases. payload-preset has no Postgres suite, and the other packages have a smaller one than on SQLite.
+      # payload-fields and seo have fewer cases on Postgres than on SQLite. All other suites run every case on both.
       - name: Test on SQLite and Postgres
         run: pnpm exec turbo run test:sqlite test:integration test:postgres --filter='!./apps/*' --concurrency=1
 

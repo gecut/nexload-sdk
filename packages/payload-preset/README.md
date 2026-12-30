@@ -43,7 +43,7 @@ Audit logs identifiers and counts, not bodies, emails, or tokens; read auditing 
 ```mermaid
 flowchart LR
   P["persianPlugin (i18n + Tehran TZ)"] --> L["payloadLoggerPlugin (config.logger)"]
-  L --> C["afterCommitPlugin (onInit)"]
+  L --> C["afterCommitPlugin (config.db)"]
   C --> F["payloadFieldsPlugin (order: 900)"]
   F --> A["auditPlugin (order: 1000)"]
 ```
@@ -87,14 +87,18 @@ export default buildConfig({
 
 ### Customizing or disabling preset plugins
 
-Pass `false` (or `afterCommit: false`) to disable any individual plugin, or pass options directly to `fields` or `audit`:
+Pass `false` to disable any individual plugin, or pass options directly to `afterCommit`, `fields` or `audit`:
 
 ```ts
+import logger from "@nexload-sdk/logger";
 import { nexloadPreset } from "@nexload-sdk/payload-preset";
 
 export const plugins = nexloadPreset({
   persian: true,
   logger: true,
+  afterCommit: {
+    logger: logger.child({ module: "cms" }), // receives the errors and warnings of the callbacks
+  },
   fields: {
     generateSlugAccess: ({ req }) => Boolean(req.user),
   },
@@ -129,6 +133,7 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 | `persianPlugin` | `function` | Adds `fa` translation support, `Asia/Tehran` timezone, and `fa` RTL defaults |
 | `payloadLoggerPlugin` | `function` | Applies `getPayloadLoggerConfig()` when `config.logger` is `undefined` |
 | `NexloadPresetOptions` | `type` | Options object accepted by `nexloadPreset` |
+| `AfterCommitPluginOptions` | `type` | Re-exported from `@nexload-sdk/payload-hooks` |
 | `AuditOperation` | `type` | Re-exported from `@nexload-sdk/payload-hooks` |
 | `AuditPluginOptions` | `type` | Re-exported from `@nexload-sdk/payload-hooks` |
 
@@ -140,9 +145,11 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 | `logger` | `boolean` | `true` | Enables `payloadLoggerPlugin()` when `config.logger` is unset |
 | `fields` | `false \| PayloadFieldsPluginOptions` | `{}` | Options for `payloadFieldsPlugin`, or `false` to disable |
 | `audit` | `false \| AuditPluginOptions` | `{}` | Options for `auditPlugin`, or `false` to disable |
-| `afterCommit` | `boolean` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`; `false` leaves it out |
+| `afterCommit` | `boolean \| AfterCommitPluginOptions` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`, with the options of an object; `false` leaves it out |
 
-`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The plugin runs in `onInit` and has no `order`.
+`auditPlugin` logs updates of globals as well as documents. Pass `audit: { globals: false }` to turn that off, or `audit: { skipDrafts: true }` to leave out autosaves.
+
+`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The save waits for each callback without `{ background: true }`, and a Postgres transaction that writes costs one more round trip, for the check before the `COMMIT`. See the [table of outcomes](../payload-hooks/README.md#run-side-effects-after-commit). The plugin installs when Payload creates its database adapter, and has no `order`. When a plugin listed later also installs `afterCommitPlugin()`, the `logger` of the preset stays in use.
 
 ## Runtime and compatibility
 
@@ -166,7 +173,7 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 
 - [logger](../logger/README.md) — Global structured logger bridged by `payloadLoggerPlugin`
 - [payload-fields](../payload-fields/README.md) — Field factories and `payloadFieldsPlugin` (`order: 900`)
-- [payload-hooks](../payload-hooks/README.md) — Collection `auditPlugin` (`order: 1000`)
+- [payload-hooks](../payload-hooks/README.md) — `afterCommitPlugin`, and `auditPlugin` for collections and globals (`order: 1000`)
 - [persian](../persian/README.md) — Provides `TEHRAN_TIME_ZONE`
 
 ## Agent skills
