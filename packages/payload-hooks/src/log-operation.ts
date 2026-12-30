@@ -28,7 +28,7 @@ export const logOperation = <
 ): TReturn => {
   const hook: TReturn = ((args: Record<string, unknown>) => {
     const collection = args.collection as { slug?: string } | string | undefined;
-    const collectionName = (typeof collection === "object" ? collection?.slug : collection) ?? "";
+    const collectionName = (typeof collection === "string" ? collection : collection?.slug) ?? "";
 
     logger.info(
       { collection: collectionName, }, hookType
