@@ -7,7 +7,7 @@ import {
 } from "./custom-paths.js";
 import { createHiddenValues } from "./hidden.js";
 import { serializeError } from "./serialize-error.js";
-import { contentOf, holdsName, isBuiltIn, isUnclonable } from "./web-objects.js";
+import { contentOf, holdsName, isBuiltIn, isHeaders, isUnclonable } from "./web-objects.js";
 
 const KEYS = ["password", "token", "secret", "apiKey", "authorization", "cookie", "otp", "phone", "mobile", "merchant"];
 const HEADER_KEYS = ["authorization", "cookie"];
@@ -311,6 +311,8 @@ export function createRedactor(options: {
 
       // JSON does not call `toJSON` on the result again.
       if (isObject(result) && typeof result.toJSON === "function") result = { ...result, toJSON: undefined };
+      // All headers have a `toJSON` on Bun. A console must not show more of them than on Node.
+      if (isBrowser && isObject(result) && isHeaders(source)) result = mask(result, keysOf(WEB_HEADER_KEYS));
       if (censorPaths && !isNative) {
         result = copyTree(isObject(result) && hasGetters(result) ? { ...result } : result, false, namesOf(censorPaths));
       }

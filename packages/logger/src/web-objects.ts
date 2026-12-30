@@ -22,6 +22,10 @@ function isCollection(source: Fields): boolean {
   return COLLECTIONS.has(tagOf(source)) && typeof source[Symbol.iterator] === "function";
 }
 
+export function isHeaders(source: object): boolean {
+  return tagOf(source) === "[object Headers]";
+}
+
 function isMessage(source: Fields): boolean {
   return MESSAGES.has(tagOf(source)) && isObject(source.headers);
 }
@@ -92,7 +96,7 @@ export function contentOf(source: Fields, maskHeaders: (headers: Fields) => Fiel
   if (isCollection(source)) {
     const entries = entriesOf(source as unknown as Iterable<[unknown, unknown]>);
 
-    return tagOf(source) === "[object Headers]" ? maskHeaders(entries) : entries;
+    return isHeaders(source) ? maskHeaders(entries) : entries;
   }
 
   if (isMessage(source)) {

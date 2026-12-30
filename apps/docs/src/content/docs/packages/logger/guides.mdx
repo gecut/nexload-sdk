@@ -138,6 +138,8 @@ Deeper fields need a path: `user.phone` is censored, but `user.profile.phone` an
 
 In the browser and Edge build, a console prints the content of a `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` or `Map`, while JSON writes `{}`. If such an object is a field and holds a default key, or if one of your paths goes into it, the console gets a plain object with the censored content instead: up to 1000 entries, or `method` or `status`, `url` and `headers`, without the values of `authorization`, `cookie` and `set-cookie`. This is also so if the path finds nothing. A path that goes into another object of the runtime makes a list of a `Set`, and the own properties, mostly `{}`, of a `Blob` or a stream. Otherwise the console gets the object itself.
 
+A class with its own console output, such as the `ResponseCookies` of Next.js, can fail if a path like `*.*.iban` goes into a `Map` that it holds. The logger then writes `logger.write.failed` instead of the line. Log chosen cookies, not the whole object.
+
 The package censors the default keys itself, and pino censors your paths. A path that starts with a wildcard, such as `*.iban`, makes pino copy every value of every line. Prefer a path with a name. See [Optimization](../optimization/) for the cost.
 
 Keep log fields limited to IDs and safe metadata, and keep secrets out of message strings. Log chosen fields of a request, not the request: a Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text. In an Edge function, a console also prints a `Request` that is deeper in a field.

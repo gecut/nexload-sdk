@@ -408,8 +408,8 @@ for (const [runtime, run] of [
       assert.doesNotMatch(line, /logger\.write\.failed/);
       // The path `*.*` censors all that it finds.
       if (line.includes("kept: ") && !line.includes("*.*: ")) {
-        // The console of Node does not print the headers of a deep response.
-        assert.match(line.replace(/kept: .*/, ""), line.includes(": response") ? /kept|headers: \[Object\]/ : /kept|2020-02-02T/);
+        // The console of Node, and that of Bun, does not print the headers of a deep response.
+        assert.match(line.replace(/kept: .*/, ""), line.includes(": response") ? /kept|headers: \[Object(?: \.{3})?\]/ : /kept|2020-02-02T/);
       }
     }
   });
@@ -446,6 +446,30 @@ test("a web object with a sensitive value is printed as a plain object, without 
   }
   assert.equal(req.headers.get("authorization"), "s3cret");
   assert.equal(query.get("token"), "s3cret");
+});
+
+test("headers with a toJSON, like all headers on Bun, show no set-cookie in a console", (t) => {
+  class JsonHeaders extends Headers {
+    toJSON() {
+      return { ...Object.fromEntries(this), "set-cookie": this.getSetCookie() };
+    }
+  }
+  const headers = new JsonHeaders([["set-cookie", "s3cret=1"], ["set-cookie", "s3cret=2"], ["host", "h"]]);
+  const censored = { "set-cookie": "[REDACTED]", host: "h" };
+  const req = { id: 1, headers };
+
+  for (const paths of [[], ["*.iban"], ["*.*.iban"]]) {
+    const { logger, last } = capture(t, { redact: { paths } });
+
+    logger.info({ headers, incoming: headers, req }, "m");
+    assert.deepEqual(plainFields(last()), { headers: censored, incoming: censored, req: { id: 1, headers: censored } });
+  }
+  assert.deepEqual(headers.getSetCookie(), ["s3cret=1", "s3cret=2"]);
+
+  const { logger, last } = capture(t, { redact: { paths: ["a.b"], replaceDefaults: true } });
+
+  logger.info({ headers }, "m");
+  assert.deepEqual(last().headers["set-cookie"], ["s3cret=1", "s3cret=2"]);
 });
 
 test("a web object without a sensitive value reaches the console as it is", (t) => {
@@ -498,6 +522,31 @@ test("a web object into which a path goes is always printed as a plain object", 
       const printed = list ? list[0] : ctx ? ctx.value : field;
 
       assert.deepEqual(printed, written, `${path} ${Object.prototype.toString.call(value)}`);
+    }
+  }
+});
+
+test("a path that ends at a web object and one that goes into it censor the whole object in a console", (t) => {
+  const form = new FormData();
+
+  form.append("name", "s3cret");
+
+  const paths = [
+    ["order[*][*]", "*.data"], ["order.*.*", "*.data"], ["order[*][*][*]", "*.data"], ["*.*.*", "order.data"],
+    ["order.*.iban", "*.data"], ["*.*.size", "*.data"],
+  ];
+
+  for (const redact of paths.flatMap((pair) => [pair, pair.toReversed()])) {
+    const { logger, last } = capture(t, { redact: { paths: redact } });
+
+    for (const data of [
+      new URLSearchParams("x=s3cret"), new Headers({ "x-key": "s3cret" }), new Map([["id", "s3cret"]]), new Set(["s3cret"]),
+      new Request("http://a.example/s3cret"), new Response("s3cret"), new Blob(["s3cret"]), form,
+    ]) {
+      logger.info({ order: { data } }, "m");
+      assert.deepEqual(
+        [last().msg, last().order], ["m", { data: "[REDACTED]" }], `${redact} ${Object.prototype.toString.call(data)}`,
+      );
     }
   }
 });

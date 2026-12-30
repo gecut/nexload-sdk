@@ -189,8 +189,9 @@ Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and
 In the browser and Edge build, the console gets the objects of the call, and it prints the content of a `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` or `Map`. If such an object is a field and holds a default key, or if one of your paths goes into it, the console gets a plain object instead. This is also so if the path finds nothing there, because Pino clones each value into which a path goes, and a console cannot print the clone:
 
 - The entries of a `Headers`, `FormData`, `URLSearchParams` or `Map` count as keys of the field, for the default keys and for your own paths.
-- A `Request` becomes `{ method, url, headers }`, and a `Response` becomes `{ status, url, headers }`. The default redaction censors their `authorization`, `cookie` and `set-cookie` headers under each key of the fields.
+- A `Request` becomes `{ method, url, headers }`, and a `Response` becomes `{ status, url, headers }`. The default redaction censors the `authorization`, `cookie` and `set-cookie` headers of these two and of a `Headers`, under each key of the fields.
 - A `Set` becomes a list, if a path goes into it. Another object of the runtime, such as a `Blob`, a stream or an `AbortSignal`, becomes its own properties, as in JSON. This is mostly `{}`.
+- An instance of a class with its own console output, `Symbol.for("nodejs.util.inspect.custom")` or `Symbol.for("edge-runtime.inspect.custom")`, can lose its line. If it holds a `Map` or a web object in a public property and a path goes into that property, the method of the class gets the plain content there. If it fails on this, the logger writes `logger.write.failed` instead of the line. The `ResponseCookies` of Next.js do this with `*.*.iban`. Log chosen cookies, not the whole object.
 - A collection shows its first 1000 entries, and then `[Truncated]`.
 - In all other cases the console gets the object itself, and the logger does not read its entries.
 

@@ -48,8 +48,6 @@ type Reach = {
   isExact?: boolean;
   /** Whether a path goes into the value. */
   isEntered?: boolean;
-  /** Whether a path also ends at the value, so that pino replaces the whole value. */
-  isReplaced?: boolean;
   /** Whether pino clones the value. It writes into the value itself if a name and a wildcard lead to it. */
   isCloned?: boolean;
   /** For the values of the named properties, and for those of all others. */
@@ -195,7 +193,6 @@ function readReach(reach: Reach, censor: Stringify): Reach {
 
   reach.isCloned = seen.isCloned;
   reach.isEntered = seen.isCloned || seen.isAnyRead || isAnyChanged || names.size > 0;
-  reach.isReplaced = !hasFailed && !isWhole;
   reach.isAny = seen.isAnyRead;
   reach.isExact = isWhole && seen.isCloned && !isAnyChanged && !seen.isAnyRead;
   // Without all the names no property can stand for the others.
@@ -240,15 +237,14 @@ export function canName(censor: Stringify, key: string): boolean {
   return !reach || !readReach(reach, censor).isExact || reach.names.has(key);
 }
 
-/** Whether a path goes into the value that `censor` gets, so that pino clones the value. */
+/**
+ * Whether a path goes into the value that `censor` gets, so that pino clones the value. It also does this if another
+ * path ends at the value and replaces it.
+ */
 export function canEnter(censor: Stringify): boolean {
   const reach = knownReach.get(censor);
 
-  if (!reach) return true;
-
-  const { isEntered, isReplaced } = readReach(reach, censor);
-
-  return isEntered === true && !isReplaced;
+  return !reach || readReach(reach, censor).isEntered === true;
 }
 
 function childReach({ names, children, others }: Reach, key: PropertyKey): Reach {
@@ -307,7 +303,7 @@ export function convertAlong(
 
       if (!readReach(next, censorChild).isEntered) continue;
 
-      const isConverted = !next.isReplaced && isSpecial(child);
+      const isConverted = isSpecial(child);
 
       if (isConverted) knownReach.set(censorChild, next);
 

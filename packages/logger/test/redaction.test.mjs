@@ -694,13 +694,14 @@ for (const [name, create] of Object.entries(loggers)) {
     const { entryOf } = setup({ paths: ["*.*.iban"] });
     const { signal } = new AbortController();
     const values = {
-      response: new Response("x"), request: new Request("http://a.example/x"), query: new URLSearchParams("a=1"),
+      response: new Response("x", { headers: { "content-type": "text/plain" } }),
+      request: new Request("http://a.example/x"), query: new URLSearchParams("a=1"),
       signal, event: new Event("x"), blob: new Blob(["x"]),
     };
 
     // A console prints the content of these, so the browser build gives it in the place of the object.
     const contents = {
-      response: { status: 200, url: "", headers: { "content-type": "text/plain;charset=UTF-8" } },
+      response: { status: 200, url: "", headers: { "content-type": "text/plain" } },
       request: { method: "GET", url: "http://a.example/x", headers: {} },
       query: { a: "1" },
     };
