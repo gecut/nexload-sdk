@@ -8,8 +8,8 @@ The root entry in a browser bundle (esbuild, minified, Zod 4.6.7):
 
 | | Before | After |
 | --- | --- | --- |
-| Size | 474,134 bytes | 119,709 bytes |
-| With gzip | 98,204 bytes | 34,238 bytes |
+| Size | 474,134 bytes | 119,667 bytes |
+| With gzip | 98,204 bytes | 34,235 bytes |
 | Messages of the other languages | 263,831 bytes | 2,688 bytes |
 
 ```ts

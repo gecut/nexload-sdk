@@ -34,6 +34,6 @@ New:
   export const editor = createEditor({ preset: "article", translations });
   ```
 
-- `lexical` sets the namespace and the theme of Lexical. It replaces the configuration of Payload, so a theme must name every class that it needs.
+- `lexical` sets the namespace and the theme of Lexical. It replaces the configuration of Payload, so a theme must name every class that it needs, or spread `defaultEditorLexicalConfig.theme` of `@payloadcms/richtext-lexical`.
 - `isPayloadEditorConfigError(error, code?)` recognises the error of this package.
 - A workspace can install two copies of version 3. `createEditor()`, `isPayloadEditorConfigError()` and `instanceof PayloadEditorConfigError` accept the presets and errors of both. Update every package that defines presets together.

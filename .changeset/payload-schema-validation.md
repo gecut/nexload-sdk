@@ -54,7 +54,7 @@ What to do:
   field.text({ pattern: /^\d{10}$/u, schema: (text) => text.refine((value) => value !== "0000000000", "Choose another code.") });
   ```
 
-- A rule that needs the request, or a field without a `schema` option, takes `payload.validate`. It gets the normalized value, and also `null` or `undefined`. As before, and as in Payload, it replaces the check of Payload: a missing value of a `required` field is stored, and the `filterOptions` of a relationship are not asked. Call the function of Payload for the rest:
+- A rule that needs the request, or a field without a `schema` option, takes `payload.validate`. It gets the normalized value, and also `null` or `undefined`. As before, and as in Payload, it replaces the check of Payload: a missing value of a `required` field is stored, and the `filterOptions` of a `select`, `relationship`, `upload` or `blocks` field are not asked. Call the function of Payload for the rest:
 
   ```ts
   import type { TextFieldSingleValidation } from "payload";
@@ -67,6 +67,6 @@ What to do:
   ```
 
 - Code that reads drafts must accept unfinished values. Set `versions: { drafts: { validate: true } }` to refuse them as before.
-- In a draft, a value that the column cannot hold is not refused at its path. A date that is no date, or on Postgres an unknown `select` value, fails in the database adapter without a 400, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path.
+- In a draft, a value that the column cannot hold is not refused at its path. A date that is no date fails in the database adapter without a 400, but Postgres stores a word that it knows, such as `tomorrow`, as that date. An unknown `select` value fails the same way on Postgres, and a text in a number field is stored as `null`. A native field does the same. `drafts.validate` refuses such a value at its path.
 
 No column and no index changes, and no deploy order is needed.

@@ -7,13 +7,14 @@ Correct empty values, slugs, row bounds, text length and the types of nested rel
 | | Before | After |
 | --- | --- | --- |
 | An optional text, textarea, slug or date that somebody empties | `""` stored, or refused by a pattern or a length; a date ends in a `RangeError` | `null` stored; a stored `""` becomes `null` with the next write of the document |
-| A slug without a letter or digit, such as `"---"` | parses to `""` | refused by the schema; stored as `null` in an optional field; a static default such as `""` fails in `defineEntity` |
+| A slug that normalizes to an empty text, such as `"---"` | parses to `""` | refused by the schema; stored as `null` in an optional field; a static default such as `""` fails in `defineEntity` |
 | `minRows` and `maxRows` | not in a schema from `entity.schema()` | in it; a static default outside the bounds fails in `defineEntity` |
 | An optional `array` or `blocks` with `minRows` and no rows | refused | accepted, as in Payload |
 | Length of a text | code points: `"👍"` counts 1 | UTF-16 units, as in Payload: `"👍"` counts 2 |
 | A datetime without seconds, such as `2026-01-01T10:00Z` or `2026-01-01T10:00+03:30` | accepted with Zod 4.4 and earlier | refused: Zod 4.5 and later need the seconds. As `minimum`, `maximum` or `defaultValue` it fails when the module loads |
 | Class of the schema of a text with a rule or a normalization | `ZodPipe` | `ZodString` |
 | A relationship in a `group`, `array` or `blocks`, with `relationshipIdSchema` | typed `string \| number` | typed as the output of `relationshipIdSchema` |
+| Fields of an entity with `relationshipIdSchema`, used in a second entity that sets none | its relationships accept every string or number | they keep the ID schema of the first entity; set `relationshipIdSchema` on the second one to replace it |
 | `payload.blockReferences` in `field.blocks()` | Payload fails in `buildConfig` | `RESERVED_PAYLOAD_OPTION` in `defineEntity` |
 | Entities and fields of version 3 | – | not accepted by version 4: `payloadFields()` throws `INVALID_ENTITY`, `defineEntity()` a `TypeError` |
 
@@ -42,11 +43,12 @@ What to do:
   field.array({ minRows: 1, required: true, fields }); // after: [] is refused
   ```
 
-- Send the seconds of a datetime. An `<input type="datetime-local">` leaves them out:
+- Send the seconds of a datetime. An `<input type="datetime-local">` leaves them out, and it is `""` when it is empty:
 
   ```ts
   const publishedAt = `${input.value}+03:30`; // before: "2026-01-01T10:00+03:30"
-  const publishedAt = new Date(`${input.value}+03:30`).toISOString(); // after: "2026-01-01T06:30:00.000Z"
+  // after: "2026-01-01T06:30:00.000Z", or null for an empty input
+  const publishedAt = input.value ? new Date(`${input.value}+03:30`).toISOString() : null;
   ```
 
 - Raise `maxLength` where people write emoji up to the limit.
