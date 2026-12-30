@@ -19,7 +19,9 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
-    "test": "node --test test/unit/*.test.mjs"
+    "test": "node --test test/unit/*.test.mjs",
+    "test:integration": "node --test --test-force-exit test/integration/*.test.mjs",
+    "test:postgres": "NEXLOAD_TEST_DB=postgres node --test --test-force-exit --test-concurrency=2 test/integration/*.test.mjs"
   },
   "peerDependencies": {
     "payload": ">=3.95.0 <4.0.0"
@@ -28,6 +30,8 @@
     "@nexload-sdk/bundler": "workspace:*",
     "@nexload-sdk/eslint-config": "workspace:*",
     "@nexload-sdk/typescript-config": "workspace:*",
+    "@payloadcms/db-postgres": "catalog:",
+    "@payloadcms/db-sqlite": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "payload": "catalog:",

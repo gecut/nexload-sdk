@@ -41,6 +41,7 @@
     "test:integration": {
       "dependsOn": ["build", "^build"],
       "env": [
+        "PAYLOAD_DB_POSTGRES_URL",
         "PAYLOAD_FIELDS_POSTGRES_URL",
         "PAYLOAD_HOOKS_POSTGRES_URL",
         "PAYLOAD_OPERATIONS_POSTGRES_URL",
@@ -64,6 +65,7 @@
     "test:postgres": {
       "dependsOn": ["build", "^build"],
       "env": [
+        "PAYLOAD_DB_POSTGRES_URL",
         "PAYLOAD_FIELDS_POSTGRES_URL",
         "PAYLOAD_HOOKS_POSTGRES_URL",
         "PAYLOAD_OPERATIONS_POSTGRES_URL",

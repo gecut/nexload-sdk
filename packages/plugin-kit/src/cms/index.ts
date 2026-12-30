@@ -43,7 +43,7 @@ export function json(status: number, body: unknown): Response {
 
 /** HTTP status for a refused admin action: the package's table, else 409. */
 export function refusalStatus(code: string, statuses: Readonly<Record<string, number>>): number {
-  return statuses[code] ?? 409;
+  return (Object.hasOwn(statuses, code) ? statuses[code] : undefined) ?? 409;
 }
 
 export type ActionScope = {
