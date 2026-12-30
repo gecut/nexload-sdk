@@ -140,6 +140,195 @@ export async function runWriteCases({ entries, payload, ran, steps, t }) {
     },
   );
 
+  const writeLog = (req, name) =>
+    payload.create({ collection: "logs", data: { name }, req });
+
+  const updateThree = (ids) =>
+    payload.update({
+      collection: "orders",
+      data: { status: "new" },
+      where: { id: { in: ids } },
+    });
+
+  await t.test(
+    "bulk update: a nested write in the next transaction does not save a lost document",
+    async () => {
+      const ids = await createThree("orders");
+      const [first, second, third] = ids;
+      const written = { [first]: deferred(), [second]: deferred() };
+      const rolledBack = deferred();
+      const nextOpen = deferred();
+      const registered = deferred();
+
+      await act(
+        {
+          afterLog: async ({ name }) => {
+            if (name !== "holder") return;
+
+            nextOpen.resolve();
+            await registered.promise;
+          },
+          afterWrite: async ({ id, req }) => {
+            if (id === third) {
+              await Promise.all([
+                written[first].promise,
+                written[second].promise,
+              ]);
+              await failNested(req).finally(rolledBack.resolve);
+            }
+
+            written[id].resolve();
+            await rolledBack.promise;
+
+            if (id === second) {
+              await writeLog(req, "holder");
+
+              return;
+            }
+
+            await nextOpen.promise;
+            await writeLog(req, "joined");
+            // The callback of the first document is registered in this turn, while the transaction is still open.
+            void setImmediate().then(registered.resolve);
+          },
+        },
+        () => updateThree(ids),
+      );
+
+      assert.deepEqual(
+        await statuses("orders", ids),
+        ids.map((id) => `${id}:old`),
+      );
+      assert.deepEqual(ran, []);
+      assert.deepEqual(warnings(), [
+        { event: DROPPED, key: `order:${first}` },
+        { event: DROPPED, key: `order:${second}` },
+      ]);
+    },
+  );
+
+  await t.test(
+    "bulk update: a saved document does not wait for the transaction of another one",
+    async () => {
+      const ids = await createThree("orders");
+      const [first, second, third] = ids;
+      const { afterWrite, beforeWrite } = bulkSteps(ids);
+      const saved = deferred();
+      const nextOpen = deferred();
+      const registered = deferred();
+
+      await act(
+        {
+          afterLog: async () => {
+            nextOpen.resolve();
+            await registered.promise;
+            throw new Error("log refused");
+          },
+          afterWrite: async ({ id, req }) => {
+            await afterWrite({ id, req });
+
+            if (id === first) {
+              await saved.promise;
+              await assert.rejects(writeLog(req, "refused"), /log refused/);
+            }
+
+            if (id === third) {
+              saved.resolve();
+              await nextOpen.promise;
+              void setImmediate().then(registered.resolve);
+            }
+          },
+          beforeWrite,
+        },
+        () => updateThree(ids),
+      );
+
+      assert.deepEqual(await statuses("orders", ids), [
+        `${first}:old`,
+        `${second}:old`,
+        `${third}:new`,
+      ]);
+      assert.deepEqual(ran, [`${third}:new`]);
+      assert.deepEqual(warnings(), [{ event: DROPPED, key: `order:${first}` }]);
+    },
+  );
+
+  await t.test(
+    "bulk update: a document written while its transaction begins is lost with it",
+    async () => {
+      const ids = await createThree("orders");
+      const [first, , third] = ids;
+      const { afterWrite, beforeWrite } = bulkSteps(ids);
+      const beginning = deferred();
+      const writeSent = deferred();
+      const written = deferred();
+      const undone = deferred();
+      const { beginTransaction, updateOne } = payload.db;
+
+      try {
+        await act(
+          {
+            afterLog: async () => {
+              await written.promise;
+              throw new Error("log refused");
+            },
+            afterWrite: async ({ id, req }) => {
+              await afterWrite({ id, req });
+
+              if (id === first) {
+                // Holds the BEGIN of the nested create until the third document has sent its write.
+                payload.db.beginTransaction = async (...args) => {
+                  beginning.resolve();
+                  const transactionID = await beginTransaction(...args);
+                  await writeSent.promise;
+
+                  return transactionID;
+                };
+                await assert.rejects(writeLog(req, "refused"), /log refused/);
+                undone.resolve();
+              }
+
+              if (id === third) {
+                written.resolve();
+                await undone.promise;
+              }
+            },
+            beforeWrite: async ({ id, req }) => {
+              await beforeWrite({ id, req });
+
+              if (id === third) {
+                await beginning.promise;
+                assert.ok(req.transactionID instanceof Promise);
+                payload.db.updateOne = (args) => {
+                  const result = updateOne(args);
+                  writeSent.resolve();
+
+                  return result;
+                };
+              }
+            },
+          },
+          () => updateThree(ids),
+        );
+      } finally {
+        Object.assign(payload.db, { beginTransaction, updateOne });
+      }
+
+      assert.deepEqual(
+        await statuses("orders", ids),
+        ids.map((id) => `${id}:old`),
+      );
+      assert.deepEqual(ran, []);
+      assert.deepEqual(
+        warnings().toSorted((a, b) => a.key.localeCompare(b.key)),
+        [
+          { event: DROPPED, key: `order:${first}` },
+          { event: DROPPED, key: `order:${third}` },
+        ],
+      );
+    },
+  );
+
   const articleKey = ({ id }) => `article:${id}`;
   const newArticle = (data) =>
     payload.create({
@@ -385,9 +574,8 @@ export async function runWriteCases({ entries, payload, ran, steps, t }) {
     },
   );
 
-  // Payload writes a new user one function deeper than any other document, so the hooks cannot tell how that write ended.
   await t.test(
-    "a new user whose hook swallowed a nested failure runs its callback, with a warning",
+    "a swallowed nested failure drops the callback of a new user",
     async () => {
       let created;
 
@@ -409,10 +597,9 @@ export async function runWriteCases({ entries, payload, ran, steps, t }) {
           }),
       );
 
-      assert.deepEqual(ran, [`${created}:new`]);
-      assert.deepEqual(warnings(), [
-        { event: UNVERIFIED, key: `user:${created}` },
-      ]);
+      assert.deepEqual(await statuses("users", [created]), []);
+      assert.deepEqual(ran, []);
+      assert.deepEqual(warnings(), [{ event: DROPPED, key: `user:${created}` }]);
     },
   );
 }

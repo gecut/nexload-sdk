@@ -91,6 +91,13 @@ export async function createAfterCommitConfig({
   const logs = {
     slug: "logs",
     fields: [{ name: "name", type: "text", required: true }],
+    hooks: {
+      afterChange: [
+        async ({ doc, req }) => {
+          await steps.afterLog?.({ name: doc.name, req });
+        },
+      ],
+    },
   };
   const settings = {
     slug: "settings",

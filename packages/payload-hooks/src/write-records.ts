@@ -1,17 +1,26 @@
-import type { DatabaseAdapter, PayloadRequest, Where } from "payload";
+import type {
+  CollectionBeforeChangeHook,
+  DatabaseAdapter,
+  Payload,
+  PayloadRequest,
+  Where,
+} from "payload";
 
-import type { Transactions, TransactionState } from "./transactions.js";
+import type {
+  TransactionId,
+  Transactions,
+  TransactionState,
+} from "./transactions.js";
 
 import { writeContext } from "./registry.js";
-import { isThenable } from "./transactions.js";
 
 export type LastWrite = {
   /** True when the current flow wrote. Otherwise `state` belongs to the last write of any flow of the request. */
   known: boolean;
   /** The transaction of that write. Undefined when it ran outside any transaction, or when nothing was written. */
   state: TransactionState | undefined;
-  /** The transaction of the last write of an operation that the flow started after its own write. */
-  nested?: TransactionState | undefined;
+  /** The transaction that the flow itself began after that write. */
+  begun?: TransactionState | undefined;
 };
 
 export interface WriteRecords {
@@ -32,8 +41,11 @@ type WriteRecord = LastWrite & {
   readonly token: RequestToken;
   /** The document that was written. Undefined for a write of several documents or without a known ID. */
   doc: string | undefined;
-  /** The document whose versions the flow has read. It may write one of them next. */
-  lookup: string | undefined;
+  /**
+   * The write that a function below this flow makes next for it: the document whose versions the flow has read, or the
+   * collection of a new user. Such a write changes the record in place, because only the object reaches the hooks.
+   */
+  expected: string | undefined;
 };
 
 /** The arguments of the adapter methods that say which document a call is about. */
@@ -122,6 +134,59 @@ function getToken(req: object): RequestToken {
   return token;
 }
 
+const ownRecord = (token: RequestToken): WriteRecord | undefined => {
+  const record = writeContext.getStore() as WriteRecord | undefined;
+
+  return record?.token === token ? record : undefined;
+};
+
+/** Tells the current flow that a function below it makes this write. What the flow wrote before stays known. */
+const expectWrite = (req: Partial<PayloadRequest>, expected: string): void => {
+  const token = getToken(req);
+
+  writeContext.enterWith({
+    doc: undefined,
+    known: false,
+    state: undefined,
+    token,
+    ...ownRecord(token),
+    expected,
+  } satisfies WriteRecord);
+};
+
+const newUserKey = (collection: string): string => `user:${collection}`;
+
+const expectNewUser: CollectionBeforeChangeHook = ({
+  collection,
+  operation,
+  req,
+}) => {
+  if (operation === "create") {
+    expectWrite(req, newUserKey(collection.slug));
+  }
+};
+
+/**
+ * Adds a hook to each auth collection. Payload writes a new user one function deeper than any other document, but it
+ * runs this hook in the function that later runs the hooks of that user.
+ *
+ * It changes the final config and not the incoming one, which does not have the default `users` collection yet.
+ */
+export function trackNewUsers(payload: Payload): void {
+  // A stub in a test can leave the collections out.
+  const collections = payload.collections as
+    Payload["collections"] | undefined;
+
+  for (const { config } of Object.values(collections ?? {})) {
+    // The type says that each collection has it.
+    const { auth } = config as { auth?: unknown };
+
+    if (auth && !config.hooks.beforeChange.includes(expectNewUser)) {
+      config.hooks.beforeChange = [...config.hooks.beforeChange, expectNewUser];
+    }
+  }
+}
+
 /**
  * Records in which transaction each flow writes, so a callback can tell whether the data that it follows was saved.
  *
@@ -136,68 +201,52 @@ export function trackWrites(
   db: DatabaseAdapter,
   transactions: Transactions,
 ): WriteRecords {
-  const ownRecord = (token: RequestToken): WriteRecord | undefined => {
-    const record = writeContext.getStore() as WriteRecord | undefined;
-
-    return record?.token === token ? record : undefined;
-  };
-
-  /** Whether the flow wrote this document and lost it. A version of it that comes later does not change that. */
-  const isRolledBack = (own: WriteRecord, doc: string | undefined): boolean =>
-    doc !== undefined && own.doc === doc && own.state?.outcome === "rolledBack";
-
+  /** Records a write with `req`. `expected` is set for a write that can happen below the flow that it belongs to. */
   const recordWrite = (
     req: Partial<PayloadRequest>,
     doc: string | undefined,
-    isVersion: boolean,
+    expected?: string,
   ): WriteRecord => {
     const token = getToken(req);
-    const id = req.transactionID;
-    const write: LastWrite = isThenable(id)
-      ? { known: false, state: token.state }
-      : { known: true, state: id ? transactions.joined(id) : undefined };
-    token.state = write.state;
-
     const own = ownRecord(token);
+    // The flow wrote this document and now writes its version. The document decides, also when a sibling ended or began
+    // a transaction between the two. An operation that began its own transaction is a new save of the document.
+    const isVersionOfOwn =
+      expected !== undefined &&
+      doc !== undefined &&
+      own?.doc === doc &&
+      !own.begun;
+    const isExpected =
+      !isVersionOfOwn && expected !== undefined && own?.expected === expected;
 
-    if (own && isVersion && isRolledBack(own, doc)) {
-      return own;
+    const write = {
+      begun: undefined,
+      doc,
+      expected: undefined,
+      known: false,
+      state: undefined,
+      token,
+    } satisfies WriteRecord;
+    const record: WriteRecord =
+      own && isExpected ? Object.assign(own, write) : write;
+
+    if (!isExpected && !isVersionOfOwn) {
+      writeContext.enterWith(record);
     }
 
-    if (isVersion && own?.lookup && own.lookup === doc) {
-      // An autosave writes the version deeper than it reads the versions. Only the object reaches the hooks from there.
-      return Object.assign(own, write, { doc, lookup: undefined });
-    }
-
-    if (own) {
-      own.nested = write.state;
-    }
-
-    const record: WriteRecord = { ...write, doc, lookup: undefined, token };
-    writeContext.enterWith(record);
+    // The adapter waits for the ID in the same way, right after this. So the state is the one that its write gets, also
+    // when the transaction is still beginning or ends in this turn.
+    Promise.resolve(req.transactionID).then(
+      (id: TransactionId | null | undefined) => {
+        record.known = true;
+        record.state = id ? transactions.joined(id) : undefined;
+        token.state = record.state;
+      },
+      // The write rejects with this error too.
+      () => {},
+    );
 
     return record;
-  };
-
-  const recordRead = (
-    req: Partial<PayloadRequest>,
-    doc: string | undefined,
-  ): void => {
-    if (!doc) {
-      return;
-    }
-
-    const token = getToken(req);
-    const own = ownRecord(token);
-
-    writeContext.enterWith({
-      doc: own?.doc,
-      known: own?.known ?? false,
-      lookup: doc,
-      nested: own?.nested,
-      state: own?.state,
-      token,
-    } satisfies WriteRecord);
   };
 
   const methods = db as unknown as Record<string, AdapterMethod | undefined>;
@@ -225,7 +274,7 @@ export function trackWrites(
   };
 
   wrap({ create: unknownDocument }, (original, args, req, doc) => {
-    const record = recordWrite(req, doc, false);
+    const record = recordWrite(req, doc, newUserKey(args.collection ?? ""));
 
     return original(args).then((created) => {
       record.doc = documentKey(
@@ -238,22 +287,46 @@ export function trackWrites(
   });
 
   wrap(DOCUMENT_WRITES, (original, args, req, doc) => {
-    recordWrite(req, doc, false);
+    recordWrite(req, doc);
 
     return original(args);
   });
 
   wrap(VERSION_WRITES, (original, args, req, doc) => {
-    recordWrite(req, doc, true);
+    recordWrite(req, doc, doc);
 
     return original(args);
   });
 
   wrap(VERSION_READS, (original, args, req, doc) => {
-    recordRead(req, doc);
+    if (doc) {
+      expectWrite(req, doc);
+    }
 
     return original(args);
   });
+
+  if (typeof db.beginTransaction === "function") {
+    const beginTransaction = db.beginTransaction.bind(db);
+    db.beginTransaction = (options) => {
+      const begun = beginTransaction(options);
+      const own = writeContext.getStore() as WriteRecord | undefined;
+
+      if (own) {
+        // A copy, so that a flow above this one, which shares the record, has not begun anything.
+        const record: WriteRecord = { ...own, begun: undefined };
+        writeContext.enterWith(record);
+        begun.then(
+          (id) => {
+            record.begun = id ? transactions.joined(id) : undefined;
+          },
+          () => {},
+        );
+      }
+
+      return begun;
+    };
+  }
 
   return {
     lastWrite(req) {
@@ -261,7 +334,7 @@ export function trackWrites(
       const own = ownRecord(token);
 
       return own?.known
-        ? { known: true, nested: own.nested, state: own.state }
+        ? { begun: own.begun, known: true, state: own.state }
         : { known: false, state: token.state };
     },
     forget(state) {

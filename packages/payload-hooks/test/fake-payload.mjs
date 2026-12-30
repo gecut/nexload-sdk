@@ -6,6 +6,7 @@
  * COMMIT and ROLLBACK that reaches the database.
  *
  * With `writes` it also has the methods that write a document or a version. They answer after a turn and store nothing.
+ * `payload` then has an auth collection `users`, whose hooks a test runs itself.
  */
 export function fakePayload({
   name = 'fake',
@@ -66,7 +67,13 @@ export function fakePayload({
     }
   }
 
-  return { payload: { db }, calls, sent };
+  const users = { auth: true, hooks: { beforeChange: [] }, slug: 'users' };
+
+  return {
+    payload: { db, ...(writes && { collections: { users: { config: users } } }) },
+    calls,
+    sent,
+  };
 }
 
 /** A promise with its two callbacks, to hold a COMMIT or ROLLBACK open. */

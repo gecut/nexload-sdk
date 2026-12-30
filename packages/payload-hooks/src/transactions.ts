@@ -15,6 +15,7 @@ export function isThenable(
 }
 
 export type TransactionState = {
+  readonly id: TransactionId;
   outcome: "open" | "committing" | "committed" | "rolledBack";
   /** The one COMMIT of this ID. It settles before the callbacks run, so a callback can wait for it. */
   committed?: Promise<void>;
@@ -35,6 +36,11 @@ export interface Transactions {
    * any transaction, which it does from the moment that a COMMIT or ROLLBACK is sent.
    */
   joined(id: TransactionId): TransactionState | undefined;
+  /**
+   * The state that decides about a callback for data that was written in `state`. Undefined when the data is saved and
+   * the callbacks of that transaction have run.
+   */
+  deciding(state: TransactionState): TransactionState | undefined;
   end(id: TransactionId): void;
   /** Drops the callbacks that wait. A transaction that is ending keeps its state until it has ended. */
   clear(): void;
@@ -55,6 +61,7 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
     }
 
     const state: TransactionState = {
+      id,
       outcome: "open",
       callbacks: new Map(),
       started: new Set(),
@@ -68,6 +75,14 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
     live,
     joined(id) {
       return db.sessions && !db.sessions[id] ? undefined : live(id);
+    },
+    deciding(state) {
+      if (state.outcome === "rolledBack") {
+        return state;
+      }
+
+      // `clear` removes the state of an open transaction, which then gets a new one.
+      return state.outcome === "open" ? live(state.id) : states.get(state.id);
     },
     end(id) {
       // A flow can remember the state for longer than the transaction lives.

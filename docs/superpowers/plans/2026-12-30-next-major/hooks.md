@@ -66,7 +66,8 @@ Test gaps of the area `hooks` are in the task of their code: 1 (`disableOnInit`,
 - **The registry key becomes `Symbol.for("@nexload-sdk/payload-hooks/after-commit/4")`.** The shape changes, so a copy of version 3 must not read it. It sees no installation and says so.
 - **`onInit` stays as a second way to install**, for a plugin that replaces `config.db` later in the list.
 - **Which transaction a write used** comes from `AsyncLocalStorage.enterWith` in the synchronous part of the wrapped adapter method. Payload awaits that method in the function that later runs the hooks, so the record reaches them and no sibling document. A probe on Payload 3.97 confirmed it for bulk update, versions, drafts, autosave and globals, on SQLite and Postgres, and on Node 22 also with `--experimental-async-context-frame`, the default of Node 24.
-- **Known limit:** Payload creates a document of an auth collection one function deeper, so its flow has no record. If a hook of that create swallows a nested failure that rolled the transaction back, the callback still runs, with a warning. The same state arises when a caller catches a failed transaction and then registers a callback on purpose, and that one must run. The README states it.
+- **New users.** Payload writes a document of an auth collection one function deeper than any other. The installation therefore adds a `beforeChange` hook to each auth collection of the final config. It enters a record in the function that later runs the hooks, and the write completes that record in place.
+- **Known limit:** An adapter write that a hook starts before its first `await` replaces the record of the document in Payload's hook loop. It looks the same as a nested save of another document, so it cannot be told apart. The README states it.
 
 ## File Structure
 
@@ -264,7 +265,7 @@ The fixture gets collections `orders`, `articles` (`versions.drafts.autosave`), 
 "a write after the owner rolled back runs its callback"   // killTransaction(req), then payload.create({ req })
 "a callback without a new write after a rollback runs, with a warning"
 // event "payload-hooks.after_commit.callback_unverified"
-"creating a user whose hook swallowed a nested failure warns"  // the known limit: callback_unverified
+"a swallowed nested failure drops the callback of a new user"
 ```
 
 - [ ] **Step 2: Write unit tests** in `write-records.test.mjs` on the stub adapter
@@ -290,7 +291,9 @@ Two rules for versions:
 
 The rollback wrapper clears the record of its own flow, in its synchronous part.
 
-`register` first resolves the ID. With a live state it queues, except: state `rolledBack` drops, unless this flow is known to have written outside the transaction. Without a live state: `known` and `rolledBack` drops and warns `callback_dropped` with `{ key, reason: "rolled_back" }`; not `known` and `rolledBack` runs and warns `callback_unverified` with `{ key }`; anything else runs at once.
+`recordWrite` completes the record when the ID resolves, just before the adapter reads its session, so a write that waits for its BEGIN is known too. A version of the document that the flow itself wrote does not replace the record. `beginTransaction` notes in a copy of the record which transaction the flow began itself.
+
+`register` looks at the write first. If the write is `known`, its state decides and not the ID of the request, which can belong to a sibling: `rolledBack` drops and warns `callback_dropped` with `{ key, reason: "rolled_back" }`; a live state queues; no state or an ended one runs at once. A transaction that the flow began after a write that was not lost takes the place of that state while the request has its ID. If the write is not `known`, the ID of the request decides: a live state queues, `rolledBack` drops, and without a live state the callback runs, with the warning `callback_unverified` and `{ key }` when the last write of the request was rolled back.
 
 - [ ] **Step 5: Run** unit, SQLite and Postgres suites, the SQLite suite again with `NODE_OPTIONS=--experimental-async-context-frame`, lint, and the unit suites of `payload-revalidate` and `payment`. Expected: `# fail 0`.
 
@@ -508,7 +511,7 @@ Extend `composition.sqlite.test.mjs`: a global update gives one `payload.global.
 - [ ] **Step 3: Write the documentation** from the source. The README and the guides state:
   - installation with the adapter, so scripts and migrations have it; the first-listed logger is used
   - the outcome table: commit, rollback, failed COMMIT, aborted Postgres transaction, nested failure in a bulk write, ended ID, no transaction; and the four log events with their level
-  - the known limit of auth collections and the `callback_unverified` warning
+  - the known limit of direct adapter writes in a hook and the `callback_unverified` warning
   - the cost: one `select 1` per Postgres transaction with callbacks
   - symbol keys for library code, `background` with its bound of 100, `flushAfterCommit` before `payload.destroy()` and never inside a callback, `transactionValue`, `withTransaction`
   - one example that merges network work of many documents into one background callback per transaction

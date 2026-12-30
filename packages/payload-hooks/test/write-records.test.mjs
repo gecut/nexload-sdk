@@ -14,6 +14,17 @@ import { deferred, fakePayload } from './fake-payload.mjs';
 const DROPPED = 'payload-hooks.after_commit.callback_dropped';
 const UNVERIFIED = 'payload-hooks.after_commit.callback_unverified';
 
+/** The first step of `initTransaction` in Payload: the request has a promise until the transaction is open. */
+const begin = (req) => {
+  req.transactionID = req.payload.db.beginTransaction().then((id) => {
+    req.transactionID = id;
+
+    return id;
+  });
+
+  return req.transactionID;
+};
+
 /** A request inside an open transaction on the stub adapter, and what its callbacks and warnings left. */
 async function openRequest(options) {
   const { payload } = fakePayload({ sessions: true, writes: true, ...options });
@@ -46,6 +57,20 @@ const nested = async (fn) => {
 
   return fn();
 };
+
+/** Creates a user as Payload does: the hooks run in one function, and the adapter is called one function deeper. */
+const createUser = (req, afterChange) =>
+  nested(async () => {
+    const { collections, db } = req.payload;
+    const { config } = collections.users;
+
+    for (const hook of config.hooks.beforeChange) {
+      await hook({ collection: config, operation: 'create', req });
+    }
+
+    await nested(() => db.create({ collection: 'users', data: {}, req }));
+    await afterChange();
+  });
 
 test('parallel flows on one request keep their own record', async () => {
   const { db, ran, register, req, rollback, warnings } = await openRequest();
@@ -137,6 +162,56 @@ for (const [title, writeVersion] of [
     });
   }
 
+  test(`${title} that is rolled back does not hide that its document was saved`, async () => {
+    const { db, ran, register, req, rollback, warnings } = await openRequest();
+
+    await nested(rollback);
+    await db.updateOne({ collection: 'orders', id: 1, req });
+    await nested(() => begin(req));
+    await writeVersion(db, req);
+    await nested(rollback);
+    register('a');
+    await setImmediate();
+
+    assert.deepEqual(ran, ['a']);
+    assert.deepEqual(warnings(), []);
+  });
+
+  test(`${title} outside any transaction does not hide that its document waits for one`, async () => {
+    const { db, ran, register, req } = await openRequest();
+    const id = req.transactionID;
+
+    await db.updateOne({ collection: 'orders', id: 1, req });
+    // A sibling document can remove the ID while the transaction is open.
+    delete req.transactionID;
+    await writeVersion(db, req);
+    register('a');
+    await setImmediate();
+    assert.deepEqual(ran, []);
+    await nested(() => db.rollbackTransaction(id));
+    await setImmediate();
+
+    assert.deepEqual(ran, []);
+  });
+
+  test(`${title} that a hook of a lost document saves in its own transaction has its own result`, async () => {
+    const { db, ran, register, req, rollback, warnings } = await openRequest();
+
+    await db.updateOne({ collection: 'orders', id: 1, req });
+    await nested(rollback);
+    await nested(async () => {
+      await begin(req);
+      await writeVersion(db, req);
+      register('version');
+      await db.commitTransaction(req.transactionID);
+    });
+    register('document');
+    await setImmediate();
+
+    assert.deepEqual(ran, ['version']);
+    assert.deepEqual(warnings(), [[DROPPED, 'document']]);
+  });
+
   test(`${title} of another document has its own result`, async () => {
     const { db, ran, register, req, rollback, warnings } = await openRequest();
 
@@ -212,18 +287,123 @@ test('a callback of a rolled-back write does not join the next transaction of it
   assert.deepEqual(warnings(), [[DROPPED, 'a']]);
 });
 
-// Payload creates a user in a function whose record does not reach the hooks of that user, so they find an older one.
-test('a callback of a write in the next transaction joins it, also when its own write is not known', async () => {
+test('a nested write in the next transaction does not save a lost document', async () => {
   const { db, ran, register, req, rollback, warnings } = await openRequest();
 
   await db.updateOne({ collection: 'orders', id: 1, req });
   await nested(rollback);
-  req.transactionID = await db.beginTransaction();
-  await nested(() => db.create({ collection: 'users', data: {}, req }));
-  register('user');
+  await nested(() => begin(req));
+  await nested(() => db.create({ collection: 'logs', data: {}, req }));
+  register('a');
+  await db.commitTransaction(req.transactionID);
+  await setImmediate();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(warnings(), [[DROPPED, 'a']]);
+});
+
+test('a new user has its own result, and so has the document whose hook creates it', async () => {
+  const { db, ran, register, req, rollback, warnings } = await openRequest();
+
+  await db.updateOne({ collection: 'orders', id: 1, req });
+  await nested(rollback);
+  await nested(() => begin(req));
+  await createUser(req, () => register('user'));
+  register('order');
+  assert.deepEqual(ran, []);
   await db.commitTransaction(req.transactionID);
 
   assert.deepEqual(ran, ['user']);
+  assert.deepEqual(warnings(), [[DROPPED, 'order']]);
+});
+
+test('a new user that was rolled back runs no callback', async () => {
+  const { ran, register, req, rollback, warnings } = await openRequest();
+
+  await createUser(req, async () => {
+    await nested(rollback);
+    register('user');
+  });
+  await setImmediate();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(warnings(), [[DROPPED, 'user']]);
+});
+
+test('a new user in the transaction of another document waits for it', async () => {
+  const { db, ran, register, req, rollback, warnings } = await openRequest();
+
+  await nested(rollback);
+  await db.updateOne({ collection: 'orders', id: 1, req });
+  await nested(() => begin(req));
+  await createUser(req, () => register('user'));
+  await setImmediate();
+  assert.deepEqual(ran, []);
+  await nested(rollback);
+  await setImmediate();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(warnings(), []);
+});
+
+test('installing again adds no second hook to the users', async () => {
+  const { payload } = fakePayload({ sessions: true, writes: true });
+  const other = fakePayload({ sessions: true, writes: true }).payload;
+  const { config } = payload.collections.users;
+  const own = config.hooks.beforeChange;
+
+  await afterCommitPlugin()({}).onInit(payload);
+  payload.db = other.db;
+  await afterCommitPlugin()({}).onInit(payload);
+
+  assert.equal(config.hooks.beforeChange.length, 1);
+  assert.deepEqual(own, []);
+});
+
+// A bulk operation goes on after a rollback, and a nested call of one document opens a transaction on the request.
+for (const [title, save] of [
+  ['outside any transaction', () => {}],
+  [
+    'in a transaction that has ended',
+    async (db, req, write) => {
+      await nested(() => begin(req));
+      await write();
+      await nested(async () => {
+        await db.commitTransaction(req.transactionID);
+        delete req.transactionID;
+      });
+    },
+  ],
+]) {
+  test(`a document saved ${title} does not wait for the transaction of another one`, async () => {
+    const { db, ran, register, req, rollback, warnings } = await openRequest();
+    const write = () => db.updateOne({ collection: 'orders', id: 1, req });
+
+    await nested(rollback);
+    await write();
+    await save(db, req, write);
+    await nested(() => begin(req));
+    register('a');
+    await nested(rollback);
+    await setImmediate();
+
+    assert.deepEqual(ran, ['a']);
+    assert.deepEqual(warnings(), []);
+  });
+}
+
+test('a callback waits for the transaction that its own flow began after a write outside any', async () => {
+  const { db, ran, register, req, rollback, warnings } = await openRequest();
+
+  await nested(rollback);
+  await db.updateOne({ collection: 'orders', id: 1, req });
+  await begin(req);
+  register('a');
+  await setImmediate();
+  assert.deepEqual(ran, []);
+  await db.commitTransaction(req.transactionID);
+
+  assert.deepEqual(ran, ['a']);
   assert.deepEqual(warnings(), []);
 });
 
@@ -239,7 +419,40 @@ test('a write without a request changes no record', async () => {
   assert.deepEqual(ran, []);
 });
 
-test('a write that waits for its transaction to begin counts as unknown', async () => {
+// The adapter waits for the ID and writes inside the transaction.
+test('a write that waits for its transaction to begin is part of it', async () => {
+  const { db, ran, register, req, rollback, warnings } = await openRequest();
+  await nested(rollback);
+  const begun = begin(req);
+
+  await db.updateOne({ collection: 'orders', id: 1, req });
+  await begun;
+  await nested(rollback);
+  // The last write of the request is now one that was saved.
+  await nested(() => db.updateOne({ collection: 'orders', id: 2, req }));
+  register('a');
+  await setImmediate();
+
+  assert.deepEqual(ran, []);
+  assert.deepEqual(warnings(), [[DROPPED, 'a']]);
+});
+
+test('a write whose transaction cannot begin stays unknown', async () => {
+  const { db, ran, register, req, warnings } = await openRequest();
+  const failed = Promise.reject(new Error('no connection'));
+  const request = { ...req, transactionID: failed };
+
+  await db.updateOne({ collection: 'orders', id: 1, req: request });
+  await assert.rejects(failed, /no connection/);
+  delete request.transactionID;
+  register('a', request);
+  await setImmediate();
+
+  assert.deepEqual(ran, ['a']);
+  assert.deepEqual(warnings(), []);
+});
+
+test('a rollback while the ID of a write is pending drops its callback', async () => {
   const { db, ran, register, req, warnings } = await openRequest();
   const id = req.transactionID;
   const request = { ...req, transactionID: Promise.resolve(id) };

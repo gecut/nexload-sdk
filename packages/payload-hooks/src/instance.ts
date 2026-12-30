@@ -10,7 +10,7 @@ import {
   createTransactions,
   isThenable,
 } from "./transactions.js";
-import { trackWrites } from "./write-records.js";
+import { trackNewUsers, trackWrites } from "./write-records.js";
 
 /**
  * Wraps the transaction and write methods of `db` and makes `payload` accept callbacks. Does nothing when `payload` is
@@ -28,6 +28,7 @@ export function installAfterCommit(
 
   const transactions = createTransactions(db);
   const writes = trackWrites(db, transactions);
+  trackNewUsers(payload);
 
   const originalCommit = db.commitTransaction.bind(db);
   const originalRollback = db.rollbackTransaction.bind(db);
@@ -155,18 +156,11 @@ export function installAfterCommit(
     db,
     register(req, key, fn) {
       const write = writes.lastWrite(req);
+      const txId = req.transactionID;
 
-      const store = (id: TransactionId | null | undefined): void => {
-        // A write under an ended ID runs outside any transaction, like a write without an ID.
-        const state = id ? transactions.live(id) : undefined;
-        const writeLost = write.state?.outcome === "rolledBack";
-        // The hooks of a new user find the record of the flow that started the create, so the callback can belong to a
-        // later write than the record. `nested` tells when it does.
-        const lost =
-          write.known && writeLost && !(state && state === write.nested);
-        const savedOutside = write.known && !write.state;
-
-        if (lost || (state?.outcome === "rolledBack" && !savedOutside)) {
+      /** Queues the callback in `state`, the transaction of its data, or runs it when it has nothing to wait for. */
+      const store = (state: TransactionState | undefined): void => {
+        if (state?.outcome === "rolledBack") {
           logSafe(
             log,
             "warn",
@@ -181,7 +175,7 @@ export function installAfterCommit(
           return;
         }
 
-        if (state && state.outcome !== "rolledBack") {
+        if (state) {
           if (!state.started.has(key)) {
             state.callbacks.set(key, fn);
           }
@@ -189,7 +183,7 @@ export function installAfterCommit(
           return;
         }
 
-        if (writeLost) {
+        if (!write.known && write.state?.outcome === "rolledBack") {
           logSafe(
             log,
             "warn",
@@ -201,15 +195,27 @@ export function installAfterCommit(
         scheduleImmediate(log, key, fn);
       };
 
-      const txId = req.transactionID;
-
-      if (isThenable(txId)) {
-        txId.then(store, () => {});
+      if (write.known) {
+        // The write decides and not the ID of the request, which can belong to a sibling document by now. Only a
+        // transaction that this flow began itself is about something newer than the write.
+        const isLost = write.state?.outcome === "rolledBack";
+        const begun = write.begun?.id === txId ? write.begun : undefined;
+        const state = isLost ? write.state : (begun ?? write.state);
+        store(state && transactions.deciding(state));
 
         return;
       }
 
-      store(txId);
+      // A write under an ended ID runs outside any transaction, like a write without an ID.
+      const storeById = (id: TransactionId | null | undefined): void => {
+        store(id ? transactions.live(id) : undefined);
+      };
+
+      if (isThenable(txId)) {
+        txId.then(storeById, () => {});
+      } else {
+        storeById(txId);
+      }
     },
   });
 }
