@@ -4,15 +4,19 @@ import type { Money } from "@nexload-sdk/persian";
 
 import { transition } from "@nexload-sdk/payload-db";
 
+import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { watchEnded } from "../attempts/clock.js";
 import { ENDED } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRow, relationId } from "./start-attempt.js";
+
+export type BeginVerifyOptions = { methodTypes: readonly AdapterDescriptor[] };
 
 export type BeginVerifyResult =
   | {
@@ -37,13 +41,17 @@ function isFinal(attempt: StoredAttempt): boolean {
 }
 
 /**
- * Moves `redirected → verifying`. An attempt already `verifying` is left as it is, so a repeated
+ * Moves `redirected → verifying` and starts the reconcile clock again. An attempt already `verifying` is left as it is, so a repeated
  * callback does not push back the reconciler's clock. Returns the attempt as it now stands.
  */
 async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Promise<StoredAttempt> {
   if (attempt.status !== "redirected") return attempt;
 
-  const moved = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "redirected", { status: "verifying" });
+  const moved = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "redirected", {
+    status: "verifying",
+    nextReconcileAt: null,
+    reconcileTries: 0,
+  });
 
   // Another request moved it first; report what it moved it to.
   return moved ?? loadAttempt(req, String(attempt.id));
@@ -57,10 +65,13 @@ async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Prom
  * TTL expired the attempt) still reaches the provider and a success is never dropped. A disabled
  * method still verifies: the customer has already paid.
  *
+ * An ended attempt also gets a time for the worker to ask about it (`watchEnded`): when API cannot
+ * record the answer of this verify, the payment is still found later.
+ *
  * With `peek` nothing moves: a `redirected` attempt is reported as it would verify. API peeks first
  * to compare the callback's authority with the stored one, so a forged callback changes no state.
  */
-export async function beginVerify(req: PayloadRequest, input: { attemptId: string; peek?: boolean }): Promise<BeginVerifyResult> {
+export async function beginVerify(req: PayloadRequest, input: { attemptId: string; peek?: boolean }, options: BeginVerifyOptions): Promise<BeginVerifyResult> {
   const loaded = await loadAttempt(req, input.attemptId);
   const attempt = input.peek === true ? loaded : await enterVerifying(req, loaded);
   const verifiable = attempt.status === "verifying" || ENDED.includes(attempt.status) || (input.peek === true && attempt.status === "redirected");
@@ -76,6 +87,10 @@ export async function beginVerify(req: PayloadRequest, input: { attemptId: strin
 
   // Deleted since the start: there are no credentials to verify with.
   if (!method) throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, reason: "METHOD_UNAVAILABLE" });
+
+  if (input.peek !== true && ENDED.includes(attempt.status)) {
+    await watchEnded(req, attempt, options.methodTypes.find((candidate) => candidate.type === attempt.methodSnapshot.type)?.timing);
+  }
 
   return {
     state: "verify",

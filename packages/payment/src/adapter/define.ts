@@ -11,7 +11,7 @@ export function defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescrip
   if (RESERVED_TYPES.has(d.type)) throw new Error(`Adapter type "${d.type}" is reserved`);
   const { verifyDeadlineMs, reconcileAfterMs } = d.timing;
 
-  if (!(verifyDeadlineMs > 0) || !(reconcileAfterMs > 0)) throw new Error("Adapter timing values must be positive");
+  if (![verifyDeadlineMs, reconcileAfterMs].every((ms) => Number.isFinite(ms) && ms > 0)) throw new Error("Adapter timing values must be positive");
 
   return Object.freeze(d);
 }

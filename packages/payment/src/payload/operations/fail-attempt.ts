@@ -21,6 +21,7 @@ export function failAttempt(req: PayloadRequest, input: { attemptId: string; cod
     const updated = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, FAILABLE, {
       status: "failed",
       failureCode: input.code,
+      nextReconcileAt: null,
     });
 
     if (updated) {

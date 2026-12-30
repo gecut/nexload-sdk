@@ -117,8 +117,8 @@ const worker = server.worker({ intervalMs: 3_600_000 });
 test.after(() => worker.stop());
 
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
-/** Ages an attempt: the verify window counts from `createdAt`, the reconcile wait from `updatedAt`. */
-const backdate = (id, ms) => h.setColumns("payment-attempts", id, { updatedAt: ago(ms), createdAt: ago(ms) });
+/** Ages an attempt: the verify window counts from `redirectedAt`, the reconcile wait from `updatedAt`. */
+const backdate = h.age;
 const verificationsOf = (attemptId) => h.find("payment-verifications", { attempt: { equals: attemptId } });
 const tasksOf = (attemptId) => h.find("payment-tasks", { attempt: { equals: attemptId } });
 const getTask = (id) => h.payload.findByID({ collection: "payment-tasks", id, depth: 0 });
@@ -237,15 +237,15 @@ test("without inquiry, a not-paid answer inside the verify window is retryable; 
 
   // The customer may still be on the provider's page: a callback-less verify that says not paid is not final.
   for (let pass = 0; pass < 2; pass += 1) {
-    await h.setColumns("payment-attempts", attemptId, { updatedAt: ago(120_000) });
+    await backdate(attemptId, 120_000);
     await worker.tick();
 
     assert.equal((await h.getAttempt(attemptId)).status, "verifying", `pass ${pass + 1}`);
     assert.equal((await verificationsOf(attemptId)).length, 0);
   }
 
-  // Touching `updatedAt` on every retry must not push the window back: it counts from `createdAt`.
-  await h.setColumns("payment-attempts", attemptId, { updatedAt: ago(120_000), createdAt: ago(700_000) });
+  // Moving `updatedAt` on every retry must not push the window back: it counts from `redirectedAt`.
+  await backdate(attemptId, 700_000);
   await worker.tick();
 
   const attempt = await h.getAttempt(attemptId);
@@ -495,7 +495,7 @@ test("an attempt unresolved over 24 h past its verify deadline is logged as an e
   const { attemptId } = await h.verifying({ methodData: { credentialsInput } });
 
   scenarios[attemptId] = "pending";
-  await h.setColumns("payment-attempts", attemptId, { updatedAt: ago(120_000), createdAt: ago(2 * 24 * 3_600_000) });
+  await backdate(attemptId, 2 * 24 * 3_600_000);
 
   const before = log.entries.length;
 

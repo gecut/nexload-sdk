@@ -25,6 +25,10 @@ export type StoredAttempt = {
   status: AttemptStatus;
   failureCode?: string | null;
   expiresAt: string;
+  /** The reconcile clock, see `clock.ts`. All three are null on rows from before they existed. */
+  nextReconcileAt?: string | null;
+  reconcileTries?: number | null;
+  redirectedAt?: string | null;
   destinationCard?: StoredCard | null;
   trackingCode?: string | null;
   submittedAt?: string | null;

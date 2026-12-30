@@ -181,7 +181,14 @@ export const paymentContract = defineCMSOperations({
       errors: errorsFor("ATTEMPT_NOT_FOUND", "INVALID_TRANSITION"),
     }),
     recordVerification: operation({
-      input: z.object({ attemptId: z.string(), result: VerifyReportSchema }),
+      input: z.object({
+        attemptId: z.string(),
+        result: VerifyReportSchema,
+        // API knows of no callback and the provider reports no payment. CMS ends the attempt only while it is still
+        // `redirected` and its window plus 5 minutes is over; otherwise the result counts as `retryable`. For an
+        // attempt that ended before, it stops the asking.
+        abandoned: z.boolean().optional(),
+      }),
       output: z.object({
         attemptStatus: AttemptStatusSchema,
         invoiceStatus: InvoiceStatusSchema,

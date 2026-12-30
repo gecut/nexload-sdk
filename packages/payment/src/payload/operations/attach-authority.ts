@@ -59,6 +59,7 @@ export function attachAuthority(req: PayloadRequest, input: AttachAuthorityInput
       status: "redirected",
       authority: input.authority,
       redirect: input.redirect,
+      redirectedAt: new Date().toISOString(),
       ...(input.providerRef === undefined ? {} : { providerRef: input.providerRef }),
     });
 

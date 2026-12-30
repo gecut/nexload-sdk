@@ -11,9 +11,11 @@ import {
   assertPaymentPathOpen,
   findAttemptByIdempotencyKey,
   isAttemptExpired,
+  loadAttempt,
   type StoredAttempt,
   type StoredCard,
 } from "../attempts/attempt-api.js";
+import { restartWindow } from "../attempts/clock.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -89,7 +91,8 @@ export function relationId(value: unknown): string | undefined {
  * Returns a stored attempt for a repeated `start` with its key. The key binds the method and the
  * expected amount: a different method or amount is `IDEMPOTENCY_CONFLICT`, never the old attempt.
  */
-async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invoice, input: StartAttemptInput): Promise<StartAttemptResult> {
+async function replay(req: PayloadRequest, stored: StoredAttempt, invoice: Invoice, input: StartAttemptInput): Promise<StartAttemptResult> {
+  let attempt = stored;
   const methodId = relationId(attempt.method);
   const payable = readMoney(attempt.payableAmount);
 
@@ -114,6 +117,10 @@ async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invo
 
   if (!method) throw new PaymentError("METHOD_UNAVAILABLE", { attemptId: String(attempt.id) });
 
+  // The customer goes back to the provider, so the time to pay starts again. When the attempt moved on, its new
+  // status decides: a redirect goes out only while it is `redirected`.
+  if (attempt.status === "redirected" && !(await restartWindow(req, attempt))) attempt = await loadAttempt(req, String(attempt.id));
+
   // Card details go out only while the customer can still pay to them.
   const card = isCardToCard && attempt.status === "created" ? toCard(attempt.destinationCard) : undefined;
 
@@ -126,7 +133,7 @@ async function replay(req: PayloadRequest, attempt: StoredAttempt, invoice: Invo
     sealedCredentials: isCardToCard ? null : (method.sealedCredentials ?? null),
     ...(invoice.items.length > 0 ? { items: invoice.items } : {}),
     ...(card ? { card } : {}),
-    ...(attempt.redirect ? { redirect: attempt.redirect } : {}),
+    ...(attempt.status === "redirected" && attempt.redirect ? { redirect: attempt.redirect } : {}),
   };
 }
 

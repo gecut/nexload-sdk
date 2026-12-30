@@ -107,6 +107,11 @@ export function attemptsCollection({ access, receiptUploadCollection, reviewerCo
       { name: "status", type: "select", required: true, defaultValue: "created", index: true, options: [...AttemptStatusSchema.options] },
       { name: "failureCode", type: "text" },
       readOnlyDate("expiresAt", { required: true, index: true }),
+      // The reconcile clock (`attempts/clock.ts`): when CMS last gave out the redirect, when the worker may ask the
+      // provider again, and how often it asked after the window. Null on rows from before these columns.
+      readOnlyDate("redirectedAt"),
+      readOnlyDate("nextReconcileAt", { index: true }),
+      { name: "reconcileTries", type: "number", defaultValue: 0, admin: { readOnly: true } },
       ...cardToCardFields,
     ],
   };

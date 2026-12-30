@@ -38,6 +38,13 @@ test("descriptor rejects non-positive timing", () => {
   assert.throws(() => defineAdapterDescriptor({ ...mockDescriptor, type: "x", timing: { verifyDeadlineMs: 1, reconcileAfterMs: -1 } }));
 });
 
+test("descriptor rejects timing that no date can hold", () => {
+  for (const value of [Number.POSITIVE_INFINITY, Number.NaN]) {
+    assert.throws(() => defineAdapterDescriptor({ ...mockDescriptor, type: "x", timing: { verifyDeadlineMs: value, reconcileAfterMs: 1 } }), /Adapter timing values must be positive/);
+    assert.throws(() => defineAdapterDescriptor({ ...mockDescriptor, type: "x", timing: { verifyDeadlineMs: 1, reconcileAfterMs: value } }), /Adapter timing values must be positive/);
+  }
+});
+
 test("descriptor is frozen", () => {
   assert.ok(Object.isFrozen(mockDescriptor));
 });

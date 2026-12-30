@@ -236,10 +236,9 @@ test("listStuckAttempts honours each type's reconcileAfterMs and verifyDeadlineM
   const fast = await h.redirected({ type: "mock", methodData: { credentialsInput: { merchant: "m-fast" } } });
   const slowOne = await h.redirected({ type: "mock-slow" });
   const fresh = await h.verifying({ type: "mock" });
-  const ago = (ms) => new Date(Date.now() - ms).toISOString();
 
-  await h.setColumns("payment-attempts", fast.attemptId, { updatedAt: ago(120_000) });
-  await h.setColumns("payment-attempts", slowOne.attemptId, { updatedAt: ago(120_000) });
+  await h.age(fast.attemptId, 120_000);
+  await h.age(slowOne.attemptId, 120_000);
 
   let ids = (await stuck()).map((a) => a.attemptId);
 
@@ -256,7 +255,7 @@ test("listStuckAttempts honours each type's reconcileAfterMs and verifyDeadlineM
   assert.equal(fastRow.pastVerifyDeadline, false);
   assert.equal(typeof fastRow.sealedCredentials, "string");
 
-  await h.setColumns("payment-attempts", slowOne.attemptId, { updatedAt: ago(700_000), createdAt: ago(700_000) });
+  await h.age(slowOne.attemptId, 700_000);
   ids = (await stuck()).map((a) => a.attemptId);
   assert.equal(ids.includes(slowOne.attemptId), true);
   assert.equal((await stuck()).find((a) => a.attemptId === slowOne.attemptId).pastVerifyDeadline, true);

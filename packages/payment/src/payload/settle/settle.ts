@@ -92,6 +92,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
   const claim = (from: readonly AttemptStatus[]) =>
     transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, from, {
       status: "paid",
+      nextReconcileAt: null,
       ...(verification.providerRef === undefined ? {} : { providerRef }),
     });
   // Claiming the attempt makes this request the only one that settles it: a concurrent

@@ -2,13 +2,14 @@ import type { PayloadRequest } from "payload";
 
 import type { Money } from "@nexload-sdk/persian";
 
-import { holdRow, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { transition, withTransaction } from "@nexload-sdk/payload-db";
 
-import type { VerifyStatus } from "../../adapter/types.js";
+import type { AdapterDescriptor, VerifyStatus } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { endAbandoned, rescheduleAttempt, unwatchEnded } from "../attempts/clock.js";
 import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
@@ -30,6 +31,8 @@ export type RecordVerificationInput = {
     providerData?: unknown;
     providerRef?: Record<string, unknown>;
   };
+  /** API knows of no callback and the provider reports no payment: end the attempt once its window is over. */
+  abandoned?: boolean;
 };
 
 export type RecordVerificationResult = { attemptStatus: AttemptStatus; invoiceStatus: InvoiceStatus; invoiceId: string };
@@ -58,19 +61,29 @@ function insertFailedVerification(req: PayloadRequest, attempt: StoredAttempt, r
   });
 }
 
+type End = { status: "failed"; failureCode: string } | { status: "cancelled" };
+
+/** Moves the attempt to its end. Returns whether this request did it. */
+type EndMove = (end: End) => Promise<boolean>;
+
+/** Ends an attempt that is still `redirected` or `verifying`. */
+const endOpen =
+  (req: PayloadRequest, attempt: StoredAttempt): EndMove =>
+  async (end) =>
+    (await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE, { ...end, nextReconcileAt: null })) !== null;
+
 /**
  * Ends the attempt as `failed` or `cancelled` with a failed verification row; `failed` also writes
- * `onAttemptFailed`. Returns null when another request moved the attempt first (nothing written).
+ * `onAttemptFailed`. Returns false when another request moved the attempt first (nothing written).
  */
 async function endAttempt(
   req: PayloadRequest,
   attempt: StoredAttempt,
   report: Report,
-  end: { status: "failed"; failureCode: string } | { status: "cancelled" },
+  end: End,
+  move: EndMove = endOpen(req, attempt),
 ): Promise<boolean> {
-  const moved = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE, end);
-
-  if (!moved) return false;
+  if (!(await move(end))) return false;
 
   await insertFailedVerification(req, attempt, report);
   if (end.status === "failed") {
@@ -82,14 +95,15 @@ async function endAttempt(
 
 /**
  * Throws unless the attempt can take this report; returns true when the report has nothing left to
- * change. A success for an attempt that ended (failed, cancelled, expired) still goes on to settle.
+ * change. A success for an attempt that ended (failed, cancelled, expired) still goes on to settle, and
+ * any report for an ended attempt that the worker asks about goes on to its reconcile clock.
  */
 function isSettledAlready(attempt: StoredAttempt, report: Report): boolean {
   if (attempt.status === "paid") return true;
   // Without an authority the attempt never reached a provider, so no provider result applies to it.
   if (!attempt.authority) throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), status: attempt.status });
   if (VERIFIABLE.includes(attempt.status)) return false;
-  if (ENDED.includes(attempt.status)) return !isSuccess(report);
+  if (ENDED.includes(attempt.status)) return !isSuccess(report) && !attempt.nextReconcileAt;
 
   throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), status: attempt.status });
 }
@@ -123,6 +137,55 @@ async function hasCancelTask(req: PayloadRequest, attemptId: string | number): P
   return found.totalDocs > 0;
 }
 
+type Timing = AdapterDescriptor["timing"] | undefined;
+
+const isUnfinished = (report: Report) => report.status === "pending" || report.status === "retryable";
+
+/**
+ * A report without a payment for an ended attempt that the worker asks about. A final answer stops the asking.
+ * `abandoned` stops it only when the attempt is due: a later time means that a callback came after the worker asked.
+ */
+async function applyToEnded(req: PayloadRequest, attempt: StoredAttempt, input: RecordVerificationInput, timing: Timing): Promise<void> {
+  const isDue = Date.parse(attempt.nextReconcileAt as string) <= Date.now();
+
+  if (isUnfinished(input.result) && !(input.abandoned === true && isDue)) {
+    await rescheduleAttempt(req, attempt, timing, input.result.providerRef);
+  } else {
+    await unwatchEnded(req, attempt);
+  }
+}
+
+/** A report without a payment for an open attempt: ends it, or sets the time of the next question. */
+async function applyToOpen(
+  req: PayloadRequest,
+  attempt: StoredAttempt,
+  { result: report, abandoned = false }: RecordVerificationInput,
+  timing: Timing,
+  options: RecordVerificationOptions,
+): Promise<void> {
+  if (report.status === "cancelled") {
+    await endAttempt(req, attempt, report, { status: "cancelled" });
+
+    return;
+  }
+  if (report.status === "failed") {
+    const end = { status: "failed", failureCode: report.failureCode ?? "GATEWAY_ERROR" } as const;
+    const move: EndMove | undefined = abandoned ? (to) => endAbandoned(req, attempt, timing, to) : undefined;
+
+    // Without `abandoned`, an attempt that did not end here has ended or was paid elsewhere.
+    if ((await endAttempt(req, attempt, report, end, move)) || !abandoned) return;
+  } else if (abandoned && (await endAbandoned(req, attempt, timing, { status: "expired" }))) {
+    options.logger.info(
+      { event: "payment.attempt.expired_unpaid", attemptId: String(attempt.id), invoiceId: String(attempt.invoice), provider: attempt.methodSnapshot.type },
+      "Attempt expired: its window is over and the provider reports no payment",
+    );
+
+    return;
+  }
+
+  await rescheduleAttempt(req, attempt, timing, report.providerRef);
+}
+
 async function apply(req: PayloadRequest, input: RecordVerificationInput, options: RecordVerificationOptions): Promise<RecordVerificationResult> {
   const attempt = await loadAttempt(req, input.attemptId);
   const { result: report } = input;
@@ -131,6 +194,7 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
 
   const invoiceId = String(attempt.invoice);
   const type = attempt.methodSnapshot.type;
+  const descriptor = options.methodTypes.find((candidate) => candidate.type === type);
 
   if (isSuccess(report)) {
     const payable = readMoney(attempt.payableAmount);
@@ -157,24 +221,20 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
 
     // Never settle an amount other than the one the customer agreed to (no amount counts as different).
     if (await recordMismatch(req, attempt, report)) {
-      const requiresItems = options.methodTypes.find((candidate) => candidate.type === type)?.requiresItems === true;
-
-      if (requiresItems && !(await hasCancelTask(req, attempt.id))) await queueCancelTask(req, attempt.id, "AMOUNT_MISMATCH", report.verifiedAmount);
+      if (descriptor?.requiresItems === true && !(await hasCancelTask(req, attempt.id))) await queueCancelTask(req, attempt.id, "AMOUNT_MISMATCH", report.verifiedAmount);
     }
     // Logged even when the attempt had already ended: the provider holds an amount nobody agreed to.
     options.logger.error(
       { event: "payment.verification.amount_mismatched", attemptId: input.attemptId, invoiceId, provider: type, expected: payable, verified: report.verifiedAmount ?? null },
       "Provider verified an amount different from the attempt's payable amount",
     );
-  } else if (report.status === "failed") {
-    await endAttempt(req, attempt, report, { status: "failed", failureCode: report.failureCode ?? "GATEWAY_ERROR" });
-  } else if (report.status === "cancelled") {
-    await endAttempt(req, attempt, report, { status: "cancelled" });
-  } else if (report.status === "retryable") {
-    // Unresolved: only `updatedAt` moves, so the reconciler's oldest-first scan reaches newer attempts.
-    await holdRow(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE);
+    // The provider's answer is final, and it is no payment for this attempt.
+    if (ENDED.includes(attempt.status)) await unwatchEnded(req, attempt);
+  } else if (ENDED.includes(attempt.status)) {
+    await applyToEnded(req, attempt, input, descriptor?.timing);
+  } else {
+    await applyToOpen(req, attempt, input, descriptor?.timing, options);
   }
-  // `pending` and `retryable` leave the attempt's status for the reconciler.
 
   return currentStatuses(req, input.attemptId);
 }
@@ -191,9 +251,11 @@ async function hasSuccess(req: PayloadRequest, successKey: string): Promise<bool
  * and invoice, and writes events. `paid`/`already-verified` with the right amount settle the
  * attempt (`markPaid`); a different or missing amount fails it with `AMOUNT_MISMATCH` (and queues a
  * `cancel` for the verified amount, for BNPL); `failed` and `cancelled` end it; `pending` and
- * `retryable` leave it `verifying`, and `retryable` also moves its `updatedAt` so the reconciler
- * scans newer attempts first. A success for an attempt that already failed, was cancelled or expired still settles
- * it (the provider holds the money); a report for a paid attempt returns the current statuses.
+ * `retryable` leave its status, set the time of the next question (`rescheduleAttempt`) and keep a new
+ * `providerRef`. With `abandoned`, an attempt that is still `redirected` after its window ends instead:
+ * `expired`, or `failed` when the report says so. A success for an attempt that already failed, was
+ * cancelled or expired still settles it (the provider holds the money); any other report for such an
+ * attempt only moves or stops its reconcile clock. A report for a paid attempt returns the current statuses.
  */
 export async function recordVerification(
   req: PayloadRequest,
