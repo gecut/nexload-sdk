@@ -6,6 +6,7 @@ import type { Logger, LoggerOptions, LogLevel } from "./types.js";
 
 import { getLogContext, isBrowser } from "./context.node.js";
 import { LEVELS } from "./levels.js";
+import { createLogMethod } from "./log-method.js";
 import { createPrettyStream } from "./pretty.js";
 import { createProxy } from "./proxy.js";
 import { DEFAULT_REDACT_PATHS } from "./redact.js";
@@ -51,6 +52,7 @@ function buildPinoOptions(options: Partial<LoggerOptions>) {
   return {
     redact: { paths: [...(options.redact?.replaceDefaults ? [] : DEFAULT_REDACT_PATHS), ...(options.redact?.paths ?? [])], censor: options.redact?.censor ?? "[REDACTED]" },
     serializers: { err: serializeError },
+    hooks: { logMethod: createLogMethod() },
     mixin: getLogContext,
     level: options.level ?? resolveLevel(),
     base: {
@@ -139,6 +141,7 @@ export function getPayloadLoggerConfig(): PayloadLoggerConfig {
       level: options.level === "success" ? "warn" : options.level,
       redact: { ...options.redact, paths: [...options.redact.paths] },
       serializers: { ...options.serializers },
+      hooks: { ...options.hooks },
       base: { ...options.base },
       formatters: { ...options.formatters },
     },
