@@ -114,23 +114,48 @@ async function loadEvent(payload: Payload, eventId: string | number): Promise<St
  */
 const isAlert = (event: StoredEvent, tries: number) => tries === ALERT_AT_TRY || (tries > ALERT_AT_TRY && !event.nextDispatchAt);
 
-/** Logs a failed try and stores it with the time of the next one. The event stays undispatched for the redispatch job. */
+/**
+ * Stores a failed try of `event`, as it was loaded before that try, with the time of the next one. One conditional
+ * update, so a delivery and a try that was recorded since stay as they are. Returns whether the row changed.
+ */
+async function storeFailure(payload: Payload, event: StoredEvent, tries: number, lastError: string): Promise<boolean> {
+  const doc: unknown = await payload.db.updateOne({
+    collection: EVENTS_SLUG as never,
+    where: { and: [{ id: { equals: event.id } }, { dispatchedAt: { exists: false } }, { tries: { equals: event.tries ?? 0 } }] },
+    data: { tries, lastError, nextDispatchAt: nextDispatch(tries) },
+    options: { atomic: true },
+  });
+
+  return doc !== null;
+}
+
+/**
+ * Records and logs a failed try of `event`, as it was loaded before that try. The event stays undispatched for the
+ * redispatch job. Does nothing when the event was delivered since, or when this try or a later one is recorded already.
+ */
 async function recordFailure(payload: Payload, event: StoredEvent, failure: unknown, log: EventRuntime["logger"]): Promise<void> {
   const tries = (event.tries ?? 0) + 1;
   const lastError = failureText(failure);
+  const fields = { err: failure instanceof Error ? failure : new Error(lastError), eventId: String(event.id), eventName: event.name };
+  // True until the database says otherwise: when the update throws, the failure of the handler is still logged.
+  let isRecorded = true;
 
-  // Handled here, so this is the one log for it.
-  log[isAlert(event, tries) ? "error" : "warn"](
-    { err: failure instanceof Error ? failure : new Error(lastError), event: "payment.event.dispatch_failed", eventId: String(event.id), eventName: event.name, tries, outcome: "retry" },
-    "Payment event handler failed; event kept for redispatch",
-  );
-  await payload.update({
-    collection: EVENTS_SLUG as never,
-    id: event.id,
-    data: { tries, lastError, nextDispatchAt: nextDispatch(tries) } as never,
-    overrideAccess: true,
-    depth: 0,
-  });
+  try {
+    isRecorded = await storeFailure(payload, event, tries, lastError);
+  } finally {
+    // Handled here, so this is the one log for it.
+    if (isRecorded) {
+      log[isAlert(event, tries) ? "error" : "warn"](
+        { ...fields, event: "payment.event.dispatch_failed", tries, outcome: "retry" },
+        "Payment event handler failed; event kept for redispatch",
+      );
+    } else {
+      log.debug(
+        { ...fields, event: "payment.event.late_failure_ignored" },
+        "Payment event handler failed after its event was delivered or its try was recorded; nothing changes",
+      );
+    }
+  }
 }
 
 function logErrored(log: EventRuntime["logger"], eventId: string | number, error: unknown): void {
@@ -141,21 +166,17 @@ function logErrored(log: EventRuntime["logger"], eventId: string | number, error
 }
 
 /**
- * Hands a stored event to the host's handler (outside any transaction, on a fresh request). On success
+ * Hands an undispatched event to the host's handler (outside any transaction, on a fresh request). On success
  * it sets `dispatchedAt`; on failure it bumps `tries`, sets `nextDispatchAt` and keeps the error message
  * (no stack, no payload) so the admin sees it and the redispatch job retries. Delivery is at least once.
  *
  * Never throws: a failing handler must not undo the payment state that caused the event. Returns
  * whether the event is now marked dispatched.
  */
-export async function dispatchEvent(payload: Payload, eventId: string | number, runtime: EventRuntime): Promise<boolean> {
+async function deliver(payload: Payload, event: StoredEvent, runtime: EventRuntime): Promise<boolean> {
   const log = runtime.logger;
 
   try {
-    const event = await loadEvent(payload, eventId);
-
-    if (!event || event.dispatchedAt) return Boolean(event?.dispatchedAt);
-
     const handler = runtime.handlers[event.name];
     // A handler can reject without a value, so the value does not say whether it failed.
     let hasFailed = false;
@@ -176,7 +197,7 @@ export async function dispatchEvent(payload: Payload, eventId: string | number, 
     if (!hasFailed) {
       await payload.update({
         collection: EVENTS_SLUG as never,
-        id: eventId,
+        id: event.id,
         data: { dispatchedAt: new Date().toISOString(), lastError: null, nextDispatchAt: null } as never,
         overrideAccess: true,
         depth: 0,
@@ -189,7 +210,20 @@ export async function dispatchEvent(payload: Payload, eventId: string | number, 
 
     return false;
   } catch (error) {
-    logErrored(log, eventId, error);
+    logErrored(log, event.id, error);
+
+    return false;
+  }
+}
+
+/** Loads a stored event and hands it to the host's handler, as `deliver` does. An event that was delivered before is left alone. */
+export async function dispatchEvent(payload: Payload, eventId: string | number, runtime: EventRuntime): Promise<boolean> {
+  try {
+    const event = await loadEvent(payload, eventId);
+
+    return event && !event.dispatchedAt ? await deliver(payload, event, runtime) : Boolean(event?.dispatchedAt);
+  } catch (error) {
+    logErrored(runtime.logger, eventId, error);
 
     return false;
   }
@@ -197,23 +231,26 @@ export async function dispatchEvent(payload: Payload, eventId: string | number, 
 
 /**
  * Dispatches an event for the redispatch job, but waits no longer than `MAX_REDISPATCH_WAIT_MS`, so a handler that never
- * finishes cannot hold back the other events. That counts as a failed try. The handler goes on, and a later success is
- * recorded as usual. Never throws; returns whether the event is now marked dispatched.
+ * finishes cannot hold back the other events. That counts as a failed try. The handler goes on: a later success is
+ * recorded as usual, and a later failure is the same try, so it is not recorded again. Never throws; returns whether the
+ * event is now marked dispatched.
  */
 export async function redispatchEvent(payload: Payload, eventId: string | number, runtime: EventRuntime): Promise<boolean> {
-  const isDispatched = await within(dispatchEvent(payload, eventId, runtime), MAX_REDISPATCH_WAIT_MS);
-
-  if (isDispatched !== undefined) return isDispatched;
-
   try {
     const event = await loadEvent(payload, eventId);
 
     if (!event || event.dispatchedAt) return Boolean(event?.dispatchedAt);
 
+    const isDispatched = await within(deliver(payload, event, runtime), MAX_REDISPATCH_WAIT_MS);
+
+    if (isDispatched !== undefined) return isDispatched;
+
     await recordFailure(payload, event, new Error(`The handler did not finish within ${MAX_REDISPATCH_WAIT_MS / 1_000} s.`), runtime.logger);
+
+    return Boolean((await loadEvent(payload, eventId))?.dispatchedAt);
   } catch (error) {
     logErrored(runtime.logger, eventId, error);
-  }
 
-  return false;
+    return false;
+  }
 }

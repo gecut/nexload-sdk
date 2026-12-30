@@ -228,6 +228,32 @@ test("an event that failed often before the backoff is reported as an error once
   }
 });
 
+/** The job's limit of 30 s passes after 300 ms here; every other timer keeps its time. */
+function shortenLimit(t) {
+  const { setTimeout: realSetTimeout } = globalThis;
+
+  t.mock.method(globalThis, "setTimeout", (callback, ms, ...args) => realSetTimeout(callback, ms === 30_000 ? 300 : ms, ...args));
+}
+
+/** An event that failed once and is due, with a handler that waits. `end` settles the first call of that handler. */
+async function payStuck() {
+  failing = true;
+
+  const event = await pay();
+
+  failing = false;
+  await makeDue(event.id);
+
+  const { promise, resolve, reject } = Promise.withResolvers();
+
+  behave = (given) => (given.invoiceId === String(event.invoice) ? promise : undefined);
+
+  return { ...event, end: { resolve, reject } };
+}
+
+/** The levels of the logged failures of an event, by try. */
+const failuresOf = (id) => h.logs.filter((entry) => entry.event === "payment.event.dispatch_failed" && entry.eventId === String(id)).map((entry) => [entry.tries, entry.level]);
+
 test("a handler that does not finish holds back no other event of the job", async (t) => {
   failing = true;
 
@@ -238,11 +264,9 @@ test("a handler that does not finish holds back no other event of the job", asyn
   await makeDue(stuck.id);
   await makeDue(healthy.id);
 
-  const { setTimeout: realSetTimeout } = globalThis;
   let finish;
 
-  // The job's limit of 30 s passes after 300 ms here; every other timer keeps its time.
-  t.mock.method(globalThis, "setTimeout", (callback, ms, ...args) => realSetTimeout(callback, ms === 30_000 ? 300 : ms, ...args));
+  shortenLimit(t);
   behave = (event) => (event.invoiceId === String(stuck.invoice) ? new Promise((resolve) => (finish = resolve)) : undefined);
 
   try {
@@ -268,6 +292,103 @@ test("a handler that does not finish holds back no other event of the job", asyn
     assert.equal(delivered.nextDispatchAt ?? null, null);
   } finally {
     finish?.();
+    behave = () => undefined;
+  }
+});
+
+test("a handler that fails after the limit of the job is one failed try", async (t) => {
+  shortenLimit(t);
+
+  const stuck = await payStuck();
+
+  try {
+    await runRedispatchJob();
+
+    const waiting = await eventFor(stuck.invoice);
+
+    stuck.end.reject(new Error("host handler exploded late"));
+    await sleep(500);
+
+    const after = await eventFor(stuck.invoice);
+
+    assert.equal(after.tries, 2);
+    assert.equal(after.lastError, waiting.lastError);
+    assert.equal(after.nextDispatchAt, waiting.nextDispatchAt);
+    assert.deepEqual(failuresOf(stuck.id), [[1, "warn"], [2, "warn"]]);
+
+    // What it threw is not lost.
+    const [late] = h.logs.filter((entry) => entry.event === "payment.event.late_failure_ignored" && entry.eventId === String(stuck.id));
+
+    assert.equal(late.level, "debug");
+    assert.equal(late.err.message, "host handler exploded late");
+  } finally {
+    behave = () => undefined;
+  }
+});
+
+test("a late failure does not turn back what a later run recorded", async (t) => {
+  shortenLimit(t);
+
+  for (const laterRun of ["fails", "delivers"]) {
+    const stuck = await payStuck();
+
+    try {
+      await runRedispatchJob();
+
+      behave = () => (laterRun === "fails" ? Promise.reject(new Error("later run")) : undefined);
+      await makeDue(stuck.id);
+      await runRedispatchJob();
+
+      const later = await eventFor(stuck.invoice);
+
+      assert.equal(Boolean(later.dispatchedAt), laterRun === "delivers");
+
+      const logged = failuresOf(stuck.id);
+
+      stuck.end.reject(new Error("host handler exploded late"));
+      await sleep(500);
+      assert.deepEqual(await eventFor(stuck.invoice), later, laterRun);
+      assert.deepEqual(failuresOf(stuck.id), logged, laterRun);
+    } finally {
+      behave = () => undefined;
+    }
+  }
+});
+
+test("a handler that succeeds while the job records its overrun stays delivered", async (t) => {
+  shortenLimit(t);
+
+  const stuck = await payStuck();
+  const { db } = h.payload;
+  const updateOne = db.updateOne.bind(db);
+  const dispatchedAt = new Date().toISOString();
+  let raced = 0;
+
+  // The success is stored after the job decided to record the overrun, and just before that write. With the `req` of the
+  // write it uses the same connection, so SQLite does not refuse it.
+  t.mock.method(db, "updateOne", async (args) => {
+    if (args.collection === "payment-events" && /did not finish/.test(args.data.lastError ?? "")) {
+      raced += 1;
+      await updateOne({ collection: "payment-events", id: stuck.id, data: { dispatchedAt, lastError: null, nextDispatchAt: null }, req: args.req, returning: false });
+    }
+
+    return updateOne(args);
+  });
+
+  try {
+    await runRedispatchJob();
+    assert.equal(raced, 1);
+
+    const event = await eventFor(stuck.invoice);
+
+    assert.equal(event.dispatchedAt, dispatchedAt);
+    assert.equal(event.lastError ?? null, null);
+    assert.equal(event.nextDispatchAt ?? null, null);
+    assert.deepEqual(failuresOf(stuck.id), [[1, "warn"]]);
+  } finally {
+    // SQLite refuses the first write of the next test while this delivery is being stored.
+    stuck.end.resolve();
+    await sleep(500);
     behave = () => undefined;
   }
 });
