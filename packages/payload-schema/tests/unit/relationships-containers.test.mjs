@@ -268,3 +268,18 @@ test("relationshipIdSchema reaches relationships in groups, arrays and blocks", 
     assert.equal(await hookOf(compiledField)({ value: id, path: ["owner"], req: {} }), id);
   }
 });
+
+test("the fields of an entity take the ID schema of the next entity that has one", () => {
+  const id = "550e8400-e29b-41d4-a716-446655440000";
+  const definitions = holdersOf(() => field.relationship({ relationTo: "users" }));
+  const { fields } = defineEntity({ name: "First", relationshipIdSchema: z.uuid(), fields: definitions });
+  const inheriting = defineEntity({ name: "Inheriting", fields });
+  const replacing = defineEntity({ name: "Replacing", relationshipIdSchema: z.number(), fields });
+
+  for (const [name, valueOf] of Object.entries(relationshipValues)) {
+    assert.equal(inheriting.fields[name].schema.safeParse(valueOf(id)).success, true, name);
+    assert.equal(inheriting.fields[name].schema.safeParse(valueOf(1)).success, false, name);
+    assert.equal(replacing.fields[name].schema.safeParse(valueOf(id)).success, false, name);
+    assert.equal(replacing.fields[name].schema.safeParse(valueOf(1)).success, true, name);
+  }
+});

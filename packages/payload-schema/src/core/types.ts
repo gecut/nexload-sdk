@@ -189,6 +189,10 @@ type RelationshipCanonicalValue<
     ? Array<z.output<TIdSchema>>
     : z.output<TIdSchema>;
 
+/**
+ * `TIdSchema` is the `idSchema` option of the field, or `undefined`. `TEntityIdSchema` is the ID schema that the
+ * entity gave to a field without its own. They stay apart, because a later entity may replace only the second one.
+ */
 export type RelationshipFieldDefinition<
   TKind extends "relationship" | "upload",
   TRelationTo extends string | readonly string[],
@@ -196,13 +200,14 @@ export type RelationshipFieldDefinition<
   TNullable extends boolean,
   TIdSchema extends AnyCanonicalSchema | undefined,
   TPayloadField extends PayloadDataField,
-  TRequired extends boolean = boolean
+  TRequired extends boolean = boolean,
+  TEntityIdSchema extends AnyCanonicalSchema = DefaultIdSchema
 > = FieldDefinition<
   TKind,
   z.ZodType<MaybeNullable<RelationshipCanonicalValue<
     TRelationTo,
     THasMany,
-    TIdSchema extends AnyCanonicalSchema ? TIdSchema : DefaultIdSchema
+    TIdSchema extends AnyCanonicalSchema ? TIdSchema : TEntityIdSchema
   >, TNullable>>,
   TPayloadField,
   TRequired
@@ -212,6 +217,7 @@ export type RelationshipFieldDefinition<
     hasMany: THasMany
     nullable: TNullable
     idSchema: TIdSchema
+    entityIdSchema: TEntityIdSchema
   }
 };
 
@@ -312,16 +318,18 @@ type BindField<TField extends AnyFieldDefinition, TRelationshipIdSchema extends 
     infer TNullable,
     infer TIdSchema,
     infer TPayloadField,
-    infer TRequired
+    infer TRequired,
+    infer _TEntityIdSchema
   >
     ? RelationshipFieldDefinition<
       TKind,
       TRelationTo,
       THasMany,
       TNullable,
-      TIdSchema extends AnyCanonicalSchema ? TIdSchema : TRelationshipIdSchema,
+      TIdSchema,
       TPayloadField,
-      TRequired
+      TRequired,
+      TRelationshipIdSchema
     >
     // A definition typed as a plain `FieldDefinition` does not name its fields, so its type stays as it is.
     : typeof containerDefinitionType extends keyof TField

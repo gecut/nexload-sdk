@@ -30,12 +30,14 @@ export type {
   MoneyFieldOptions,
   NativeFieldOptions,
   NumberFieldOptions,
+  RelationshipFieldDefinition,
   RelationshipFieldOptions,
   RichTextFieldOptions,
   SelectFieldOptions,
   TextareaFieldOptions,
   TextFieldOptions,
-  UploadFieldOptions
+  UploadFieldOptions,
+  ZodObjectForPickedFields
 } from "./core/types.js";
 export { defineEntity } from "./entity/define-entity.js";
 export { field } from "./fields/index.js";

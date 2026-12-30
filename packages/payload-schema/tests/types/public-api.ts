@@ -336,3 +336,31 @@ const brandedNestedOwner: Exact<
   z.infer<typeof brandedEntity.fields.group.schema>["owner"], z.infer<typeof brandedId>
 > = true;
 void [brandedOwner, brandedNestedOwner];
+
+// An entity can take the fields of another entity. The ID schema of the new entity replaces the bound one.
+const numberIdEntity = defineEntity({
+  name: "ReboundRelations",
+  relationshipIdSchema: z.number(),
+  fields: { ...uuidEntity.fields, owner: brandedEntity.fields.owner },
+});
+type ReboundFields = typeof numberIdEntity.fields;
+const reboundOwner: Exact<z.infer<ReboundFields["owner"]["schema"]>, number> = true;
+const reboundGroup: Exact<z.infer<ReboundFields["group"]["schema"]>, RelationValues<number>> = true;
+const reboundDeep: Exact<z.infer<ReboundFields["deep"]["schema"]>, { inner: RelationValues<number> }[]> = true;
+const reboundBlock: Exact<
+  Flat<z.infer<ReboundFields["deepLayout"]["schema"]>["layout"][number]>, Flat<HeroValues<number>>
+> = true;
+void [reboundOwner, reboundGroup, reboundDeep, reboundBlock];
+
+const explicitIdFields = { legacy: field.group({ fields: { owner: relationFields.legacyOwner } }) };
+const explicitOnce = defineEntity({ name: "ExplicitOnce", relationshipIdSchema: z.uuid(), fields: explicitIdFields });
+const explicitTwice = defineEntity({
+  name: "ExplicitTwice", relationshipIdSchema: z.string(), fields: explicitOnce.fields,
+});
+const explicitKept: Exact<z.infer<typeof explicitTwice.fields.legacy.schema>, { owner: number }> = true;
+void explicitKept;
+
+// Without its own relationshipIdSchema the new entity keeps the bound schema.
+const inheritingEntity = defineEntity({ name: "InheritingRelations", fields: uuidEntity.fields });
+const inheritedGroup: Exact<z.infer<typeof inheritingEntity.fields.group.schema>, RelationValues<string>> = true;
+void inheritedGroup;
