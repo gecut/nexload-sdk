@@ -9,11 +9,13 @@ import { ADMIN_GROUP, type CollectionContext } from "./shared.js";
 export const MESSAGES_SLUG = "sms-messages";
 
 /**
- * Tokens of a sensitive message (OTP) are never readable through Payload: admin, REST, GraphQL or MCP. Without a document
- * (Payload checks the field that way before it runs a `where` on it) the answer is no: a query on `tokens` would otherwise
- * let a reader guess an OTP code one value at a time.
+ * Tokens of a sensitive message (OTP) are never readable through Payload: admin, REST, GraphQL or MCP. The answer is yes only
+ * for a document that says that it is not sensitive:
+ * - A `select` can leave `sensitive` out. `forceSelect` below adds it to a list of fields, but not to `{ sensitive: false }`.
+ * - Payload gives no document when it checks the field before it runs a `where` on it. Such a query would otherwise let a
+ *   reader guess an OTP code one value at a time.
  */
-const tokensReadable: FieldAccess = ({ doc }) => doc !== undefined && (doc as { sensitive?: unknown }).sensitive !== true;
+const tokensReadable: FieldAccess = ({ doc }) => (doc as { sensitive?: unknown } | undefined)?.sensitive === false;
 
 /** Queue and log of every SMS. Rows are written only by the package; API's worker claims them with a lease on `claimedAt`. */
 export function messagesCollection({ access }: CollectionContext): CollectionConfig {
@@ -22,6 +24,8 @@ export function messagesCollection({ access }: CollectionContext): CollectionCon
     defaultSort: "-createdAt",
     // Nobody edits a message in the panel, so a lock protects nothing.
     lockDocuments: false,
+    // `tokensReadable` needs it, so that `select` can show the tokens of a message that is not sensitive.
+    forceSelect: { sensitive: true },
     admin: {
       group: ADMIN_GROUP,
       useAsTitle: "receptor",

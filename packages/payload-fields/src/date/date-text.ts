@@ -2,6 +2,7 @@ import {
   formatJalaliPattern, jalaliMonthLength, jalaliToGregorian, parseJalaliDate, toJalali, toValidDate
 } from "@nexload-sdk/persian/date";
 import { toEnglishDigits } from "@nexload-sdk/persian/digits";
+import { stripInvisible } from "@nexload-sdk/persian/text";
 
 import type { JalaliDateValue } from "./format-date.js";
 import type { JalaliPickerAppearance } from "./picker-types.js";
@@ -19,9 +20,12 @@ const ISO_IN_JALALI_YEAR = /^1[2-5]\d{2}-/;
 const TIME_WITH_ZONE = /[T ].*(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
 const DATE_ONLY_LENGTH = "2025-09-24".length;
 
+/** The text with ASCII digits and without the invisible marks that a copy from right-to-left text can hold. */
+export const plainDateText = (text: string): string => toEnglishDigits(stripInvisible(text)).trim();
+
 /** The text starts with a year that people write as a Jalali one: 1200 to 1599. */
 export function startsWithJalaliYear (text: string): boolean {
-  return JALALI_YEAR.test(toEnglishDigits(text));
+  return JALALI_YEAR.test(plainDateText(text));
 }
 
 /**
@@ -29,7 +33,7 @@ export function startsWithJalaliYear (text: string): boolean {
  * Outside the Jalali years dashes are Gregorian and slashes are no date.
  */
 function readDateText (value: string, timeZone: string): DateText | null {
-  const text = toEnglishDigits(value.trim());
+  const text = plainDateText(value);
   const [, year, separator, month, day, time] = text.match(JALALI_TEXT) ?? [];
 
   if (year && startsWithJalaliYear(year) && (separator === "/" || !time)) {
@@ -96,7 +100,7 @@ export function resolveBound (
   const { absolute, hasTime, instant, } = read;
 
   // An ISO date-time in such a year is a Jalali date with the wrong separator. As a limit it would refuse every date, or none.
-  if (hasTime && !absolute && ISO_IN_JALALI_YEAR.test(toEnglishDigits(text.trim()))) return null;
+  if (hasTime && !absolute && ISO_IN_JALALI_YEAR.test(plainDateText(text))) return null;
   // A field that stores only days has no use for the time of a bound.
   if (absolute || (hasTime && !storesOnlyDays(appearance))) return instant;
   const day = jalaliParts(instant, timeZone);

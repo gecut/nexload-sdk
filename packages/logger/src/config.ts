@@ -3,9 +3,11 @@
 import pino from "pino";
 
 import type { Outside } from "./context.node.js";
+import type { Stringify } from "./custom-paths.js";
 import type { Logger, LoggerOptions, LogLevel } from "./types.js";
 
 import { captureOutside, getLogContext, isBrowser } from "./context.node.js";
+import { rememberPaths } from "./custom-paths.js";
 import { isProduction } from "./environment.js";
 import { LEVELS } from "./levels.js";
 import { createLogMethod } from "./log-method.js";
@@ -82,10 +84,10 @@ const jsonTime = isBrowser
   : pino.stdTimeFunctions.isoTime;
 
 /** Runs only the redaction of pino on a record, for values that need it before pino gets the line. */
-function createPathCensor(redact: { paths: string[]; censor: string }): (record: Record<string, unknown>) => void {
+function createPathCensor(redact: { paths: string[]; censor: string }): Stringify {
   let censoring: pino.Logger | undefined;
 
-  return (record) => {
+  const censorPaths = (record: unknown) => {
     censoring ??= pino({
       redact,
       level: "info",
@@ -95,6 +97,10 @@ function createPathCensor(redact: { paths: string[]; censor: string }): (record:
     }, { write() {} });
     censoring.info(record);
   };
+
+  rememberPaths(censorPaths, redact.paths);
+
+  return censorPaths;
 }
 
 function buildPinoOptions(options: Partial<LoggerOptions>) {
@@ -149,7 +155,10 @@ export function createPinoLogger(
         formatters: {
           level: pinoOptions.formatters.level,
           log(record) {
-            const fields: Record<string, unknown> = { ...pinoOptions.base, ...record };
+            const fields: Record<PropertyKey, unknown> = { ...pinoOptions.base, ...record };
+
+            // JSON writes no symbols. A request that is the whole record can keep its headers under one.
+            for (const symbol of Object.getOwnPropertySymbols(fields)) delete fields[symbol];
 
             // The `serialize` option of pino would write into the object of the caller.
             if (fields.err !== undefined) fields.err = serializeError(fields.err);

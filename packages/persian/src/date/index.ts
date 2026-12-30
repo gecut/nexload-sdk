@@ -1,4 +1,5 @@
 import { toEnglishDigits, toPersianDigits } from "../digits/index.js";
+import { stripInvisible } from "../shared/invisible.js";
 import { resolveWall, utcTime, wallTime } from "../shared/wall-clock.js";
 import {
   type CalendarDate,
@@ -198,10 +199,10 @@ export function parseJalaliDate(
   options: ZoneOptions & { time?: string } = {},
 ): Date | null {
   if (typeof input !== "string" || !input || (options.time !== undefined && typeof options.time !== "string")) return null;
-  const m = toEnglishDigits(input.trim()).match(
+  const m = toEnglishDigits(stripInvisible(input).trim()).match(
     /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/,
   );
-  const t = toEnglishDigits(options.time ?? "12:00").match(
+  const t = toEnglishDigits(stripInvisible(options.time ?? "12:00")).match(
     /^(\d{1,2}):(\d{2})$/,
   );
 

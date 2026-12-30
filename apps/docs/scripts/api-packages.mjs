@@ -108,6 +108,7 @@ export const apiPackages = [
       { exportPath: "@nexload-sdk/payload-fields/admin/jalali-date-filter", entry: "../../packages/payload-fields/src/admin/jalali-date-filter.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/money-cell", entry: "../../packages/payload-fields/src/admin/money-cell.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/money-field", entry: "../../packages/payload-fields/src/admin/money-field.tsx" },
+      { exportPath: "@nexload-sdk/payload-fields/admin/money-filter", entry: "../../packages/payload-fields/src/admin/money-filter.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/slug-field", entry: "../../packages/payload-fields/src/admin/slug-field.tsx" },
       { exportPath: "@nexload-sdk/payload-fields/admin/validated-text-field", entry: "../../packages/payload-fields/src/admin/validated-text-field.tsx" },
       {

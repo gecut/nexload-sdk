@@ -694,13 +694,22 @@ for (const [name, create] of Object.entries(loggers)) {
     const { entryOf } = setup({ paths: ["*.*.iban"] });
     const { signal } = new AbortController();
     const values = {
-      response: new Response("x"), request: new Request("http://a.example/x"), query: new URLSearchParams("a=1"),
+      response: new Response("x", { headers: { "content-type": "text/plain" } }),
+      request: new Request("http://a.example/x"), query: new URLSearchParams("a=1"),
       signal, event: new Event("x"), blob: new Blob(["x"]),
     };
 
+    // A console prints the content of these, so the browser build gives it in the place of the object.
+    const contents = {
+      response: { status: 200, url: "", headers: { "content-type": "text/plain" } },
+      request: { method: "GET", url: "http://a.example/x", headers: {} },
+      query: { a: "1" },
+    };
+    const isBrowserBuild = name === "browser logger" || name === "Payload's pino in a worker";
+
     for (const [key, value] of Object.entries(values)) {
       // Bun gives some of them a `toJSON`.
-      const expectedValue = JSON.parse(JSON.stringify(value));
+      const expectedValue = (isBrowserBuild && contents[key]) || JSON.parse(JSON.stringify(value));
 
       for (const call of [(log) => log.info({ [key]: value, a: { b: { iban: SECRET } } }), (log) => log.child({ [key]: value, a: { b: { iban: SECRET } } }).info("m")]) {
         const entry = entryOf(call);
@@ -824,6 +833,110 @@ for (const [name, create] of Object.entries(loggers)) {
       assert.equal(written.code, "23505");
       assert.equal("params" in written, false);
     }
+  });
+
+  test(`${name}: a custom path reaches a value with toJSON that is deeper in the field`, () => {
+    /** The shape of a model of an ORM: the data is in an inner object, and the class has accessors for it. */
+    class Doc {
+      constructor(values) {
+        this._doc = values;
+      }
+      get phone() {
+        return this._doc.phone;
+      }
+      set phone(value) {
+        this._doc.phone = value;
+      }
+      toJSON() {
+        return { ...this._doc };
+      }
+    }
+    class PrivateDoc {
+      #values;
+      constructor(values) {
+        this.#values = values;
+      }
+      toJSON() {
+        return { ...this.#values };
+      }
+    }
+    class Renaming {
+      constructor({ id, phone }) {
+        Object.assign(this, { id, phone });
+      }
+      toJSON() {
+        return { id: this.id, contact: this.phone, phone: this.phone };
+      }
+    }
+    class Order {
+      id = 1;
+      constructor(customer) {
+        this.customer = customer;
+      }
+    }
+    for (const [Type, result] of [
+      [Doc, { id: 7, phone: CENSORED }], [PrivateDoc, { id: 7, phone: CENSORED }], [Renaming, { id: 7, contact: CENSORED, phone: CENSORED }],
+    ]) {
+      const make = () => new Type({ id: 7, phone: SECRET });
+
+      for (const [paths, value, written] of [
+        [["value[*].phone"], [make(), { id: 7, phone: SECRET }, null, 1], [result, { id: 7, phone: CENSORED }, null, 1]],
+        [["value[1].phone"], [1, make()], [1, result]],
+        [["*[*].phone"], [make()], [result]],
+        [["value.customer.phone"], { id: 1, customer: make() }, { id: 1, customer: result }],
+        [["[\"value\"][\"customer\"].phone"], { id: 1, customer: make() }, { id: 1, customer: result }],
+        [["value.*.phone"], { id: 1, customer: make() }, { id: 1, customer: result }],
+        [["*.*.phone"], { id: 1, customer: make() }, { id: 1, customer: result }],
+        [["*.customer.phone", "value.customer.name"], { id: 1, customer: make() }, { id: 1, customer: result }],
+        [["value.customer.phone"], new Order(make()), { id: 1, customer: result }],
+        [["value.customer.phone"], Object.freeze({ customer: Object.freeze(make()) }), { customer: result }],
+        [["value.customer.phone"], new Doc({ customer: make() }), { customer: result }],
+        [["value.customer.phone"], { toJSON: () => ({ customer: make() }) }, { customer: result }],
+        [["value.list[*].customer.phone"], { list: [{ customer: make() }] }, { list: [{ customer: result }] }],
+        [["value[*][*].phone"], [[make()], [make()]], [[result], [result]]],
+        [["value[*].customer.phone"], [new Doc({ customer: make() })], [{ customer: result }]],
+      ]) {
+        const { lineOf, raw } = setup({ paths });
+        const before = JSON.stringify(value);
+
+        for (const call of [(log) => log.info({ value }), (log) => log.child({ value }).info("m")]) {
+          assert.deepEqual(JSON.parse(lineOf(call)).value, written, `${Type.name} ${paths[0]}`);
+        }
+        if (raw) assert.equal(JSON.parse(lineOf((log) => log.info("%j", { value }))).msg, JSON.stringify({ value: written }));
+        assert.equal(JSON.stringify(value), before);
+      }
+    }
+  });
+
+  test(`${name}: a custom path goes through a getter of a class that extends a web object`, () => {
+    const address = { zip: SECRET, city: "c" };
+    class Query extends URLSearchParams {
+      get address() {
+        return address;
+      }
+      toJSON() {
+        return { home: this.address, page: this.get("page") };
+      }
+    }
+    const { entryOf } = setup({ paths: ["*.address.zip", "value[*].address.zip"] });
+    const written = { home: { zip: CENSORED, city: "c" }, page: "1" };
+
+    assert.deepEqual(entryOf((log) => log.info({ value: new Query("page=1") })).value, written);
+    assert.deepEqual(entryOf((log) => log.info({ value: [new Query("page=1")] })).value, [written]);
+    assert.equal(address.zip, SECRET);
+  });
+
+  test(`${name}: a deeper value with toJSON that no custom path reaches is written as before`, () => {
+    let calls = 0;
+    const counted = { toJSON: () => ({ call: ++calls }) };
+    const failing = { toJSON() { throw new Error("no"); } };
+    const { entryOf } = setup({ paths: ["value.customer.phone", "value.lines[*].code"] });
+
+    assert.deepEqual(entryOf((log) => log.info({ value: { other: counted, lines: [] } })).value, { other: { call: 1 }, lines: [] });
+    assert.deepEqual(entryOf((log) => log.info({ value: { id: 1, customer: failing } })).value, { id: 1, customer: "[unable to serialize]" });
+    assert.deepEqual(setup({ paths: ["value.*.phone"] }).entryOf((log) => log.info({
+      value: { at: new Date(0), url: new URL("http://a.example/x"), bytes: Buffer.from("a"), none: null },
+    })).value, { at: "1970-01-01T00:00:00.000Z", url: "http://a.example/x", bytes: { type: "Buffer", data: [97] }, none: null });
   });
 
   test(`${name}: custom paths work next to the defaults`, () => {
@@ -1045,6 +1158,81 @@ for (const name of ["test logger", "Payload's pino", "Payload's pino in a worker
       });
       assert.deepEqual(value.address, { zip: SECRET, city: "c" });
     }
+  });
+
+  test(`${name}: remove and a censor function of a child reach a value with toJSON that is deeper in the field`, () => {
+    class Doc {
+      #values;
+      constructor(values) {
+        this.#values = values;
+      }
+      toJSON() {
+        return { ...this.#values };
+      }
+    }
+    const value = [new Doc({ id: 7, phone: SECRET, address: new Doc({ zip: SECRET }) })];
+    const upper = (text, path) => `${path.join(".")} ${String(text).toUpperCase()}`;
+    // It fails on a value that is not a text.
+    const strict = (text, path) => `${path.join(".")} ${text.toUpperCase()}`;
+    const { lineOf } = setup();
+
+    for (const [redact, written] of [
+      [{ paths: ["value[*].phone"], remove: true }, { id: 7, address: { zip: SECRET } }],
+      [{ paths: ["value[*].phone"], censor: upper }, { id: 7, phone: "value.0.phone S3CRET", address: { zip: SECRET } }],
+      [{ paths: ["value[*].address.zip"], censor: upper }, { id: 7, phone: SECRET, address: { zip: "value.0.address.zip S3CRET" } }],
+      [{ paths: ["value[0].address.*"], censor: strict }, { id: 7, phone: SECRET, address: { zip: "value.0.address.zip S3CRET" } }],
+      [{ paths: ["value[*].address"], censor: "#" }, { id: 7, phone: SECRET, address: "#" }],
+    ]) {
+      assert.deepEqual(JSON.parse(lineOf((log) => log.child({}, { redact }).info({ value }))).value, [written]);
+      assert.deepEqual(JSON.parse(JSON.stringify(value)), [{ id: 7, phone: SECRET, address: { zip: SECRET } }]);
+    }
+  });
+
+  test(`${name}: a path with a name and one with a wildcard censor the same place, and change no object of the caller`, () => {
+    class Doc {
+      #values;
+      constructor(values) {
+        this.#values = values;
+      }
+      toJSON() {
+        return { ...this.#values };
+      }
+    }
+    const paths = ["value.customer.name", "value.*.address.zip", "*.*.geo.lat"];
+    const values = { id: 1, name: SECRET };
+    const written = { customer: { id: 1, name: CENSORED, address: { zip: CENSORED, city: "c" }, geo: { lat: CENSORED } } };
+    const instances = {
+      customer: new Doc({ ...values, address: new Doc({ zip: SECRET, city: "c" }), geo: new Doc({ lat: SECRET }) }),
+    };
+    const plain = JSON.parse(JSON.stringify(instances));
+    const frozen = JSON.parse(JSON.stringify(instances), (_key, item) => Object.freeze(item));
+
+    for (const order of [paths, paths.toReversed()]) {
+      const { lineOf } = setup({ paths: order });
+
+      for (const value of [instances, plain, frozen]) {
+        const before = JSON.stringify(value);
+
+        assert.deepEqual(JSON.parse(lineOf((log) => log.info({ value }))).value, written);
+        assert.deepEqual(JSON.parse(lineOf((log) => log.child({ value }).info("m"))).value, written);
+        assert.equal(JSON.stringify(value), before);
+      }
+    }
+  });
+
+  test(`${name}: a path goes into a list whose class has a toJSON`, () => {
+    class List extends Array {
+      toJSON() {
+        return [...this];
+      }
+    }
+    const items = List.from([{ id: 1, phone: SECRET }]);
+    const { lineOf } = setup({ paths: ["value.items[*].phone"] });
+
+    assert.deepEqual(JSON.parse(lineOf((log) => log.info({ value: { id: 1, items } }))).value, {
+      id: 1, items: [{ id: 1, phone: CENSORED }],
+    });
+    assert.equal(items[0].phone, SECRET);
   });
 
   test(`${name}: format arguments keep their text and number form`, () => {

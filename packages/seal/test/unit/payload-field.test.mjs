@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { APIError, buildConfig } from "payload";
 import { z } from "zod";
 
 import { createSealer } from "../../dist/index.js";
@@ -225,4 +226,47 @@ test("willHoldCredentials reads the configured field names", () => {
   assert.equal(custom.willHoldCredentials({ data: {}, operation: "update", originalDoc: { kind: "mock", hasSecret: true } }), true);
   assert.equal(custom.willHoldCredentials({ data: {}, operation: "update", originalDoc: { kind: "mock", hasCredentials: true } }), false);
   assert.equal(custom.willHoldCredentials({ data: { kind: "kavenegar" }, operation: "update", originalDoc: { kind: "mock", hasSecret: true } }), false);
+});
+
+/** What Payload hands to a field hook: `versions` is normalized when the config is built. */
+async function builtOwner(kind, versions) {
+  const owner = { slug: "providers", ...(versions === undefined ? {} : { versions }), fields: [{ name: "provider", type: "text" }, ...credentials.fields] };
+  const config = await buildConfig({
+    secret: "test",
+    db: { init: () => ({}), defaultIDType: "text" },
+    typescript: { autoGenerate: false },
+    [`${kind}s`]: [owner],
+  });
+  return { collection: null, global: null, [kind]: config[`${kind}s`].find(({ slug }) => slug === "providers") };
+}
+
+const saveIn = (owner, data, operation = "update") =>
+  byName("credentialsInput").hooks.beforeChange[0]({ ...owner, data, siblingData: data, operation, previousSiblingDoc: { provider: "kavenegar" } });
+
+test("a collection or global with drafts is refused on every write, with or without input", async () => {
+  const owners = [
+    await builtOwner("collection", { drafts: true }),
+    await builtOwner("collection", { drafts: { autosave: true } }),
+    await builtOwner("global", { drafts: true }),
+  ];
+  for (const owner of owners) {
+    for (const operation of ["create", "update"]) {
+      for (const input of [undefined, { apiKey: SECRET }]) {
+        const error = await rejection(saveIn(owner, { provider: "kavenegar", credentialsInput: input }, operation));
+        assert.ok(error instanceof APIError);
+        assert.equal(error.status, 500);
+        assert.equal(error.isPublic, true);
+        assert.match(error.message, /versions\.drafts/u);
+        assert.ok(!error.message.includes(SECRET));
+      }
+    }
+  }
+});
+
+test("versions without drafts, and no versions, are accepted", async () => {
+  for (const versions of [undefined, false, true, { drafts: false }, { maxPerDoc: 5 }]) {
+    const data = { provider: "kavenegar", credentialsInput: { apiKey: SECRET } };
+    await saveIn(await builtOwner("collection", versions), data);
+    assert.equal(data.hasCredentials, true, JSON.stringify(versions));
+  }
 });

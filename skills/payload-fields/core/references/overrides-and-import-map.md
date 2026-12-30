@@ -24,6 +24,7 @@ Factories place package subpath strings such as:
 @nexload-sdk/payload-fields/admin/jalali-date-cell#JalaliDateCell
 @nexload-sdk/payload-fields/admin/jalali-date-filter#JalaliDateFilter
 @nexload-sdk/payload-fields/admin/money-field#MoneyFieldComponent
+@nexload-sdk/payload-fields/admin/money-filter#MoneyFilter
 ```
 
 These subpaths must exist in `package.json` exports and bundler entrypoints. After changing a component path/export, regenerate the consuming Payload Import Map and compile the Admin app.

@@ -15,7 +15,7 @@
 - locked create from non-empty source;
 - locked update regenerates only on source change;
 - unchanged source preserves prior slug;
-- `regenerateOnSourceChange: false` preserves prior slug;
+- `regenerateOnSourceChange: false` preserves prior slug, and builds a missing one;
 - a follow rule gets the stored document, also when this save sets the field that the rule reads;
 - a follow rule is not asked on create, without the lock, or with an unchanged or cleared source;
 - a document that saved itself before it had a source gets its slug with the source;
@@ -26,6 +26,12 @@
 - a title without letters: `null` on a create, the stored slug on an update, and two such documents can exist;
 - a taken slug, also of a document in the trash, gets the next number, and the 51st one a random suffix;
 - an update that keeps its slug runs no query; the publication of a draft whose slug was taken since gets a suffix;
+- a bulk publication of drafts with one title, also with one title in another locale;
+- a publication in one locale when another document has the slug of the other locale;
+- two duplicates of a document with two locales, and a duplicate of a slug in a group;
+- a create and a publication in one transaction, with a collection hook that returns a copy of `data`, and one that saves the document again;
+- parallel creates in one transaction, with one slug field and with two, also when a hook of another field is slow;
+- a create and a partial update with `locale: "all"`, with a localized slug and with one slug for all locales;
 - dot-path source reads data/originalDoc correctly;
 - nested Admin source and sibling lock paths match the intended form.
 

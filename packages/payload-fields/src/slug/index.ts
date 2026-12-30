@@ -1,10 +1,10 @@
-import type { CheckboxField, FieldHook, TextField, TextFieldSingleValidation } from "payload";
+import type { CheckboxField, TextField, TextFieldSingleValidation } from "payload";
 
 import { text } from "payload/shared";
 
 import { assertProtected } from "../internal/protect.js";
-import { formatSlugHook, type SlugFollowRule } from "./format-slug.js";
-import { findFreeSlug, needsSlugLookup } from "./unique-slug.js";
+import { type SlugFollowRule } from "./format-slug.js";
+import { slugHooks } from "./slug-hooks.js";
 
 export type SlugFieldOptions = {
   unique?: boolean
@@ -32,31 +32,9 @@ export function slugField (options: SlugFieldOptions = {}): SlugFieldResult {
   const lockOverrides = options.overrides?.lock ?? {};
   assertProtected(slugOverrides, name, "text", "Slug field");
   assertProtected(lockOverrides, lockName, "checkbox", "Slug lock");
-  const consumerHooks = slugOverrides.hooks?.beforeValidate ?? [];
   const unique = options.unique ?? true;
-  const format = formatSlugHook({ name, lockName, source, regenerateOnSourceChange: options.regenerateOnSourceChange ?? true });
-  const normalize: FieldHook = async (args) => {
-    const base = await format(args);
-
-    if (!unique || typeof base !== "string" || !base || !args.req?.payload || !args.collection?.slug || (args.path && (Array.isArray(args.path) ? args.path.length !== 1 || args.path[0] !== name : args.path !== name))) return base;
-    const { collection, data, operation, originalDoc, req } = args;
-    // A hook that somebody calls by hand may hold a request without these. They are about the document in the address of
-    // the request, and a hook can save another one in the same request.
-    const { query, routeParams }: Partial<typeof req> = req;
-    const isRequested = routeParams?.collection === collection.slug && String(routeParams.id) === String(originalDoc?.id);
-    const mayBeTaken = needsSlugLookup({
-      base,
-      storedSlug: originalDoc?.[name],
-      operation,
-      storedStatus: originalDoc?._status,
-      nextStatus: data?._status,
-      draftRequested: isRequested && String(query?.draft) === "true",
-    });
-
-    if (!mayBeTaken) return base;
-
-    return findFreeSlug({ base, name, collection: collection.slug, id: originalDoc?.id ?? (args as typeof args & { id?: string | number }).id, req });
-  };
+  const own = slugHooks({ name, lockName, source, regenerateOnSourceChange: options.regenerateOnSourceChange ?? true, unique, localized });
+  const hooks = slugOverrides.hooks ?? {};
   const consumerValidate = slugOverrides.validate;
   const validate: TextFieldSingleValidation = (value, args) => {
     const result = text(value, args);
@@ -86,10 +64,12 @@ export function slugField (options: SlugFieldOptions = {}): SlugFieldResult {
     },
     custom: { ...slugOverrides.custom, nexload: { ...(slugOverrides.custom?.nexload as object), slug: { source, lockName, generator: options.generator, }, }, },
     hooks: {
-      ...slugOverrides.hooks, beforeValidate: [
-        ...consumerHooks,
-        normalize
-      ],
+      ...hooks,
+      beforeValidate: [...(hooks.beforeValidate ?? []), ...(own.beforeValidate ?? [])],
+      beforeChange: [...(hooks.beforeChange ?? []), ...(own.beforeChange ?? [])],
+      afterChange: [...(hooks.afterChange ?? []), ...(own.afterChange ?? [])],
+      // Payload keeps only the answer of the last one.
+      beforeDuplicate: hooks.beforeDuplicate?.length ? hooks.beforeDuplicate : own.beforeDuplicate,
     },
   } as TextField;
   const lock: CheckboxField = {

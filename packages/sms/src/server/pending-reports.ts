@@ -9,14 +9,16 @@ export type ReportInput = Parameters<SmsRuntime["cms"]["reportMessage"]>[0];
 export type PendingReports = {
   /**
    * Reports a result to CMS. Resolves to the status CMS stored, or to `gone` when the message was deleted. Any other failure
-   * keeps the result, in place of an older one of the same message, and rejects.
+   * keeps the result, in place of an older one of the same message, and rejects. A final result is also kept when the answer
+   * says that it was not applied (`isStillNeeded`).
    */
   send(input: ReportInput): Promise<{ status: string } | "gone">;
   /** The kept result of a message. */
   get(messageId: string): ReportInput | undefined;
   /**
-   * Reports the kept results again. Resolves to `false` while one of them failed fewer than `BLOCKING_FAILURES` times: CMS may
-   * be down, so the caller takes no new work whose result it could not report either. Never rejects.
+   * Reports the kept results again. Resolves to `false` while one of them failed at least once, but fewer than
+   * `BLOCKING_FAILURES` times: CMS may be down, so the caller takes no new work whose result it could not report either. Never
+   * rejects.
    *
    * It ends at the first such failure, and the next call starts with another result. With `last` no call follows: it goes on
    * to the others, those that failed least first. In both cases it ends after `MAX_FAILED_REPORTS` failures.
@@ -30,8 +32,8 @@ export type PendingReports = {
 const MAX_PENDING = 100;
 /** Failures after which a result no longer holds up new work: then the reason is most likely this one message. */
 const BLOCKING_FAILURES = 5;
-/** Failed reports after which `flush` ends, because each one can take the whole deadline of a CMS call. */
-const MAX_FAILED_REPORTS = 3;
+/** Failed reports after which a series of them ends, because each one can take the whole deadline of a CMS call. */
+export const MAX_FAILED_REPORTS = 3;
 
 /**
  * Answers of the operations client that the provider data can cause: it does not fit the schema or JSON, it is too large, or
@@ -60,6 +62,17 @@ async function report(runtime: Pick<SmsRuntime, "callCms" | "cms" | "log">, inpu
 }
 
 /**
+ * Whether a result is needed after CMS answered with the stored status. CMS ignores a report under an old claim, for example
+ * when it renewed the claim but its answer did not arrive. The message is then handed out again, and only this result tells the
+ * worker that no provider call is needed. A `failed` one is not needed for a queued message: an admin may want a new try.
+ */
+function isStillNeeded({ result }: ReportInput, status: string): boolean {
+  if (result.outcome === "sent") return status === "claimed" || status === "queued";
+
+  return result.outcome === "failed" && status === "claimed";
+}
+
+/**
  * The results of a worker that CMS did not store. A result that is forgotten gets its message sent again when the lease runs
  * out, so it stays in memory until CMS answers. An entry holds ids and the result, never tokens or a receptor.
  */
@@ -67,10 +80,8 @@ export function createPendingReports(runtime: Pick<SmsRuntime, "callCms" | "cms"
   /** By message id. The first one waits longest for its next report. */
   const kept = new Map<string, { input: ReportInput; failures: number }>();
 
-  /** Keeps a failed result behind the others, so one that always fails does not hold them up. */
-  function keep(input: ReportInput): void {
-    const failures = (kept.get(input.messageId)?.failures ?? 0) + 1;
-
+  /** Keeps a result behind the others, so one that always fails does not hold them up. */
+  function keep(input: ReportInput, failures: number): void {
     kept.delete(input.messageId);
     kept.set(input.messageId, { input, failures });
 
@@ -86,7 +97,9 @@ export function createPendingReports(runtime: Pick<SmsRuntime, "callCms" | "cms"
     try {
       const answer = await report(runtime, input);
 
-      kept.delete(input.messageId);
+      // CMS answered, so the failures before it say nothing about CMS now.
+      if (isStillNeeded(input, answer.status)) keep(input, 0);
+      else kept.delete(input.messageId);
 
       return answer;
     } catch (error) {
@@ -98,7 +111,7 @@ export function createPendingReports(runtime: Pick<SmsRuntime, "callCms" | "cms"
         return "gone";
       }
 
-      keep(input);
+      keep(input, (kept.get(input.messageId)?.failures ?? 0) + 1);
 
       throw error;
     }
@@ -129,7 +142,7 @@ export function createPendingReports(runtime: Pick<SmsRuntime, "callCms" | "cms"
         runtime.log.warn({ event: "sms.report.repeat_failed", pending: kept.size, messageIds: failed.map(({ messageId }) => messageId), err: failed.at(-1)?.err, outcome: "retry" }, "CMS still does not take SMS results; they are reported again");
       }
 
-      return [...kept.values()].every(({ failures }) => failures >= BLOCKING_FAILURES);
+      return [...kept.values()].every(({ failures }) => failures === 0 || failures >= BLOCKING_FAILURES);
     },
   };
 }

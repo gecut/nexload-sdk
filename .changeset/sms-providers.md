@@ -23,4 +23,6 @@ try { await payload.update({ collection: "sms-providers", id, data: { isActive: 
 catch (error) { if (error instanceof Error && isSmsError(error.cause)) return error.cause.code; throw error; }
 ```
 
+Fixed: an activation whose request had a `select` without `isActive` left the old provider active too. The others are now switched off in any case.
+
 Existing rows: a provider that is active today without credentials stays active and can be edited. It is refused only when it is activated again or gets another type. Look for one with `isActive: true` and `hasCredentials: false`, because no message goes out through it.

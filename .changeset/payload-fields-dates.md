@@ -19,6 +19,7 @@ Read date text and bounds in the time zone of the field, and tell Jalali text fr
 | `max: "2025-09-24T10:00"` with `dayOnly` | refuses that day, which is stored as noon | ignores the time and allows that day |
 | `max: "1404/07/02"` or `"1404-07-02"` | a Gregorian bound, which refuses every date of today | a Jalali bound |
 | `max: "2025/09/24"` or `"1404-07-02 10:00"` | a Gregorian bound | throws `Invalid Jalali date bounds.` when the module loads |
+| `"\u200e1404/07/02"`, with an invisible mark of right-to-left text | refused | 2 Mehr 1404, also in the Admin input and the list filter |
 
 What to do:
 

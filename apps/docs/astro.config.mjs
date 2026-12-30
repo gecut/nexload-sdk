@@ -152,6 +152,7 @@ export default defineConfig({
             { label: "Choose a package by task", slug: "start/choose-a-package" },
             { label: "Introduction", slug: "start/introduction" },
             { label: "Installation", slug: "start/installation" },
+            { label: "Upgrade to the next major", slug: "start/upgrade-next-major" },
             { label: "E-commerce Stack", slug: "start/recipes/ecommerce-stack" },
             { label: "Architecture Glossary", slug: "start/glossary" },
             { label: "Payload Suite Overview", slug: "start/payload-packages" },

@@ -23,7 +23,7 @@ Source of truth: `packages/sms/README.md` and `packages/sms/src/payload/`. In a 
 ## Collections and operations
 
 - `sms-providers`: `type`, `title`, `sender`, `isActive`, sealed credentials.
-- `sms-messages`: `template`, `receptor`, `tokens`, `sensitive`, `mode` (`queued` or `immediate`), `status` (`queued`, `claimed`, `sent`, `failed`), `tries`, `heldTries`, `claims`, `nextAttemptAt`, `claimedAt`, `expiresAt`, `provider`, `providerType`, `providerMessageId`, `sentAt`, `lastError`, `providerData`, `idempotencyKey` (unique, `null` without a key). `nextAttemptAt` is `null` once a message is `sent` or `failed`.
+- `sms-messages`: `template`, `receptor`, `tokens`, `sensitive`, `mode` (`queued` or `immediate`), `status` (`queued`, `claimed`, `sent`, `failed`), `tries`, `heldTries`, `claims`, `nextAttemptAt`, `claimedAt`, `expiresAt`, `provider`, `providerType`, `providerMessageId`, `sentAt`, `lastError`, `providerData`, `idempotencyKey` (unique, `null` without a key). `nextAttemptAt` is `null` once a message is `sent` or `failed`. `tokens` is readable only for `sensitive: false`; an answer with `select` always holds `sensitive`, except with a `select` that excludes it, which hides `tokens`.
 - A refused write of `sms-providers` throws a Payload `APIError` with `data.code` and the `SmsError` as `cause`: `INVALID_CREDENTIALS` 422, `PROVIDER_UNMAPPED` 409, `INVALID_TRANSITION` 409 (one update call for several providers).
 - Operations under `/api/operations` (client: `baseURL` ends with `/api`, `basePath: "/operations"`): `sms.claimMessages`, `sms.reportMessage`, `sms.getActiveProvider`, `sms.recordImmediate`. Admin retry: `POST /api/sms-messages/:id/retry`.
 

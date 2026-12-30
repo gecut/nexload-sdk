@@ -4,16 +4,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { paid, setup } from "./verify-helpers.mjs";
 
+const onPostgres = process.env.NEXLOAD_TEST_DB === "postgres";
 const calls = [];
 let failing = false;
 /** What the handler does before anything else. A test that sets it puts it back. */
 let behave = () => undefined;
 
 const h = await setup({
+  collections: [{ slug: "receipts", fields: [{ name: "phone", type: "text" }, { name: "code", type: "text" }, { name: "owner", type: "relationship", relationTo: "users" }] }],
   events: {
-    onInvoicePaid: async (event) => {
+    onInvoicePaid: async (event, req) => {
       calls.push(event);
-      await behave(event);
+      await behave(event, req);
       if (failing || event.payload?.poison) throw new Error("host handler exploded");
     },
   },
@@ -446,6 +448,80 @@ test("an error that the database cannot hold is kept as text and waits like any 
       assert.equal(event.tries, 1, lastError);
       assert.equal(event.lastError, lastError);
       assertWaits(event, MINUTE);
+    }
+  } finally {
+    behave = () => undefined;
+  }
+});
+
+test("a failed query of a handler leaves its reason, not its values", async () => {
+  const [phone, code] = ["09121234567", "OTP-482913"];
+  const values = new RegExp(`${phone}|${code}|params:`);
+  // What the database adapter throws: no user has this id.
+  const error = await h.payload.db.create({ collection: "receipts", data: { phone, code, owner: 999_999 } }).then(() => assert.fail("the query must fail"), (reason) => reason);
+  const query = `Failed query: insert into "receipts" values ($1, $2)\nparams: ${phone},${code}`;
+  const cases = {
+    "a query of the adapter": [error, /foreign key/i],
+    "without a cause": [new Error(query), /^Failed query: insert into "receipts" values \(\$1, \$2\)$/],
+    "in the text of another error": [new Error(`Receipt failed: ${query}`), /^Receipt failed: Failed query: insert/],
+    "a cause that quotes it": [new Error(query, { cause: new Error(query) }), /^Failed query: insert/],
+    "not an error": [query, /^Failed query: insert/],
+  };
+
+  assert.match(String(error.message), /Failed query:[^]*params:/, "the adapter still puts the values in the message");
+
+  try {
+    for (const [label, [failure, expected]] of Object.entries(cases)) {
+      behave = () => Promise.reject(failure);
+
+      const event = await pay();
+
+      assert.equal(event.tries, 1, label);
+      assert.doesNotMatch(event.lastError, values, label);
+      assert.match(event.lastError, expected, label);
+    }
+  } finally {
+    behave = () => undefined;
+  }
+
+  assert.doesNotMatch(JSON.stringify(h.logs), new RegExp(`${phone}|${code}`));
+});
+
+test("a reason that quotes a value is not kept", async () => {
+  // PostgreSQL does so for a value that does not fit the type of its column. A query of the driver itself throws that error bare.
+  const reason = Object.assign(new Error('invalid input syntax for type uuid: "OTP-482913"'), { code: "22P02" });
+  const cases = {
+    "a query of the adapter": () => Promise.reject(new Error("Failed query: insert into receipts values ($1)\nparams: OTP-482913", { cause: reason })),
+    "the error of the driver": () => Promise.reject(reason),
+    ...(onPostgres && { "a query of the pool": (_, req) => req.payload.db.pool.query("select $1::uuid", ["OTP-482913"]) }),
+  };
+
+  try {
+    for (const [label, handler] of Object.entries(cases)) {
+      behave = handler;
+      assert.equal((await pay()).lastError, "The database refused a value (SQLSTATE 22P02).", label);
+    }
+  } finally {
+    behave = () => undefined;
+  }
+});
+
+test("a failure without a message still leaves a reason", async () => {
+  const query = "Failed query: select $1\nparams: 09121234567";
+  // What Node gives when no address of a host answers.
+  const refused = Object.assign(new AggregateError([new Error("connect ECONNREFUSED 127.0.0.1:1")]), { code: "ECONNREFUSED" });
+  const cases = {
+    "a query of the adapter, its database down": [new Error(query, { cause: refused }), "ECONNREFUSED"],
+    "a query of the driver, its database down": [refused, "ECONNREFUSED"],
+    "a cause without a code": [new Error(query, { cause: new Error("") }), "Failed query: select $1"],
+    "nothing but the error": [new Error(""), "unknown"],
+    "an empty text": ["", "unknown"],
+  };
+
+  try {
+    for (const [label, [failure, lastError]] of Object.entries(cases)) {
+      behave = () => Promise.reject(failure);
+      assert.equal((await pay()).lastError, lastError, label);
     }
   } finally {
     behave = () => undefined;

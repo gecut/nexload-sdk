@@ -128,7 +128,7 @@ It is required when money can arrive as text, for slug generators and for `jalal
 | `jalaliDateRangeField(options)` | `row` (`startsAt`, `endsAt`) | Two ISO 8601 instants (`endsAt >= startsAt`) | `JalaliDateFieldComponent` + `JalaliDateCell` |
 | `withJalaliDates(fields, options)` | changes no type | Existing `date` fields with the Jalali input, cell and list filter | The components of `jalaliDateField` |
 | `withJalaliTimestamps(fields, options)` | adds virtual `text` fields | Virtual `createdAtJalali` / `updatedAtJalali` | Standard read-only input |
-| `moneyField(options)` | `number` | Safe integer minor units | `MoneyFieldComponent` + `MoneyCell` |
+| `moneyField(options)` | `number` | Safe integer minor units | `MoneyFieldComponent` + `MoneyCell` + `MoneyFilter` |
 | `iranMobileField(options)` | `text` | `09XXXXXXXXX` (default) or `+989XXXXXXXXX` with `storage: "e164"` | `ValidatedTextFieldComponent` + `FormattedCell` |
 | `iranLandlineField(options)` | `text` | `0XXXXXXXXXX` | `ValidatedTextFieldComponent` + `FormattedCell` |
 | `nationalCodeField(options)` | `text` | 10-digit national code with checksum validation | `ValidatedTextFieldComponent` + `FormattedCell` |
@@ -145,7 +145,7 @@ It is required when money can arrive as text, for slug generators and for `jalal
 
 The Admin shows the slug as text with one button. The button opens the input, and there it builds the slug from the source; it is switched off while the source gives no slug, for example an empty title. Typing or building takes the lock off, so the new slug survives the save and no longer follows the source. `labels` names the two actions.
 
-A new document always builds its slug. Later, a locked slug follows its source, unless `regenerateOnSourceChange` is `false` or a function that returns `false`. The function gets the document as it was before the save (the latest draft):
+A document without a slug builds one from its source: a new document, a draft that saved itself before it had a title, and a locale whose title comes later. After that, a locked slug follows its source, unless `regenerateOnSourceChange` is `false` or a function that returns `false`. The function gets the document as it was before the save (the latest draft):
 
 ```ts
 ...slugField({
@@ -158,13 +158,19 @@ A new document always builds its slug. Later, a locked slug follows its source, 
 }),
 ```
 
+With `drafts.autosave` use a function, not `false`: an autosave can send half a title, and with `false` the slug of that first title stays.
+
 An update that does not send the lock, for example a partial update through the API, uses the stored one. So an unlocked slug stays as it is when only the title changes, and a new slug without the lock is stored. While the stored lock is on, a new slug is ignored: send `slugLock: false` with it. A duplicate copies an open lock too, so the copy does not follow its own title. `overrides: { lock: { hooks: { beforeDuplicate: [() => true] } } }` prevents that. `overrides: { lock: { disableDuplicate: true } }` does the same.
 
 #### Free slug and no slug
 
 - A top-level slug is unique. When another document has it, also one in the trash, the new one gets the first free number from `-2` to `-50`, and after that a random suffix such as `-3f9c1a7e`. One query finds it. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
 - An update that keeps its slug runs no query. Two kinds of save look again, because the slug of a draft stands only in the versions: a save that publishes a draft, and a save of a draft through the Local API, a hook or GraphQL.
-- Two creates at the same moment can still choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that create again.
+- The saves of one transaction never choose the same slug. So a bulk update can publish drafts with one title together: they get `news`, `news-2` and `news-3`.
+- A localized slug is unique in each locale. A save that writes a draft into the document writes the slugs of all locales, so it looks for a free one in the others too, with one query for each. A publication in Persian can therefore add a number to the English slug.
+- A duplicate builds its slugs from the titles and gets the next free number in each locale. A slug in a group or a row gets a random suffix. `overrides.slug.hooks.beforeDuplicate` replaces that.
+- A write with `locale: "all"` treats each locale like a save of its own. One slug for a localized title comes from the default locale, or else from the first locale that gives one. That needs a localized field, not a [localized container](#localized-containers).
+- Two requests at the same moment can still choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that save again.
 - A slug is never `""`. A title without a letter or a digit (`"!!!"`) keeps the stored slug on an update and gives `null` on a create. A cleared slug is `null`. An old row keeps its `""` until its next save, so a query for a missing slug asks for both:
 
 ```ts
@@ -207,6 +213,7 @@ The Admin sends ISO text with `Z`. A client of the API can also send date text. 
 | `dayOnly`, `dayAndTime` | `""`, `" "` | `null` |
 | `dayOnly`, `dayAndTime` | `"2025/09/24"`, `"1404-13-01"`, `"1404/07/02 25:00"`, `"soon"` | refused |
 
+- Invisible marks, such as U+200E and U+200F in text from a right-to-left page, do not count.
 - A Gregorian date needs dashes. Slashes are Jalali, in the years 1200 to 1599 only.
 - A Jalali date with a time needs slashes. `"1404-07-02 10:00"` has the form of an ISO date-time, so it is a day of the Gregorian year 1404.
 
@@ -276,6 +283,20 @@ In your own input, `null` from `parseNumber` or a thrown error can mean "not fin
 
 An `IRR` field with `displayCurrency: "IRT"` shows and reads one decimal in the input, so `12,345` rials are `1,234.5` toman. The list cell rounds.
 
+### Money list filter
+
+The list filter reads an amount like the input of the field, in the currency that the list shows: `1250` finds 12,500 stored rials with `displayCurrency: "IRT"`, and `12.50` finds 1250 cents. The empty input names the currency. Run `pnpm payload generate:importmap` after the update: until then Payload shows its own filter, which compares the text with the stored minor units.
+
+- "In" takes amounts with a comma and a space, or a semicolon, between them: `1,250, 2,000`.
+- An amount that the field cannot store, such as `12505` rials in a toman field, is unreadable. The message comes after the press or the key that leaves the input.
+- The list cell rounds, and the filter does not: `1,234` toman does not find 12,345 rials.
+- Payload shows a field filter only for top-level fields. An amount in any container keeps Payload's filter, which takes minor units of the stored currency: a group, a tab, a `row` or a `collapsible`, with or without a name. `admin.disableListFilter: true` removes it.
+- `overrides.admin.components.Filter` replaces the filter of the factory.
+
+### Copies of a unique number
+
+A duplicate leaves a unique field of these factories empty, because no two documents may hold one number. A required one refuses the copy with "This field is required.": send a new value in the `data` of the duplicate, or set `disableDuplicate: true` on the collection. `overrides.hooks.beforeDuplicate` replaces that. `ltrTextField` keeps the rule of Payload, which adds " - Copy" to a unique text.
+
 ### Admin CSS
 
 `admin.className`, `admin.style` and `admin.width` in `overrides` reach the outer element of the slug, date, money and Iranian text fields, and `admin.placeholder` reaches the input. All components follow the direction of the panel, right to left and left to right.
@@ -285,6 +306,7 @@ An `IRR` field with `displayCurrency: "IRT"` shows and reads one decimal in the 
 | Amount | `money-field`, `money-field__text` (locked by config or permission), `money-field__currency`, `money-field__error` |
 | Date | `jalali-date-field`, `jalali-date-field__control` (box around input and calendar), `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` (locked), `jalali-date-field__clear`, `jalali-date-field__error` |
 | Date filter | `jalali-date-filter`, `jalali-date-filter__error` |
+| Amount filter | `money-filter`, `money-filter__error` |
 | Slug | `slug-field-component`, `slug-field-component__control` (text or input with the button), `slug-field-component__text`, `slug-field-component__error` |
 
 - The input of an amount and the currency stay direct children of `.money-field`, and the messages direct children of their field. A message stands between the label and the input.
@@ -345,7 +367,7 @@ if (q) {
 
 > [!NOTE]
 > **Limitations:**
-> - **Localization:** When `localized: true` is set on `searchKeyField`, a change to a non-localized source field refreshes the search key only for the request locale. Keep all `sources` localized, or re-save each locale when a non-localized source changes.
+> - **Localization:** When `localized: true` is set on `searchKeyField`, a change to a non-localized source field refreshes the search key only for the request locale. Keep all `sources` localized, or re-save each locale when a non-localized source changes. With `locale: "all"` a localized key gets the text of each locale, and any other key gets the texts of all locales. A save in one locale gives a key that is not localized only the text of that locale.
 > - **Sibling `beforeChange` hooks:** Payload runs sibling field `beforeChange` hooks concurrently, so `searchKeyField` reads each source's incoming value, not the value after that source's own `beforeChange` hook. The key is normalized by `toSearchIndexText` (letters, digits, diacritics, whitespace), so trimming or Persian normalization in the source does not matter; any other transform of a source must run in `beforeValidate` so the key sees the final value.
 
 #### Index on PostgreSQL
@@ -422,6 +444,7 @@ A new major version of `@nexload-sdk/persian` can change the keys. Version 5 of 
 | `@nexload-sdk/payload-fields/admin/jalali-date-filter` | `JalaliDateFilter` | List filter for Jalali dates |
 | `@nexload-sdk/payload-fields/admin/money-field` | `MoneyFieldComponent` | Admin formatted money input |
 | `@nexload-sdk/payload-fields/admin/money-cell` | `MoneyCell` | List cell for money values |
+| `@nexload-sdk/payload-fields/admin/money-filter` | `MoneyFilter` | List filter for money values |
 | `@nexload-sdk/payload-fields/admin/validated-text-field` | `ValidatedTextFieldComponent` | Admin input for Iranian text fields |
 | `@nexload-sdk/payload-fields/admin/formatted-cell` | `FormattedCell` | List cell for Iranian text fields |
 
@@ -473,6 +496,17 @@ The plugin sets `slug: "nexload-fields"` and `order: 900` (`PAYLOAD_FIELDS_PLUGI
 
 > [!NOTE]
 > `iranAddressField` and `jalaliDateRangeField` are not included in `@nexload-sdk/payload-fields/schema`. Also, the plugin only sees collections and globals that exist when it runs. If another plugin with `order >= 900` adds money fields or dates, place it before `payloadFieldsPlugin()` when it uses order 900, or give it an order below 900.
+
+### Localized containers
+
+`locale: "all"` works with a localized field, also in a plain group or in rows. It does not work with a localized container such as `{ type: "group", localized: true, fields: [...] }` or a localized tab with a name: Payload then does not run the hooks of the inner fields for each locale. The values are stored as they came, without an error. A mobile keeps the text of the client, and a slug or a search key stays `null`. Write one locale at a time, or localize the fields instead of the container:
+
+```ts
+await payload.update({ collection: "branches", id, data: { contact: { mobile: "+98 912 345 6789" } }, locale: "fa" });
+await payload.update({ collection: "branches", id, data: { contact: { mobile: "+98 912 345 6780" } }, locale: "en" });
+```
+
+Payload 3.97 refuses a localized array or localized blocks in such a write with `This field has an invalid input.`.
 
 ## Migration
 

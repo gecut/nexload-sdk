@@ -9,8 +9,9 @@ import { t } from "../i18n/messages.js";
 import { fieldLabel } from "../internal/field-label.js";
 import { UNREADABLE_ENTRY } from "../internal/unreadable-entry.js";
 import { type MoneyCurrencyDefinition, type MoneyDisplayOptions, resolveCurrency } from "../money/format-money.js";
+import { isBlankEntry } from "./_blank-entry.js";
 import { fieldBox } from "./_field-box.js";
-import { isBlankEntry, isUnfinishedEntry, moneyEntryText, readMoneyEntry, typesIntoOwnSeparators, withoutSeparators } from "./_money-entry.js";
+import { isUnfinishedEntry, moneyEntryText, readMoneyEntry, typesIntoOwnSeparators, withoutSeparators } from "./_money-entry.js";
 import { useEntryDraft } from "./_use-entry-draft.js";
 import { useMistake } from "./_use-mistake.js";
 

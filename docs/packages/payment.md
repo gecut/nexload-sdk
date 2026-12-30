@@ -61,6 +61,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 
 ## Jobs and worker
 
+- `payment-events.lastError` goes through `failureText`: no stack, no payload and no values of a query, because every payment admin can read it. The text is never empty. All other error columns hold codes. A new column for an error does one of the two.
 - The Payload tasks `payment-redispatch-events` and `payment-card-review-overdue` run on the `schedules` of the plugin, or when the host queues them. Without a schedule nothing is added to the config, because Payload adds a global and a column for any.
 - API runs one `worker()` per deployment and calls `start()`. A pass runs the reconcile pass (`server/reconcile.ts`) and the task pass (`server/tasks.ts`) side by side, and the task pass once more when the first one stored a result.
 - Reconcile: providers side by side, 5 lanes each, 3 timeouts in a row end the questions of that provider for the pass. Only an inquiry is cut off by `stop()`; a `verify` or a task can move money.

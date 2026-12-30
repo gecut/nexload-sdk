@@ -37,10 +37,10 @@ function numberField (config: NumberField, schema: z.ZodType<number>, nullable =
     ...(typeof defaultValue === "number" ? { defaultValue, } : {}), });
 }
 
-type TextDefinition<N extends boolean = false> = FieldDefinition<"native", z.ZodType<Output<string, N>>, TextField>;
-type NumberDefinition<N extends boolean = false> = FieldDefinition<"native", z.ZodType<Output<number, N>>, NumberField>;
-type DateDefinition<N extends boolean = false> = FieldDefinition<"native", z.ZodType<Output<string, N>>, DateField>;
-type CheckboxDefinition = FieldDefinition<"native", z.ZodType<boolean>, CheckboxField>;
+type TextDefinition<N extends boolean = false> = FieldDefinition<"native", z.ZodType<Output<string, N>, Output<string, N>>, TextField>;
+type NumberDefinition<N extends boolean = false> = FieldDefinition<"native", z.ZodType<Output<number, N>, Output<number, N>>, NumberField>;
+type DateDefinition<N extends boolean = false> = FieldDefinition<"native", z.ZodType<Output<string, N>, Output<string, N>>, DateField>;
+type CheckboxDefinition = FieldDefinition<"native", z.ZodType<boolean, boolean>, CheckboxField>;
 
 type SchemaFields = {
   iranMobile: <N extends boolean = false>(options?: Options<Parameters<typeof iranMobileField>[0], N>) => TextDefinition<N>;

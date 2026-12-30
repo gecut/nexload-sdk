@@ -13,6 +13,7 @@ import type {
 } from "./types.js";
 
 import { buildOperationsClient } from "../client/build-operations-client.js";
+import { createHeaders } from "../client/headers.js";
 import { assertAndNormalizeBaseURL } from "../client/url.js";
 import { composeClientPlugins } from "../transport/compose-plugins.js";
 import { createFetchTransport } from "../transport/fetch-transport.js";
@@ -74,7 +75,7 @@ class PlainHeadersPayloadSDK<TPayloadConfig extends PayloadTypesShape> extends P
 }
 
 function toPlainHeaders (headers: RequestInit["headers"]): Record<string, string> {
-  return Object.fromEntries(new Headers(headers));
+  return Object.fromEntries(createHeaders(headers));
 }
 
 export function createPayloadFetchAdapter (transport: CMSClientTransport): typeof fetch {

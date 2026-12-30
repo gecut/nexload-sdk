@@ -16,6 +16,8 @@ Accept date text only in full ISO form. Before, other text went to the parser of
 
 Full ISO form is `2024-03-20`, or this date with `T` or a space, `HH:mm`, optional seconds with a fraction, and an optional `Z` or offset. The month and the day have two digits, and no space stands around the text. `Date` objects and epoch milliseconds work as before.
 
+`parseJalaliDate` and `jalaliDateSchema` now ignore invisible marks such as U+200E and U+200F, which a copy from right-to-left text can hold. Before, `parseJalaliDate("\u200e1404/07/02")` was `null`.
+
 What to do:
 
 - Trim text that can have outer spaces. Number text still accepts them, date text does not.

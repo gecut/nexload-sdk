@@ -156,6 +156,9 @@ What the field hooks do. They sit on the fields, so spreading `credentials.field
 
 Put the fields at the document's top level, with the input field before the sealed and flag fields (the returned order). Do not add the hooks to the collection. The input and flag show only when the discriminator value has a schema.
 
+> [!WARNING]
+> Drafts are not supported. In a collection or global with `versions.drafts`, every write fails with a 500 that names it, also a write without credentials. `versions` without drafts works. Publish or copy the pending drafts before you turn drafts off: their changes are only in the versions table. When you restore a version, the document keeps its current credentials, or loses them when the version has another discriminator value.
+
 `willHoldCredentials({ data, operation, originalDoc })` says whether the document has credentials once a write is stored, by the same rules as the field: an input replaces them, a changed discriminator clears them, a new document or a copy starts without any. Call it from the collection's `beforeChange` hook to refuse a state that needs credentials:
 
 ```ts
@@ -214,7 +217,7 @@ Messages are fixed texts. No message, `cause` or data holds plaintext. `isSealEr
 
 ## Related packages
 
-- [`@nexload-sdk/payment`](../payment/README.md): seals gateway credentials (migrating to this package).
+- [`@nexload-sdk/payment`](../payment/README.md): seals the credentials of the payment methods with this package.
 
 ## License
 

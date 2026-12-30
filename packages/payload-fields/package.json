@@ -85,6 +85,11 @@
       "import": "./dist/admin/money-cell.js",
       "default": "./dist/admin/money-cell.js"
     },
+    "./admin/money-filter": {
+      "types": "./dist/admin/money-filter.d.ts",
+      "import": "./dist/admin/money-filter.js",
+      "default": "./dist/admin/money-filter.js"
+    },
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "import": "./dist/schema/index.js",
@@ -107,6 +112,7 @@
     "build": "node esbuild.config.mjs",
     "lint": "eslint src",
     "test": "node --test test/*.test.mjs",
+    "test:types": "tsc --project test/types/tsconfig.json",
     "test:tz": "TZ=America/New_York node --test test/jalali.test.mjs",
     "test:sqlite": "node --test test/integration/sqlite.test.mjs",
     "test:postgres": "node --test --test-force-exit test/integration/postgres.test.mjs test/integration/search-key.postgres.test.mjs",

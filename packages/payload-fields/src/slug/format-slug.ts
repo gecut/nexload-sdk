@@ -2,7 +2,10 @@ import type { FieldHook } from "payload";
 
 import { slugify } from "@nexload-sdk/persian/text";
 
-/** Whether a locked slug follows its source; a function is asked with the document as it was before the save. */
+/**
+ * Whether a locked slug follows a new source. A function is asked with the document as it was before the save. A document
+ * without a slug builds one in any case.
+ */
 export type SlugFollowRule = boolean | ((storedDocument: Record<string, unknown>) => boolean);
 
 export type SlugHookOptions = {
@@ -80,7 +83,8 @@ export const formatSlugHook = (options: SlugHookOptions): FieldHook => ({
   const lockedSource = lock !== false && typeof source === "string" ? source.trim() : "";
   const sourceSlug = slugOrNull(lockedSource);
 
-  if (sourceSlug !== null && (operation === "create" || (sourceChanged && followsSource(options.regenerateOnSourceChange, originalDoc)))) return sourceSlug;
+  // Without a stored slug there is no link to protect, and the source can have come before this save.
+  if (sourceSlug !== null && (operation === "create" || !previousSlug || (sourceChanged && followsSource(options.regenerateOnSourceChange, originalDoc)))) return sourceSlug;
   // A locked slug stays when its source did not change, may not be followed, or gives no slug.
   if (lock !== false && operation === "update" && previousSlug !== undefined) return previousSlug === "" ? null : previousSlug;
   if (typeof value === "string") return slugOrNull(value);

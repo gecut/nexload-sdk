@@ -50,6 +50,7 @@ Run the only service that talks to payment providers. It opens sealed credential
 | Failing readiness when `worker.status()` shows a failure | Report it as degraded. A restart of API does not bring CMS back. |
 | Switching on `result.kind` with two cases | Three kinds: `redirect`, `card-to-card`, `awaiting-review`. |
 | Logging a provider error or credentials | The engine logs adapter errors as `name` and `code` only. Do not log `start`/callback inputs that hold `nationalCode` or card data. |
+| `@nexload-sdk/payload-operations` 2 in the application | `createOperationsClient` throws `Invalid operation leaf`. Update it to 3 together with `@nexload-sdk/payment`. |
 | Dropping the old key on rotation | Keep old entries in `sealPrivateKeys` until admins re-enter credentials under the new key. |
 
 ## Errors

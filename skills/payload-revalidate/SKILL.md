@@ -49,7 +49,7 @@ Treat package implementation and README as authoritative:
 
 ```
 1. Sender setup (@nexload-sdk/payload-revalidate):
-   ├── Signed mode    ──► Share one createRevalidator({ enabled: !isBuild, url: process.env.WEB_URL, secret }) on globalThis, with isBuild = process.env.NEXT_PHASE === "phase-production-build". Throw when WEB_REVALIDATION_SECRET is missing or empty and isBuild is false: next build of the CMS loads this file without the secret
+   ├── Signed mode    ──► Share one createRevalidator({ enabled: !isBuild, url: process.env.WEB_URL, secret }) on globalThis, with isBuild = process.env.NEXT_PHASE === "phase-production-build". Throw when WEB_REVALIDATION_SECRET is missing or empty and isBuild is false: next build of the CMS loads this file without the secret. WEB_URL is http or https without a username or password, else it throws
    ├── Unsigned mode  ──► Leave secret out only when the receiver uses allowUnsigned: true and the public reverse proxy blocks /api/revalidate
    └── Disabled env   ──► enabled: false (nothing is sent; url not required)
 

@@ -1,8 +1,6 @@
 import type { FieldHookArgs } from "payload";
 
-function isLocaleMap (value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
-}
+import { isLocaleMap } from "./in-locale.js";
 
 /** Converts the value of a `beforeValidate` hook. With `locale: "all"` a localized field holds one value for each locale. */
 export async function convertEntry (args: FieldHookArgs, convert: (value: unknown, previousValue: unknown) => unknown): Promise<unknown> {

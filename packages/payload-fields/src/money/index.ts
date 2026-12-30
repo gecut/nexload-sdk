@@ -66,6 +66,8 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
     ...(options.display?.digits === "latin" ? {} : { locale: "fa-IR" }), digits: "persian", grouping: true, showCurrency: true, ...options.display,
   };
 
+  const shown = { currency, display, displayCurrency: options.displayCurrency, };
+
   return {
     ...overrides,
     name: options.name,
@@ -92,15 +94,14 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
       ...overrides.admin,
       components: {
         ...overrides.admin?.components,
-        Cell: { path: "@nexload-sdk/payload-fields/admin/money-cell#MoneyCell", clientProps: { currency, display, displayCurrency: options.displayCurrency } },
+        Cell: { path: "@nexload-sdk/payload-fields/admin/money-cell#MoneyCell", clientProps: shown },
+        // The filter of Payload would send the text as minor units of the stored currency, which the list does not show.
+        ...(overrides.admin?.components?.Filter === undefined
+          ? { Filter: { path: "@nexload-sdk/payload-fields/admin/money-filter#MoneyFilter", clientProps: { name: options.name, ...shown }, }, }
+          : {}),
         Field: {
           path: "@nexload-sdk/payload-fields/admin/money-field#MoneyFieldComponent",
-          clientProps: {
-            currency,
-            display,
-            displayCurrency: options.displayCurrency,
-            allowNegative: options.allowNegative ?? false,
-          },
+          clientProps: { ...shown, allowNegative: options.allowNegative ?? false },
         },
       },
     },

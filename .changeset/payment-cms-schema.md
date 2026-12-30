@@ -20,7 +20,7 @@ Open attempts from before the upgrade are picked up by the first pass of the wor
 
 **Locks.** Nobody edits these rows by hand, so `payment-invoices`, `payment-attempts`, `payment-verifications`, `payment-refunds`, `payment-tasks` and `payment-events` have `lockDocuments: false`. The generated migration therefore also drops six columns of `payload_locked_documents_rels`. A CMS of the old version reads them with each update. Once they are gone it cannot start or record a payment any more.
 
-1. Generate the migration. Move each statement about `payload_locked_documents_rels` out of it, into a second migration.
+1. Generate the migration. Move each statement that drops something of `payload_locked_documents_rels` out of it, into a second migration.
 2. Run the first one. The old CMS works with the new columns.
 3. Start the new CMS. It works while the old columns are still there.
 4. When the last old instance has stopped, run the second one:
@@ -59,6 +59,7 @@ First settle each payment that the provider still holds: nobody asks about an en
 | A database adapter without transactions: SQLite without `transactionOptions`, Postgres with `transactionOptions: false` | ran, and a write that failed halfway could lose a payment or lock an invoice | Payload does not start: a `TypeError` at init names the setting to change |
 | MongoDB, which was never supported | started, and failed at the first payment | Payload does not start: a `TypeError` at init |
 | An error that was caught inside a transaction of the engine | the operation could look like a success after a rollback | the operation rejects |
+| `cancelInvoice` and `markDelivered` in an after-commit callback, with the request of the commit | each write was stored on its own | reject with a `TransactionEndedError`. Call them with a new request: `createLocalReq({}, payload)` |
 | Collection hooks that you add to `payment-attempts` | ran for every change | do not run when an attempt becomes `verifying`, `paid`, `failed`, `cancelled` or `expired`, or when its times or references change. For `redirected` they still run, and so do hooks on `payment-invoices`, `payment-refunds` and `payment-tasks` |
 | Field hooks and versions that you add to these collections | saw each change | do not see the moves |
 

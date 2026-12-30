@@ -41,6 +41,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 | Plain numbers for prices | `money(value, "IRT" | "IRR")` from `@nexload-sdk/persian`, always. |
 | A handler that fulfils twice on redelivery | Events are at-least-once. Key fulfilment on `invoiceId` and make it idempotent. |
 | Throwing in a handler to "undo" the payment | A failing handler never rolls back payment state. The event stays undispatched with `lastError` and the job retries it. |
+| Personal data or a secret in the text of an error that a handler throws | `lastError` stores the text and every payment admin can read it. Only the values of a failed query are cut. |
 | `isAdmin: () => true` or any signed-in user | A real role check, or `(req) => defaultAdminPanelUserAccess({ req })` from `payload` when staff have their own collection. It gates refunds, card review and task retry. |
 | Trusting `ownerId` from the request body for card-to-card | `ownerId` comes from the authenticated session, on the API side. |
 | Letting non-admins update or delete receipts | The plugin guards only `read` on `receiptUploadCollection`. Keep `update` and `delete` admin-only. |
@@ -60,6 +61,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 
 - `createInvoice(req, { ref: { type, id }, owner, amount, items?, expiresAt? })`. `owner` is a document id in `ownerCollection`, as a string or a number. No guest checkout.
 - `cancelInvoice(req, id)` works only on an open invoice (`INVOICE_NOT_OPEN` otherwise). It also cancels card-to-card attempts that were not submitted. A customer at a provider can still pay; that comes as `onInvoicePaidLate`.
+- In an after-commit callback, call `cancelInvoice` and `markDelivered` with a new request (`createLocalReq({}, payload)`), not with the one of the commit: they reject with a `TransactionEndedError` when the transaction of the request has ended.
 - `ref.id` is stored as `ref.refId`; item `id` as `itemId`. Query with those names.
 - The payable amount is per method: `adjustmentPercent` (two decimals, `-100 < x <= 100`) then rounding to `roundingStep` (default `money(1, "IRT")`). A negative percent is a discount.
 - `blockWhileVerifying: true` refuses a second payment while the first one is being verified.

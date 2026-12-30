@@ -16,12 +16,9 @@ type Edit = { inputType?: string, data?: string | null };
 const EXACT_IRT: MoneyCurrencyDefinition = { ...IRT, fractionDigits: 1, };
 // The group separators that `parseMoneyToMinorUnits` reads.
 const SEPARATORS = /[,٬،\p{Zs}]/gu;
-const BLANK = /^[\s\p{Cf}]*$/u;
 const UNFINISHED = /^[\d۰-۹٠-٩,٬،.٫\s\p{Cf}\u2212\u2013-]*$/u;
 
 export const withoutSeparators = (text: string): string => text.replace(SEPARATORS, "");
-/** Nothing to see: an input that somebody clears can keep the invisible mark in front of the minus. */
-export const isBlankEntry = (text: string): boolean => BLANK.test(text);
 /** Only parts of an amount, so the rest may still come. */
 export const isUnfinishedEntry = (text: string): boolean => UNFINISHED.test(text);
 

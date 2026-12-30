@@ -389,6 +389,36 @@ test("throws on missing url unless enabled is false", async () => {
   );
 });
 
+test("a url that fetch refuses and quotes throws at creation, without its password", () => {
+  for (const url of [
+    "https://user:PASSWORD@staging.example.com",
+    "https://PASSWORD@staging.example.com",
+    "https://user:PASS/WORD@staging.example.com",
+    "user:PASSWORD@staging.example.com",
+    "staging.example.com",
+    "/web",
+  ]) {
+    assert.throws(
+      () => createRevalidator({ url }),
+      (error) => {
+        assert.ok(error instanceof TypeError);
+        assert.equal(
+          error.message,
+          "payload-revalidate: url must be an http or https URL without a username and password",
+        );
+        assert.equal(error.cause, undefined);
+
+        return true;
+      },
+      url,
+    );
+  }
+
+  assert.doesNotThrow(() => createRevalidator({ url: "https://example.com/web/" }));
+  // Nothing is sent, so nothing can be quoted.
+  assert.doesNotThrow(() => createRevalidator({ enabled: false, url: "/web" }));
+});
+
 test("send rejects invalid target with zero requests", async () => {
   const server = await startTestServer((_req, res) => {
     res.writeHead(200);

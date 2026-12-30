@@ -48,6 +48,18 @@ const noteFields = {
   }),
 };
 
+const orderLines = field.array({ fields: { sku: field.text({ required: true }) } });
+
+/** An array in an array, in a group and in a block. */
+export const orderEntity = defineEntity({
+  name: "Order",
+  fields: {
+    rows: field.array({ fields: { label: field.text({ required: true }), lines: orderLines } }),
+    meta: field.group({ fields: { lines: orderLines } }),
+    layout: field.blocks({ blocks: { hero: { fields: { lines: orderLines } } } }),
+  },
+});
+
 const compile = (name, fields) => payloadFields(defineEntity({ name, fields })).all();
 
 function createNoteCollections() {
@@ -79,6 +91,7 @@ function createNoteCollections() {
         endsAt: field.date({ dynamicDefaultValue: () => "garbage" }),
       }),
     },
+    { slug: "orders", fields: payloadFields(orderEntity).all() },
   ];
 }
 

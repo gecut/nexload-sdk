@@ -50,6 +50,11 @@ test("a date in a Jalali year is Jalali with dashes and a time too, as in the in
   }
 });
 
+test("the invisible marks of right-to-left text do not count", () => {
+  for (const text of ["\u200e1404/07/02", "1404-07-02\u200f", "\u2067 1404/07/02\u2069"]) assert.equal(read(text, "greater_than_equal"), START, JSON.stringify(text));
+  assert.equal(read("\u200e1404-07-02 10:00\u200f", "equals", "dayAndTime"), TEN);
+});
+
 test("a day is the instant of the field where noon lies in another day of UTC", () => {
   const noon = (timeZone, operator) => toFilterValue("1404/07/02", operator, { appearance: "dayOnly", timeZone });
   for (const operator of ["equals", "in"]) assert.equal(noon("Pacific/Kiritimati", operator), "2025-09-23T22:00:00.000Z");
