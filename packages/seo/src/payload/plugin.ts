@@ -9,6 +9,7 @@ import {
   validateOptions,
 } from "./options.js";
 import { applyPublication } from "./publication.js";
+import { applyRedirectRows } from "./redirect-rows.js";
 import { mergeSeoTranslations, readConsumerFaPluginSeo } from "./translations.js";
 
 /** Payload CMS plugin that installs SEO meta fields, `seo-settings` global, and Persian labels. */
@@ -25,6 +26,7 @@ export function nexloadSeo(options: NexloadSeoOptions): Plugin {
     config = appendSeoSettingsGlobal(config, options);
     config = mergeSeoTranslations(config, consumerFaPluginSeo);
     config = applyPublication(config, options);
+    config = applyRedirectRows(config, options);
 
     const { onInit } = config;
 

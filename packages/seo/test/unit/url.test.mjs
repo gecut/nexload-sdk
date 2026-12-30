@@ -6,6 +6,7 @@ import {
   canonicalUrlOf,
   encodePath,
   isSelfCanonical,
+  normalizeRedirectFrom,
   toAbsoluteUrl,
   tryAssetUrl,
   validateCanonicalInput,
@@ -235,4 +236,33 @@ test("both spellings of a legal character name the same page", () => {
     assert.equal(isSelfCanonical(doc, site), true, canonicalUrl);
     assert.equal(canonicalUrlOf(doc, site), "https://shop.example/a,b", canonicalUrl);
   }
+});
+
+test("normalizeRedirectFrom gives the key that a lookup asks for", () => {
+  const cases = [
+    ["/old/", "/old"],
+    [" /old ", "/old"],
+    ["old", "/old"],
+    ["/blog/%D8%B3%D9%84%D8%A7%D9%85", "/blog/سلام"],
+    ["/old?a=1#top", "/old"],
+    ["https://shop.example/old/?a=1", "/old"],
+    ["https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85", "/blog/سلام"],
+    ["https://shop.example", "/"],
+    ["/", "/"],
+  ];
+
+  for (const [value, expected] of cases) {
+    const key = normalizeRedirectFrom(value, "https://shop.example/");
+
+    assert.equal(key, expected, value);
+    assert.equal(normalizeRedirectFrom(key, "https://shop.example"), key, `${value} twice`);
+  }
+});
+
+test("normalizeRedirectFrom never turns another address into the home page", () => {
+  for (const value of ["https://other.example/old", "https://shop.example/?p=12", "/?p=12", "?p=12", "#top"]) {
+    assert.equal(normalizeRedirectFrom(value, "https://shop.example"), value);
+  }
+
+  assert.equal(normalizeRedirectFrom("   ", "https://shop.example"), "");
 });

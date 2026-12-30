@@ -16,6 +16,7 @@ import type { NexloadSeoCollectionOptions, NexloadSeoOptions } from "./options.j
 
 import { toRedirectKey } from "../url.js";
 import { resolvePublicDates } from "./dates.js";
+import { readRedirectType } from "./redirect-rows.js";
 import { writeRedirect } from "./redirects.js";
 
 let defaultLogger: Logger | undefined;
@@ -365,6 +366,7 @@ function createPublicationAfterChange(
   collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
   redirectsEnabled: boolean,
+  redirectType: string | undefined,
 ): CollectionAfterChangeHook {
   const collectionSlug = collection.slug;
   const hasVersions = Boolean(collection.versions);
@@ -480,6 +482,7 @@ function createPublicationAfterChange(
         doc: { id: id as string | number },
         previousPath: handoff.previousPublicPath,
         nextPath,
+        ...(redirectType === undefined ? {} : { redirectType }),
         logger: getDefaultLogger(),
       });
     }
@@ -491,6 +494,10 @@ function createPublicationAfterChange(
 /** Attach public publication date hooks (`beforeChange` and `afterChange`) per configured collection. */
 export function applyPublication(config: Config, options: NexloadSeoOptions): Config {
   const redirectsEnabled = options.redirects === true;
+  const redirectsCollection = redirectsEnabled
+    ? config.collections?.find(({ slug }) => slug === "redirects")
+    : undefined;
+  const redirectType = redirectsCollection && readRedirectType(redirectsCollection);
 
   const collections = (config.collections ?? []).map((collection) => {
     const collectionOptions = options.collections[collection.slug];
@@ -512,7 +519,12 @@ export function applyPublication(config: Config, options: NexloadSeoOptions): Co
           createPublicationBeforeChange(collection, collectionOptions, redirectsEnabled),
         ],
         afterChange: [
-          createPublicationAfterChange(collection, collectionOptions, redirectsEnabled),
+          createPublicationAfterChange(
+            collection,
+            collectionOptions,
+            redirectsEnabled,
+            redirectType,
+          ),
           ...(collection.hooks?.afterChange ?? []),
         ],
       },

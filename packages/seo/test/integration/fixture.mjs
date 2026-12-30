@@ -23,10 +23,12 @@ export async function separateBootOutput() {
   process.stdout.write("Booting the SEO fixture\n");
 }
 
+/** `redirectsOptions` are further options of `redirectsPlugin`. */
 export async function createSeoFixtureConfig({
   db,
   logger: _logger,
   failRedirectWrites = false,
+  redirectsOptions = {},
 }) {
   const media = {
     slug: "media",
@@ -130,6 +132,7 @@ export async function createSeoFixtureConfig({
     plugins: [
       redirectsPlugin({
         collections: ["posts", "pages", "articles"],
+        ...redirectsOptions,
         ...(failRedirectWrites
           ? {
               overrides: {

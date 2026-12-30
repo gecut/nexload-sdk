@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+import { redirectsPlugin } from "@payloadcms/plugin-redirects";
+
+import { readRedirectType } from "../../dist/internal.js";
 import { nexloadSeo } from "../../dist/payload/index.js";
 
 function makeBaseConfig(overrides = {}) {
@@ -968,4 +972,93 @@ test("the search preview asks for a URL only in a collection with a path", () =>
 
   assert.equal(asksForUrl("posts"), true);
   assert.equal(asksForUrl("media"), false);
+});
+
+/** The redirects collection that `@payloadcms/plugin-redirects` builds from these options. */
+function redirectsCollectionOf(options = {}) {
+  return redirectsPlugin({ collections: ["posts"], ...options })(makeBaseConfig()).collections.at(-1);
+}
+
+function withRedirects(redirects) {
+  return nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    redirects: true,
+    collections: { posts: { path: (doc) => `/posts/${doc.slug}` } },
+  })(makeBaseConfig({ collections: [...makeBaseConfig().collections, redirects] }));
+}
+
+test("a redirect gets a permanent type only if the collection requires one", () => {
+  const typeField = (field) => ({ slug: "redirects", fields: [{ name: "type", type: "select", ...field }] });
+
+  assert.equal(readRedirectType(redirectsCollectionOf()), undefined);
+  assert.equal(readRedirectType(redirectsCollectionOf({ redirectTypes: ["301", "302"] })), "301");
+  assert.equal(readRedirectType(redirectsCollectionOf({ redirectTypes: ["301", "308"] })), "308");
+  assert.equal(readRedirectType(typeField({ required: true, options: ["302", "301", "308"] })), "308");
+  assert.equal(readRedirectType(typeField({ required: true, options: ["302", "301"] })), "301");
+  assert.equal(readRedirectType(typeField({ options: ["302"] })), undefined);
+  assert.equal(
+    readRedirectType({
+      slug: "redirects",
+      fields: [{ type: "row", fields: typeField({ required: true, options: ["308"] }).fields }],
+    }),
+    "308",
+  );
+  assert.equal(
+    readRedirectType(
+      redirectsCollectionOf({ redirectTypes: ["302"], redirectTypeFieldOverride: { defaultValue: "302" } }),
+    ),
+    undefined,
+  );
+});
+
+test("a redirects collection without a permanent type is refused", () => {
+  assert.throws(() => withRedirects(redirectsCollectionOf({ redirectTypes: ["302", "307"] })), {
+    message:
+      '[nexload-seo] the redirects collection requires "type" but offers neither "308" nor "301"; offer one or set a defaultValue',
+  });
+});
+
+test("the plugin owns the field seoAutomatic of the redirects collection", () => {
+  const redirects = redirectsCollectionOf();
+
+  assert.throws(
+    () => withRedirects({ ...redirects, fields: [...redirects.fields, { name: "seoAutomatic", type: "text" }] }),
+    { message: '[nexload-seo] collection "redirects" already defines "seoAutomatic"; the SEO plugin owns this field' },
+  );
+
+  const field = withRedirects(redirects)
+    .collections.find((c) => c.slug === "redirects")
+    .fields.find((f) => f.name === "seoAutomatic");
+
+  assert.equal(field.type, "checkbox");
+  assert.equal(field.defaultValue, false);
+  assert.equal(field.admin.hidden, true);
+  assert.equal(field.access.create(), false);
+  assert.equal(field.access.update(), false);
+});
+
+test("the redirects collection stays as it is without automatic redirects", () => {
+  const redirects = redirectsCollectionOf({ redirectTypes: ["302"] });
+  const { collections } = nexloadSeo({
+    siteUrl: "https://shop.example",
+    settingsAccess: { update: () => true },
+    collections: { posts: {} },
+  })(makeBaseConfig({ collections: [...makeBaseConfig().collections, redirects] }));
+
+  assert.equal(collections.find((c) => c.slug === "redirects"), redirects);
+});
+
+test("the hook of the redirects collection runs before the hooks of the app", async () => {
+  const appHook = ({ data }) => data;
+  const { hooks } = withRedirects({ ...redirectsCollectionOf(), hooks: { beforeValidate: [appHook] } }).collections.find(
+    (c) => c.slug === "redirects",
+  );
+
+  assert.equal(hooks.beforeValidate.length, 2);
+  assert.equal(hooks.beforeValidate[1], appHook);
+  assert.deepEqual(await hooks.beforeValidate[0]({ data: { from: "/old/" }, operation: "create" }), { from: "/old" });
+  assert.deepEqual(await hooks.beforeValidate[0]({ data: { seoAutomatic: true }, operation: "update" }), {
+    seoAutomatic: false,
+  });
 });

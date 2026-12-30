@@ -151,6 +151,23 @@ export function toRedirectKey(path: string): string {
     .join("/");
 }
 
+/**
+ * The lookup key of the `from` that a person typed: a path in any spelling, or a page URL of this site. A URL of another
+ * site stays as it is. So does a query or a fragment without a path, because its key would be that of the home page.
+ */
+export function normalizeRedirectFrom(value: string, siteUrl: string): string {
+  const trimmed = value.trim();
+  const url = parseAbsoluteUrl(trimmed);
+
+  if (trimmed === "" || (url !== null && url.origin !== assertSiteUrl(siteUrl))) {
+    return trimmed;
+  }
+
+  const key = toRedirectKey(url === null ? trimmed : url.pathname);
+
+  return key === "/" && /[?#]/.test(trimmed) ? trimmed : key;
+}
+
 /** Encode a path once and put it on the site origin, or return an absolute URL as the URL parser writes it. */
 export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
   const origin = assertSiteUrl(siteUrl);

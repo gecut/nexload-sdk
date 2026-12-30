@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 
+import { captureLogs } from "@nexload-sdk/logger/testing";
 import { createLocalReq, restoreVersionOperation } from "payload";
 
+import { toRedirectKey } from "../../dist/index.js";
 import { createFreshnessConfig, createNoRedirectsConfig } from "./fixture.mjs";
 
 function sleep(ms) {
@@ -36,6 +38,33 @@ async function recordCalls(payload, methods, write) {
   }
 
   return calls;
+}
+
+function publishPost(payload, slug) {
+  return payload.create({ collection: "posts", data: { title: slug, slug, _status: "published" } });
+}
+
+/** Publishes the post under a new slug and returns what the plugin logged about redirects. */
+async function renamePost(payload, id, slug) {
+  const { entries, restore } = captureLogs();
+
+  try {
+    await payload.update({ collection: "posts", id, data: { slug, _status: "published" } });
+  } finally {
+    restore();
+  }
+
+  return entries
+    .filter(({ event }) => event?.startsWith("seo.redirect."))
+    .map(({ level, event, reason, from }) => ({ level, event, from, ...(reason ? { reason } : {}) }));
+}
+
+/** The only redirect from this path, with the id of its target. */
+async function redirectFrom(payload, from) {
+  const { docs } = await payload.find({ collection: "redirects", where: { from: { equals: from } }, depth: 0 });
+
+  assert.equal(docs.length, 1, `redirects from ${from}`);
+  return { ...docs[0], target: docs[0].to?.reference?.value };
 }
 
 /** What the endpoint of the search preview answers to a signed-in user. */
@@ -799,6 +828,159 @@ export async function runSeoCases(t, open) {
       assert.equal(fromE.totalDocs, 0);
     });
 
+    await t.test("a redirect of an editor is found with the key of the lookup", async () => {
+      const to = { type: "custom", url: "/shop" };
+      const row = await payload.create({ collection: "redirects", ...asEditor, data: { from: "/typed-old/", to } });
+
+      assert.equal(row.from, toRedirectKey("/typed-old"));
+
+      await assert.rejects(
+        () => payload.create({ collection: "redirects", ...asEditor, data: { from: "/typed-old", to } }),
+        (err) => err?.name === "ValidationError" && err.data?.errors?.[0]?.path === "from",
+      );
+      await assert.rejects(
+        () => payload.create({ collection: "redirects", ...asEditor, data: { from: "  ", to } }),
+        (err) => err?.name === "ValidationError" && err.data?.errors?.[0]?.path === "from",
+      );
+
+      // An update without `from` keeps it.
+      await payload.update({
+        collection: "redirects",
+        id: row.id,
+        ...asEditor,
+        data: { to: { type: "custom", url: "/shop/new" } },
+      });
+      const saved = await redirectFrom(payload, "/typed-old");
+      assert.equal(saved.to.url, "/shop/new");
+    });
+
+    await t.test("a user cannot mark a redirect as automatic", async () => {
+      const row = await payload.create({
+        collection: "redirects",
+        ...asEditor,
+        data: { from: "/marked", to: { type: "custom", url: "/shop" }, seoAutomatic: true },
+      });
+      assert.equal(row.seoAutomatic, false);
+
+      const updated = await payload.update({
+        collection: "redirects",
+        id: row.id,
+        data: { seoAutomatic: true },
+      });
+      assert.equal(updated.seoAutomatic, false);
+    });
+
+    await t.test("a copy of an automatic redirect is a manual one", async () => {
+      const post = await publishPost(payload, "copied-1");
+      await renamePost(payload, post.id, "copied-2");
+      const row = await redirectFrom(payload, "/blog/copied-1");
+      assert.equal(row.seoAutomatic, true);
+
+      const copy = await payload.duplicate({ collection: "redirects", id: row.id, data: { from: "/blog/copied-0" } });
+      assert.equal(copy.from, "/blog/copied-0");
+      assert.equal(copy.seoAutomatic, false);
+    });
+
+    await t.test("a reused path redirects to the page that had it last", async () => {
+      const first = await publishPost(payload, "reused");
+      assert.deepEqual(await renamePost(payload, first.id, "reused-first"), [
+        { level: "info", event: "seo.redirect.written", from: "/blog/reused" },
+      ]);
+
+      const second = await publishPost(payload, "reused");
+      assert.deepEqual(await renamePost(payload, second.id, "reused-second"), [
+        { level: "info", event: "seo.redirect.replaced", from: "/blog/reused", reason: "path-reused" },
+      ]);
+
+      const row = await redirectFrom(payload, "/blog/reused");
+      assert.equal(row.target, second.id);
+      assert.equal(row.seoAutomatic, true);
+    });
+
+    await t.test("a redirect to a deleted page gives way to the page that had the path last", async () => {
+      const first = await publishPost(payload, "gone");
+      await payload.create({
+        collection: "redirects",
+        ...asEditor,
+        data: { from: "/blog/gone", to: { type: "reference", reference: { relationTo: "posts", value: first.id } } },
+      });
+      await payload.update({ collection: "posts", id: first.id, data: { slug: "gone-first", _status: "published" } });
+      const second = await publishPost(payload, "gone");
+      await payload.delete({ collection: "posts", id: first.id });
+
+      assert.deepEqual(await renamePost(payload, second.id, "gone-second"), [
+        { level: "info", event: "seo.redirect.replaced", from: "/blog/gone", reason: "target-missing" },
+      ]);
+      assert.equal((await redirectFrom(payload, "/blog/gone")).target, second.id);
+    });
+
+    await t.test("a page that takes its path back and leaves it again keeps its redirect", async () => {
+      const post = await publishPost(payload, "back");
+      await renamePost(payload, post.id, "back-2");
+      const { id } = await redirectFrom(payload, "/blog/back");
+      await renamePost(payload, post.id, "back");
+
+      assert.deepEqual(await renamePost(payload, post.id, "back-3"), [
+        { level: "info", event: "seo.redirect.preserved", from: "/blog/back" },
+      ]);
+      const row = await redirectFrom(payload, "/blog/back");
+      assert.equal(row.id, id);
+      assert.equal(row.target, post.id);
+    });
+
+    await t.test("a manual redirect to another page is kept with a warning", async () => {
+      const kept = [
+        { level: "warn", event: "seo.redirect.preserved", from: "/blog/manual", reason: "other-document" },
+      ];
+      const target = await publishPost(payload, "manual-target");
+      await payload.create({
+        collection: "redirects",
+        ...asEditor,
+        data: { from: "/blog/manual", to: { type: "reference", reference: { relationTo: "posts", value: target.id } } },
+      });
+
+      const post = await publishPost(payload, "manual");
+      assert.deepEqual(await renamePost(payload, post.id, "manual-2"), kept);
+      assert.equal((await redirectFrom(payload, "/blog/manual")).target, target.id);
+
+      // A page in the trash can come back, so it is still a target.
+      const page = await payload.create({ collection: "pages", data: { title: "Trashed", slug: "trashed-target" } });
+      const { id } = await redirectFrom(payload, "/blog/manual");
+      await payload.update({
+        collection: "redirects",
+        id,
+        ...asEditor,
+        data: { to: { type: "reference", reference: { relationTo: "pages", value: page.id } } },
+      });
+      await payload.update({ collection: "pages", id: page.id, data: { deletedAt: new Date().toISOString() } });
+
+      const next = await publishPost(payload, "manual");
+      assert.deepEqual(await renamePost(payload, next.id, "manual-3"), kept);
+      assert.equal((await redirectFrom(payload, "/blog/manual")).target, page.id);
+    });
+
+    await t.test("an automatic redirect that an editor saved is a manual one", async () => {
+      const first = await publishPost(payload, "adopted");
+      await renamePost(payload, first.id, "adopted-first");
+      const { id, seoAutomatic } = await redirectFrom(payload, "/blog/adopted");
+      assert.equal(seoAutomatic, true);
+
+      const target = await publishPost(payload, "adopted-target");
+      const saved = await payload.update({
+        collection: "redirects",
+        id,
+        ...asEditor,
+        data: { to: { type: "reference", reference: { relationTo: "posts", value: target.id } } },
+      });
+      assert.equal(saved.seoAutomatic, false);
+
+      const second = await publishPost(payload, "adopted");
+      assert.deepEqual(await renamePost(payload, second.id, "adopted-second"), [
+        { level: "warn", event: "seo.redirect.preserved", from: "/blog/adopted", reason: "other-document" },
+      ]);
+      assert.equal((await redirectFrom(payload, "/blog/adopted")).target, target.id);
+    });
+
     await t.test("Persian slug key is decoded", async () => {
       const persianPost = await payload.create({
         collection: "posts",
@@ -1483,6 +1665,79 @@ export async function runSeoCases(t, open) {
       });
 
       assert.equal(redirects.totalDocs, 0);
+    } finally {
+      await close();
+    }
+  });
+
+  await t.test("a redirect gets a permanent type if the collection requires one", async () => {
+    const cases = [
+      [{ redirectTypes: ["301", "302"] }, "301"],
+      [{ redirectTypes: ["301", "302", "308"] }, "308"],
+      [{ redirectTypes: ["302"], redirectTypeFieldOverride: { defaultValue: "302" } }, "302"],
+    ];
+
+    for (const [redirectsOptions, type] of cases) {
+      const { payload, close } = await open({ redirectsOptions });
+
+      try {
+        const post = await publishPost(payload, "typed");
+        await renamePost(payload, post.id, "typed-2");
+
+        const row = await redirectFrom(payload, "/blog/typed");
+        assert.equal(row.type, type);
+        assert.equal(row.target, post.id);
+      } finally {
+        await close();
+      }
+    }
+  });
+
+  await t.test("a further required field of the redirects collection refuses the rename", async () => {
+    const { payload, close } = await open({
+      redirectsOptions: {
+        overrides: {
+          fields: ({ defaultFields }) => [...defaultFields, { name: "campaign", type: "text", required: true }],
+        },
+      },
+    });
+
+    try {
+      const post = await publishPost(payload, "strict");
+
+      await assert.rejects(
+        () => renamePost(payload, post.id, "strict-2"),
+        (err) => err?.name === "ValidationError" && err.data?.errors?.[0]?.path === "campaign",
+      );
+
+      const stored = await payload.findByID({ collection: "posts", id: post.id, draft: false });
+      assert.equal(stored.slug, "strict");
+    } finally {
+      await close();
+    }
+  });
+
+  await t.test("a slug that a field hook changes is saved with its redirect without transactions", async () => {
+    const { payload, close } = await open({ transactions: false });
+
+    try {
+      const article = await payload.create({
+        collection: "articles",
+        data: { title: "First title", _status: "published" },
+      });
+      assert.equal(article.slug, "first-title");
+
+      // The guard runs before the field hooks, so it does not see this change of the path.
+      const renamed = await payload.update({
+        collection: "articles",
+        id: article.id,
+        data: { title: "Second title", _status: "published" },
+      });
+
+      assert.equal(renamed.slug, "second-title");
+      const row = await redirectFrom(payload, "/articles/first-title");
+      assert.equal(row.target, article.id);
+      assert.equal(row.seoAutomatic, true);
     } finally {
       await close();
     }

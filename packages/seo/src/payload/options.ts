@@ -24,26 +24,37 @@ export type NexloadSeoOptions = {
 
 const RESERVED_PUBLICATION_FIELDS = ["publishedAt", "contentUpdatedAt"] as const;
 
-function hasTopLevelField(fields: Field[], fieldName: string): boolean {
+/** The field of the redirects collection that tells an automatic redirect from a manual one. */
+export const AUTOMATIC_REDIRECT_FIELD = "seoAutomatic";
+
+/** Finds a field that is stored at the top of a document, also inside a row, a collapsible or an unnamed tab. */
+export function findTopLevelField(fields: Field[], fieldName: string): Field | undefined {
   for (const field of fields) {
     if ("name" in field && field.name === fieldName) {
-      return true;
+      return field;
     }
 
-    if (field.type === "row" || field.type === "collapsible") {
-      if (hasTopLevelField(field.fields, fieldName)) {
-        return true;
-      }
-    } else if (field.type === "tabs") {
-      for (const tab of field.tabs) {
-        if (!("name" in tab && tab.name) && hasTopLevelField(tab.fields, fieldName)) {
-          return true;
-        }
+    const nested =
+      field.type === "row" || field.type === "collapsible"
+        ? [field.fields]
+        : field.type === "tabs"
+          ? field.tabs.filter((tab) => !("name" in tab && tab.name)).map((tab) => tab.fields)
+          : [];
+
+    for (const nestedFields of nested) {
+      const match = findTopLevelField(nestedFields, fieldName);
+
+      if (match) {
+        return match;
       }
     }
   }
 
-  return false;
+  return undefined;
+}
+
+function hasTopLevelField(fields: Field[], fieldName: string): boolean {
+  return findTopLevelField(fields, fieldName) !== undefined;
 }
 
 function readRedirectTargetCollections(redirectsCollection: CollectionConfig): Set<string> {
@@ -149,6 +160,12 @@ export function validateOptions(config: Config, options: NexloadSeoOptions): voi
     if (!redirectsCollection) {
       throw new Error(
         "[nexload-seo] redirects: true requires @payloadcms/plugin-redirects to be configured before nexloadSeo",
+      );
+    }
+
+    if (hasTopLevelField(redirectsCollection.fields, AUTOMATIC_REDIRECT_FIELD)) {
+      throw new Error(
+        `[nexload-seo] collection "redirects" already defines "${AUTOMATIC_REDIRECT_FIELD}"; the SEO plugin owns this field`,
       );
     }
 
