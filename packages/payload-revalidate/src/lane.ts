@@ -25,9 +25,11 @@ export interface Lane {
   idle(): Promise<void>;
   /**
    * From now on a pause between two attempts does not keep the process alive. The attempts go on for as long as something
-   * else does. The next change takes this back.
+   * else does. `hold()` takes this back.
    */
   letGo(): void;
+  /** A new change was made. A pause between two attempts keeps the process alive again. */
+  hold(): void;
   readonly isIdle: boolean;
   /** The number of targets that were not delivered so far. */
   readonly givenUp: number;
@@ -384,9 +386,6 @@ export function createLane(options: {
       const { expire, meta, paths, tags, traceIds } = set;
       const since = Date.now();
 
-      isLetGo = false;
-      pauseTimer?.ref();
-
       const add = (key: string, value: string | WirePath): void => {
         const target: Target = {
           value,
@@ -436,6 +435,11 @@ export function createLane(options: {
     letGo(): void {
       isLetGo = true;
       pauseTimer?.unref();
+    },
+
+    hold(): void {
+      isLetGo = false;
+      pauseTimer?.ref();
     },
 
     get isIdle(): boolean {

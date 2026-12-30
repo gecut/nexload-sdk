@@ -11,13 +11,22 @@ const [, , url, scenario] = process.argv;
 const { logger } = createTestLogger();
 const revalidator = createRevalidator({ url, secret: "s".repeat(32), logger });
 
-revalidator.enqueue(makeReq(), { tags: ["first"] });
+// Without `afterCommitPlugin()` a change waits until its transaction has ended.
+const req = makeReq({ transactionID: scenario === "open-transaction" ? "tx" : undefined });
+
+revalidator.enqueue(req, { tags: ["first"] });
 
 if (scenario !== "no-flush") {
   const isDelivered = await revalidator.flush({ timeoutMs: 300 });
 
   if (scenario === "change-after-flush") {
     revalidator.enqueue(makeReq(), { tags: ["second"] });
+  }
+
+  if (scenario === "open-transaction") {
+    setTimeout(() => {
+      req.transactionID = undefined;
+    }, 300);
   }
 
   process.stdout.write(`flushed: ${isDelivered}\n`);

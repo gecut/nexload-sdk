@@ -848,6 +848,14 @@ test("after a flush that reached its limit, a waiting retry does not keep the pr
   assert.ok(ms < 3000, `${ms} ms`);
 });
 
+test("a change whose transaction ends after such a flush does not keep the process alive", async (t) => {
+  const { ended } = await startLateFlush(t, "open-transaction");
+  const { ms, ...result } = await ended;
+
+  assert.deepEqual(result, { code: 0, output: "flushed: false\n", signal: null });
+  assert.ok(ms < 3000, `${ms} ms`);
+});
+
 test("without a flush the process waits until the web app is back", async (t) => {
   const { ended, goUp, tags } = await startLateFlush(t, "no-flush");
 
