@@ -17,12 +17,16 @@ const OPERATIONS_BASE_PATH = "/api/operations";
 /**
  * The database of one boot: a SQLite file in `dir`, or, when `NEXLOAD_TEST_DB` is `postgres`, a new schema in the
  * database of `PAYMENT_POSTGRES_URL`. There is no fallback, so a run on Postgres never passes on SQLite.
- * `transactions` counts only for SQLite: Postgres always runs with them, as in production.
+ * `transactions` counts only for SQLite: Postgres always runs with them, as in production. `onQuery` gets the text of
+ * each statement.
  */
-function testDatabase({ dir, transactions }) {
+function testDatabase({ dir, transactions, onQuery }) {
+  const logger = onQuery ? { logQuery: onQuery } : undefined;
+
   if (process.env.NEXLOAD_TEST_DB !== "postgres") {
     return sqliteAdapter({
       client: { url: `file:${path.join(dir, "db.sqlite")}` },
+      logger,
       // libsql applies busy_timeout only to its first connection; concurrent transactions get SQLITE_BUSY.
       ...(transactions ? { transactionOptions: {} } : {}),
     });
@@ -30,6 +34,7 @@ function testDatabase({ dir, transactions }) {
 
   return postgresAdapter({
     pool: { connectionString: postgresUrl() },
+    logger,
     schemaName: `payment_${randomBytes(6).toString("hex")}`,
   });
 }
@@ -58,7 +63,7 @@ async function destroyPayload(payload) {
  * that calls the plugin's endpoints in process. `collections` adds host collections;
  * `pluginOptions` overrides payment plugin options. `transactions: false` runs SQLite without
  * transactions, so concurrent writes interleave instead of failing as busy; Postgres ignores it.
- * `destroy` ends Payload and removes what the boot made on Postgres; the caller removes `dir`.
+ * `onQuery` is called with the text of each SQL statement. `destroy` ends Payload and removes what the boot made on Postgres; the caller removes `dir`.
  */
 export async function createPaymentTestPayload({
   dir,
@@ -66,6 +71,7 @@ export async function createPaymentTestPayload({
   methodTypes = [mockDescriptor],
   plugins = [],
   transactions = true,
+  onQuery,
   collections = [],
   pluginOptions = {},
 }) {
@@ -79,7 +85,7 @@ export async function createPaymentTestPayload({
   const config = await buildConfig({
     secret: "x".repeat(32),
     typescript: { autoGenerate: false },
-    db: testDatabase({ dir, transactions }),
+    db: testDatabase({ dir, transactions, onQuery }),
     collections: [
       {
         slug: "users",

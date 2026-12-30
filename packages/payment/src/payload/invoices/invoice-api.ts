@@ -1,6 +1,6 @@
-import type { PayloadRequest } from "payload";
+import type { PayloadRequest, Where } from "payload";
 
-import { claimField, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { claimField, withTransaction } from "@nexload-sdk/payload-db";
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
 import type { InvoiceItem } from "../../adapter/types.js";
@@ -9,6 +9,7 @@ import type { InvoiceStatus } from "../../core/status.js";
 import { PaymentError } from "../../core/errors.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { storedIdOf } from "../db/ids.js";
+import { changeRow, moveRow } from "../db/move-row.js";
 import { queueTask } from "../tasks/queue.js";
 
 export type Invoice = {
@@ -152,11 +153,11 @@ export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInp
 
 /** Cancels an open invoice. Throws `INVOICE_NOT_OPEN` when it is in any other status. */
 export async function cancelInvoice(req: PayloadRequest, id: string): Promise<Invoice> {
-  const doc = await transition<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
+  const cancelled = await moveRow<InvoiceStatus, StoredInvoice>(req, INVOICES_SLUG, id, "open", { status: "cancelled" });
 
-  if (!doc) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
+  if (!cancelled) throw new PaymentError("INVOICE_NOT_OPEN", { invoiceId: id });
 
-  return toInvoice(doc);
+  return loadInvoice(req, String(cancelled.id));
 }
 
 /** The stored invoice row, or undefined when there is none. */
@@ -251,23 +252,23 @@ export async function markDelivered(req: PayloadRequest, invoiceId: string, inpu
 
     if (!row) throw new TypeError(`markDelivered: invoice ${invoiceId} does not exist.`);
 
-    const claimed = row.paidAttempt !== null && row.paidAttempt !== undefined && (await claimField(req, INVOICES_SLUG, row.id, "delivery_status", DELIVERABLE, "queued"));
-
-    if (!claimed) throw new PaymentError("DELIVERY_NOT_PENDING", { invoiceId, deliveryStatus: row.delivery?.status ?? null });
-
     const deliveredAt = input.deliveredAt.toISOString();
     const invoiceNumber = input.invoiceNumber.trim();
-    const doc = await req.payload.update({
-      collection: INVOICES_SLUG as never,
-      id: row.id,
-      data: { delivery: { status: "queued", deliveredAt, invoiceNumber } } as never,
-      req,
-      overrideAccess: true,
-      depth: 0,
-    });
+    const data = { delivery: { status: "queued", deliveredAt, invoiceNumber } };
+    const deliverable: Where = { "delivery.status": { in: [...DELIVERABLE] } };
+    const queued =
+      row.paidAttempt !== null &&
+      row.paidAttempt !== undefined &&
+      (await changeRow(req, INVOICES_SLUG, row.id, [deliverable], data, async () => {
+        const isClaimed = await claimField(req, INVOICES_SLUG, row.id, "delivery_status", DELIVERABLE, "queued");
+
+        return isClaimed ? req.payload.update({ collection: INVOICES_SLUG as never, id: row.id, data: data as never, req, overrideAccess: true, depth: 0 }) : null;
+      }));
+
+    if (!queued) throw new PaymentError("DELIVERY_NOT_PENDING", { invoiceId, deliveryStatus: row.delivery?.status ?? null });
 
     await queueTask(req, "deliver", row.paidAttempt as string | number, { deliveredAt, invoiceNumber, products: [...input.products] });
 
-    return toInvoice(doc as unknown as StoredInvoice);
+    return loadInvoice(req, invoiceId);
   });
 }

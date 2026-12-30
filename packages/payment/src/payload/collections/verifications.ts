@@ -10,6 +10,8 @@ export const VERIFICATIONS_SLUG = "payment-verifications";
 export function verificationsCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: VERIFICATIONS_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "attempt", "provider", "outcome", "receivedAt"] },
     access: { read: access.admin, create: access.nobody, update: access.nobody, delete: access.nobody },
     fields: [

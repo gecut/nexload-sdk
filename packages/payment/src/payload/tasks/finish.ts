@@ -2,11 +2,12 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { claimField, transition } from "@nexload-sdk/payload-db";
+import { claimField } from "@nexload-sdk/payload-db";
 
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { type DeliveryStatus, loadReferencedInvoiceRow, type StoredInvoice } from "../invoices/invoice-api.js";
 import { completeProviderRefund, failProviderRefund } from "../refunds/refund-api.js";
@@ -69,7 +70,7 @@ async function withdrawDeliveries(req: PayloadRequest, attemptId: string | numbe
     overrideAccess: true,
   });
 
-  for (const { id } of found.docs) await transition<TaskStatus>(req, TASKS_SLUG, id, "queued", { status: "failed", lastError: PURCHASE_CANCELLED });
+  for (const { id } of found.docs) await moveRow<TaskStatus>(req, TASKS_SLUG, id, "queued", { status: "failed", lastError: PURCHASE_CANCELLED });
 }
 
 /**

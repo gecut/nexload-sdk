@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { holdRow, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { holdRow, withTransaction } from "@nexload-sdk/payload-db";
 import { convertMoney, money, type Money } from "@nexload-sdk/persian";
 
 import type { AdapterDescriptor, InvoiceItem } from "../../adapter/types.js";
@@ -11,6 +11,7 @@ import { type AttemptAmounts, refundBreakdown } from "../../core/refund.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { REFUNDS_SLUG } from "../collections/refunds.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { loadInvoiceRow, readMoney, type StoredInvoice, toInvoice } from "../invoices/invoice-api.js";
 import { queueTask } from "../tasks/queue.js";
@@ -277,7 +278,7 @@ export async function applyRefund(
   const refundedAmount = money(before + inUnit(refund.amount, paid.unit).amount, paid.unit);
   const status: InvoiceStatus = refundedAmount.amount >= paid.amount ? "refunded" : "partially-refunded";
 
-  await transition<InvoiceStatus>(req, INVOICES_SLUG, row.id, REFUNDABLE, { status, refundedAmount });
+  await moveRow<InvoiceStatus>(req, INVOICES_SLUG, row.id, REFUNDABLE, { status, refundedAmount });
   await writeEvent(req, status === "refunded" ? "onInvoiceRefunded" : "onInvoicePartiallyRefunded", row.id, {
     refundId: String(refund.id),
     kind: refund.kind,
@@ -401,7 +402,7 @@ async function loadRefund(req: PayloadRequest, refundId: string): Promise<Stored
 
 /** A provider refund's task succeeded: refund `queued → succeeded`, then the invoice refund fields and event. */
 export async function completeProviderRefund(req: PayloadRequest, refundId: string, providerData: unknown): Promise<void> {
-  const moved = await transition<RefundStatus, StoredRefund>(req, REFUNDS_SLUG, refundId, "queued", {
+  const moved = await moveRow<RefundStatus, StoredRefund>(req, REFUNDS_SLUG, refundId, "queued", {
     status: "succeeded",
     ...(providerData === undefined ? {} : { providerData }),
   });
@@ -411,7 +412,7 @@ export async function completeProviderRefund(req: PayloadRequest, refundId: stri
 
 /** A provider refund's task failed for good: refund `queued → failed`. It no longer holds any amount. */
 export async function failProviderRefund(req: PayloadRequest, refundId: string, providerData: unknown): Promise<void> {
-  await transition<RefundStatus>(req, REFUNDS_SLUG, refundId, "queued", { status: "failed", ...(providerData === undefined ? {} : { providerData }) });
+  await moveRow<RefundStatus>(req, REFUNDS_SLUG, refundId, "queued", { status: "failed", ...(providerData === undefined ? {} : { providerData }) });
 }
 
 /**
@@ -450,7 +451,7 @@ export async function requeueProviderRefund(
     methodTypes,
   });
 
-  if (!(await transition<RefundStatus>(req, REFUNDS_SLUG, refundId, "failed", { status: "queued", amount: plan.amount }))) {
+  if (!(await moveRow<RefundStatus>(req, REFUNDS_SLUG, refundId, "failed", { status: "queued", amount: plan.amount }))) {
     throw new PaymentError("INVALID_TRANSITION", { refundId, reason: "refund-not-failed" });
   }
 

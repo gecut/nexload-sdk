@@ -15,6 +15,8 @@ export const EVENTS_SLUG = "payment-events";
 export function eventsCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: EVENTS_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "name", "invoice", "dispatchedAt", "tries"] },
     access: { read: access.admin, create: access.nobody, update: access.nobody, delete: access.nobody },
     fields: [

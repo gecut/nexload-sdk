@@ -13,6 +13,7 @@ import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
 
@@ -71,7 +72,7 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
       input.receiptId === undefined || options.receiptUploadCollection === undefined
         ? undefined
         : storedIdOf(req, options.receiptUploadCollection, input.receiptId);
-    const held = await transition<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "open", { status: "awaiting-review" });
+    const held = await moveRow<InvoiceStatus>(req, INVOICES_SLUG, invoice.id, "open", { status: "awaiting-review" });
 
     if (!held) {
       const current = await loadInvoice(req, invoice.id);

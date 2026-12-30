@@ -3,7 +3,7 @@ import type { PayloadRequest } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { withTransaction } from "@nexload-sdk/payload-db";
 
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
@@ -14,6 +14,7 @@ import { ENDED, LIVE } from "../attempts/statuses.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
+import { moveRow } from "../db/move-row.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadReferencedInvoiceRow, readMoney, toInvoice } from "../invoices/invoice-api.js";
 import { queueTask } from "../tasks/queue.js";
@@ -155,7 +156,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
   const payable = readMoney(attempt.payableAmount);
   const paid = isLate(invoice, now)
     ? null
-    : await transition<InvoiceStatus, { status: InvoiceStatus }>(req, INVOICES_SLUG, invoice.id, PAYABLE_INVOICE, {
+    : await moveRow<InvoiceStatus, { status: InvoiceStatus }>(req, INVOICES_SLUG, invoice.id, PAYABLE_INVOICE, {
         status: "paid",
         paidAttempt: attempt.id,
         paidAt: now.toISOString(),

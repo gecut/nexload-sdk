@@ -13,6 +13,8 @@ export const deliveryStatuses = ["not-required", "pending", "queued", "delivered
 export function invoicesCollection({ access, ownerCollection, overdueDeliveryMs }: CollectionContext): CollectionConfig {
   return {
     slug: INVOICES_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: {
       group: ADMIN_GROUP,
       defaultColumns: ["id", "owner", "amount", "status", "createdAt"],

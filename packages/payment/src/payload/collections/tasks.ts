@@ -17,6 +17,8 @@ export const TASKS_SLUG = "payment-tasks";
 export function tasksCollection({ access }: CollectionContext): CollectionConfig {
   return {
     slug: TASKS_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "kind", "attempt", "status", "tries", "updatedAt"] },
     access: { read: access.admin, create: access.nobody, update: access.nobody, delete: access.nobody },
     fields: [

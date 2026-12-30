@@ -9,6 +9,8 @@ export const REFUNDS_SLUG = "payment-refunds";
 export function refundsCollection({ access, reviewerCollection }: CollectionContext): CollectionConfig {
   return {
     slug: REFUNDS_SLUG,
+    // Nobody edits a row here, and each update would look for a lock.
+    lockDocuments: false,
     admin: { group: ADMIN_GROUP, defaultColumns: ["id", "invoice", "amount", "kind", "status", "createdAt"] },
     // Refunds are recorded through admin actions, never the collection API.
     access: { read: access.admin, create: access.nobody, update: access.nobody, delete: access.nobody },

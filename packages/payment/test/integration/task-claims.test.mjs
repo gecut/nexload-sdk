@@ -64,17 +64,18 @@ async function paidLoan() {
   return attempt;
 }
 
-/** Replaces a method of the Payload that answers the client while `run` runs. */
-async function withPayload(method, replacement, run) {
+/** Replaces a method of the Payload that answers the client, or of its database, while `run` runs. */
+async function withPayload(method, replacement, run, { isDatabase = false } = {}) {
   // The router boots its own instance under the default key.
   const payload = await getPayload({ config: h.payload.config });
-  const original = payload[method];
+  const target = isDatabase ? payload.db : payload;
+  const original = target[method];
 
-  payload[method] = replacement(original.bind(payload));
+  target[method] = replacement(original.bind(target));
   try {
     return await run();
   } finally {
-    payload[method] = original;
+    target[method] = original;
   }
 }
 
@@ -557,11 +558,11 @@ test("a task that cannot be ended keeps its lease, blocks no other and comes bac
   await loseLastClaim(taskId);
 
   const broken = (update) => async (args) => {
-    if (args.collection === "payment-refunds" && String(args.id) === refundId) throw new Error("The refund cannot be written");
+    if (args.collection === "payment-refunds" && String(args.where.and[0].id.equals) === refundId) throw new Error("The refund cannot be written");
 
     return update(args);
   };
-  const tasks = await withPayload("update", broken, claimAll);
+  const tasks = await withPayload("updateOne", broken, claimAll, { isDatabase: true });
 
   assert.ok(tasks.some((task) => task.taskId === healthy.taskId), "the healthy task goes out");
   assert.equal(tasks.some((task) => task.taskId === taskId), false);

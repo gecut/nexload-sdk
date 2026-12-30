@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { claimField, transition, withTransaction } from "@nexload-sdk/payload-db";
+import { claimField, withTransaction } from "@nexload-sdk/payload-db";
 
 import type { AdapterDescriptor } from "../../adapter/types.js";
 
@@ -8,6 +8,7 @@ import { PaymentError } from "../../core/errors.js";
 import { loadAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
+import { moveRow } from "../db/move-row.js";
 import { loadReferencedInvoiceRow } from "../invoices/invoice-api.js";
 import { requeueProviderRefund } from "../refunds/refund-api.js";
 import { withdrawalOf } from "../tasks/finish.js";
@@ -39,7 +40,7 @@ export function retryTask(req: PayloadRequest, taskId: string, options: { method
     // Before the first write, because without adapter transactions a refusal takes nothing back.
     await assertStillWanted(req, taskId);
 
-    const task = await transition<TaskStatus, StoredTask>(req, TASKS_SLUG, taskId, "failed", {
+    const task = await moveRow<TaskStatus, StoredTask>(req, TASKS_SLUG, taskId, "failed", {
       status: "queued",
       tries: 0,
       polls: 0,

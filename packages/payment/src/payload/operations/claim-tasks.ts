@@ -3,12 +3,13 @@ import type { PayloadRequest, Where } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
-import { claimLeases, endLease, withTransaction } from "@nexload-sdk/payload-db";
+import { claimLeases, withTransaction } from "@nexload-sdk/payload-db";
 
 import { modeOf, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
+import { endRowLease } from "../db/move-row.js";
 import { readMoney, type StoredInvoice } from "../invoices/invoice-api.js";
 import { readMethodRows } from "../methods/method-rows.js";
 import { logWithdrawn, onTaskFailed, withdrawalOf } from "../tasks/finish.js";
@@ -93,7 +94,7 @@ async function endClaimed(
 ): Promise<{ withdrawal?: string } | undefined> {
   try {
     return await withTransaction(req, async () => {
-      const row = await endLease<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, lease.claimedAt, { claims: 0, ...data });
+      const row = await endRowLease<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, lease.claimedAt, { claims: 0, ...data });
 
       return row ? { withdrawal: await then?.(row) } : undefined;
     });

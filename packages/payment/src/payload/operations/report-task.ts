@@ -2,11 +2,12 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { endLease, withTransaction } from "@nexload-sdk/payload-db";
+import { withTransaction } from "@nexload-sdk/payload-db";
 import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { PaymentError } from "../../core/errors.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
+import { endRowLease } from "../db/move-row.js";
 import { logWithdrawn, onTaskFailed, onTaskSucceeded } from "../tasks/finish.js";
 import { isAccepted, loadTask, MAX_TASK_DELAY_MS, PENDING, type StoredTask, type TaskStatus } from "../tasks/queue.js";
 
@@ -62,7 +63,7 @@ async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Repor
 
   // The worker is alive, so the claims without a report start again.
   const move = (data: { status: TaskStatus } & Record<string, unknown>) =>
-    endLease<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, input.claimedAt, { claims: 0, ...data });
+    endRowLease<TaskStatus, StoredTask>(req, TASKS_SLUG, task.id, input.claimedAt, { claims: 0, ...data });
   const error = input.error === undefined ? null : input.error.slice(0, MAX_ERROR_LENGTH);
   const result = mergeResult(task, input.result);
   const final = result === undefined ? {} : { result };
