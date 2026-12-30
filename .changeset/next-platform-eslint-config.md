@@ -44,3 +44,5 @@ Fixed in the factory: `node: true` now adds the globals of Node.js next to `reac
 `@typescript-eslint/no-floating-promises` accepts `test()`, `it()`, `describe()` and `suite()` of `node:test`, so an override for test files can go.
 
 `nexload-doctrine verify` checks a changed file with a non-ASCII name, and a file that is deleted but not committed no longer hides the findings in the other files.
+
+The package no longer ships declaration maps, which pointed to sources that are not in the package.

@@ -104,6 +104,13 @@ test("the repository publishes packages", () => {
   assert.ok(packages.length > 15, `found ${packages.length}`);
 });
 
+test("the published tools ship no declaration maps, because their sources are not in the package", () => {
+  const built = readPackages(path.join(root, "tools")).map(({ dir }) => path.join(dir, "dist")).filter((dist) => existsSync(dist));
+
+  assert.ok(built.length > 0);
+  assert.deepEqual(built.flatMap((dist) => readdirSync(dist, { recursive: true }).filter((file) => file.endsWith(".d.ts.map"))), []);
+});
+
 for (const item of packages) {
   const { dir, manifest } = item;
 
