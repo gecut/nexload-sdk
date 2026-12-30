@@ -11,14 +11,18 @@ import {
   TIMESTAMP_HEADER,
   verifyRevalidateRequest,
 } from "../wire.js";
+import { createExpiredTags } from "./expired-tags.js";
 
 export type ReceiverOptions = (
   | { secret: string | readonly string[]; allowUnsigned?: never }
   | { allowUnsigned: true; secret?: never }
 ) & { logger?: Logger };
 
+/** `"max"` serves the old entry once more; `{ expire: 0 }` makes the next request wait for a new one. */
+export type TagMode = "max" | { expire: 0 };
+
 export type CacheDeps = {
-  revalidateTag(tag: string): void;
+  revalidateTag(tag: string, mode: TagMode): void;
   revalidatePath(path: string, type?: "layout" | "page"): void;
 };
 
@@ -115,7 +119,9 @@ async function readBodyWithinLimit(
 
 function parseWirePayload(
   rawBody: string,
-): { ok: true; tags: string[]; paths: WirePath[] } | { ok: false; reason: string } {
+):
+  | { ok: true; tags: string[]; paths: WirePath[]; expire: string[] }
+  | { ok: false; reason: string } {
   let parsed: unknown;
 
   try {
@@ -172,7 +178,26 @@ function parseWirePayload(
     }
   }
 
-  return { ok: true, tags, paths };
+  const expire: string[] = [];
+
+  if (parsed.expire !== undefined) {
+    if (!Array.isArray(parsed.expire)) {
+      return { ok: false, reason: "invalid_expire" };
+    }
+
+    const known = new Set(tags);
+
+    for (const tag of parsed.expire) {
+      // A tag that is not in `tags` would not count against MAX_TARGETS.
+      if (typeof tag !== "string" || !known.has(tag)) {
+        return { ok: false, reason: "invalid_expire" };
+      }
+
+      expire.push(tag);
+    }
+  }
+
+  return { ok: true, tags, paths, expire };
 }
 
 /**
@@ -186,18 +211,24 @@ export function createHandler(
   const baseLog = (options.logger ?? logger).child({
     module: "payload-revalidate",
   });
+  const expiredTags = createExpiredTags();
 
   return async (request: Request): Promise<Response> => {
     const reqLog = baseLog.child({
       traceId: resolveTraceId(request.headers),
     });
 
-    const reject = (status: number, reason: string): Response => {
+    const reject = (
+      status: number,
+      reason: string,
+      err?: unknown,
+    ): Response => {
       reqLog.warn(
         {
           event: "revalidate.request.rejected",
           outcome: reason,
           status,
+          ...(err !== undefined && { err }),
         },
         "revalidate.request.rejected",
       );
@@ -232,7 +263,13 @@ export function createHandler(
       return reject(400, "missing_body");
     }
 
-    const bodyResult = await readBodyWithinLimit(request.body, MAX_BODY_BYTES);
+    let bodyResult: Awaited<ReturnType<typeof readBodyWithinLimit>>;
+
+    try {
+      bodyResult = await readBodyWithinLimit(request.body, MAX_BODY_BYTES);
+    } catch (err) {
+      return reject(400, "unreadable_body", err);
+    }
 
     if (!bodyResult.ok) {
       return reject(413, "payload_too_large");
@@ -259,7 +296,7 @@ export function createHandler(
       return reject(400, parsed.reason);
     }
 
-    const { tags, paths } = parsed;
+    const { tags, paths, expire } = parsed;
     const totalTargets = tags.length + paths.length;
 
     if (totalTargets === 0 || totalTargets > MAX_TARGETS) {
@@ -273,9 +310,17 @@ export function createHandler(
       return reject(400, "unsafe_target");
     }
 
+    for (const tag of expire) {
+      expiredTags.add(tag);
+    }
+
+    const uniqueTags = [...new Set(tags)];
+    const expiring = new Set(uniqueTags.filter((tag) => expiredTags.has(tag)));
+    const expireCount = expiring.size;
+
     try {
-      for (const tag of tags) {
-        deps.revalidateTag(tag);
+      for (const tag of uniqueTags) {
+        deps.revalidateTag(tag, expiring.has(tag) ? { expire: 0 } : "max");
       }
 
       for (const item of paths) {
@@ -287,6 +332,7 @@ export function createHandler(
           event: "revalidate.request.failed",
           tagCount: tags.length,
           pathCount: paths.length,
+          expireCount,
           outcome: "cache_error",
           err,
         },
@@ -301,11 +347,21 @@ export function createHandler(
         event: "revalidate.request.handled",
         tagCount: tags.length,
         pathCount: paths.length,
+        expireCount,
         outcome: "ok",
       },
       "revalidate.request.handled",
     );
 
-    return Response.json({ revalidated: { tags, paths } }, { status: 200 });
+    return Response.json(
+      {
+        revalidated: {
+          tags,
+          paths,
+          ...(expireCount > 0 && { expire: [...expiring] }),
+        },
+      },
+      { status: 200 },
+    );
   };
 }

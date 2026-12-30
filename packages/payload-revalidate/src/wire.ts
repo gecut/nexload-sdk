@@ -205,50 +205,63 @@ export function normalizeTargets(targets: Targets): {
   return { batch: { tags, paths }, invalid };
 }
 
-function fitsInBatch(batch: WireBatch): boolean {
-  return (
-    batch.tags.length + batch.paths.length <= MAX_TARGETS &&
-    Buffer.byteLength(JSON.stringify(batch), "utf8") <= MAX_BODY_BYTES
-  );
-}
+const EMPTY_BODY_BYTES = Buffer.byteLength('{"tags":[],"paths":[]}');
+const EXPIRE_KEY_BYTES = Buffer.byteLength(',"expire":[]');
 
 /**
  * Splits a normalized batch into chunks bounded by MAX_TARGETS and MAX_BODY_BYTES.
+ *
+ * A tag that expires is in both lists of its chunk. Each target is measured once, so the time
+ * grows with the number of targets and not with its square.
  */
 export function chunkBatch(batch: WireBatch): WireBatch[] {
-  if (batch.tags.length === 0 && batch.paths.length === 0) {
-    return [];
-  }
-
+  const expiring = new Set(batch.expire);
   const chunks: WireBatch[] = [];
-  let current: WireBatch = { tags: [], paths: [] };
+  let current: WireBatch | undefined;
+  let bytes = 0;
 
-  const flushCurrent = () => {
-    if (current.tags.length > 0 || current.paths.length > 0) {
-      chunks.push(current);
+  // Counts the target and gives the chunk that has room for it.
+  const chunkFor = (
+    key: "tags" | "paths",
+    target: string | WirePath,
+    expires: boolean,
+  ): WireBatch => {
+    const size = Buffer.byteLength(JSON.stringify(target), "utf8");
+    // The commas count too, and so does the `expire` key when the target is the first to need it.
+    const cost = (chunk: WireBatch): number =>
+      size +
+      (chunk[key].length > 0 ? 1 : 0) +
+      (expires ? size + (chunk.expire ? 1 : EXPIRE_KEY_BYTES) : 0);
+
+    if (
+      !current ||
+      current.tags.length + current.paths.length >= MAX_TARGETS ||
+      bytes + cost(current) > MAX_BODY_BYTES
+    ) {
       current = { tags: [], paths: [] };
+      chunks.push(current);
+      bytes = EMPTY_BODY_BYTES;
     }
+
+    bytes += cost(current);
+
+    return current;
   };
 
   for (const tag of batch.tags) {
-    current.tags.push(tag);
-    if (current.tags.length + current.paths.length > 1 && !fitsInBatch(current)) {
-      current.tags.pop();
-      flushCurrent();
-      current.tags.push(tag);
+    const expires = expiring.has(tag);
+    const chunk = chunkFor("tags", tag, expires);
+
+    chunk.tags.push(tag);
+
+    if (expires) {
+      (chunk.expire ??= []).push(tag);
     }
   }
 
   for (const path of batch.paths) {
-    current.paths.push(path);
-    if (current.tags.length + current.paths.length > 1 && !fitsInBatch(current)) {
-      current.paths.pop();
-      flushCurrent();
-      current.paths.push(path);
-    }
+    chunkFor("paths", path, false).paths.push(path);
   }
-
-  flushCurrent();
 
   return chunks;
 }

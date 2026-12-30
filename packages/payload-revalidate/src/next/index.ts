@@ -13,7 +13,7 @@ export function createRevalidateHandler(
   options: ReceiverOptions,
 ): (request: Request) => Promise<Response> {
   return createHandler(options, {
-    revalidateTag: (tag) => revalidateTag(tag, "max"),
+    revalidateTag: (tag, mode) => revalidateTag(tag, mode),
     revalidatePath: (path, type) => revalidatePath(path, type),
   });
 }

@@ -18,7 +18,12 @@ export type WirePath = { path: string; type?: "layout" | "page" };
 
 export type Targets = { tags?: string[]; paths?: PathTarget[] };
 
-export type WireBatch = { tags: string[]; paths: WirePath[] };
+export type WireBatch = {
+  tags: string[];
+  paths: WirePath[];
+  /** Tags to expire at once; each is also in `tags`. Absent when empty. */
+  expire?: string[];
+};
 
 export type Ctx<D> = {
   doc: D;
