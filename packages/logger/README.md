@@ -124,7 +124,7 @@ Pass the options on as a whole. You can add serializers, redaction paths, base f
 | `error` | 50 | Unexpected failure needing attention |
 | `fatal` | 60 | Process cannot continue |
 
-Structured JSON uses lowercase level labels; the Node pretty stream displays them in uppercase.
+Structured JSON uses lowercase level labels; the Node pretty stream displays them in uppercase. For an `err`, the pretty stream prints the type, the code, the message and the stack, then the errors of an `AggregateError`, then each cause after `Caused by:`.
 
 Level methods accept an object, an `Error`, or a string message, followed by an optional message. Use `isLevelEnabled(level)` to guard expensive log construction.
 

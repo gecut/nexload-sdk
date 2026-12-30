@@ -12,7 +12,9 @@ const SAFE_CODE = /^(?:[A-Z][A-Z0-9_]{1,99}|[0-9A-Z]{5})$/;
 // A failed query of Drizzle: `Failed query: <sql>\nparams: <values>`. The values are user data.
 const QUERY_MARK = "Failed query:";
 const PARAMS_MARK = "\nparams:";
-const FRAME_MARK = "\n    at ";
+
+/** The line break before a frame of a stack. */
+export const FRAME_MARK = "\n    at ";
 
 /** Reads one property. A getter that throws must not hide the other fields. */
 function read(source: object, key: string): unknown {
