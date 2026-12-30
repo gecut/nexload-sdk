@@ -777,11 +777,12 @@ test("a transport that throws counts as failed", async (t) => {
 });
 
 /**
- * Runs `late-flush.mjs` for a web app that is down. `goUp()` lets the web app listen at the same address. `ended` resolves to
+ * Runs `late-flush.mjs` for a web app that is down. `goUp()` lets the web app answer. `ended` resolves to
  * the exit code, the signal, and the time from the call of `flush()` that gave up, or from the start.
  */
 async function startLateFlush(t, scenario) {
   const tags = [];
+  let isUp = false;
   const server = createServer(async (request, response) => {
     let body = "";
 
@@ -789,21 +790,19 @@ async function startLateFlush(t, scenario) {
     tags.push(...JSON.parse(body).tags);
     response.end();
   });
-  const listen = async (port) => {
-    server.listen(port, "127.0.0.1");
-    await once(server, "listening");
 
-    return server.address().port;
-  };
-  const port = await listen(0);
-
-  server.close();
-  await once(server, "close");
+  // While it is down, it ends each connection without an answer. It keeps its port, because another server of this machine
+  // can take a port that is free again, and would then answer.
+  server.on("connection", (socket) => {
+    if (!isUp) socket.destroy();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
 
   const file = fileURLToPath(new URL("late-flush.mjs", import.meta.url));
   const child = spawn(
     process.execPath,
-    [file, `http://127.0.0.1:${port}`, scenario],
+    [file, `http://127.0.0.1:${server.address().port}`, scenario],
     { stdio: ["ignore", "pipe", "inherit"] },
   );
   // Less than the 60 s of the retries, so a process that waits for them ends with a signal.
@@ -831,7 +830,14 @@ async function startLateFlush(t, scenario) {
     server.close();
   });
 
-  return { ended, flushed, goUp: () => listen(port), tags };
+  return {
+    ended,
+    flushed,
+    goUp() {
+      isUp = true;
+    },
+    tags,
+  };
 }
 
 test("after a flush that reached its limit, a waiting retry does not keep the process alive", async (t) => {
@@ -846,7 +852,7 @@ test("without a flush the process waits until the web app is back", async (t) =>
   const { ended, goUp, tags } = await startLateFlush(t, "no-flush");
 
   await wait(1000);
-  await goUp();
+  goUp();
 
   const { code, output, signal } = await ended;
 
@@ -859,7 +865,7 @@ test("a change after such a flush is delivered again", async (t) => {
 
   await flushed;
   await wait(500);
-  await goUp();
+  goUp();
 
   const { code, signal } = await ended;
 
