@@ -71,12 +71,10 @@ function parseIsoDate(input: string, timeZone: string): Date | null {
 
   return new Date(target - (zone[0] === "+" ? 1 : -1) * (hours * 60 + minutes) * 60000);
 }
+/** Text is a date only in ISO form: `2024-03-20`, or with a time and an optional offset. */
 export function toValidDate(input: DateInput | null | undefined, options: ZoneOptions = {}): Date | null {
-  if (input == null || !(input instanceof Date || typeof input === "string" || typeof input === "number")) return null;
-  if (typeof input === "string") {
-    if (/^[+-]/.test(input)) return null;
-    if (/^\d{4}-\d{2}-\d{2}/.test(input)) return parseIsoDate(input, options.timeZone ?? TEHRAN_TIME_ZONE);
-  }
+  if (typeof input === "string") return parseIsoDate(input, options.timeZone ?? TEHRAN_TIME_ZONE);
+  if (!(input instanceof Date || typeof input === "number")) return null;
   const date = new Date(input);
 
   return Number.isFinite(date.getTime()) ? date : null;

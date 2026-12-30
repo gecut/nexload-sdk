@@ -31,6 +31,8 @@ test("relative past and future", () => {
     "۳ شهریور ۱۴۰۴",
   );
   assert.equal(formatRelativeTime("bad", { now }), null);
+  assert.equal(formatRelativeTime("5", { now }), null);
+  assert.equal(formatRelativeTime(now, { now: "abc 7" }), null);
 });
 test("provinces", () => {
   assert.equal(IRAN_PROVINCES.length, 31);
