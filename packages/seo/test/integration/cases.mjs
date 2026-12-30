@@ -136,7 +136,13 @@ async function normalizeRedirects(payload) {
   });
   const refused = [];
 
-  for (const { id, from } of docs) {
+  for (const { id, from, updatedAt } of docs) {
+    // `payload.update` starts from the newest version, so a pending draft would replace the live row.
+    const newest = await payload.findByID({ collection: "redirects", id, draft: true, depth: 0, overrideAccess: true });
+    if (newest.updatedAt !== updatedAt) {
+      refused.push({ id, from, reason: "The row has a pending draft" });
+      continue;
+    }
     try {
       await payload.update({ collection: "redirects", id, data: { from }, depth: 0, overrideAccess: true });
     } catch (err) {
@@ -933,6 +939,7 @@ export async function runSeoCases(t, open) {
       const plain = await storeOld("/script-typed/");
       const twin = await storeOld("/script-typed//");
       const literal = await storeOld("/script-typed-2?x");
+      const pathless = await storeOld("/?p=12");
       const orphan = await storeOld("/script-orphan/", {
         type: "reference",
         reference: { relationTo: "posts", value: lost.id },
@@ -945,7 +952,7 @@ export async function runSeoCases(t, open) {
         depth: 0,
         pagination: false,
       });
-      assert.deepEqual(withSyntax.map(({ id }) => id), [literal.id]);
+      assert.deepEqual(new Set(withSyntax.map(({ id }) => id)), new Set([literal.id, pathless.id]));
 
       const refused = await normalizeRedirects(payload);
       const fromOf = async ({ id }) =>
@@ -955,6 +962,8 @@ export async function runSeoCases(t, open) {
       // One of the two gets the key. The unique `from` refuses the other one.
       assert.equal(typed.filter((from) => from === "/script-typed").length, 1);
       assert.equal(await fromOf(literal), "/script-typed-2");
+      // It has no path to keep, and it must not become a redirect from the home page.
+      assert.equal(await fromOf(pathless), "/?p=12");
       assert.deepEqual(
         new Set(refused.map(({ from }) => from)),
         new Set([typed.find((from) => from !== "/script-typed"), await fromOf(orphan)]),
@@ -1799,6 +1808,61 @@ export async function runSeoCases(t, open) {
       } finally {
         await close();
       }
+    }
+  });
+
+  await t.test("the script for older redirects leaves a row with a pending draft alone", async () => {
+    const { payload, close } = await open({
+      redirectsOptions: { overrides: { versions: { drafts: true } } },
+    });
+
+    try {
+      const to = (url) => ({ type: "custom", url });
+      // `from` as it was typed, in a row that has its versions.
+      const createOld = async (from, _status) => {
+        const row = await payload.create({ collection: "redirects", data: { from, to: to("/live"), _status } });
+
+        await payload.db.updateOne({ collection: "redirects", id: row.id, data: { from, updatedAt: null } });
+        return row;
+      };
+      const read = async ({ id }) => {
+        const row = await payload.findByID({ collection: "redirects", id, depth: 0 });
+
+        return { from: row.from, url: row.to.url, status: row._status };
+      };
+
+      const published = await createOld("/draft-none/", "published");
+      const neverPublished = await createOld("/draft-only/", "draft");
+      // A row from before the collection had versions.
+      const unversioned = await payload.db.create({
+        collection: "redirects",
+        data: { from: "/draft-old/", to: to("/live"), _status: "published" },
+      });
+      const pending = await createOld("/draft-pending/", "published");
+      const pendingAgain = await createOld("/draft-again/", "draft");
+
+      await sleep(10);
+      for (const { id } of [pending, pendingAgain]) {
+        await payload.update({ collection: "redirects", id, data: { to: to("/unreviewed") }, draft: true });
+      }
+
+      const refused = await normalizeRedirects(payload);
+
+      assert.deepEqual(await read(published), { from: "/draft-none", url: "/live", status: "published" });
+      assert.deepEqual(await read(neverPublished), { from: "/draft-only", url: "/live", status: "draft" });
+      assert.deepEqual(await read(unversioned), { from: "/draft-old", url: "/live", status: "published" });
+      assert.deepEqual(await read(pending), { from: "/draft-pending/", url: "/live", status: "published" });
+      assert.deepEqual(await read(pendingAgain), { from: "/draft-again/", url: "/live", status: "draft" });
+      assert.deepEqual(
+        new Map(refused.map(({ id, reason }) => [id, reason])),
+        new Map([pending, pendingAgain].map(({ id }) => [id, "The row has a pending draft"])),
+      );
+
+      // To publish the draft stores the key.
+      await payload.update({ collection: "redirects", id: pending.id, data: { _status: "published" } });
+      assert.deepEqual(await read(pending), { from: "/draft-pending", url: "/unreviewed", status: "published" });
+    } finally {
+      await close();
     }
   });
 
