@@ -236,7 +236,14 @@ A hook does not see a raw SQL write. `enqueue(req, targets)` adds targets to the
 import { sql } from "@payloadcms/db-postgres";
 
 // `req` has an open transaction, as in a hook or after initTransaction(req).
-const { db } = req.payload.db.sessions[await req.transactionID];
+const transactionID = await req.transactionID;
+const session = transactionID && req.payload.db.sessions?.[transactionID];
+
+if (!session) {
+  throw new Error("The stock update needs an open transaction");
+}
+
+const db = session.db as typeof req.payload.db.drizzle;
 
 await db.execute(sql`update products set stock = stock - 1 where id = ${id}`);
 revalidator.enqueue(req, { tags: [`stock:${id}`] });
