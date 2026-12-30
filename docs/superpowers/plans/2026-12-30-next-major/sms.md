@@ -303,7 +303,8 @@ Rules of the kept results, which hold ids and results only, never tokens:
 
 - `send` removes the entry when CMS answers or says `MESSAGE_NOT_FOUND`; any other failure keeps it, adds one to its failures and rejects.
 - `flush` sends the entries with their own `claimedAt`, in order. A failed entry moves to the end. `flush` stops at an entry with fewer than `BLOCKING_FAILURES = 5` failures and resolves to `false`: the pass then claims nothing. An entry with 5 or more no longer blocks. After 3 failed calls `flush` stops in any case.
-- A claimed message with a kept result is not sent: that result is reported under the new `claimedAt`.
+- A claimed message with a kept `sent` or `failed` result is not sent: that result is reported under the new `claimedAt`. A kept `retry` does not count: its message is sent as usual.
+- The last `flush`, in `stop()`, does not end at the first failure, because no pass follows. It starts with the entries that failed least and ends after 3 failed calls.
 - At most `MAX_PENDING = 100`; the oldest leaves with one error line, `sms.report.dropped`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -417,7 +418,7 @@ test("a host sees each operation once", …); // onSettled gets sms.claimMessage
 - Modify: `packages/{sms,seal}/README.md`, `docs/packages/{sms,seal}.md`, `apps/docs/src/content/docs/packages/{sms,seal}/*.mdx`, `apps/docs/examples/{sms,seal}.ts`, `skills/sms/**`, `skills/seal/**`
 - Create: `.changeset/sms-providers.md`, `sms-queue.md`, `sms-server-worker.md`, `sms-enqueue-retention.md`, `seal-field-and-cache.md`
 
-- [ ] **Step 1: Docs.** Every new option, export, log event and default of Tasks 1 to 7. In all API examples: ``baseURL: `${process.env.CMS_URL}/api` ``, `basePath: "/operations"`, `plugins: [timeoutPlugin({ timeout: 5_000 })]`, and the shutdown of `kit.md` followed by `await sms.flush()`. Say plainly: what is sent at most once and what at least once; a duplicate after a crash or a provider timeout; a sensitive message that was not reported ends as `CLAIM_LIMIT` although it may have been delivered; expiry needs a worker that polls; the limits of the key; retention is off by default, how to run `purgeSmsMessages` from a job of the host, and that a host that counts messages keeps at least its window. Remove what is no longer true ("oldest first", "stay claimed until their lease runs out", `import { z }` in the examples).
+- [ ] **Step 1: Docs.** Every new option, export, log event and default of Tasks 1 to 7. In all API examples: ``baseURL: `${process.env.CMS_URL}/api` ``, `basePath: "/operations"`, `plugins: [timeoutPlugin({ timeout: 5_000 })]`, and the shutdown of `kit.md` followed by `await sms.flush()`. Say plainly: what is sent at most once and what at least once; a duplicate after a crash or a provider timeout; a sensitive message that was not reported ends as `CLAIM_LIMIT` although it may have been delivered; expiry needs a worker that polls; the limits of the key; retention is off by default, a host keeps one worker object, also when its scheduler calls `tick()`, and calls `stop()` before the process ends, because the results that CMS did not take live in that object; how to run `purgeSmsMessages` from a job of the host, and that a host that counts messages keeps at least its window. Remove what is no longer true ("oldest first", "stay claimed until their lease runs out", `import { z }` in the examples).
 
 - [ ] **Step 2: Changesets**, `minor`, only `@nexload-sdk/sms` or `@nexload-sdk/seal`, each saying that a 0.x minor holds breaks. Before and after:
 

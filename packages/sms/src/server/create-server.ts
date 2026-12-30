@@ -45,6 +45,11 @@ export type SmsServerOptions<T extends AnySmsTemplates = AnySmsTemplates> = {
 export type SendNowResult = { messageId?: string };
 
 export type SmsServer<T extends AnySmsTemplates = AnySmsTemplates> = {
+  /**
+   * Creates a new queue worker. Keep one for the whole process, also when a scheduler calls `tick()`, and call `stop()` before
+   * the process ends. The worker holds the results that CMS did not take, so a new one does not know them: their messages may
+   * be sent again.
+   */
   worker(options?: SmsWorkerOptions): SmsWorker;
   /** Sends now (OTP) and records the result. Throws `SmsError` when the message was not sent. */
   sendNow(input: SmsMessageInput<T>): Promise<SendNowResult>;

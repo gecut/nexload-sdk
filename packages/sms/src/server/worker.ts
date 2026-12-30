@@ -28,7 +28,10 @@ export type SmsWorkerStatus = {
   state: "idle" | "started" | "stopping" | "stopped";
   /** ISO start of the running pass; an old one means that the pass hangs. */
   runningSince: string | null;
-  /** `failure`: CMS did not take a result, or the pass threw. `more`: the batch was full, and the next pass follows at once. */
+  /**
+   * `failure`: CMS did not take a result, or the pass threw. `more`: the pass succeeded with a full batch, and the next one
+   * follows at once.
+   */
   lastPass: { startedAt: string; durationMs: number; outcome: "success" | "failure"; more: boolean } | null;
 };
 
@@ -37,13 +40,14 @@ export type SmsWorker = {
   start(): void;
   /**
    * Runs one pass now. During a running pass it waits for one more pass, which all calls made in that time share. Does nothing
-   * after `stop()`. For tests and cron-style hosts.
+   * after `stop()`. For tests and cron-style hosts. Such a host calls `tick()` on one worker each time, not on a new one, and
+   * calls `stop()` before the process ends: the results that CMS did not take live in the worker.
    */
   tick(): Promise<void>;
   /**
    * Stops scheduling and waits for the running pass, which ends after the send in flight and gives its unsent messages back.
-   * Then it reports once more the results that CMS did not take. One that is still open is logged with its message id: that
-   * message may be sent again, unless it is sensitive.
+   * Then it reports once more the results that CMS did not take, until three of these reports failed. A result that is still
+   * open is logged with its message id: that message may be sent again, unless it is sensitive.
    */
   stop(options?: SmsWorkerStopOptions): Promise<void>;
   /** A copy of the current state, for a health check. */
@@ -117,10 +121,12 @@ async function pass(runtime: SmsRuntime, pending: PendingReports, leaseMs: numbe
   const unsent: ClaimedMessage[] = [];
 
   for (const message of messages) {
-    const known = pending.get(message.messageId);
+    const kept = pending.get(message.messageId);
+    // A kept retry belongs to the try before. Reported under this claim, it would spend a second try without a provider call.
+    const known = kept?.result.outcome === "retry" ? undefined : kept;
     const elapsedMs = performance.now() - claimedFrom;
 
-    // A known result needs no provider call. It is reported in any case: a release would get its message sent again.
+    // A known final result needs no provider call. It is reported in any case: a release would get its message sent again.
     if (!known && (unsent.length > 0 || shouldStop() || elapsedMs + runtime.adapterTimeoutMs >= leaseMs)) {
       unsent.push(message);
       continue;
@@ -143,8 +149,8 @@ async function pass(runtime: SmsRuntime, pending: PendingReports, leaseMs: numbe
   counts.skipped = unsent.length;
   await release(runtime, provider, unsent);
 
-  // Only final results count as progress. Without any, the next pass waits the interval.
-  return { counts, more: messages.length === limit && counts.sent + counts.failed > 0, outcome };
+  // Only final results count as progress. Without any, or after a failed report, the next pass waits the interval.
+  return { counts, more: outcome === "success" && messages.length === limit && counts.sent + counts.failed > 0, outcome };
 }
 
 /** One pass as a job: one summary on success (debug when idle, a warning when the lease was too short), one error on failure. */
@@ -229,7 +235,7 @@ export function createWorker(runtime: SmsRuntime): (options?: SmsWorkerOptions) 
 
         // A pass that still runs reports for itself.
         if (pending.ids().length > 0 && loop.status().state === "stopped" && leftMs > 0) {
-          lastFlush ??= pending.flush();
+          lastFlush ??= pending.flush({ last: true });
           await waitAtMost(lastFlush, leftMs, signal);
         }
 

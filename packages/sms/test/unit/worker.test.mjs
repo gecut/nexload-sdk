@@ -283,6 +283,39 @@ test("a message handed out again with a known result is reported, not sent", asy
   assert.equal(outbox.length, 1);
 });
 
+test("a known retry spends no second try without a provider call", async (t) => {
+  const clock = createClock(t);
+  const cms = createFakeCms({ messages: queue(1), now: clock.now });
+  const report = cms.sms.reportMessage;
+  const mock = mockSmsAdapter();
+  let sends = 0;
+  const send = async (ctx) => {
+    sends += 1;
+    if (sends === 1) throw new SmsError("PROVIDER_ERROR");
+
+    return mock.send(ctx);
+  };
+
+  // CMS stores every report of the first claim, but its answers are lost.
+  cms.sms.reportMessage = async (input, options) => {
+    const answer = await report(input, options);
+
+    if (input.claimedAt === "2026-01-01T00:00:00.000Z") throw refused();
+
+    return answer;
+  };
+
+  const worker = serverWith(cms, { adapters: [{ ...mock, send }] }).server.worker();
+
+  for (let pass = 1; pass <= 5; pass++) await worker.tick();
+  assert.deepEqual([cms.rows[0].status, cms.rows[0].tries, sends], ["queued", 1, 1]);
+  clock.advance(30_000);
+  await worker.tick();
+  assert.deepEqual([cms.rows[0].status, cms.rows[0].tries, sends], ["sent", 2, 2]);
+  await worker.tick();
+  assert.equal(worker.status().lastPass.outcome, "success");
+});
+
 test("a known result is reported also when the worker is stopping", async () => {
   const cms = createFakeCms({ messages: queue(2) });
   const outbox = [];
@@ -452,6 +485,19 @@ test("a full batch without progress waits the interval", { timeout: 5_000 }, asy
   assert.equal(cms.calls.claimMessages, 1);
 });
 
+test("a full batch with a failed report has no more work to follow at once", async () => {
+  const cms = createFakeCms({ messages: queue(20) });
+  const worker = serverWith(cms).server.worker();
+
+  cms.fail("reportMessage", refused());
+  await worker.tick();
+  assert.equal(statuses(cms).filter((status) => status === "sent").length, 8);
+
+  const { outcome, more } = worker.status().lastPass;
+
+  assert.deepEqual({ outcome, more }, { outcome: "failure", more: false });
+});
+
 test("a hung CMS holds neither the schedule nor stop", { timeout: 5_000 }, async () => {
   const cms = createFakeCms();
   let claims = 0;
@@ -483,6 +529,21 @@ test("stop tries once more to report", async () => {
   assert.equal(cms.rows[0].status, "sent");
   assert.equal(cms.calls.reportMessage, 2);
   assert.equal(events("sms.worker.reports_lost").length, 0);
+});
+
+test("stop reports the other results when one fails", async () => {
+  const cms = createFakeCms({ messages: queue(3) });
+  const { server, events } = serverWith(cms);
+  const worker = server.worker();
+  let down = true;
+
+  beforeReport(cms, ({ messageId }) => { if (down || messageId === "1") throw refused(); });
+  await worker.tick();
+  assert.deepEqual(statuses(cms), ["claimed", "claimed", "claimed"]);
+  down = false;
+  await worker.stop();
+  assert.deepEqual(statuses(cms), ["claimed", "sent", "sent"]);
+  assert.deepEqual(events("sms.worker.reports_lost").map(({ pending, messageIds }) => [pending, messageIds]), [[1, ["1"]]]);
 });
 
 test("stop with kept results and a CMS that never answers ends in time", { timeout: 5_000 }, async () => {

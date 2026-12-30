@@ -17,8 +17,11 @@ export type PendingReports = {
   /**
    * Reports the kept results again. Resolves to `false` while one of them failed fewer than `BLOCKING_FAILURES` times: CMS may
    * be down, so the caller takes no new work whose result it could not report either. Never rejects.
+   *
+   * It ends at the first such failure, and the next call starts with another result. With `last` no call follows: it goes on
+   * to the others, those that failed least first. In both cases it ends after `MAX_FAILED_REPORTS` failures.
    */
-  flush(): Promise<boolean>;
+  flush(options?: { last?: boolean }): Promise<boolean>;
   /** The ids of the messages whose result is kept. */
   ids(): string[];
 };
@@ -105,17 +108,20 @@ export function createPendingReports(runtime: Pick<SmsRuntime, "callCms" | "cms"
     send,
     get: (messageId) => kept.get(messageId)?.input,
     ids: () => [...kept.keys()],
-    async flush() {
+    async flush({ last = false } = {}) {
       const failed: { messageId: string; err: unknown }[] = [];
       // A copy: a report that fails moves its entry to the end of the map.
       const entries = [...kept.values()];
+
+      // A result that failed often most likely fails again. It must not use up the failures before the others had their turn.
+      if (last) entries.sort((a, b) => a.failures - b.failures);
 
       for (const { input } of entries) {
         try {
           await send(input);
         } catch (err) {
           failed.push({ messageId: input.messageId, err });
-          if (failed.length === MAX_FAILED_REPORTS || (kept.get(input.messageId)?.failures ?? 0) < BLOCKING_FAILURES) break;
+          if (failed.length === MAX_FAILED_REPORTS || (!last && (kept.get(input.messageId)?.failures ?? 0) < BLOCKING_FAILURES)) break;
         }
       }
 

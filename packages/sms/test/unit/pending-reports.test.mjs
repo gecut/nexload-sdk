@@ -92,6 +92,28 @@ test("flush makes at most 3 failed calls and reports what it did not reach as op
   assert.deepEqual(events("sms.report.repeat_failed").map(({ level, pending: open, messageIds }) => [level, open, messageIds]), [["warn", 5, ["1", "2", "3"]]]);
 });
 
+test("the last flush goes past a failed result and still ends after 3 failed calls", async () => {
+  const { pending, reported } = setup(down);
+
+  for (let id = 1; id <= 4; id++) await assert.rejects(pending.send(input(String(id))));
+  reported.length = 0;
+  assert.equal(await pending.flush({ last: true }), false);
+  assert.deepEqual(reported, ["1", "2", "3"]);
+});
+
+test("the last flush starts with the results that failed least", async () => {
+  let up = false;
+  const { pending, reported } = setup(({ messageId }) => (up && messageId === "4" ? { status: "sent" } : down()));
+
+  for (let id = 1; id <= 3; id++) for (let failure = 1; failure <= 5; failure++) await assert.rejects(pending.send(input(String(id))));
+  await assert.rejects(pending.send(input("4")));
+  up = true;
+  reported.length = 0;
+  await pending.flush({ last: true });
+  assert.deepEqual(reported, ["4", "1", "2", "3"]);
+  assert.deepEqual(pending.ids(), ["1", "2", "3"]);
+});
+
 test("at most 100 results are kept, and the oldest leaves with an error", async () => {
   const { pending, events } = setup(down);
 
