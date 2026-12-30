@@ -34,7 +34,7 @@ The inventory is generated from the package source exports across `.`, `./next`,
 | `createRobots(options)` | `sitemaps` | paths or URLs of the sitemap files; default `/sitemap.xml`; `[]` names none |
 | `toSeoSite(settings, options)` | `locale` | `openGraph.locale` and `inLanguage`, such as `fa_IR` or `fa-IR` |
 | `toSeoDocument(doc, options)` | `entity` with `kind: "product"` | `brand`, `gtin`, `mpn`, `color`, `material`, `size`, `additionalProperty`, `aggregateRating`, all optional |
-| `nexloadSeo(options)` | `freshness` | names of top-level fields; Payload does not start if one does not exist |
+| `nexloadSeo(options)` | `freshness` | names of stored top-level fields; Payload does not start if one does not exist |
 | | `redirects: true` | adds the hidden field `seoAutomatic` to the `redirects` collection |
 
 An error that Next.js uses to steer a render, such as the one of `connection()`, `notFound()` or `redirect()`, always leaves `createSitemap` unchanged.

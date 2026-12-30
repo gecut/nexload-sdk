@@ -111,9 +111,9 @@ Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/p
 
 Keep `settingsAccess.read` public, which is the default. The settings endpoint reads anonymously, so a restricted read breaks pages, sitemap and robots. Slugs are stored decoded so the route lookup and sitemap agree.
 
-`path` also gives the search preview its page URL. A collection without `path`, or a form whose `path` throws because the slug is still empty, shows no URL.
+`path` also gives the search preview its page URL. A collection without `path`, or a form whose `path` throws because the slug is still empty, shows no URL. The preview keeps the first URL that it gets until the form is opened again, so for a new document it can show an unfinished one.
 
-`freshness` holds names of top-level fields: a field, a field in a row or an unnamed tab, a named tab, or `meta`. Payload does not start if a name does not exist.
+`freshness` holds names of top-level fields: a field, a field in a row or an unnamed tab, a named tab, or `meta`. Payload does not start if a name does not exist, or if the document does not store the field (a `join` or a `virtual` field).
 
 ---
 

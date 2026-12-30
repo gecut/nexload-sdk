@@ -69,7 +69,7 @@ Plugin added to existing documents ─► run the publishedAt script in referenc
 - **Price:** `{ amount: <safe integer>, unit: "IRT" | "IRR" }`.
 - **Images:** absolute URLs, or paths on the site origin. Set Payload `serverURL` to the public CMS origin so upload URLs are absolute.
 - **Collections without drafts:** every write is public. Dates and redirects follow each save.
-- **`freshness`:** compares stored values of top-level fields (relationship ids, not populated documents). Payload does not start if a name does not exist.
+- **`freshness`:** compares stored values of top-level fields (relationship ids, not populated documents). Payload does not start if a name does not exist or is a `join` or `virtual` field.
 - **Imports:** a Local API call with `overrideAccess: true` can give `publishedAt`. A stored date is never replaced.
 - **Slugs:** the plugin does not normalize them. Use a unique, required slug field (for Persian, the `persian` / `payload-fields` slug helpers).
 - **Route params:** decoding a param for a database `where` is fine. Never encode `path` yourself, and never compare redirect keys without `toRedirectKey`.

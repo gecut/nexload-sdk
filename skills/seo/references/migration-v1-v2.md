@@ -16,7 +16,7 @@ The web app and the CMS can be deployed in any order. The JSON of the endpoints 
 
 | | Before | After |
 | --- | --- | --- |
-| Unknown name in `freshness` | accepted, the date never moves | Payload does not start |
+| Unknown name, `join` or `virtual` field in `freshness` | accepted, the date never moves | Payload does not start |
 | `redirects: true` | no field of its own | hidden checkbox `seoAutomatic` in `redirects` |
 | `from` of a redirect | stored as typed | stored as the lookup key |
 | `toRedirectKey("/blog/c%23")`, the same for `%3F` and an encoded space at the end | `/blog/c#` | `/blog/c%23` |
@@ -81,19 +81,14 @@ The script in [Integration](integration.md), section 3, fills `publishedAt` of t
 
 Rows from before the upgrade have no mark, so they count as manual, also those that the plugin wrote. A rename keeps such a row and logs `seo.redirect.preserved` (`warn`) if it leads to another page.
 
-First look at each row that has a literal `?` or `#`. Version 1 stored an encoded one like this, and such a row no longer matches:
+First look at each row that has a literal `?` or `#`, or that ends in a space. Version 1 stored an encoded one like this, and such a row no longer matches:
 
 ```ts
-const { docs } = await payload.find({
-  collection: "redirects",
-  where: { or: [{ from: { contains: "?" } }, { from: { contains: "#" } }] },
-  depth: 0,
-  pagination: false,
-  overrideAccess: true,
-});
+const { docs } = await payload.find({ collection: "redirects", depth: 0, pagination: false, overrideAccess: true });
+const toCheck = docs.filter(({ from }) => /[?#]|\s$/.test(from));
 ```
 
-If the character belongs to the path, write it encoded, such as `/blog/c%23`. If it starts a query or a fragment, do nothing: the script drops that part. Delete a row that has only a query or a fragment and no path, such as `/?p=12` or `https://<your site>/?p=12`: it matches no request, and the script neither changes nor names it.
+If the character belongs to the path, write it encoded, such as `/blog/c%23` or `/blog/a%20`. If the space is a typing error, do nothing: the script removes it. If it starts a query or a fragment, do nothing either: the script drops that part. Delete a row that has only a query or a fragment and no path, such as `/?p=12` or `https://<your site>/?p=12`: it matches no request, and the script neither changes nor names it.
 
 Then store each `from` as the lookup key:
 

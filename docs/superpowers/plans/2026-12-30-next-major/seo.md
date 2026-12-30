@@ -152,7 +152,7 @@ test("a canonical that differs by one trailing slash is the page itself", () => 
 
   In the Next files: the sitemap holds `/a` for that page and its `jsonLd` is not `null`; `openGraph.images[0].url`, `twitter.images[0]`, the article image, the product image, `organization.logo` and the sitemap image of `//cdn.example/a.jpg` are `https://cdn.example/a.jpg`; a document image `https://` with a valid `site.defaultImage` gives the default image and the card `summary_large_image`.
 - [ ] **Step 2: Run the unit suite.** Expected: these tests fail, all others pass.
-- [ ] **Step 3: Implement.** After encoding, a path segment gets back `:`, `@`, `,`, `;`, `=`, `+`, `$` and `&`. An absolute URL returns `origin + pathname + search` of the parser. `canonicalUrlOf` always runs the path of an override through `encodePath`, so both spellings compare equal, and returns the document's own path when they differ only by the trailing slash. The document image is resolved first, the default image if that gives `undefined`.
+- [ ] **Step 3: Implement.** After encoding, a path segment gets back `:`, `@`, `,`, `;`, `=`, `+`, `$` and `&`. An absolute URL returns `origin + pathname + search` of the parser, with each lone percent sign escaped. A breadcrumb of the site has the spelling of the canonical. `canonicalUrlOf` always runs the path of an override through `encodePath`, so both spellings compare equal, and returns the document's own path when they differ only by the trailing slash. The document image is resolved first, the default image if that gives `undefined`.
 - [ ] **Step 4: Run.** Expected: PASS, no old assertion changed.
 - [ ] **Step 5: Commit**: `fix(seo)!: keep legal characters in URLs and accept a canonical with a trailing slash`
 
@@ -297,7 +297,7 @@ test("robots names the files of a split sitemap", () => {
 
   Also: a rule for `*` that stands after the rule for `Bingbot` gives the same result.
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement**: the entries of all custom `*` rules are collected before the groups are built and go into every group that no preset blocks.
+- [ ] **Step 3: Implement**: the entries of all custom `*` rules are collected before the groups are built and go into every group that no preset blocks. A named group gets a shared allow only if a shared disallow covers it and no disallow of the group does, with `*` and `$` read as patterns; any other allow could only open what the group closes.
 - [ ] **Step 4: Run.** Expected: PASS with the old tests unchanged.
 - [ ] **Step 5: Commit**: `fix(seo)!: apply custom robots rules for every crawler to the named groups`, `feat(seo): name split sitemaps in robots.txt`
 
@@ -378,7 +378,7 @@ for (;;) {
 - Test: `test/unit/payload-config.test.mjs`, `test/integration/cases.mjs`
 
 **Interfaces:**
-- Produces: `checkFreshnessFields(payload: Payload, options: NexloadSeoOptions): void` in `options.ts`, called from `config.onInit` before the `onInit` of the app. Error: `[nexload-seo] collection "posts" has no top-level field "titel" for freshness`.
+- Produces: `checkFreshnessFields(payload: Payload, options: NexloadSeoOptions): void` in `options.ts`, called from `config.onInit` before the `onInit` of the app. Error: `[nexload-seo] collection "posts" has no top-level field "titel" for freshness`. A `join` or `virtual` field is refused too, because the document does not store it.
 - `PublicationHandoff.previousFreshness?: Record<string, string>` holds a SHA-256 digest of `JSON.stringify(value) ?? ""` per field, made with the global Web Crypto because the package is built for no platform, and replaces `previousFreshnessValues`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -490,7 +490,7 @@ A probe with today's package already built and ran these recipes on 16.5.3; `/tm
 | `canonicalUrl: "/a/"` on `/a` | not in the sitemap, no JSON-LD | the page itself |
 | `Product.name` | the meta title | the title of the document |
 | Names in JSON-LD without settings | `""` | the host name |
-| Custom robots rule for `*` | only the group `*` | every group that no preset blocks |
+| Custom robots rule for `*` | only the group `*` | every group that no preset blocks; with `*` disallow `/`, also the AI search bots and a named rule without `allow: /` are closed |
 | `publishedAt` in a trusted create | replaced by the current time | kept |
 | A published document that is older than the plugin | `publishedAt` stays `null` | gets its `createdAt` at the next public save |
 | Unknown name in `freshness` | accepted, the date never moves | Payload does not start |
@@ -504,7 +504,7 @@ A probe with today's package already built and ran these recipes on 16.5.3; `/tm
     - documents imported under the last major have the time of the import as both dates. A stored date is never replaced, not even by a trusted `payload.update`, so they need the same `payload.db.updateOne` call with a filter of their own, for example the time range of the import, and with both dates in `data`
     - documents that were already unpublished when the plugin arrived get the time of their next publish; to keep the old date, write `publishedAt` and `contentUpdatedAt` in the same way
     - trashed documents, because `payload.find` leaves them out without `trash: true`
-  - `seo-redirects.md`: rows from before the upgrade count as manual; a script that saves each row once with `payload.update({ collection: "redirects", id, data: { from } })` normalizes `from`. It leaves out the rows with `seoAutomatic: true`, because a save makes a row a manual one. It goes on after a `ValidationError` and names the row: two rows that become equal are refused, so delete one, and so is a row whose page is gone. Before the script, look at each row whose `from` has a literal `?` or `#`. The last major stored an encoded one decoded; the key now keeps it as `%3F` or `%23`. If the character belongs to the path, write it encoded. If it starts a query or a fragment, the script drops that part; a row without a path, such as `/?p=12`, matches no request, so delete it. If the collection has drafts, the script leaves out a row with a pending draft and names it, because `payload.update` would write the draft over the live row.
+  - `seo-redirects.md`: rows from before the upgrade count as manual; a script that saves each row once with `payload.update({ collection: "redirects", id, data: { from } })` normalizes `from`. It leaves out the rows with `seoAutomatic: true`, because a save makes a row a manual one. It goes on after a `ValidationError` and names the row: two rows that become equal are refused, so delete one, and so is a row whose page is gone. Before the script, look at each row whose `from` has a literal `?` or `#`, or ends in a space. The last major stored an encoded one decoded; the key now keeps it as `%3F` or `%23`. If the character belongs to the path, write it encoded. If it starts a query or a fragment, the script drops that part; a row without a path, such as `/?p=12`, matches no request, so delete it. If the collection has drafts, the script leaves out a row with a pending draft and names it, because `payload.update` would write the draft over the live row.
   - `seo-sitemap.md`: needs the logger of the same release. What an app can delete: code that adds a brand to the JSON-LD string, and code that restores `openGraph.locale`.
   - Deploy order (R7): the JSON of the endpoints only gained optional fields, so web and CMS can deploy in any order.
 - [ ] **Step 4: Verify the unit.** With `$HEAVY` and `--concurrency=2`: `pnpm exec turbo run build lint test --filter=@nexload-sdk/seo`; all files of `test/integration` one by one, with `SEO_POSTGRES_URL`; `pnpm skills:check`; `node --test scripts/tests/*.test.mjs`; `pnpm --filter docs build`; `pnpm exec changeset status`. Measure line coverage of the package's own source with `node --test --experimental-test-coverage --enable-source-maps`: at least 90 %, or name what a unit test cannot reach. Then `git status --short`: restore generated docs that the build changed, only those files.

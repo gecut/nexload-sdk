@@ -224,7 +224,7 @@ The entry holds no cache directive and reads no clock and no environment variabl
 - `metadata.metadataBase`: `new URL(site.url)`.
 - `metadata.title`: `{ absolute: formattedTitle }` using `site.titleTemplate` (`%s` replaced by `doc.meta.title || doc.title`, or `site.name` if empty).
 - `metadata.alternates.canonical`: the valid `meta.canonicalUrl` (a relative path or a same-origin URL), else `doc.path`. An override that differs from `doc.path` only by a trailing slash or by its spelling is the page itself.
-- URLs: each path segment is encoded once, and `: @ , ; = + $ &` stay as they are. An absolute URL stays as the URL parser writes it, without its fragment. An image or logo that starts with `//` keeps its host and gets the protocol of the site.
+- URLs: each path segment is encoded once, and `: @ , ; = + $ &` stay as they are. An absolute URL stays as the URL parser writes it, without its fragment and with a lone `%` as `%25`. An image or logo that starts with `//` keeps its host and gets the protocol of the site.
 - Images: `doc.meta.image`, else `site.defaultImage`, also when the first one gives no web URL.
 - `metadata.robots`: `{ index: site.indexing && !doc.meta.noIndex, follow: !doc.meta.noFollow, "max-image-preview": "large" }`, plus `nosnippet: true` when `doc.meta.noSnippet === true`.
 - `metadata.openGraph`: `type: "article"` (with `publishedTime` and `modifiedTime: doc.contentUpdatedAt ?? doc.publishedAt` when present) if `doc.entity?.kind === "article"`, else `type: "website"`; `locale` with `_` when `site.locale` is set.
@@ -257,7 +257,7 @@ The entry holds no cache directive and reads no clock and no environment variabl
 
 - Search agents: `OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`.
 - Training agents: `GPTBot`, `ClaudeBot`, `Google-Extended`, `Applebot-Extended`, `CCBot`.
-- Baseline disallows: `unique([...(options.disallow ?? []), ...site.robots.disallow])` applied, together with the paths of custom rules for `*`, to every group that no preset blocks. A shared `allow` that starts with a `disallow` of the group itself is left out of that group.
+- Baseline disallows: `unique([...(options.disallow ?? []), ...site.robots.disallow])` applied, together with the paths of custom rules for `*`, to every group that no preset blocks. A named group gets a shared `allow` only if a shared `disallow` covers it and no `disallow` of the group itself does; `*` and `$` in a pattern count.
 - Presets:
   - `"allow-all"`: no AI agent blocks; `*` follows baseline disallows.
   - `"search-only"` (default): search agents allowed (with baseline disallows); training agents `Disallow: /`.
@@ -352,6 +352,7 @@ Global slug: `"seo-settings"`. `access`: `{ read: options.settingsAccess.read ??
 - `[nexload-seo] collection "redirects" already defines "seoAutomatic"; the SEO plugin owns this field`
 - `[nexload-seo] the redirects collection requires "type" but offers neither "308" nor "301"; offer one or set a defaultValue`
 - `[nexload-seo] collection "${slug}" has no top-level field "${name}" for freshness`
+- `[nexload-seo] collection "${slug}" does not store the field "${name}", so freshness cannot see its change` (a `join` or `virtual` field)
 - `[nexload-seo] a global named "seo-settings" already exists`
 - `[nexload-seo] automatic redirects require database transactions; enable them on the database adapter` (thrown only when a public write changes the document path)
 

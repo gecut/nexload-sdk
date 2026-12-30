@@ -119,9 +119,9 @@ Import the admin stylesheet in your Payload admin CSS file so the `@payloadcms/p
 
 Keep `settingsAccess.read` public, which is the default. The settings endpoint reads anonymously, so a restricted read breaks pages, sitemap and robots. Slugs are stored decoded so the route lookup and sitemap agree.
 
-`path` also gives the search preview its page URL. A collection without `path`, or a form whose `path` throws because the slug is still empty, shows no URL.
+`path` also gives the search preview its page URL. A collection without `path`, or a form whose `path` throws because the slug is still empty, shows no URL. The preview keeps the first URL that it gets until the form is opened again, so for a new document it can show an unfinished one.
 
-`freshness` holds names of top-level fields: a field, a field in a row or an unnamed tab, a named tab, or `meta`. Payload does not start if a name does not exist.
+`freshness` holds names of top-level fields: a field, a field in a row or an unnamed tab, a named tab, or `meta`. Payload does not start if a name does not exist, or if the document does not store the field (a `join` or a `virtual` field).
 
 ## CMS endpoints (you own these)
 
@@ -292,11 +292,11 @@ toSeoDocument(product, {
 
 `toSeoSite(settings, { url, locale: "fa_IR" })` sets the language of the pages: `openGraph.locale` (`fa_IR`) and `inLanguage` in the JSON-LD (`fa-IR`). Both spellings are accepted. Without `locale`, neither is written.
 
-Without a site name in the settings, the JSON-LD uses the name of the organization, then the host name.
+Without a site name in the settings, the JSON-LD uses the name of the organization, then the host name. The host name of a domain with other than ASCII letters reads `xn--...`, so set a site name there.
 
 `resolveMetadata(doc, site)` and `resolveJsonLd(doc, site, { logger? })` do one half each, so `generateMetadata` does not build JSON-LD and does not log a bad price a second time. `resolveSeo` returns `{ metadata, jsonLd }`.
 
-URLs are encoded once. `: @ , ; = + $ &` stay as they are in a path, an absolute URL stays as you wrote it, and an image that starts with `//` keeps its host. `canonicalUrl: "/a/"` on the page `/a` is the page itself.
+URLs are encoded once. `: @ , ; = + $ &` stay as they are in a path, an absolute URL stays as you wrote it (only a lone `%` becomes `%25`), and an image that starts with `//` keeps its host. `canonicalUrl: "/a/"` on the page `/a` is the page itself.
 
 ## Web setup
 
@@ -541,7 +541,7 @@ When the lookup fails or takes longer than 3 seconds, `proxy.ts` writes one `war
 
 Custom `robots.rules` entries cannot re-open an agent blocked by the active preset.
 
-A crawler that has a group of its own ignores the group `*`. So a custom rule for `*`, and each common `disallow`, goes into every group that no preset blocks. A shared `allow` is left out of a group whose own `disallow` covers it. If `*` closes the whole site and one crawler may still read it, add the path `/` to `allow` in the rule of that crawler.
+A crawler that has a group of its own ignores the group `*`. So a custom rule for `*`, and each common `disallow`, goes into every group that no preset blocks. A shared `allow` goes along only if it opens a part of a shared `disallow` and no `disallow` of the group covers it. If `*` closes the whole site and one crawler may still read it, add the path `/` to `allow` in the rule of that crawler.
 
 The paths in `createRobots({ site, disallow })` are added to the list of the settings.
 
