@@ -21,7 +21,7 @@ export function assertAndNormalizeBaseURL (baseURL: string): string {
 function isUrlWithoutCredentials (value: string): boolean {
   try {
     const url = new URL(
-      value, "http://localhost"
+      value, "http://base.invalid"
     );
 
     return url.username === "" && url.password === "";
