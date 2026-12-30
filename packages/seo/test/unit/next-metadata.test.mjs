@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toSeoDocument, toSeoSite } from "../../dist/index.js";
-import { resolveSeo } from "../../dist/next/index.js";
+import { resolveMetadata, resolveSeo } from "../../dist/next/index.js";
 
 const site = toSeoSite(
   {
@@ -257,4 +257,19 @@ test("a canonical with a redundant trailing slash gives the page's own URL", () 
 
   assert.equal(metadata.alternates?.canonical, "https://shop.example/a");
   assert.equal(metadata.openGraph?.url, "https://shop.example/a");
+});
+
+test("writes the locale of the site in the form of Open Graph", () => {
+  const article = { ...doc, entity: { kind: "article", author: { id: "a1", name: "Author" } } };
+
+  for (const [locale, expected] of [
+    ["fa_IR", "fa_IR"],
+    ["fa-IR", "fa_IR"],
+    ["fa", "fa"],
+  ]) {
+    assert.equal(resolveMetadata(doc, { ...site, locale }).openGraph?.locale, expected);
+    assert.equal(resolveMetadata(article, { ...site, locale }).openGraph?.locale, expected);
+  }
+
+  assert.equal("locale" in resolveMetadata(doc, site).openGraph, false);
 });

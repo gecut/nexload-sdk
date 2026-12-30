@@ -2,9 +2,29 @@ import type { Money } from "@nexload-sdk/persian/money";
 
 export type SeoImage = { url: string; alt: string; width?: number; height?: number };
 
+export type SeoProductEntity = {
+  kind: "product";
+  sku: string;
+  images: string[];
+  price?: Money;
+  inStock: boolean;
+  brand?: { name: string };
+  /** The barcode number, with its leading zeros. */
+  gtin?: string;
+  /** The part number of the manufacturer. */
+  mpn?: string;
+  color?: string | string[];
+  material?: string | string[];
+  size?: string | string[];
+  /** Attributes that have no field of their own. */
+  additionalProperty?: Array<{ name: string; value: string }>;
+  /** `value` is between 1 and `best`, which is 5 if you leave it out. `count` is the number of ratings. */
+  aggregateRating?: { value: number; count: number; best?: number };
+};
+
 export type SeoEntity =
   | { kind: "article"; author: { id: string; name: string } }
-  | { kind: "product"; sku: string; images: string[]; price?: Money; inStock: boolean };
+  | SeoProductEntity;
 
 export type SeoDocument = {
   id: string;
@@ -35,6 +55,8 @@ export type SeoAiCrawlerPolicy = "allow-all" | "search-only" | "block-all-ai";
 export type SeoSite = {
   url: string;
   name: string;
+  /** The language of the pages, such as `fa_IR` or `fa-IR`. */
+  locale?: string;
   titleTemplate: string;
   defaultImage?: SeoImage;
   organization: { name: string; logoUrl?: string; sameAs: string[] };

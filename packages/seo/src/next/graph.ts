@@ -1,9 +1,10 @@
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian/money";
 
+import { logger } from "@nexload-sdk/logger";
 import { convertMoney } from "@nexload-sdk/persian/money";
 
-import type { SeoDocument, SeoSite } from "../types.js";
+import type { SeoDocument, SeoProductEntity, SeoSite } from "../types.js";
 
 import {
   assertSiteUrl,
@@ -15,6 +16,12 @@ import {
 
 type JsonLdNode = Record<string, unknown>;
 
+let defaultLogger: Logger | undefined;
+
+function getDefaultLogger(): Logger {
+  return (defaultLogger ??= logger.child({ module: "seo-next" }));
+}
+
 function escapeJsonLd(json: string): string {
   return json
     .replace(/</g, "\\u003c")
@@ -22,6 +29,20 @@ function escapeJsonLd(json: string): string {
     .replace(/&/g, "\\u0026")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function keepText(value: string | string[] | undefined): string | string[] | undefined {
+  if (Array.isArray(value)) {
+    const items = value.filter(isText);
+
+    return items.length > 0 ? items : undefined;
+  }
+
+  return isText(value) ? value : undefined;
 }
 
 function buildOffer(
@@ -60,8 +81,122 @@ function buildOffer(
   }
 }
 
+function buildAggregateRating(
+  rating: NonNullable<SeoProductEntity["aggregateRating"]>,
+  documentId: string,
+  logger: Logger,
+): JsonLdNode | undefined {
+  const { value, count, best } = rating;
+
+  // A product that nobody rated yet is not an error.
+  if (count === 0) {
+    return undefined;
+  }
+
+  const scaleEnd = best ?? 5;
+  const isValid =
+    Number.isInteger(count) &&
+    count > 0 &&
+    Number.isFinite(value) &&
+    Number.isFinite(scaleEnd) &&
+    value >= 1 &&
+    value <= scaleEnd;
+
+  if (!isValid) {
+    logger.warn(
+      { event: "seo.schema.rating_skipped", documentId },
+      "Rating omitted: invalid value or count",
+    );
+
+    return undefined;
+  }
+
+  const node: JsonLdNode = {
+    "@type": "AggregateRating",
+    ratingValue: value,
+    ratingCount: count,
+  };
+
+  if (best != null) {
+    node.bestRating = best;
+  }
+
+  return node;
+}
+
+function buildProduct(
+  doc: SeoDocument,
+  entity: SeoProductEntity,
+  siteOrigin: string,
+  canonical: string,
+  logger: Logger,
+): JsonLdNode {
+  const product: JsonLdNode = {
+    "@type": "Product",
+    "@id": `${canonical}#product`,
+    name: doc.meta.title || doc.title,
+    sku: entity.sku,
+    url: canonical,
+  };
+
+  if (doc.meta.description) {
+    product.description = doc.meta.description;
+  }
+
+  const images = entity.images
+    .map((imageUrl) => tryAssetUrl(siteOrigin, imageUrl))
+    .filter((url): url is string => url !== undefined);
+
+  if (images.length > 0) {
+    product.image = images;
+  }
+  if (isText(entity.brand?.name)) {
+    product.brand = { "@type": "Brand", name: entity.brand.name };
+  }
+
+  for (const key of ["gtin", "mpn", "color", "material", "size"] as const) {
+    const value = keepText(entity[key]);
+
+    if (value !== undefined) {
+      product[key] = value;
+    }
+  }
+
+  const properties = (entity.additionalProperty ?? []).filter(
+    ({ name, value }) => isText(name) && isText(value),
+  );
+
+  if (properties.length > 0) {
+    product.additionalProperty = properties.map(({ name, value }) => ({
+      "@type": "PropertyValue",
+      name,
+      value,
+    }));
+  }
+  if (entity.aggregateRating) {
+    const rating = buildAggregateRating(entity.aggregateRating, doc.id, logger);
+
+    if (rating !== undefined) {
+      product.aggregateRating = rating;
+    }
+  }
+  if (entity.price !== undefined) {
+    const offer = buildOffer(entity.price, entity.inStock, canonical, doc.id, logger);
+
+    if (offer !== undefined) {
+      product.offers = offer;
+    }
+  }
+
+  return product;
+}
+
 /** Build an escaped JSON-LD `@graph` string for indexable, self-canonical pages. */
-export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): string | null {
+export function resolveJsonLd(
+  doc: SeoDocument,
+  site: SeoSite,
+  options?: { logger?: Logger },
+): string | null {
   if (!site.indexing || doc.meta.noIndex || !isSelfCanonical(doc, site.url)) {
     return null;
   }
@@ -69,7 +204,6 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
   const siteOrigin = assertSiteUrl(site.url);
   const canonical = canonicalUrlOf(doc, siteOrigin);
   const orgId = `${siteOrigin}/#organization`;
-  const resolvedTitle = doc.meta.title || doc.title;
 
   const organization: JsonLdNode = {
     "@type": "Organization",
@@ -96,6 +230,13 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
     name: site.name,
     publisher: { "@id": orgId },
   };
+
+  // schema.org takes a language tag, such as fa-IR.
+  const language = site.locale?.replaceAll("_", "-");
+
+  if (language) {
+    website.inLanguage = language;
+  }
 
   const graph: JsonLdNode[] = [organization, website];
 
@@ -131,13 +272,16 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
     const article: JsonLdNode = {
       "@type": "Article",
       "@id": `${canonical}#article`,
-      headline: resolvedTitle,
+      headline: doc.meta.title || doc.title,
       url: canonical,
       mainEntityOfPage: canonical,
       author: { "@id": personId },
       publisher: { "@id": orgId },
     };
 
+    if (language) {
+      article.inLanguage = language;
+    }
     if (doc.publishedAt) {
       article.datePublished = doc.publishedAt;
     }
@@ -154,41 +298,15 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
 
     graph.push(article);
   } else if (doc.entity?.kind === "product") {
-    const product: JsonLdNode = {
-      "@type": "Product",
-      "@id": `${canonical}#product`,
-      name: resolvedTitle,
-      sku: doc.entity.sku,
-      url: canonical,
-    };
-
-    if (doc.meta.description) {
-      product.description = doc.meta.description;
-    }
-    if (doc.entity.images.length > 0) {
-      const images = doc.entity.images
-        .map((imageUrl) => tryAssetUrl(siteOrigin, imageUrl))
-        .filter((url): url is string => url !== undefined);
-
-      if (images.length > 0) {
-        product.image = images;
-      }
-    }
-    if (doc.entity.price !== undefined) {
-      const offer = buildOffer(
-        doc.entity.price,
-        doc.entity.inStock,
+    graph.push(
+      buildProduct(
+        doc,
+        doc.entity,
+        siteOrigin,
         canonical,
-        doc.id,
-        logger,
-      );
-
-      if (offer !== undefined) {
-        product.offers = offer;
-      }
-    }
-
-    graph.push(product);
+        options?.logger ?? getDefaultLogger(),
+      ),
+    );
   }
 
   return escapeJsonLd(
