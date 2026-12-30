@@ -39,6 +39,8 @@ export type RecordVerificationResult = SettleResult & { invoiceId: string };
 
 type Report = RecordVerificationInput["result"];
 
+const MISMATCH = "AMOUNT_MISMATCH";
+
 const isSuccess = (report: Report) => report.status === "paid" || report.status === "already-verified";
 const successKeyOf = (attempt: StoredAttempt) => `${attempt.methodSnapshot.type}:${attempt.authority ?? ""}`;
 
@@ -56,6 +58,17 @@ function insertFailedVerification(req: PayloadRequest, attempt: StoredAttempt, r
     ...(report.cardMasked === undefined ? {} : { cardMasked: report.cardMasked }),
     ...(report.providerData === undefined ? {} : { providerData: report.providerData }),
   });
+}
+
+/**
+ * Writes the failed verification row and `onAttemptFailed`. For a wrong amount the event carries both amounts, so the
+ * host can give the money back without another read.
+ */
+async function writeFailure(req: PayloadRequest, attempt: StoredAttempt, report: Report, failureCode: string): Promise<void> {
+  const amounts = failureCode === MISMATCH ? { expectedAmount: readMoney(attempt.payableAmount), verifiedAmount: report.verifiedAmount ?? null } : {};
+
+  await insertFailedVerification(req, attempt, report);
+  await writeEvent(req, "onAttemptFailed", attempt.invoice, { attemptId: String(attempt.id), failureCode, ...amounts });
 }
 
 type End = { status: "failed"; failureCode: string } | { status: "cancelled" };
@@ -82,10 +95,7 @@ async function endAttempt(
 ): Promise<boolean> {
   if (!(await move(end))) return false;
 
-  await insertFailedVerification(req, attempt, report);
-  if (end.status === "failed") {
-    await writeEvent(req, "onAttemptFailed", attempt.invoice, { attemptId: String(attempt.id), failureCode: end.failureCode });
-  }
+  await (end.status === "failed" ? writeFailure(req, attempt, report, end.failureCode) : insertFailedVerification(req, attempt, report));
 
   return true;
 }
@@ -106,19 +116,24 @@ function isSettledAlready(attempt: StoredAttempt, report: Report): boolean {
 }
 
 /**
- * Records a wrong-amount success: ends a live attempt as `failed` (`AMOUNT_MISMATCH`), or, when the
- * attempt had already ended, writes the failed verification row and leaves its status. Returns
- * whether the provider's charge still needs cancelling: false when another request paid the attempt
- * meanwhile (a legitimate payment) or the mismatch was recorded before.
+ * Records a wrong-amount success once per attempt, with a failed verification row and `onAttemptFailed`. A live
+ * attempt ends as `failed`; one that had already ended keeps its status and only gets the failure code, in one
+ * conditional update that lets a single report win. Returns whether this report did it, so whether the provider's
+ * charge still needs cancelling: false when another request paid the attempt meanwhile (a legitimate payment) or the
+ * mismatch was recorded before.
  */
 async function recordMismatch(req: PayloadRequest, attempt: StoredAttempt, report: Report): Promise<boolean> {
-  if (await endAttempt(req, attempt, report, { status: "failed", failureCode: "AMOUNT_MISMATCH" })) return true;
+  if (await endAttempt(req, attempt, report, { status: "failed", failureCode: MISMATCH })) return true;
 
   const current = await loadAttempt(req, String(attempt.id));
 
-  if (!ENDED.includes(current.status) || current.failureCode === "AMOUNT_MISMATCH") return false;
+  if (!ENDED.includes(current.status)) return false;
 
-  await insertFailedVerification(req, current, report);
+  const marked = await updateAttempt(req, current.id, [current.status], { failureCode: MISMATCH }, [{ failureCode: { not_equals: MISMATCH } }]);
+
+  if (!marked) return false;
+
+  await writeFailure(req, marked, report, MISMATCH);
 
   return true;
 }
@@ -224,7 +239,7 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
 
     // Never settle an amount other than the one the customer agreed to (no amount counts as different).
     if (await recordMismatch(req, attempt, report)) {
-      if (descriptor?.requiresItems === true && !(await hasCancelTask(req, attempt.id))) await queueCancelTask(req, attempt.id, "AMOUNT_MISMATCH", report.verifiedAmount);
+      if (descriptor?.requiresItems === true && !(await hasCancelTask(req, attempt.id))) await queueCancelTask(req, attempt.id, MISMATCH, report.verifiedAmount);
     }
     // Logged even when the attempt had already ended: the provider holds an amount nobody agreed to.
     options.logger.error(

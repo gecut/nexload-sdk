@@ -341,6 +341,83 @@ test("a success is refused only for an attempt that never reached the provider",
   await assert.rejects(h.record(started.attemptId, paid(money(1_000))), operationCode("INVALID_TRANSITION"));
 });
 
+/** Ends a `verifying` attempt with each status that a payment can still come after. */
+const endings = {
+  failed: (attemptId) => h.record(attemptId, { status: "failed", failureCode: "GATEWAY_ERROR" }),
+  cancelled: (attemptId) => h.record(attemptId, { status: "cancelled" }),
+  expired: (attemptId) => h.payload.update({ collection: "payment-attempts", id: attemptId, data: { status: "expired" } }),
+};
+
+const mismatchPayload = (attemptId, verifiedAmount) => ({
+  attemptId,
+  failureCode: "AMOUNT_MISMATCH",
+  expectedAmount: money(1_000_000),
+  verifiedAmount,
+});
+
+for (const [status, end] of Object.entries(endings)) {
+  test(`a wrong amount on a ${status} attempt reaches the host once`, async () => {
+    const { attemptId, invoiceId } = await h.verifying();
+
+    await end(attemptId);
+
+    const eventsBefore = (await eventsFor(invoiceId, "onAttemptFailed")).length;
+    const rowsBefore = await h.count("payment-verifications", { attempt: { equals: attemptId } });
+
+    for (let report = 0; report < 2; report += 1) {
+      assert.deepEqual(await h.record(attemptId, paid(money(999_999))), { attemptStatus: status, invoiceStatus: "open", invoiceId });
+    }
+
+    const events = await eventsFor(invoiceId, "onAttemptFailed");
+
+    assert.equal(events.length, eventsBefore + 1);
+    assert.deepEqual(
+      events.map((event) => event.payload).find((payload) => payload.failureCode === "AMOUNT_MISMATCH"),
+      mismatchPayload(attemptId, money(999_999)),
+    );
+    assert.equal(await h.count("payment-verifications", { attempt: { equals: attemptId } }), rowsBefore + 1);
+
+    const attempt = await h.getAttempt(attemptId);
+
+    assert.equal(attempt.status, status);
+    assert.equal(attempt.failureCode, "AMOUNT_MISMATCH");
+
+    // The provider can still confirm the agreed amount.
+    assert.deepEqual(await h.record(attemptId, paid()), { attemptStatus: "paid", invoiceStatus: "paid", invoiceId });
+  });
+}
+
+test("a wrong or missing amount on an open attempt tells the host both amounts", async () => {
+  for (const [result, verifiedAmount] of [[paid(money(999_999)), money(999_999)], [{ status: "paid" }, null]]) {
+    const { attemptId, invoiceId } = await h.verifying();
+
+    await h.record(attemptId, result);
+    await h.record(attemptId, result);
+
+    const events = await eventsFor(invoiceId, "onAttemptFailed");
+
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0].payload, mismatchPayload(attemptId, verifiedAmount));
+  }
+});
+
+test("a late payment tells the host whether its cancel is queued", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: money(1_000_000) }];
+
+  for (const [type, cancelQueued] of [["mock-bnpl", true], ["mock", false]]) {
+    const { attemptId, invoiceId } = await h.verifying({ type, ...(cancelQueued ? { items } : {}) });
+
+    await cancelInvoice(await h.req(), invoiceId);
+    await h.record(attemptId, paid());
+
+    const events = await eventsFor(invoiceId, "onInvoicePaidLate");
+
+    assert.equal(events.length, 1, type);
+    assert.equal(events[0].payload.cancelQueued, cancelQueued, type);
+    assert.equal(await h.count("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "cancel" } }] }), cancelQueued ? 1 : 0, type);
+  }
+});
+
 test("requiresItems mismatch queues cancel task", async () => {
   const items = [{ id: "sku-1", title: "Item", quantity: 2, unitPrice: money(500_000) }];
   const { attemptId } = await h.verifying({ type: "mock-bnpl", items });

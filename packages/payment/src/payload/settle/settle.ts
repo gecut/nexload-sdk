@@ -173,8 +173,11 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
   // The money exists but the invoice cannot take it: record it, keep the invoice as it is, tell the host.
   const current = await loadInvoice(req, invoice.id);
 
-  await writeEvent(req, "onInvoicePaidLate", attempt.invoice, { ...eventPayload, invoiceStatus: current.status });
-  if (descriptor?.requiresItems === true) await queueCancelTask(req, attempt.id, "PAID_LATE", row.verifiedAmount);
+  const cancelQueued = descriptor?.requiresItems === true;
+
+  // The task first: the event says that it exists, and a host that reads so gives no money back itself.
+  if (cancelQueued) await queueCancelTask(req, attempt.id, "PAID_LATE", row.verifiedAmount);
+  await writeEvent(req, "onInvoicePaidLate", attempt.invoice, { ...eventPayload, invoiceStatus: current.status, cancelQueued });
 
   return { attemptStatus: "paid", invoiceStatus: current.status, late: true, outcome: "late", invoiceId: invoice.id };
 }
@@ -185,7 +188,7 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
  * `paidAmount` (the attempt's payable amount) and `delivery.status`. When the invoice cannot take
  * the payment any more (cancelled, expired, already paid by another attempt) it is left unchanged
  * and `onInvoicePaidLate` is written instead of `onInvoicePaid`; a BNPL type also gets a `cancel`
- * task (spec 7.5), and the result says `late`. A gateway attempt that already failed, was cancelled
+ * task (spec 7.5), which the event tells with `cancelQueued`, and the result says `late`. A gateway attempt that already failed, was cancelled
  * or expired is still settled (warn-logged): the provider holds the money. If another request settled the attempt first,
  * returns the current statuses.
  */
