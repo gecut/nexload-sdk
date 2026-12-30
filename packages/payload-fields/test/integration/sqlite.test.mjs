@@ -734,3 +734,105 @@ test("date text from a client is stored in the time zone of its field, in every 
     await refuses(save({ startsAt: "2025-09-24T10:01", endsAt: "2025-09-24T10:00" }, false), ["endsAt"]);
   }
 });
+
+test("a slug is looked up once and is never empty or taken", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-slug-lookup-test-"));
+
+  await separateBootOutput();
+
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [{
+        slug: "posts",
+        trash: true,
+        versions: { drafts: true },
+        fields: [{ name: "title", type: "text" }, { name: "stock", type: "number" }, ...slugField()],
+      }],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  const collection = "posts";
+  let lookups = 0;
+  const { find } = payload.db;
+  payload.db.find = function (args) {
+    if (JSON.stringify(args.where ?? {}).includes('"slug"')) lookups += 1;
+
+    return find.call(this, args);
+  };
+  const counted = async (save) => {
+    lookups = 0;
+    const { slug } = await save;
+
+    return [slug, lookups];
+  };
+  const create = (title, data) => payload.create({ collection, data: { title, _status: "published", ...data } });
+  const update = (id, data, options) => payload.update({ collection, id, data, ...options });
+  // A draft save through REST says so in its query.
+  const draftSave = () => ({ draft: true, req: { query: { draft: "true" } } });
+
+  await t.test("a save that keeps the slug runs no query", async () => {
+    const { id } = await create("keep");
+    assert.deepEqual(await counted(update(id, { stock: 1 })), ["keep", 0]);
+    assert.deepEqual(await counted(update(id, { title: "keep" })), ["keep", 0]);
+    assert.deepEqual(await counted(update(id, { title: "changed" })), ["changed", 1]);
+    assert.deepEqual(await counted(update(id, { title: "draft" }, draftSave())), ["draft", 1]);
+    assert.deepEqual(await counted(update(id, { stock: 2 }, draftSave())), ["draft", 0]);
+  });
+
+  await t.test("a document in the trash keeps its slug", async () => {
+    const { id } = await create("trashed");
+    await update(id, { deletedAt: new Date().toISOString() });
+    assert.equal((await create("trashed")).slug, "trashed-2");
+    const restored = await update(id, { deletedAt: null, _status: "published" }, { trash: true });
+    assert.deepEqual([restored.slug, restored.deletedAt], ["trashed", null]);
+  });
+
+  await t.test("the document after 50 equal titles is stored", async () => {
+    const slugs = [];
+    for (let index = 0; index < 50; index += 1) slugs.push((await create("equal")).slug);
+    assert.deepEqual([slugs[0], slugs[1], slugs[49]], ["equal", "equal-2", "equal-50"]);
+    const [slug, queries] = await counted(create("equal"));
+    assert.match(slug, /^equal-[0-9a-f]{8}$/);
+    assert.equal(queries, 1);
+  });
+
+  await t.test("titles without a letter or a digit are stored without a slug", async () => {
+    for (const title of ["!!!", "؟؟"]) assert.equal((await create(title)).slug, null);
+  });
+
+  for (const [kind, save] of [
+    ["published", (id) => update(id, { _status: "published" })],
+    ["taken back", (id) => update(id, { _status: "draft" })],
+  ]) {
+    await t.test(`a draft whose slug another document took is ${kind}`, async () => {
+      const title = `later ${kind}`;
+      const wanted = title.replaceAll(" ", "-");
+      const { id } = await create(`first ${kind}`);
+      assert.equal((await update(id, { title }, draftSave())).slug, wanted);
+      assert.equal((await create(title)).slug, wanted);
+      assert.equal((await save(id)).slug, `${wanted}-2`);
+    });
+  }
+
+  await t.test("two creates at once never store the same slug", async () => {
+    const results = await Promise.allSettled([create("race"), create("race")]);
+    const stored = results.filter(({ status }) => status === "fulfilled").map(({ value }) => value.slug);
+    assert.ok(stored.length > 0);
+    assert.equal(new Set(stored).size, stored.length);
+    for (const { reason } of results.filter(({ status }) => status === "rejected")) {
+      assert.ok(reason instanceof ValidationError, String(reason));
+      assert.deepEqual(reason.data.errors.map((error) => error.path), ["slug"]);
+      const retried = await create("race");
+      assert.ok(!stored.includes(retried.slug));
+    }
+  });
+});

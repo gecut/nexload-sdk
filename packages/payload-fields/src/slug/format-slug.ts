@@ -43,6 +43,10 @@ function followsSource (rule: SlugFollowRule, storedDocument: Record<string, unk
 
 export const formatSlug: (value: string) => string = slugify;
 
+/** The slug of a text, or `null` when the text has no letter and no digit. An empty slug would be taken after one document. */
+const slugOrNull = (value: string): string | null => formatSlug(value) || null;
+
+/** Gives the slug to store. It is never an empty text: a source or an entry that gives no slug is stored as `null`. */
 export const formatSlugHook = (options: SlugHookOptions): FieldHook => ({
   data,
   operation,
@@ -73,16 +77,13 @@ export const formatSlugHook = (options: SlugHookOptions): FieldHook => ({
       originalDoc, options.source
     );
 
-  if (lock !== false && typeof source === "string" && source.trim() && (operation === "create" || (sourceChanged && followsSource(options.regenerateOnSourceChange, originalDoc)))) {
-    return formatSlug(source);
-  }
+  const lockedSource = lock !== false && typeof source === "string" ? source.trim() : "";
+  const sourceSlug = slugOrNull(lockedSource);
 
-  if (operation === "update" && lock !== false && sourceChanged && !source && previousSlug !== undefined) {
-    return previousSlug;
-  }
+  if (sourceSlug !== null && (operation === "create" || (sourceChanged && followsSource(options.regenerateOnSourceChange, originalDoc)))) return sourceSlug;
+  // A locked slug stays when its source did not change, may not be followed, or gives no slug.
+  if (lock !== false && operation === "update" && previousSlug !== undefined) return previousSlug === "" ? null : previousSlug;
+  if (typeof value === "string") return slugOrNull(value);
 
-  if (lock !== false && operation === "update" && previousSlug !== undefined) return previousSlug;
-  if (typeof value === "string") return formatSlug(value);
-
-  return value;
+  return value === undefined && lockedSource && sourceSlug === null ? null : value;
 };

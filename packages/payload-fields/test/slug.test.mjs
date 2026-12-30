@@ -2,15 +2,105 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { slugField } from '../dist/slug/index.js';
 
-test('suffixes collisions and preserves request context', async () => {
-  const [slug] = slugField({ source: 'title' });
-  const taken = new Set(['ketab', 'ketab-2']);
+const numbered = (base) => [base, ...Array.from({ length: 49 }, (_, index) => `${base}-${index + 2}`)];
+/** Runs the hook of the slug against a collection that holds the slugs `taken`. */
+const lookUp = async ({ taken = [], shown = (slug) => slug, name = 'slug', ...args }) => {
+  const [slug] = slugField({ name });
   const calls = [];
-  const req = { locale: 'fa', i18n: { language: 'fa' }, payload: { find: async (args) => { calls.push(args); return { docs: taken.has(args.where.and[0].slug.equals) ? [{}] : [] }; } } };
-  assert.equal(await slug.hooks.beforeValidate.at(-1)({ operation: 'update', originalDoc: { id: 7 }, data: { title: 'ketab' }, siblingData: {}, req, collection: { slug: 'posts' }, path: 'slug' }), 'ketab-3');
-  assert.equal(calls[0].locale, 'fa');
-  assert.equal(calls[0].req, req);
-  assert.deepEqual(calls[0].where.and[1], { id: { not_equals: 7 } });
+  const req = {
+    locale: 'fa', i18n: { language: 'fa' }, ...args.req,
+    payload: {
+      find: async (query) => {
+        calls.push(query);
+        const wanted = query.where.and[0][name].in;
+
+        return { docs: taken.filter((entry) => wanted.includes(entry)).map((entry) => ({ [name]: shown(entry) })) };
+      },
+    },
+  };
+  const result = await slug.hooks.beforeValidate.at(-1)({ operation: 'create', data: { title: 'ketab' }, siblingData: {}, collection: { slug: 'posts' }, path: name, ...args, req });
+
+  return { result, calls, req };
+};
+
+test('suffixes collisions and preserves request context', async () => {
+  const { result, calls, req } = await lookUp({ taken: ['ketab', 'ketab-2', 'ketab-4'], operation: 'update', originalDoc: { id: 7 } });
+  assert.equal(result, 'ketab-3');
+  assert.equal(calls.length, 1);
+  const [{ req: usedReq, ...query }] = calls;
+  assert.equal(usedReq, req);
+  assert.deepEqual(query, {
+    collection: 'posts',
+    where: { and: [{ slug: { in: numbered('ketab') } }, { id: { not_equals: 7 } }] },
+    select: { slug: true },
+    limit: 50,
+    pagination: false,
+    depth: 0,
+    trash: true,
+    locale: 'fa',
+    fallbackLocale: undefined,
+    overrideAccess: true,
+    showHiddenFields: true,
+  });
+});
+test('a free slug is stored as it is, also under another name', async () => {
+  for (const id of [undefined, null]) {
+    const { result, calls } = await lookUp({ taken: ['ketab-2'], name: 'link', id });
+    assert.equal(result, 'ketab');
+    assert.deepEqual(calls[0].where, { and: [{ link: { in: numbered('ketab') } }] });
+    assert.deepEqual(calls[0].select, { link: true });
+  }
+});
+test('the lookup leaves the fallback locale of the request as it is', async () => {
+  for (const fallbackLocale of [false, 'en', ['en', 'fa']]) {
+    const { calls } = await lookUp({ req: { fallbackLocale } });
+    assert.deepEqual(calls[0].fallbackLocale, fallbackLocale);
+  }
+});
+test('a random suffix follows when every number is taken', async () => {
+  const { result, calls } = await lookUp({ taken: numbered('ketab') });
+  assert.match(result, /^ketab-[0-9a-f]{8}$/);
+  assert.equal(calls.length, 1);
+});
+test('a slug that a read hook changes is not taken for a free one', async () => {
+  const { result } = await lookUp({ taken: ['ketab'], shown: (slug) => `/${slug}` });
+  assert.match(result, /^ketab-[0-9a-f]{8}$/);
+});
+test('an update looks a slug up only when it could be taken', async () => {
+  const save = async ({ stored = {}, data = {}, query }) => {
+    const originalDoc = { id: 7, title: 'ketab', slug: 'ketab', ...stored };
+    const { result, calls } = await lookUp({
+      taken: ['ketab'], operation: 'update', originalDoc, previousSiblingDoc: originalDoc, data, siblingData: data, value: data.slug ?? originalDoc.slug, req: { query },
+    });
+
+    return [result, calls.length];
+  };
+  const draftSave = { draft: 'true' };
+
+  // The row of the document holds the slug already.
+  for (const _status of [undefined, null, 'published']) {
+    for (const next of [undefined, 'draft', 'published']) {
+      assert.deepEqual(await save({ stored: { _status }, data: { stock: 3, _status: next } }), ['ketab', 0]);
+    }
+  }
+  assert.deepEqual(await save({ data: { title: 'ketab' } }), ['ketab', 0]);
+  assert.deepEqual(await save({ stored: { slugLock: false }, data: { slug: 'ketab' } }), ['ketab', 0]);
+
+  // Only the versions hold the slug of a draft. A draft save leaves it there, and every other save writes the row.
+  const draft = { _status: 'draft' };
+  for (const query of [draftSave, { draft: true }]) {
+    assert.deepEqual(await save({ stored: draft, data: { stock: 3, _status: 'draft' }, query }), ['ketab', 0]);
+  }
+  assert.deepEqual(await save({ stored: draft, data: { _status: 'published' } }), ['ketab-2', 1]);
+  assert.deepEqual(await save({ stored: draft, data: { _status: 'published' }, query: draftSave }), ['ketab-2', 1]);
+  assert.deepEqual(await save({ stored: draft, data: { stock: 3 } }), ['ketab-2', 1]);
+  for (const query of [undefined, {}, { draft: 'false' }]) {
+    assert.deepEqual(await save({ stored: draft, data: { _status: 'draft' }, query }), ['ketab-2', 1]);
+  }
+
+  // Another slug.
+  assert.deepEqual(await save({ stored: { slug: 'daftar', title: 'daftar' }, data: { title: 'ketab' } }), ['ketab-2', 1]);
+  assert.deepEqual(await save({ stored: { slug: null, ...draft }, data: { title: 'ketab', _status: 'draft', slug: 'ketab', slugLock: false }, query: draftSave }), ['ketab-2', 1]);
 });
 test('unique false skips query', async () => {
   const [slug] = slugField({ unique: false });
@@ -102,4 +192,37 @@ test('a create never uses the lock of the document it copies', async () => {
   const source = { title: 'کهنه', slug: 'لینک-من', slugLock: false };
   const data = { title: 'نو' };
   assert.equal(await slug.hooks.beforeValidate.at(-1)({ operation: 'create', data, siblingData: data, originalDoc: source, previousSiblingDoc: source, value: 'لینک-من' }), 'نو');
+});
+
+test('a source without a letter or a digit gives no slug', async () => {
+  const [slug] = slugField();
+  const create = (data, rest) => slug.hooks.beforeValidate.at(-1)({ operation: 'create', data, siblingData: data, value: data.slug, ...rest });
+
+  for (const title of ['!!!', '؟؟', ' - ']) {
+    assert.equal(await create({ title }), null);
+    assert.equal(await create({ title }, { originalDoc: { title: 'کهنه', slug: 'کهنه' } }), null);
+    // As with an empty title, the slug that the save holds is used.
+    assert.equal(await create({ title, slug: 'لینک من' }), 'لینک-من');
+  }
+
+  const stored = { title: 'کهنه', slug: 'کهنه' };
+  assert.equal(await update({}, { stored, data: { title: '!!!' } }), 'کهنه');
+  for (const none of ['', null]) {
+    assert.equal(await update({}, { stored: { title: 'کهنه', slug: none }, data: { title: '!!!' } }), null);
+    assert.equal(await update({}, { stored: { title: '!!!', slug: none }, data: { title: '!!!' } }), null);
+    assert.equal(await update({}, { stored: { title: '!!!', slug: none }, data: { title: '' } }), null);
+  }
+  assert.equal(await update({}, { stored: { title: '!!!', slug: null }, data: { title: 'نو' } }), 'نو');
+});
+test('an open slug without a letter or a digit is stored as null', async () => {
+  const stored = { title: 'کهنه', slug: 'لینک-من', slugLock: false };
+  for (const value of ['', '---', '!!!', ' ']) {
+    assert.equal(await update({}, { stored, data: {}, lock: false, value }), null);
+    const [slug] = slugField();
+    const data = { title: 'نو', slugLock: false };
+    assert.equal(await slug.hooks.beforeValidate.at(-1)({ operation: 'create', data, siblingData: data, value }), null);
+  }
+  assert.equal(await update({}, { stored, data: {}, lock: false, value: null }), null);
+  // Without a source and an entry, Payload decides.
+  assert.equal(await slugField()[0].hooks.beforeValidate.at(-1)({ operation: 'create', data: {}, siblingData: {} }), undefined);
 });
