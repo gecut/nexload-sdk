@@ -96,3 +96,35 @@ test("the receiver of 1.1.0 accepts a body with expire and revalidates all of it
     ["catalog", "product:a"],
   );
 });
+
+test("a dynamic pattern without a type, as 1.1.0 can send it, does not cost the other targets", async () => {
+  const { calls, deps } = recordCalls();
+  const body = JSON.stringify({
+    tags: ["product:a"],
+    paths: [{ path: "/shop/[slug]" }],
+  });
+  const res = await createHandler({ secret: SECRET }, deps)(
+    post({ body, ...signRevalidateRequest({ body, secret: SECRET }) }),
+  );
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, {
+    tags: [["product:a", "max"]],
+    paths: [{ path: "/shop/[slug]" }],
+  });
+});
+
+test("the receiver of 1.1.0 revalidates a tag that send() only names in expire", async () => {
+  const { calls, deps } = recordCalls();
+  const { batch } = normalizeTargets({
+    tags: ["catalog"],
+    expire: ["product:a"],
+  });
+  const body = JSON.stringify(chunkBatch(batch)[0]);
+  const res = await createOldHandler({ secret: SECRET }, deps)(
+    post({ body, ...signRevalidateRequest({ body, secret: SECRET }) }),
+  );
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls.tags, [["catalog"], ["product:a"]]);
+});

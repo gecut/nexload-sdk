@@ -15,7 +15,6 @@ import { logger, type Logger } from "@nexload-sdk/logger";
 import type { BatchMeta } from "./batch.js";
 import type {
   Ctx,
-  PathTarget,
   Revalidator,
   RevalidatorOptions,
   Rules,
@@ -24,6 +23,7 @@ import type {
 } from "./types.js";
 
 import { createBatcher } from "./batch.js";
+import { goneNames, tagNames } from "./own-tags.js";
 import { createSender } from "./sender.js";
 import {
   defaultIsPublic,
@@ -31,7 +31,12 @@ import {
   type PublishedVersionsReader,
   resolveSnapshots,
 } from "./visibility.js";
-import { chunkBatch, normalizeTargets, REVALIDATE_ENDPOINT } from "./wire.js";
+import {
+  chunkBatch,
+  isSafeTag,
+  normalizeTargets,
+  REVALIDATE_ENDPOINT,
+} from "./wire.js";
 
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_RETRIES = 2;
@@ -63,16 +68,31 @@ function resolveLocales(req: PayloadRequest): {
   return { locale, locales };
 }
 
-function collectRuleTargets<D extends Record<string, unknown>>(
-  snapshots: D[],
-  previousDoc: D | undefined,
-  operation: "create" | "update" | "delete",
-  req: PayloadRequest,
-  rules: Rules<D>,
-): { tags: string[]; paths: PathTarget[] } {
+function resolveRule<T, C>(
+  rule: T[] | ((ctx: C) => T[]) | undefined,
+  ctx: C,
+): T[] {
+  if (typeof rule === "function") {
+    return rule(ctx);
+  }
+
+  return Array.isArray(rule) ? rule : [];
+}
+
+function collectRuleTargets<D extends Record<string, unknown>>(input: {
+  snapshots: D[];
+  doc: D;
+  previousDoc: D | undefined;
+  operation: "create" | "update" | "delete";
+  req: PayloadRequest;
+  rules: Rules<D>;
+  globalSlug: string | undefined;
+}): Required<Targets> {
+  const { snapshots, doc, previousDoc, operation, req, rules, globalSlug } =
+    input;
   const { locale, locales } = resolveLocales(req);
-  const tags: string[] = [];
-  const paths: PathTarget[] = [];
+  const removed = operation === "delete" || !snapshots.includes(doc);
+  const targets: Required<Targets> = { tags: [], paths: [], expire: [] };
 
   for (const snapshot of snapshots) {
     const ctx: Ctx<D> = {
@@ -81,23 +101,23 @@ function collectRuleTargets<D extends Record<string, unknown>>(
       locale,
       locales,
       operation,
+      removed,
       req,
     };
 
-    if (typeof rules.tags === "function") {
-      tags.push(...rules.tags(ctx));
-    } else if (Array.isArray(rules.tags)) {
-      tags.push(...rules.tags);
-    }
-
-    if (typeof rules.paths === "function") {
-      paths.push(...rules.paths(ctx));
-    } else if (Array.isArray(rules.paths)) {
-      paths.push(...rules.paths);
-    }
+    targets.tags.push(...resolveRule(rules.tags, ctx));
+    targets.paths.push(...resolveRule(rules.paths, ctx));
+    targets.expire.push(...resolveRule(rules.expire, ctx));
   }
 
-  return { tags, paths };
+  // The loader of a removed document throws, so its entry is never replaced in the background: with
+  // "max" it would stay public. An invalid tag is left to the check of `tags`.
+  const names = goneNames({ snapshots, doc, removed, globalSlug });
+  const ownTags = targets.tags.filter(
+    (tag) => isSafeTag(tag) && names.some((name) => tagNames(tag, name)),
+  );
+
+  return { ...targets, expire: [...ownTags, ...targets.expire] };
 }
 
 async function processHook<D extends Record<string, unknown>>(input: {
@@ -140,13 +160,15 @@ async function processHook<D extends Record<string, unknown>>(input: {
   }
 
   const normalizedPrev = normalizePreviousDoc(previousDoc);
-  const rawTargets = collectRuleTargets(
+  const rawTargets = collectRuleTargets({
     snapshots,
-    normalizedPrev,
+    doc,
+    previousDoc: normalizedPrev,
     operation,
     req,
     rules,
-  );
+    globalSlug: meta.global,
+  });
   const { batch, invalid } = normalizeTargets(rawTargets);
 
   if (invalid.length > 0) {

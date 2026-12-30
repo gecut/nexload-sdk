@@ -7,8 +7,10 @@ import {
   runAfterCommit,
 } from "@nexload-sdk/payload-hooks";
 
-import type { BatchMeta, Transport, WireBatch, WirePath } from "./types.js";
+import type { TargetSet } from "./target-set.js";
+import type { BatchMeta, Transport, WireBatch } from "./types.js";
 
+import { createTargetSet, mergeTargets, toWireBatch } from "./target-set.js";
 import { chunkBatch } from "./wire.js";
 
 export type { BatchMeta };
@@ -17,9 +19,7 @@ type BatchEntry = {
   req: PayloadRequest;
   transactionId: unknown;
   resolvedTransactionId: unknown;
-  tags: Set<string>;
-  paths: Map<string, WirePath>;
-  meta: BatchMeta;
+  targets: TargetSet;
   waiter: Promise<void>;
 };
 
@@ -55,48 +55,6 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
-const META_KEYS = ["collection", "global", "id"] as const;
-
-function pickDefinedMeta(meta: BatchMeta): BatchMeta {
-  const result: BatchMeta = {};
-
-  if (meta.collection !== undefined) {
-    result.collection = meta.collection;
-  }
-
-  if (meta.global !== undefined) {
-    result.global = meta.global;
-  }
-
-  if (meta.id !== undefined) {
-    result.id = meta.id;
-  }
-
-  return result;
-}
-
-function mergeMeta(target: BatchMeta, incoming: BatchMeta): void {
-  for (const key of META_KEYS) {
-    if (target[key] !== incoming[key]) {
-      delete target[key];
-    }
-  }
-}
-
-function mergeIntoEntry(entry: BatchEntry, batch: WireBatch): void {
-  for (const tag of batch.tags) {
-    entry.tags.add(tag);
-  }
-
-  for (const pathTarget of batch.paths) {
-    const key = `${pathTarget.type ?? ""}|${pathTarget.path}`;
-
-    if (!entry.paths.has(key)) {
-      entry.paths.set(key, pathTarget);
-    }
-  }
-}
-
 /**
  * Creates a per-request batcher that waits for Payload transactions to settle before sending.
  */
@@ -122,10 +80,8 @@ export function createBatcher(options: {
 
     pendingEntries.delete(entry);
 
-    const wireBatch: WireBatch = {
-      tags: [...entry.tags],
-      paths: [...entry.paths.values()],
-    };
+    const { meta } = entry.targets;
+    const wireBatch = toWireBatch(entry.targets);
 
     if (wireBatch.tags.length === 0 && wireBatch.paths.length === 0) {
       return;
@@ -138,7 +94,7 @@ export function createBatcher(options: {
 
       for (const chunk of chunks) {
         try {
-          await transport(chunk, entry.meta);
+          await transport(chunk, meta);
         } catch (err) {
           failedChunks += 1;
           firstError ??= err;
@@ -149,7 +105,7 @@ export function createBatcher(options: {
         logger.info(
           {
             event: "revalidate.batch.flushed",
-            ...entry.meta,
+            ...meta,
             tagCount: wireBatch.tags.length,
             pathCount: wireBatch.paths.length,
             outcome: "ok",
@@ -160,7 +116,7 @@ export function createBatcher(options: {
         logger.error(
           {
             event: "revalidate.batch.flushed",
-            ...entry.meta,
+            ...meta,
             tagCount: wireBatch.tags.length,
             pathCount: wireBatch.paths.length,
             outcome: "failed",
@@ -189,9 +145,9 @@ export function createBatcher(options: {
     logger.warn(
       {
         event: "revalidate.batch.dropped",
-        ...entry.meta,
-        tagCount: entry.tags.size,
-        pathCount: entry.paths.size,
+        ...entry.targets.meta,
+        tagCount: entry.targets.tags.size,
+        pathCount: entry.targets.paths.size,
         outcome: "dropped",
       },
       "revalidate.batch.dropped",
@@ -287,8 +243,7 @@ export function createBatcher(options: {
       const existing = entriesByReq.get(req);
 
       if (existing && isSameTransaction(existing, req.transactionID)) {
-        mergeIntoEntry(existing, batch);
-        mergeMeta(existing.meta, meta);
+        mergeTargets(existing.targets, batch, meta);
 
         return;
       }
@@ -297,9 +252,7 @@ export function createBatcher(options: {
         req,
         transactionId: req.transactionID,
         resolvedTransactionId: undefined,
-        tags: new Set<string>(),
-        paths: new Map<string, WirePath>(),
-        meta: pickDefinedMeta(meta),
+        targets: createTargetSet(batch, meta),
         waiter: Promise.resolve(),
       };
 
@@ -312,7 +265,6 @@ export function createBatcher(options: {
         );
       }
 
-      mergeIntoEntry(entry, batch);
       entriesByReq.set(req, entry);
 
       if (req.transactionID && isAfterCommitInstalled(req.payload)) {
@@ -334,7 +286,7 @@ export function createBatcher(options: {
             logger.error(
               {
                 event: "revalidate.batch.flushed",
-                ...entry.meta,
+                ...entry.targets.meta,
                 outcome: "failed",
                 err,
               },

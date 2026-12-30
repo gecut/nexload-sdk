@@ -218,6 +218,7 @@ async function runCases(
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:n1"));
     assert.ok(server.requests[0].body.tags.includes("p:n2"));
+    assert.equal("expire" in server.requests[0].body, false);
   });
 
   await t.test("rename sends old and new tags", async () => {
@@ -238,6 +239,7 @@ async function runCases(
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:rename-a"));
     assert.ok(server.requests[0].body.tags.includes("p:rename-b"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:rename-a"]);
   });
 
   await t.test("draft save and autosave over live send nothing", async () => {
@@ -285,6 +287,7 @@ async function runCases(
 
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:unpub-1"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:unpub-1"]);
   });
 
   await t.test("trash sends previous doc tags", async () => {
@@ -304,6 +307,7 @@ async function runCases(
 
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:trash-1"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:trash-1"]);
   });
 
   await t.test("hard delete sends tags", async () => {
@@ -322,6 +326,7 @@ async function runCases(
 
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:del-1"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:del-1"]);
   });
 
   await t.test("skipRevalidate sends nothing", async () => {
@@ -387,6 +392,7 @@ async function runCases(
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:a"));
     assert.ok(server.requests[0].body.tags.includes("p:b"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:a"]);
   });
 
   await t.test("unpublish after draft sends last published slug tag", async () => {
@@ -414,6 +420,7 @@ async function runCases(
 
     assert.equal(server.requests.length, 1);
     assert.ok(server.requests[0].body.tags.includes("p:c"));
+    assert.deepEqual(server.requests[0].body.expire, ["p:c"]);
   });
 
   await t.test("localized published-version recovery sends flattened old tag", async () => {

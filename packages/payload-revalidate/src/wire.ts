@@ -15,6 +15,8 @@ const SAFE_PATH_PATTERN = /^\/[A-Za-z0-9\-._~%!$&'()*+,;=:@/[\]]*$/;
 const SAFE_PATH_CHAR = /^[A-Za-z0-9\-._~!$&'()*+,;=:@/[\]]$/;
 const HEX_PAIR_PATTERN = /^[0-9A-Fa-f]{2}$/;
 const MAX_PATH_LENGTH = 1024;
+/** A whole segment in brackets, as Next.js finds a dynamic route. */
+const DYNAMIC_SEGMENT_PATTERN = /\/\[[^/]+\](?=\/|$)/;
 
 /**
  * Signs a revalidation request body with an HMAC-SHA256 base64url signature.
@@ -105,6 +107,9 @@ export function isSafePath(path: string): boolean {
 
 /**
  * Normalizes and validates a path target, encoding raw Unicode segments without double-encoding.
+ *
+ * A dynamic pattern without a `type` is invalid, because Next.js does nothing with it. The receiver
+ * does not check this: it would reject the other targets of an older sender too.
  */
 export function normalizePath(target: PathTarget): WirePath | null {
   const raw = typeof target === "string" ? target : target.path;
@@ -154,20 +159,34 @@ export function normalizePath(target: PathTarget): WirePath | null {
     return null;
   }
 
+  if (!type && DYNAMIC_SEGMENT_PATTERN.test(encoded)) {
+    return null;
+  }
+
   return type ? { path: encoded, type } : { path: encoded };
 }
 
 /**
+ * Identifies a path target. The same path with another `type` is another target.
+ */
+export function pathKey(path: WirePath): string {
+  return `${path.type ?? ""}|${path.path}`;
+}
+
+/**
  * Validates, normalizes, and deduplicates tags and paths while preserving first-seen order.
+ *
+ * A tag that is only in `expire` is added to `tags`, so a receiver that does not know `expire`
+ * revalidates it too.
  */
 export function normalizeTargets(targets: Targets): {
   batch: WireBatch;
   invalid: string[];
 } {
-  const tags: string[] = [];
+  const tags = new Set<string>();
+  const expire = new Set<string>();
   const paths: WirePath[] = [];
   const invalid: string[] = [];
-  const seenTags = new Set<string>();
   const seenPaths = new Set<string>();
 
   for (const tag of targets.tags ?? []) {
@@ -177,10 +196,18 @@ export function normalizeTargets(targets: Targets): {
       continue;
     }
 
-    if (!seenTags.has(tag)) {
-      seenTags.add(tag);
-      tags.push(tag);
+    tags.add(tag);
+  }
+
+  for (const tag of targets.expire ?? []) {
+    if (!isSafeTag(tag)) {
+      invalid.push(String(tag));
+
+      continue;
     }
+
+    tags.add(tag);
+    expire.add(tag);
   }
 
   for (const target of targets.paths ?? []) {
@@ -194,7 +221,7 @@ export function normalizeTargets(targets: Targets): {
       continue;
     }
 
-    const key = `${normalized.type ?? ""}|${normalized.path}`;
+    const key = pathKey(normalized);
 
     if (!seenPaths.has(key)) {
       seenPaths.add(key);
@@ -202,7 +229,14 @@ export function normalizeTargets(targets: Targets): {
     }
   }
 
-  return { batch: { tags, paths }, invalid };
+  return {
+    batch: {
+      tags: [...tags],
+      paths,
+      ...(expire.size > 0 && { expire: [...expire] }),
+    },
+    invalid,
+  };
 }
 
 const EMPTY_BODY_BYTES = Buffer.byteLength('{"tags":[],"paths":[]}');

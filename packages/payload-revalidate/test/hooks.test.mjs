@@ -7,21 +7,7 @@ import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
 
 import { createRevalidator } from "../dist/index.js";
 import { createTestRevalidator } from "../dist/testing.js";
-
-function makeReq(overrides = {}) {
-  return {
-    transactionID: undefined,
-    context: {},
-    payload: {
-      config: { localization: false },
-      db: {
-        findOne: async () => null,
-        findGlobal: async () => null,
-      },
-    },
-    ...overrides,
-  };
-}
+import { makeReq } from "./fake-request.mjs";
 
 test("no transaction flushes on microtask", async () => {
   const { logger } = createTestLogger();
@@ -327,7 +313,11 @@ test("rename sends both new and old tags", async () => {
 
   await revalidator.flush();
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0], { tags: ["p:b", "p:a"], paths: [] });
+  assert.deepEqual(calls[0], {
+    tags: ["p:b", "p:a"],
+    paths: [],
+    expire: ["p:a"],
+  });
 });
 
 test("locales passed to rules reflect localization config and req.locale", async () => {

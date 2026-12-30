@@ -58,15 +58,67 @@ test("normalizePath encodes, preserves already-encoded paths, and drops invalid 
     path: "/product/[slug]",
     type: "page",
   });
-  assert.deepEqual(normalizePath("/blog/[...slug]"), {
+  assert.deepEqual(normalizePath({ path: "/blog/[...slug]", type: "page" }), {
     path: "/blog/[...slug]",
+    type: "page",
   });
-  assert.deepEqual(normalizePath("/docs/[[...slug]]"), {
-    path: "/docs/[[...slug]]",
-  });
+  assert.deepEqual(
+    normalizePath({ path: "/docs/[[...slug]]", type: "layout" }),
+    { path: "/docs/[[...slug]]", type: "layout" },
+  );
   assert.equal(normalizePath("shop"), null);
   assert.equal(normalizePath("/%E0%A4%A"), null);
   assert.deepEqual(normalizePath("/a b"), { path: "/a%20b" });
+});
+
+test("normalizePath rejects a dynamic pattern without a type, which Next.js ignores", () => {
+  for (const path of [
+    "/shop/[slug]",
+    "/shop/[slug]/",
+    "/[lang]/shop",
+    "/blog/[...slug]",
+    "/docs/[[...slug]]",
+  ]) {
+    assert.equal(normalizePath(path), null, path);
+    assert.equal(normalizePath({ path }), null, path);
+    assert.deepEqual(normalizePath({ path, type: "page" }), {
+      path,
+      type: "page",
+    });
+  }
+
+  // Only a whole segment in brackets is dynamic.
+  for (const path of ["/a[1]", "/[1]a", "/a[1]/b", "/[]"]) {
+    assert.deepEqual(normalizePath(path), { path });
+  }
+});
+
+test("normalizePath encodes a query and a hash as part of the path", () => {
+  assert.deepEqual(normalizePath("/search?q=1"), { path: "/search%3Fq=1" });
+  assert.deepEqual(normalizePath("/a#b"), { path: "/a%23b" });
+});
+
+test("normalizePath rejects a surrogate without its pair", () => {
+  assert.equal(normalizePath("/a\uD800"), null);
+  assert.equal(normalizePath("/a\uDC00b"), null);
+  assert.deepEqual(normalizePath("/😀"), { path: "/%F0%9F%98%80" });
+});
+
+test("normalizeTargets keeps expire a subset of tags", () => {
+  assert.deepEqual(
+    normalizeTargets({
+      tags: ["a", "b"],
+      expire: ["c", "b", "c", "bad tag"],
+    }),
+    {
+      batch: { tags: ["a", "b", "c"], paths: [], expire: ["c", "b"] },
+      invalid: ["bad tag"],
+    },
+  );
+  assert.deepEqual(normalizeTargets({ tags: ["a"], expire: [] }).batch, {
+    tags: ["a"],
+    paths: [],
+  });
 });
 
 test("normalizeTargets deduplicates preserving first-seen order and collects invalid inputs", () => {

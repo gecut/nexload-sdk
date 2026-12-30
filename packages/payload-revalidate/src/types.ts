@@ -12,11 +12,17 @@ import type {
 
 import type { Logger } from "@nexload-sdk/logger";
 
+/** A dynamic route pattern such as `/shop/[slug]` needs a `type`: Next.js ignores it without one. */
 export type PathTarget = string | { path: string; type?: "layout" | "page" };
 
 export type WirePath = { path: string; type?: "layout" | "page" };
 
-export type Targets = { tags?: string[]; paths?: PathTarget[] };
+export type Targets = {
+  tags?: string[];
+  paths?: PathTarget[];
+  /** Tags to expire at once. They need not be in `tags`. */
+  expire?: string[];
+};
 
 export type WireBatch = {
   tags: string[];
@@ -31,12 +37,19 @@ export type Ctx<D> = {
   locale: TypedLocale | null;
   locales: TypedLocale[];
   operation: "create" | "update" | "delete";
+  /** True when no version of the document is public after this write. */
+  removed: boolean;
   req: PayloadRequest;
 };
 
 export type Rules<D> = {
   tags?: string[] | ((ctx: Ctx<D>) => string[]);
   paths?: PathTarget[] | ((ctx: Ctx<D>) => PathTarget[]);
+  /**
+   * More tags to expire at once. The tags that name a removed document, or the old slug after a
+   * rename, expire without this rule.
+   */
+  expire?: string[] | ((ctx: Ctx<D>) => string[]);
   isPublic?: (doc: D) => boolean;
 };
 

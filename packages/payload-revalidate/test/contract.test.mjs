@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { createRevalidator } from "../dist/index.js";
 import { createHandler } from "../dist/next/handler.js";
+import { makeReq } from "./fake-request.mjs";
 
 async function startReceiverServer(handler) {
   const server = http.createServer(async (req, res) => {
@@ -79,13 +80,13 @@ test("sender to receiver contract: Persian tag, encoded path, and dynamic [slug]
 
     await revalidator.send({
       tags: ["product:fa:میز"],
-      paths: ["/shop/میز", "/shop/[slug]"],
+      paths: ["/shop/میز", { path: "/shop/[slug]", type: "page" }],
     });
 
     assert.deepEqual(tagCalls, ["product:fa:میز"]);
     assert.deepEqual(pathCalls, [
       { path: "/shop/%D9%85%DB%8C%D8%B2", type: undefined },
-      { path: "/shop/[slug]", type: undefined },
+      { path: "/shop/[slug]", type: "page" },
     ]);
   } finally {
     await server.close();
@@ -120,6 +121,41 @@ test("sender to receiver contract: 120 tags chunk into 3 handled requests with 1
     assert.equal(requestCount, 3);
     assert.equal(tagCalls.length, 120);
     assert.deepEqual(tagCalls, tags);
+  } finally {
+    await server.close();
+  }
+});
+
+test("sender to receiver contract: a removed document expires, a shared tag does not", async () => {
+  const modes = [];
+  const handler = createHandler(
+    { secret: "k" },
+    {
+      revalidateTag(tag, mode) {
+        modes.push([tag, mode]);
+      },
+      revalidatePath() {},
+    },
+  );
+  const server = await startReceiverServer(handler);
+
+  try {
+    const revalidator = createRevalidator({ url: server.url, secret: "k" });
+    const { afterDelete } = revalidator.hooks("products", {
+      tags: ({ doc }) => ["catalog", `product:${doc.slug}`],
+    });
+
+    await afterDelete[0]({
+      doc: { id: 1, slug: "میز" },
+      req: makeReq(),
+      collection: { slug: "products" },
+    });
+    await revalidator.flush();
+
+    assert.deepEqual(modes, [
+      ["catalog", "max"],
+      ["product:میز", { expire: 0 }],
+    ]);
   } finally {
     await server.close();
   }
