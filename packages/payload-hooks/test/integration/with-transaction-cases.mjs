@@ -6,7 +6,9 @@ import { createLocalReq } from "payload";
 import { withTransaction } from "../../dist/index.js";
 
 export const ROLLED_BACK =
-  "[payload-hooks] withTransaction: the transaction was rolled back before the work finished";
+  "The transaction was rolled back before its commit, because an operation inside it failed.";
+const ENDED_EARLY =
+  "[payload-hooks] withTransaction: the transaction ended before the work finished";
 
 const createOrder = (payload, title, req) =>
   payload.create({ collection: "orders", data: { title, status: "new" }, req });
@@ -121,7 +123,7 @@ export async function runWithTransactionCases({
 
           return 1;
         }),
-        { message: ROLLED_BACK },
+        { message: ENDED_EARLY },
       );
       await setImmediate();
 
@@ -144,12 +146,10 @@ export async function runWithTransactionCases({
             createInvalidLog(payload, req).catch(() => {}),
           ).catch(({ message }) => nested.push(message));
         }),
-        { message: ROLLED_BACK },
+        { message: ENDED_EARLY },
       );
 
-      assert.deepEqual(nested, [
-        "[payload-hooks] withTransaction: the transaction ended before the work finished",
-      ]);
+      assert.deepEqual(nested, [ENDED_EARLY]);
       assert.deepEqual(
         await storedTitles(payload, "with-swallowed-nested"),
         [],

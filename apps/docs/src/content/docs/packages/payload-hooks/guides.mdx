@@ -144,7 +144,7 @@ const order = await withTransaction(req, async () => {
 });
 ```
 
-It rejects when the data was not saved, also when `work` caught the error that ended the transaction. Do not catch the error of a nested operation: what `work` writes after it runs outside the transaction and stays saved. Calls that run at the same time each need their own `req`. When the adapter has transactions turned off, which is the default on SQLite, it only runs `work`. It does not need `afterCommitPlugin()`.
+It rejects when the data was not saved, also when `work` caught the error that ended the transaction. Do not catch the error of a nested operation: what `work` writes after it runs outside the transaction and stays saved. Calls with one `req` that run at the same time share one transaction, and the call that opened it waits for the others. Give independent work its own `req`. When the adapter has transactions turned off, which is the default on SQLite, it only runs `work`. It does not need `afterCommitPlugin()`.
 
 ## Audit options
 

@@ -8,7 +8,7 @@ import { URL } from 'node:url';
 import { afterCommitPlugin, runAfterCommit, withTransaction } from '../dist/index.js';
 import { deferred, fakePayload } from './fake-payload.mjs';
 
-const ROLLED_BACK = '[payload-hooks] withTransaction: the transaction was rolled back before the work finished';
+const ROLLED_BACK = 'The transaction was rolled back before its commit, because an operation inside it failed.';
 const ENDED = '[payload-hooks] withTransaction: the transaction ended before the work finished';
 const dist = new URL('../dist/', import.meta.url);
 
@@ -227,7 +227,7 @@ test('a request whose transaction has already ended does not run the work', asyn
   assert.equal(runs, 0);
 });
 
-test('a transaction that the work opened in place of its own is rolled back too', async () => {
+test('a transaction that the work opened in place of its own is left to the work', async () => {
   const { payload, sent } = fakePayload({ sessions: true });
   const req = { payload };
 
@@ -236,9 +236,12 @@ test('a transaction that the work opened in place of its own is rolled back too'
       await payload.db.rollbackTransaction(req.transactionID);
       req.transactionID = await payload.db.beginTransaction();
     }),
-    { message: ROLLED_BACK },
+    { message: ENDED },
   );
 
-  assert.deepEqual(sent, ['ROLLBACK', 'ROLLBACK']);
-  assert.deepEqual(payload.db.sessions, {});
+  // It can belong to an operation that still runs, so only the one that opened it ends it.
+  const own = req.transactionID;
+
+  assert.deepEqual(sent, ['ROLLBACK']);
+  assert.deepEqual(Object.keys(payload.db.sessions), [String(own)]);
 });
