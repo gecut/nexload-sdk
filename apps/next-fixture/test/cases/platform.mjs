@@ -13,6 +13,7 @@ const app = new URL("../../", import.meta.url);
 const buildFolder = fileURLToPath(new URL(".next", app));
 const TOKEN = "diagnostics-token";
 const CHECK_RAN = '"event":"fixture.check.ran"';
+const SHUTDOWN_COMPLETED = '"event":"fixture.shutdown.completed"';
 
 /** The files of the build for which `matches` is true, as paths in `.next`. The cache is no part of what is deployed. */
 async function builtFiles(matches) {
@@ -120,6 +121,31 @@ export async function run(t, { buildLog }) {
 
       assert.deepEqual({ release, service }, { release: "r1", service: "next-fixture" }, address);
     }
+  });
+
+  await t.test("with NEXT_MANUAL_SIG_HANDLE the app drains and ends itself", async () => {
+    const other = await startWeb({ DRAIN_MS: "2000", NEXT_MANUAL_SIG_HANDLE: "1" });
+    let ended;
+
+    try {
+      for (const route of ["/api/health/ready", "/"]) assert.equal((await other.get(route)).status, 200, route);
+
+      ended = other.stop("SIGTERM");
+      await until(async () => (await other.get("/api/health/ready")).status, (status) => status === 503);
+      assert.equal((await other.get("/")).status, 200, "a page during the drain");
+      assert.deepEqual(await Promise.all([ended, other.stop("SIGTERM")]), Array.from({ length: 2 }, () => ({ code: 0, signal: null })));
+      assert.equal(other.log().split(SHUTDOWN_COMPLETED).length - 1, 1, other.log());
+    } finally {
+      await other.stop("SIGKILL");
+      await ended;
+    }
+  });
+
+  await t.test("without NEXT_MANUAL_SIG_HANDLE Next.js ends the process itself", async () => {
+    const other = await startWeb({ DRAIN_MS: "2000" });
+
+    assert.deepEqual(await other.stop("SIGTERM"), { code: 143, signal: null });
+    assert.ok(!other.log().includes(SHUTDOWN_COMPLETED));
   });
 
   await t.test("relative time works in the three documented ways", async () => {
