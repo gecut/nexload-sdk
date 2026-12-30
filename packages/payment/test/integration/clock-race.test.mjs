@@ -39,6 +39,8 @@ function beforeUpdate(matches, run) {
 }
 
 const beforeExpiry = (run) => beforeUpdate((data) => data.status === "expired", run);
+const beforeReference = (run) => beforeUpdate((data) => "providerRef" in data && !("status" in data), run);
+const beforePaid = (run) => beforeUpdate((data) => data.status === "paid", run);
 const beforeReschedule = (run) => beforeUpdate((data) => "reconcileTries" in data, run);
 
 /** Gives an attempt the clock of one that was asked about for hours, and makes it due. */
@@ -157,6 +159,51 @@ test("two reports at the same moment keep the references of both", { skip: proce
       c.record(attemptId, round % 2 === 0 ? { status: "failed", providerRef: { c: 3 } } : { ...paid(), providerRef: { c: 3 } }),
     ]);
     assert.deepEqual((await c.getAttempt(attemptId)).providerRef, { a: 1, b: 2, c: 3 }, `round ${round}`);
+  }
+});
+
+// With transactions the first report holds the row, so no other report can come between its read and its write.
+const withoutTransactions = { skip: process.env.NEXLOAD_TEST_DB === "postgres" && "the row is held" };
+
+test("a report that read the attempt before a payment keeps the references of the payment", withoutTransactions, async () => {
+  const payment = { payRef: "X", requiresDelivery: true };
+
+  for (const stale of [retryable, { status: "failed" }, { status: "cancelled" }, paid()]) {
+    const { attemptId, invoiceId } = await c.verifying({ type: "mock-deliver", providerRef: { a: 1 } });
+    const settled = beforeReference(() => c.record(attemptId, { ...paid(), providerRef: payment }));
+    const recorded = await c.record(attemptId, { ...stale, providerRef: { b: 2, payRef: "Y" } });
+
+    settled();
+    assert.equal(recorded.attemptStatus, "paid");
+    assert.deepEqual((await c.getAttempt(attemptId)).providerRef, { a: 1, b: 2, ...payment }, stale.status);
+    assert.equal((await c.getInvoice(invoiceId)).delivery.status, "pending");
+  }
+});
+
+test("a report between the references and the claim of a payment does not replace the references of the payment", withoutTransactions, async () => {
+  const payment = { payRef: "X", requiresDelivery: true };
+  const { attemptId, invoiceId } = await c.verifying({ type: "mock-deliver", providerRef: { a: 1 } });
+  const settled = beforePaid(() => c.record(attemptId, { ...retryable, providerRef: { b: 2, payRef: "Y", requiresDelivery: false } }));
+
+  await c.record(attemptId, { ...paid(), providerRef: payment });
+  settled();
+  assert.deepEqual((await c.getAttempt(attemptId)).providerRef, { a: 1, b: 2, ...payment });
+  assert.equal((await c.getInvoice(invoiceId)).delivery.status, "pending");
+});
+
+test("two unfinished reports keep the references of both without transactions", withoutTransactions, async () => {
+  const { attemptId } = await c.verifying({ providerRef: { a: 1 } });
+  const settled = beforeReference(() => c.record(attemptId, { ...retryable, providerRef: { c: 3 } }));
+
+  await c.record(attemptId, { ...retryable, providerRef: { b: 2 } });
+  settled();
+  assert.deepEqual((await c.getAttempt(attemptId)).providerRef, { a: 1, b: 2, c: 3 });
+
+  for (let round = 0; round < 10; round += 1) {
+    const { attemptId: raced } = await c.verifying({ providerRef: { a: 1 } });
+
+    await Promise.all([1, 2, 3].map((n) => c.record(raced, { ...retryable, providerRef: { [`r${n}`]: n } })));
+    assert.deepEqual((await c.getAttempt(raced)).providerRef, { a: 1, r1: 1, r2: 2, r3: 3 }, `round ${round}`);
   }
 });
 

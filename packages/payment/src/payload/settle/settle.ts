@@ -9,7 +9,7 @@ import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { addProviderRef, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
 import { ENDED, LIVE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
@@ -35,6 +35,8 @@ export type SuccessfulVerification = {
   refNumber?: string;
   cardMasked?: string;
   providerData?: unknown;
+  /** The references of this payment. They stay on the attempt whatever another report stored before the claim. */
+  providerRef?: Record<string, unknown>;
 };
 
 export type VerificationRow = {
@@ -120,6 +122,9 @@ async function settle(req: PayloadRequest, attempt: StoredAttempt, verification:
 
     return { attemptStatus: "paid", invoiceStatus: invoice.status, outcome: "raced", invoiceId: invoice.id };
   }
+
+  // Without adapter transactions another report can replace a reference between the one of this payment and the claim.
+  if (verification.providerRef) claimed = await addProviderRef(req, attempt.id, verification.providerRef, { isRecorded: true });
 
   const { successKey, ...row } = verification;
 

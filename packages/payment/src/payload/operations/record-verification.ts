@@ -217,6 +217,7 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
           ...(report.refNumber === undefined ? {} : { refNumber: report.refNumber }),
           ...(report.cardMasked === undefined ? {} : { cardMasked: report.cardMasked }),
           ...(report.providerData === undefined ? {} : { providerData: report.providerData }),
+          ...(report.providerRef === undefined ? {} : { providerRef: report.providerRef }),
         },
         options,
       );

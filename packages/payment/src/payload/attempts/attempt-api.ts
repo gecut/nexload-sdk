@@ -1,4 +1,4 @@
-import type { PayloadRequest } from "payload";
+import type { PayloadRequest, Where } from "payload";
 
 import { touchRow } from "@nexload-sdk/payload-db";
 
@@ -34,6 +34,7 @@ export type StoredAttempt = {
   destinationCard?: StoredCard | null;
   trackingCode?: string | null;
   submittedAt?: string | null;
+  updatedAt: string;
 };
 
 async function findOne(req: PayloadRequest, where: Record<string, unknown>): Promise<StoredAttempt | undefined> {
@@ -59,27 +60,54 @@ export async function loadAttempt(req: PayloadRequest, attemptId: string): Promi
   return attempt;
 }
 
+/** Whether every value of `providerRef` is stored. A nested object in another key order counts as different, which costs one write. */
+function holdsAll(stored: StoredAttempt["providerRef"], providerRef: Record<string, unknown>): boolean {
+  return Object.entries(providerRef).every(([key, value]) => JSON.stringify(stored?.[key]) === JSON.stringify(value));
+}
+
+/** After this many lost races, only the status decides whether a merge may be written, so that a report never fails or loops here. */
+const MAX_REF_RACES = 10;
+
 /**
  * Adds the provider references of a report to the stored ones and returns the attempt as it now stands. A reported
  * value replaces the stored one, except on a paid attempt: a refund needs the references of the payment that was
- * recorded. The touch holds the row until the transaction ends, so no other report can add a reference in between.
+ * recorded. Only the report that recorded the payment (`isRecorded`) replaces values there.
+ *
+ * In a transaction the touch holds the row. Without one, the write needs the status and `updatedAt` that were read,
+ * and a report that comes too late reads and merges again.
  */
-export async function addProviderRef(req: PayloadRequest, attemptId: string | number, providerRef: Record<string, unknown>): Promise<StoredAttempt> {
+export async function addProviderRef(
+  req: PayloadRequest,
+  attemptId: string | number,
+  providerRef: Record<string, unknown>,
+  { isRecorded = false } = {},
+): Promise<StoredAttempt> {
   await touchRow(req, ATTEMPTS_SLUG, attemptId, [...sourcesOf("paid"), "paid"]);
 
-  const attempt = await loadAttempt(req, String(attemptId));
-  const merged = attempt.status === "paid" ? { ...providerRef, ...attempt.providerRef } : { ...attempt.providerRef, ...providerRef };
+  for (let races = 0; ; races += 1) {
+    const attempt = await loadAttempt(req, String(attemptId));
+    const keepsStored = attempt.status === "paid" && !isRecorded;
+    const merged = keepsStored ? { ...providerRef, ...attempt.providerRef } : { ...attempt.providerRef, ...providerRef };
 
-  // One column only: `payload.update` would write the whole row over a change that came meanwhile.
-  await req.payload.db.updateOne({
-    collection: ATTEMPTS_SLUG as never,
-    where: { id: { equals: attempt.id } },
-    data: { providerRef: merged, updatedAt: null },
-    req,
-    options: { atomic: true },
-  });
+    if (holdsAll(attempt.providerRef, merged)) return attempt;
 
-  return { ...attempt, providerRef: merged };
+    const asRead: Where[] = [{ id: { equals: attempt.id } }, { status: { equals: attempt.status } }];
+
+    if (races < MAX_REF_RACES) asRead.push({ updatedAt: { equals: attempt.updatedAt } });
+
+    // Later than the time that was read, also within one millisecond, so that a concurrent merge sees this write.
+    const updatedAt = new Date(Math.max(Date.now(), Date.parse(attempt.updatedAt) + 1)).toISOString();
+    // One column only: `payload.update` would write the whole row over a change that came meanwhile.
+    const written: unknown = await req.payload.db.updateOne({
+      collection: ATTEMPTS_SLUG as never,
+      where: { and: asRead },
+      data: { providerRef: merged, updatedAt },
+      req,
+      options: { atomic: true },
+    });
+
+    if (written !== null) return { ...attempt, providerRef: merged, updatedAt };
+  }
 }
 
 /** The attempt holding `idempotencyKey` on `invoiceId`, if any (the stored unique `idempotencyScope`). */

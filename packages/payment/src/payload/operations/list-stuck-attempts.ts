@@ -32,7 +32,7 @@ export type StuckAttempt = {
   createdAt: string;
 };
 
-type Stored = StoredAttempt & { updatedAt: string; createdAt: string };
+type Stored = StoredAttempt & { createdAt: string };
 
 async function findAttempts(req: PayloadRequest, where: Where, limit: number): Promise<Stored[]> {
   const found = await req.payload.find({
