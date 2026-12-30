@@ -196,6 +196,21 @@ test("metrics formats", async () => {
   assert.equal("details" in db, false);
 });
 
+test("scope and budgetMs reach the run", async () => {
+  const report = await createHealthManager({ service: { name: "web" } }).run("diagnostics");
+  const runs = [];
+  const manager = { run: async (...args) => { runs.push(args); return report; } };
+  const request = new Request("https://example.com/api/metrics");
+
+  await createNextMetricsRoute(manager, { format: "json", scope: "diagnostics", budgetMs: 800 }).GET(request);
+  await createNextMetricsRoute(manager, { format: "json" }).GET(request);
+
+  assert.deepEqual(runs, [
+    ["diagnostics", { profile: "monitoring", budgetMs: 800 }],
+    ["all", { profile: "monitoring" }]
+  ]);
+});
+
 test("allowedLabels and includeDescriptions reach the text", async () => {
   const manager = createHealthManager({
     service: { name: "web" },
