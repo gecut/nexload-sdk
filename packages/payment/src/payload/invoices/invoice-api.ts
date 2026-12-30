@@ -8,6 +8,7 @@ import type { InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
+import { storedIdOf } from "../db/ids.js";
 import { queueTask } from "../tasks/queue.js";
 
 export type Invoice = {
@@ -22,7 +23,8 @@ export type Invoice = {
 
 export type CreateInvoiceInput = {
   ref: { type: string; id: string };
-  owner: string;
+  /** Id of the owner, as the collection stores it or as a string. */
+  owner: string | number;
   amount: Money;
   items?: InvoiceItem[];
   expiresAt?: Date;
@@ -119,6 +121,13 @@ export function assertItemsSum(amount: Money, items: readonly InvoiceItem[]): vo
   if (sum !== amount.amount) throw new PaymentError("ITEMS_SUM_MISMATCH", { expected: amount.amount, actual: sum });
 }
 
+/** `owner` as the collection stores it that the `owner` field of an invoice points to. */
+function storedOwner(req: PayloadRequest, owner: string | number): string | number {
+  const field = req.payload.collections[INVOICES_SLUG]?.config.flattenedFields.find(({ name }) => name === "owner");
+
+  return field?.type === "relationship" && typeof field.relationTo === "string" ? storedIdOf(req, field.relationTo, owner) : owner;
+}
+
 export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInput): Promise<Invoice> {
   const items = input.items ?? [];
 
@@ -128,7 +137,7 @@ export async function createInvoice(req: PayloadRequest, input: CreateInvoiceInp
     collection: INVOICES_SLUG as never,
     data: {
       ref: { type: input.ref.type, refId: input.ref.id },
-      owner: input.owner,
+      owner: storedOwner(req, input.owner),
       amount: input.amount,
       items: items.map((item) => ({ itemId: item.id, title: item.title, quantity: item.quantity, unitPrice: item.unitPrice })),
       ...(input.expiresAt ? { expiresAt: input.expiresAt.toISOString() } : {}),

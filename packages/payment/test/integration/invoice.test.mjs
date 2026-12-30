@@ -222,3 +222,17 @@ test("listing reads each eligibility method's blob once, for several methods", a
 
   assert.deepEqual(r.methods.map((m) => m.sealedCredentials), [(await rawMethod(a.id)).sealedCredentials, (await rawMethod(b.id)).sealedCredentials]);
 });
+
+test("the owner can be a number or the same number as a string", async () => {
+  for (const input of [owner.id, ownerId]) {
+    const invoice = await newInvoice({ owner: input });
+
+    assert.equal(invoice.owner, ownerId);
+    assert.equal((await payload.findByID({ collection: "payment-invoices", id: invoice.id, depth: 0 })).owner, owner.id);
+  }
+
+  // Not the id of anyone here, so Payload names the field instead of storing another owner.
+  for (const input of ["abc", "", "NaN", `0${ownerId}`]) {
+    await assert.rejects(newInvoice({ owner: input }), (error) => error.name === "ValidationError" && error.data.errors[0].path === "owner", JSON.stringify(input));
+  }
+});

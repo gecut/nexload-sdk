@@ -11,8 +11,10 @@ import { findAttemptByIdempotencyKey, isAttemptExpired, loadAttempt, modeOf, typ
 import { restartWindow } from "../attempts/clock.js";
 import { assertPaymentPathOpen, type PaymentPathOptions } from "../attempts/payment-path.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
+import { INVOICES_SLUG } from "../collections/invoices.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
+import { storedIdOf } from "../db/ids.js";
 import { type Invoice, loadOwnedInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { eligibleMethods, type ListMethodsOptions } from "./list-methods.js";
 
@@ -70,11 +72,6 @@ function toCard(card: StoredCard | null | undefined): Card | undefined {
   if (!card?.number) return undefined;
 
   return { number: card.number, holderName: card.holderName ?? "", bankName: card.bankName ?? "" };
-}
-
-/** Relationship values must match the database's id type; operation inputs carry ids as strings. */
-export function storedId(req: PayloadRequest, id: string): string | number {
-  return req.payload.db.defaultIDType === "number" ? Number(id) : id;
 }
 
 export function relationId(value: unknown): string | undefined {
@@ -190,8 +187,8 @@ async function createAttempt(req: PayloadRequest, invoice: Invoice, input: Start
   const doc = (await req.payload.create({
     collection: ATTEMPTS_SLUG as never,
     data: {
-      invoice: storedId(req, invoice.id),
-      method: storedId(req, input.methodId),
+      invoice: storedIdOf(req, INVOICES_SLUG, invoice.id),
+      method: storedIdOf(req, METHODS_SLUG, input.methodId),
       methodSnapshot: { type: option.type, title: option.title, adjustmentPercent: option.adjustment.percent, mode: method.mode },
       baseAmount: invoice.amount,
       adjustmentAmount: option.adjustment.amount,
