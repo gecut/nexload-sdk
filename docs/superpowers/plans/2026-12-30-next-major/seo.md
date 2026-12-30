@@ -318,6 +318,9 @@ test("robots names the files of a split sitemap", () => {
 | `publishedAt` | stored, else given, else `createdAt` of the stored row if `wasPublic`, else `now` for a publish, else `null` |
 | `contentUpdatedAt` on a publish | `now` if one is stored, else given, else the `publishedAt` of this write |
 | `contentUpdatedAt` otherwise | stored, else given, else `null` |
+| `contentUpdatedAt` after a write that ended the publication | if the row has none: its `publishedAt` |
+
+  The last row makes a republish different from the first publish of an imported draft: a document that was public always has a stored `contentUpdatedAt`, so a republish sets `now`. The `afterChange` hook does it with a direct write, after it read that the row is no longer public. `beforeChange` cannot do it: a draft saved over a public document looks the same there, and the date would go into the draft and hide the freshness change when that draft is published.
 
 - Both fields get `access: { create: () => false, update: () => false }`, so Payload drops the value of every caller without `overrideAccess`, and a `beforeDuplicate` hook that returns `null`.
 
@@ -330,6 +333,9 @@ test("robots names the files of a split sitemap", () => {
   - an undated published post, trusted update with a given date: that date
   - a stored date is not replaced by a given one
   - `payload.duplicate({ collection: "posts", id, draft: true })` of a post from 2019 gives a draft with both dates `null`; publishing it gives the current time
+  - an undated and a backfilled published post, unpublished, edited and published again: `publishedAt` stays, `contentUpdatedAt` is the time of the last publish
+  - a draft saved over an undated published post changes nothing in the row; publishing it with new content sets `contentUpdatedAt` to that time
+  - a stored date that is wrong is corrected by `payload.db.updateOne`, and the next public save keeps the correction
   - the backfill script of Step 4 fills an undated post, leaves `updatedAt`, a dated post, a draft and a pending draft over a published post alone, and the next public save keeps the date
 - [ ] **Step 3: Name the changed test.** `"input timestamps are ignored"` used trusted calls. It becomes the case with `overrideAccess: false` above; its two assertions stay.
 - [ ] **Step 4: Fix the text of the backfill script** that the test runs and the docs show:
@@ -492,7 +498,10 @@ A probe with today's package already built and ran these recipes on 16.5.3; `/tm
 | A reference row to a deleted page, or one that the plugin wrote for another page | kept | replaced |
 
   - Database (R8): with `redirects: true`, `redirects` gets the boolean column `seo_automatic`, and `_redirects_v` gets `version_seo_automatic` if the collection has versions. Create the migration and run it before the new CMS takes traffic, because every write to `redirects` names the column. Take the exact names from `payload.db.tables`.
-  - `seo-public-dates.md`: what happens to older documents, the backfill script, the warning about `payload.update`, and that the admin shows the filled date after the next save.
+  - `seo-public-dates.md`: what happens to older documents, the backfill script, the warning about `payload.update`, and that the admin shows the filled date after the next save. Three groups that the script does not select, each with what to do:
+    - documents imported under the last major have the time of the import as both dates. A stored date is never replaced, not even by a trusted `payload.update`, so they need the same `payload.db.updateOne` call with a filter of their own, for example the time range of the import, and with both dates in `data`
+    - documents that were already unpublished when the plugin arrived get the time of their next publish; to keep the old date, write `publishedAt` and `contentUpdatedAt` in the same way
+    - trashed documents, because `payload.find` leaves them out without `trash: true`
   - `seo-redirects.md`: rows from before the upgrade count as manual; a script that saves each row once with `payload.update({ collection: "redirects", id, data: { from } })` normalizes `from`, and two rows that become equal are refused, so delete one.
   - `seo-sitemap.md`: needs the logger of the same release. What an app can delete: code that adds a brand to the JSON-LD string, and code that restores `openGraph.locale`.
   - Deploy order (R7): the JSON of the endpoints only gained optional fields, so web and CMS can deploy in any order.
