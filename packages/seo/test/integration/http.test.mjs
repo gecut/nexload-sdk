@@ -138,9 +138,14 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     NEXT_TELEMETRY_DISABLED: "1",
   };
 
+  // One build serves every environment: the CMS and the site URL are known only to the running server.
+  const buildEnv = { ...nextEnv };
+  delete buildEnv.CMS_URL;
+  delete buildEnv.SITE_URL;
+
   await runCommand(nextBin, ["build"], {
     cwd: nextAppDir,
-    env: nextEnv,
+    env: buildEnv,
     timeoutMs: BUILD_TIMEOUT_MS,
   });
 
@@ -266,11 +271,12 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
     assert.equal(xml.includes("/blog/b"), false, "sitemap must not include /blog/b after unpublish");
   });
 
-  await t.test("6. robots.txt blocks GPTBot", async () => {
+  await t.test("6. robots.txt blocks GPTBot and names the sitemap of the running server", async () => {
     const res = await fetch(`${siteUrl}/robots.txt`, { redirect: "manual" });
     assert.equal(res.status, 200);
     const text = await res.text();
     assert.match(text, /User-agent:\s*GPTBot\r?\nDisallow:\s*\//i);
+    assert.ok(text.includes(`Sitemap: ${siteUrl}/sitemap.xml`), text);
   });
 
   await t.test("7. live Persian slug wins over stored redirect", async () => {
