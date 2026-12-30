@@ -23,5 +23,5 @@ Group separators are `٬`, `,`, `،` or one space character. The first group has
 What to do:
 
 - Pass the raw text. Remove code that strips commas or spaces before the call: it brings the wrong amounts back.
-- An input that parses on each key now gets `null` while somebody types `125,000`. Keep the last good value during typing, and show an error only when the field loses focus.
+- An input that parses on each key now gets `null` while somebody types `125,000`. Keep the raw text in the input and treat `null` as "not finished": show the error when the field loses focus or the person submits, and block the save while the text gives `null`. Never save the last good value in its place: for `125,5` that is 125.
 - Look for text with a decimal comma, for example in files that you import. It was read as a number ten or more times too large, and is `null` now.

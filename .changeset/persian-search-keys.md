@@ -16,7 +16,7 @@ Give the spellings that people use for the same word one search key. `toSearchKe
 
 What to do, in this order:
 
-1. Deploy the new version, so that every new write stores a new key.
+1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
 2. Save or recompute every stored key in bounded batches that can restart. Do the same for an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
 3. Check that no old key is left: each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
 
