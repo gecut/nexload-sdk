@@ -20,7 +20,7 @@ const mountSlug = ({ title = "کلاه نمدی", fields = { slugLock: { value: 
 const text = (view) => view.all().find((element) => element.props.className === "slug-field-component__text")?.props.children;
 const buttons = (view) => view.all().filter((element) => element.type.name === "Button");
 const names = (view) => buttons(view).map((button) => button.props.children);
-const press = (view) => buttons(view)[0].props.onClick();
+const press = (view) => buttons(view)[0].props.onClick({ timeStamp: Date.now() });
 const open = (view) => {
   press(view);
   mock.timers.tick(500); // Longer than a double click.
@@ -59,10 +59,14 @@ test("the slug is text until the button opens it", async () => {
 });
 
 test("the opened input gets the focus", async () => {
-  const view = await mountSlug();
-  press(view);
   let focused = 0;
-  view.find("TextInput").props.inputRef.current = { focus: () => { focused += 1; } };
+  const view = await mountSlug({ dom: () => ({ focus: () => { focused += 1; } }) });
+  view.all();
+  assert.equal(focused, 0);
+  press(view);
+  view.all();
+  assert.equal(focused, 1);
+  // Only once, or the focus would come back while somebody works in another field.
   view.all();
   assert.equal(focused, 1);
 });
@@ -194,6 +198,130 @@ test("a generator on the server returns the slug", async (t) => {
   assert.equal(view.state.value, "felt-hat");
   assert.deepEqual(view.state.dispatched, [unlock]);
   assert.equal(buttons(view)[0].props.disabled, false);
+});
+
+const settled = () => new Promise(setImmediate);
+const failed = { fa: messages.fa["slug.failed"], en: messages.en["slug.failed"] };
+/** Opens a slug with a generator, whose request `answer` answers. */
+const mountGenerator = async (t, answer, state) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    requests.push(init);
+
+    return answer(init);
+  });
+  const view = await mountSlug({ fields: { slug: { value: "کهنه" }, slugLock: { value: true } }, ...state }, { generator: "ai" });
+  view.all();
+  open(view);
+
+  return { view, requests };
+};
+const message = (view) => view.all().find((element) => element.type === "p" && element.props.role === "alert")?.props.children;
+
+test("a failed generator is named and the button can be used again", async (t) => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.off("unhandledRejection", onUnhandled));
+  const answers = [
+    [() => Promise.reject(new TypeError("Failed to fetch")), failed],
+    [async () => Response.json({ error: { message: "پیام" } }, { status: 500 }), { fa: "پیام", en: "پیام" }],
+    [async () => Response.json({ error: { message: "" } }, { status: 500 }), failed],
+    [async () => Response.json({ errors: [{ message: "Route not found" }] }, { status: 404 }), failed],
+    [async () => new Response("<html>502</html>", { status: 502 }), failed],
+    [async () => new Response("<html>login</html>"), failed],
+    [async () => Response.json(null), failed],
+    [async () => Response.json({ slug: "" }), failed],
+    [async () => Response.json({ slug: 7 }), failed],
+  ];
+
+  for (const [answer, texts] of answers) {
+    for (const language of ["fa", "en"]) {
+      const { view } = await mountGenerator(t, answer, { language });
+      press(view);
+      assert.equal(buttons(view)[0].props.disabled, true);
+      assert.equal(message(view), undefined);
+      await settled();
+
+      assert.equal(message(view), texts[language]);
+      assert.ok(!view.find("FieldError").props.showError); // The slug itself has no error.
+      assert.equal(buttons(view)[0].props.disabled, false);
+      assert.equal(view.state.value, "کهنه");
+      assert.deepEqual(view.state.dispatched, []);
+      t.mock.restoreAll();
+    }
+  }
+  assert.deepEqual(unhandled, []);
+});
+
+test("the message of a failed generator goes away at the next edit and at the next try", async (t) => {
+  let answer = () => Promise.reject(new Error("down"));
+  const { view } = await mountGenerator(t, () => answer());
+  press(view);
+  await settled();
+  assert.equal(message(view), failed.fa);
+  typeSlug(view, "لینک من");
+  assert.equal(message(view), undefined);
+
+  press(view);
+  await settled();
+  assert.equal(message(view), failed.fa);
+  answer = async () => Response.json({ slug: "felt-hat" });
+  press(view);
+  assert.equal(message(view), undefined);
+  await settled();
+  assert.equal(message(view), undefined);
+  assert.equal(view.state.value, "felt-hat");
+});
+
+test("the message of the generator does not hide the error of the slug", async (t) => {
+  const { view } = await mountGenerator(t, () => Promise.reject(new Error("down")), { field: { showError: true, errorMessage: "تکراری" } });
+  press(view);
+  await settled();
+  assert.equal(message(view), failed.fa);
+  const { showError, message: error, path } = view.find("FieldError").props;
+  assert.deepEqual([showError, error, path], [true, "تکراری", "slug"]);
+});
+
+test("the request sends the cookies and ends when nobody waits for it", async (t) => {
+  const endings = {
+    unmount: (view) => view.unmount(),
+    lock: (view) => { view.props.readOnly = true; view.all(); }, // Another person took the document over.
+    move: (view) => { view.state.contextPath = "rows.1.slug"; view.all(); },
+  };
+
+  for (const [name, end] of Object.entries(endings)) {
+    for (const outcome of ["answer", "failure"]) {
+      let settle;
+      const { view, requests } = await mountGenerator(t, () => new Promise((resolve, reject) => {
+        settle = () => outcome === "answer" ? resolve(Response.json({ slug: "felt-hat" })) : reject(new DOMException("Aborted", "AbortError"));
+      }));
+      press(view);
+      view.all();
+      assert.equal(requests[0].credentials, "include");
+      assert.equal(requests[0].signal.aborted, false);
+      end(view);
+      assert.equal(requests[0].signal.aborted, true, name);
+      settle();
+      await settled();
+      assert.deepEqual([view.state.sent, view.state.dispatched], [[], []], `${name} ${outcome}`);
+      assert.equal(message(view), undefined);
+      t.mock.restoreAll();
+    }
+  }
+});
+
+test("the class, width, style and placeholder of the config reach the page", async () => {
+  const admin = { className: "host", placeholder: { fa: "مثلا کلاه" }, width: "50%", style: { color: "red" } };
+  const view = await mountSlug({ field: { showError: true } }, { field: { name: "slug", admin } });
+  const box = () => view.all()[0];
+  assert.equal(box().props.className, "field-type slug-field-component host error");
+  assert.deepEqual(box().props.style, { color: "red", "--field-width": "50%" });
+  // A host may select the row as a direct child, too.
+  assert.ok(box().props.children.some((child) => child?.type === "div" && child.props.className === "slug-field-component__control"));
+  press(view);
+  assert.deepEqual(view.find("TextInput").props.placeholder, admin.placeholder);
+  assert.deepEqual((await mountSlug()).all()[0].props.style, { flex: "1 1 auto" });
 });
 
 test("a read-only slug is text without a button", async () => {

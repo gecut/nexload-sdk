@@ -113,7 +113,12 @@ export function payloadFieldsPlugin (options: PayloadFieldsPluginOptions = {}): 
               { sourceValue: input.sourceValue, currentSlug: input.currentSlug, }, { req, }
             );
 
-            return Response.json({ slug: formatSlug(result), });
+            const slug = formatSlug(result);
+
+            // An empty slug is as useless as none, and the text itself does not belong in a log.
+            if (!slug) throw new Error("The slug generator returned a text without a letter or digit.");
+
+            return Response.json({ slug, });
           } catch (err) {
             // This endpoint handles the failure by responding 500, so it logs it once here.
             req.payload.logger.error(

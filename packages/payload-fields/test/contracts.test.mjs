@@ -206,3 +206,23 @@ test("logs a failed slug generator once and responds 500", async () => {
   assert.equal(entries[0].entry.err.message, "provider down");
   assert.equal("sourceValue" in entries[0].entry, false);
 });
+
+test("a generator that gives no slug fails like one that throws", async () => {
+  for (const generated of ["", "  ", "---", "!!!", undefined, null]) {
+    const entries = [];
+    const endpoint = payloadFieldsPlugin({ slugGenerators: { ai: async () => generated } })({}).endpoints.at(-1);
+    const response = await endpoint.handler({
+      user: { role: "editor" },
+      i18n: { language: "en" },
+      json: async () => ({ generator: "ai", sourceValue: "محصول" }),
+      payload: { logger: { error: (entry) => entries.push(entry) } },
+    });
+
+    assert.equal(response.status, 500, String(generated));
+    assert.deepEqual(await response.json(), { error: { code: "PAYLOAD_FIELDS_GENERATION_FAILED", message: "Slug generation failed." } });
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].event, "payload_fields.slug.generation_failed");
+    assert.equal(entries[0].generator, "ai");
+    assert.match(entries[0].err.message, /letter or digit/);
+  }
+});

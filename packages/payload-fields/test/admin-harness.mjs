@@ -20,7 +20,8 @@ function registerStubs(modules) {
   return Object.fromEntries(Object.keys(modules).map((specifier) => [specifier, stubModule(mount, specifier, Object.keys(modules[specifier]))]));
 }
 
-function createReact() {
+/** `attach` gets what a component rendered before its effects run, as the DOM would. */
+function createReact(attach = () => {}) {
   // The slots of the mounted component and, under their name, of its own child components.
   const mounted = new Map();
   let slots;
@@ -28,9 +29,11 @@ function createReact() {
   let pendingEffects = [];
   let rendering = false;
   let changed = false;
-  const useEffect = (effect) => {
-    const state = slot(() => ({ cleanup: undefined }));
+  const useEffect = (effect, deps) => {
+    const state = slot(() => ({ cleanup: undefined, deps: undefined }));
     pendingEffects.push(() => {
+      if (deps && state.deps?.every((dep, index) => Object.is(dep, deps[index]))) return;
+      state.deps = deps;
       state.cleanup?.();
       state.cleanup = effect();
     });
@@ -75,6 +78,7 @@ function createReact() {
         element = component(props);
       } while (changed);
       rendering = false;
+      attach(element);
       for (const run of pendingEffects) run();
 
       return element;
@@ -105,6 +109,7 @@ function createUI(state) {
     FieldDescription: function FieldDescription() {},
     FieldError: function FieldError() {},
     FieldLabel: function FieldLabel() {},
+    RenderDefaultCell: function RenderDefaultCell() {},
     TextInput: function TextInput() {},
     useConfig: () => ({ config: { routes: { api: "/api" }, serverURL: "" } }),
     useField: ({ path: fixedPath, potentiallyStalePath, validate }) => {
@@ -193,18 +198,22 @@ export async function renderAdmin(file, exportName, props, initial = {}) {
   return renderToString(createElement(component, props));
 }
 
-const OWN_CHILDREN = ["JalaliCalendar"];
+const OWN_CHILDREN = ["JalaliCalendar", "LinkableCell"];
 
 /**
  * Loads a built Admin component with Payload's UI and React's hooks replaced by stubs.
  * Every `all()` or `find()` renders the component once. Of its child components only those in `OWN_CHILDREN` are rendered,
  * and their elements follow the ones of the component.
+ * `dom` gives the node of an element with a ref; without it every ref stays empty.
  * `sent` lists what the component gave to the form. With `lateValue` the form hands each of these values back only after
  * one more render, as `useField` does.
  */
 export async function mountAdmin(file, exportName, props, initial = {}) {
   const state = createState(initial);
-  const react = createReact();
+  const react = createReact((rendered) => {
+    if (!state.dom) return;
+    for (const { type, props: { inputRef, ref = inputRef } } of flatten(rendered)) if (ref) ref.current = state.dom(type);
+  });
   const { [exportName]: component } = await importAdmin(file, registerStubs({ "@payloadcms/ui": createUI(state), react: react.hooks }));
   const all = () => {
     const elements = flatten(react.render(component, props));
