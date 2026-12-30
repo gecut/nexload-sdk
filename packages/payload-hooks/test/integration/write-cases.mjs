@@ -602,4 +602,105 @@ export async function runWriteCases({ entries, payload, ran, steps, t }) {
       assert.deepEqual(warnings(), [{ event: DROPPED, key: `user:${created}` }]);
     },
   );
+
+  const savePage = (id, options) =>
+    payload.update({ collection: "pages", id, ...options });
+  const saveBanner = (_, options) =>
+    payload.updateGlobal({ slug: "banner", ...options });
+
+  for (const [kind, save] of [
+    ["page", savePage],
+    ["global", saveBanner],
+  ]) {
+    for (const [title, options] of [
+      ["an update", {}],
+      ["a draft save", { draft: true }],
+    ]) {
+      const setup = async () => {
+        const data = { _status: "published", status: "old" };
+
+        if (kind === "global") {
+          await saveBanner("banner", { data });
+
+          return "banner";
+        }
+
+        return (await payload.create({ collection: "pages", data })).id;
+      };
+
+      /** Saves a draft of the same document in the transaction that a nested create began and still holds. */
+      const saveDraftInHeld = async (id, req, endHeld) => {
+        const open = deferred();
+        const registered = deferred();
+        steps.afterLog = async () => {
+          open.resolve();
+          await registered.promise;
+          endHeld?.();
+        };
+        const held = writeLog(req, "held");
+        await open.promise;
+        await save(id, { data: { status: "draft" }, draft: true, req });
+        registered.resolve();
+        await held;
+      };
+
+      await t.test(
+        `a draft that a hook saves after ${title} of a ${kind} that was lost runs its callback`,
+        async () => {
+          const id = await setup();
+          let isNested = false;
+
+          await act(
+            {
+              afterWrite: async ({ req }) => {
+                if (isNested) return;
+
+                isNested = true;
+                await swallowNested(req);
+                await saveDraftInHeld(id, req);
+              },
+            },
+            () => save(id, { data: { status: "new" }, ...options }),
+          );
+
+          assert.deepEqual(ran, [`${id}:draft`]);
+          assert.deepEqual(warnings(), [
+            { event: DROPPED, key: `${kind}:${id}` },
+          ]);
+        },
+      );
+
+      await t.test(
+        `a draft that a hook saves after ${title} of a ${kind} and that is lost runs no callback`,
+        async () => {
+          const id = await setup();
+          let isNested = false;
+
+          await act(
+            {
+              // The save itself then runs outside any transaction.
+              beforeWrite: async ({ req }) => {
+                if (!isNested) await swallowNested(req);
+              },
+              afterWrite: async ({ req }) => {
+                if (isNested) return;
+
+                isNested = true;
+                await assert.rejects(
+                  saveDraftInHeld(id, req, () => {
+                    throw new Error("log refused");
+                  }),
+                  /log refused/,
+                );
+              },
+            },
+            () => save(id, { data: { status: "new" }, ...options }),
+          );
+
+          assert.deepEqual(ran, [`${id}:new`]);
+          assert.deepEqual(warnings(), []);
+        },
+      );
+    }
+  }
 }

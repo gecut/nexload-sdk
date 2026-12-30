@@ -43,22 +43,26 @@ export function installAfterCommit(
     id: TransactionId,
     state: TransactionState,
   ): Promise<void> => {
-    if (state.callbacks.size > 0) {
+    if (state.callbacks.size > 0 || state.written) {
       try {
         await assertNotAborted(db, id);
       } catch (err) {
         const callbacks = state.callbacks.size;
         drop(state);
-        logSafe(
-          log,
-          "warn",
-          {
-            event: "payload-hooks.after_commit.transaction_aborted",
-            callbacks,
-            err,
-          },
-          "Transaction was aborted, so its after-commit callbacks were dropped",
-        );
+
+        // Without a callback nothing is dropped here. One that is registered later gives its own warning.
+        if (callbacks > 0) {
+          logSafe(
+            log,
+            "warn",
+            {
+              event: "payload-hooks.after_commit.transaction_aborted",
+              callbacks,
+              err,
+            },
+            "Transaction was aborted, so its after-commit callbacks were dropped",
+          );
+        }
       }
     }
 

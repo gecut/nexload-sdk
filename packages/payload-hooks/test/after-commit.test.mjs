@@ -961,7 +961,7 @@ test('probes a Postgres transaction once, before COMMIT', async () => {
   assert.deepEqual(ran, ['a']);
 });
 
-test('no probe without callbacks, on other adapters, or without execute', async () => {
+test('no probe without callbacks and writes, on other adapters, or without execute', async () => {
   let probes = 0;
   const execute = async () => {
     probes += 1;

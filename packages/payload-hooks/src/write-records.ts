@@ -12,7 +12,7 @@ import type {
   TransactionState,
 } from "./transactions.js";
 
-import { writeContext } from "./registry.js";
+import { REQUEST_TOKEN, writeContext } from "./registry.js";
 
 export type LastWrite = {
   /** True when the current flow wrote. Otherwise `state` belongs to the last write of any flow of the request. */
@@ -39,7 +39,10 @@ type RequestToken = {
 /** What one flow last wrote. A flow shares the object with the functions that it called after the write. */
 type WriteRecord = LastWrite & {
   readonly token: RequestToken;
-  /** The document that was written. Undefined for a write of several documents or without a known ID. */
+  /**
+   * The document that was written and whose version the same save writes next. Undefined after that version, so that a
+   * hook that saves the document again has its own result. Also undefined without a known ID.
+   */
   doc: string | undefined;
   /**
    * The write that a function below this flow makes next for it: the document whose versions the flow has read, or the
@@ -106,14 +109,17 @@ const VERSION_WRITES = {
     documentKey(collection, versionData?.parent),
 } satisfies Partial<Record<keyof DatabaseAdapter, GetDocument>>;
 
-/** The methods that read versions, with the document that the versions belong to. */
+/**
+ * The methods that read versions, with the document whose version the save writes next. Undefined for every other read:
+ * Payload narrows the versions further when it reads the latest one at the start of an operation.
+ */
 const VERSION_READS = {
-  findGlobalVersions: ({ global }) => globalKey(global),
+  findGlobalVersions: ({ global, where }) =>
+    where ? undefined : globalKey(global),
   findVersions: ({ collection, where }) =>
     documentKey(collection, parentOf(where)),
+  queryDrafts: unknownDocument,
 } satisfies Partial<Record<keyof DatabaseAdapter, GetDocument>>;
-
-const REQUEST_TOKEN = Symbol("payload-hooks.request");
 
 /**
  * The token of a request. It is a hidden property and not an entry of a `WeakMap`, because Payload passes some writes a
@@ -152,6 +158,19 @@ const expectWrite = (req: Partial<PayloadRequest>, expected: string): void => {
     ...ownRecord(token),
     expected,
   } satisfies WriteRecord);
+};
+
+/**
+ * Tells the current flow that a new operation starts here, so a version that it writes is not the one of the document
+ * that the flow above it wrote. What that flow wrote stays known.
+ */
+const startOperation = (req: Partial<PayloadRequest>): void => {
+  const own = ownRecord(getToken(req));
+
+  if (own) {
+    // A copy, because the flow above shares the record.
+    writeContext.enterWith({ ...own, doc: undefined } satisfies WriteRecord);
+  }
 };
 
 const newUserKey = (collection: string): string => `user:${collection}`;
@@ -201,7 +220,10 @@ export function trackWrites(
   db: DatabaseAdapter,
   transactions: Transactions,
 ): WriteRecords {
-  /** Records a write with `req`. `expected` is set for a write that can happen below the flow that it belongs to. */
+  /**
+   * Records a write with `req`. `expected` is set for a write that can happen below the flow that it belongs to: the
+   * document of a version, or the collection of a new user.
+   */
   const recordWrite = (
     req: Partial<PayloadRequest>,
     doc: string | undefined,
@@ -212,12 +234,15 @@ export function trackWrites(
     // The flow wrote this document and now writes its version. The document decides, also when a sibling ended or began
     // a transaction between the two. An operation that began its own transaction is a new save of the document.
     const isVersionOfOwn =
-      expected !== undefined &&
-      doc !== undefined &&
-      own?.doc === doc &&
-      !own.begun;
+      expected !== undefined && own?.doc === expected && !own.begun;
     const isExpected =
       !isVersionOfOwn && expected !== undefined && own?.expected === expected;
+
+    if (isVersionOfOwn) {
+      // The save of the document ends here. A later version of it belongs to another save.
+      own.doc = undefined;
+      own.expected = undefined;
+    }
 
     const write = {
       begun: undefined,
@@ -241,6 +266,10 @@ export function trackWrites(
         record.known = true;
         record.state = id ? transactions.joined(id) : undefined;
         token.state = record.state;
+
+        if (record.state) {
+          record.state.written = true;
+        }
       },
       // The write rejects with this error too.
       () => {},
@@ -293,7 +322,7 @@ export function trackWrites(
   });
 
   wrap(VERSION_WRITES, (original, args, req, doc) => {
-    recordWrite(req, doc, doc);
+    recordWrite(req, undefined, doc);
 
     return original(args);
   });
@@ -301,6 +330,8 @@ export function trackWrites(
   wrap(VERSION_READS, (original, args, req, doc) => {
     if (doc) {
       expectWrite(req, doc);
+    } else {
+      startOperation(req);
     }
 
     return original(args);

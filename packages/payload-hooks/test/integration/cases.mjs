@@ -227,7 +227,7 @@ export async function runCases(
 
     await runWriteCases({ entries, payload, ran, steps, t });
 
-    await extraCases?.({ entries, payload, ran, t });
+    await extraCases?.({ entries, payload, ran, steps, t });
 
     // The last case: the libSQL driver keeps its write lock for a while after a COMMIT that failed.
     await t.test("a COMMIT that fails runs nothing", async () => {

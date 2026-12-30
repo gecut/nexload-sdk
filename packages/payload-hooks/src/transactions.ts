@@ -19,6 +19,8 @@ export type TransactionState = {
   outcome: "open" | "committing" | "committed" | "rolledBack";
   /** The one COMMIT of this ID. It settles before the callbacks run, so a callback can wait for it. */
   committed?: Promise<void>;
+  /** True when a recorded write is part of it. Its flow can register a callback after the commit. */
+  written: boolean;
   callbacks: Map<string, AfterCommitCallback>;
   /** Keys whose callback has started. */
   started: Set<string>;
@@ -63,6 +65,7 @@ export function createTransactions(db: DatabaseAdapter): Transactions {
     const state: TransactionState = {
       id,
       outcome: "open",
+      written: false,
       callbacks: new Map(),
       started: new Set(),
     };

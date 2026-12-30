@@ -224,7 +224,7 @@ SQLite only: `"a second transaction that cannot begin leaves the first one alone
 
 The commit and rollback wrappers pass a missing or ended ID straight to the adapter: Payload commits `undefined` after a nested rollback. For any other ID the commit wrapper creates the state if needed. If it is already `committing`, the wrapper awaits `committed` and returns, without the callbacks: awaiting them could make a callback wait for itself. Otherwise it sets `committing`. With callbacks waiting, it runs `assertNotAborted`; on a rejection it clears them, sets `rolledBack` and logs the warning with `callbacks` and `err`. Then it always calls the adapter. A rejection sets `rolledBack` and is rethrown. After the flush it calls `end(id)`.
 
-`assertNotAborted` runs `execute("select 1")` on `db.sessions[id].db`, only when `db.name === "postgres"` and `execute` is a function. The rollback wrapper leaves a `committing` state alone. Else it sets `rolledBack` before it calls the adapter, and calls `end(id)` when the adapter has settled. Guard each log call as `runSafe` does.
+`assertNotAborted` runs `execute("select 1")` on `db.sessions[id].db`, only when `db.name === "postgres"` and `execute` is a function. It runs when callbacks wait or a recorded write is part of the transaction, because a flow can register after another one commits (Task 3). The rollback wrapper leaves a `committing` state alone. Else it sets `rolledBack` before it calls the adapter, and calls `end(id)` when the adapter has settled. Guard each log call as `runSafe` does.
 
 - [ ] **Step 5: Run** unit, SQLite and Postgres suites and lint. Expected: `# fail 0`, no skipped test with the URL set.
 
@@ -291,7 +291,7 @@ Two rules for versions:
 
 The rollback wrapper clears the record of its own flow, in its synchronous part.
 
-`recordWrite` completes the record when the ID resolves, just before the adapter reads its session, so a write that waits for its BEGIN is known too. A version of the document that the flow itself wrote does not replace the record. `beginTransaction` notes in a copy of the record which transaction the flow began itself.
+`recordWrite` completes the record when the ID resolves, just before the adapter reads its session, so a write that waits for its BEGIN is known too. The version that a save writes after its document does not replace the record. It ends that save: `doc` is cleared, so a version that a hook saves later for the same document has its own record. A read of the latest version, with which Payload starts an operation, clears `doc` in a copy for the same reason. `beginTransaction` notes in a copy of the record which transaction the flow began itself.
 
 `register` looks at the write first. If the write is `known`, its state decides and not the ID of the request, which can belong to a sibling: `rolledBack` drops and warns `callback_dropped` with `{ key, reason: "rolled_back" }`; a live state queues; no state or an ended one runs at once. A transaction that the flow began after a write that was not lost takes the place of that state while the request has its ID. If the write is not `known`, the ID of the request decides: a live state queues, `rolledBack` drops, and without a live state the callback runs, with the warning `callback_unverified` and `{ key }` when the last write of the request was rolled back.
 
@@ -512,7 +512,7 @@ Extend `composition.sqlite.test.mjs`: a global update gives one `payload.global.
   - installation with the adapter, so scripts and migrations have it; the first-listed logger is used
   - the outcome table: commit, rollback, failed COMMIT, aborted Postgres transaction, nested failure in a bulk write, ended ID, no transaction; and the four log events with their level
   - the known limit of direct adapter writes in a hook and the `callback_unverified` warning
-  - the cost: one `select 1` per Postgres transaction with callbacks
+  - the cost: one `select 1` per Postgres transaction that writes or has callbacks
   - symbol keys for library code, `background` with its bound of 100, `flushAfterCommit` before `payload.destroy()` and never inside a callback, `transactionValue`, `withTransaction`
   - one example that merges network work of many documents into one background callback per transaction
   - audit: globals, `userCollection`, `status`, `skipDrafts` and its limit; the event `payload.global.updated`

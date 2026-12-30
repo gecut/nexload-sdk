@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { cp, rm } from 'node:fs/promises';
 import process from 'node:process';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -226,6 +227,119 @@ for (const [title, writeVersion] of [
   });
 }
 
+const DOCUMENT_CALLS = {
+  autosave: async (db, req) => {
+    await db.findVersions({
+      collection: 'orders',
+      req,
+      where: { parent: { equals: 1 } },
+    });
+    await db.updateVersion({
+      collection: 'orders',
+      id: 9,
+      req,
+      versionData: { parent: 1 },
+    });
+  },
+  readLatest: (db, req) =>
+    db.findVersions({
+      collection: 'orders',
+      req,
+      where: { and: [{ parent: { equals: 1 } }, { latest: { equals: true } }] },
+    }),
+  version: (db, req) =>
+    db.createVersion({ collectionSlug: 'orders', parent: 1, req }),
+  write: (db, req) => db.updateOne({ collection: 'orders', id: 1, req }),
+};
+const GLOBAL_CALLS = {
+  autosave: async (db, req) => {
+    await db.findGlobalVersions({ global: 'settings', req });
+    await db.updateGlobalVersion({ global: 'settings', id: 9, req });
+  },
+  readLatest: (db, req) =>
+    db.findGlobalVersions({
+      global: 'settings',
+      req,
+      where: { latest: { equals: true } },
+    }),
+  version: (db, req) => db.createGlobalVersion({ globalSlug: 'settings', req }),
+  write: (db, req) => db.updateGlobal({ data: {}, req, slug: 'settings' }),
+};
+
+// The adapter calls of a save, and those of the draft that its hook then saves for the same document. Each test makes the
+// first save in its own function, as Payload does, so that its hooks know what it wrote.
+for (const [kind, calls] of [
+  ['a document', DOCUMENT_CALLS],
+  ['a global', GLOBAL_CALLS],
+]) {
+  for (const [title, outer, inner] of [
+    ['an update', ['write', 'version'], ['version']],
+    ['an update that saves as autosave', ['write', 'autosave'], ['version']],
+    ['a draft save', ['version'], ['version']],
+    ['an autosave', ['autosave'], ['version']],
+    ['an update, as autosave', ['write', 'version'], ['autosave']],
+    ['an autosave, as autosave', ['autosave'], ['autosave']],
+    ['a write without a version', ['write'], ['readLatest', 'version']],
+    ['a write without a version, as autosave', ['write'], ['readLatest', 'autosave']],
+  ]) {
+    test(`a draft that a hook saves after ${title} of ${kind} that was lost has its own result`, async () => {
+      const { db, ran, register, req, rollback, warnings } =
+        await openRequest();
+
+      for (const name of outer) await calls[name](db, req);
+      await nested(rollback);
+      // A sibling opens the transaction that the draft joins.
+      await nested(() => begin(req));
+      await nested(async () => {
+        for (const name of inner) await calls[name](db, req);
+        register('draft');
+      });
+      register('document');
+      await db.commitTransaction(req.transactionID);
+
+      assert.deepEqual(ran, ['draft']);
+      assert.deepEqual(warnings(), [[DROPPED, 'document']]);
+    });
+
+    test(`a draft that a hook saves after ${title} of ${kind} is lost with its own transaction`, async () => {
+      const { db, ran, register, req, rollback, warnings } =
+        await openRequest();
+
+      await nested(rollback);
+      for (const name of outer) await calls[name](db, req);
+      await nested(() => begin(req));
+      await nested(async () => {
+        for (const name of inner) await calls[name](db, req);
+        register('draft');
+      });
+      register('document');
+      await nested(rollback);
+      await setImmediate();
+
+      assert.deepEqual(ran, ['document']);
+      assert.deepEqual(warnings(), []);
+    });
+  }
+}
+
+test('a bulk draft save that a hook starts has its own result', async () => {
+  const { db, ran, register, req, rollback, warnings } = await openRequest();
+
+  await db.updateOne({ collection: 'orders', id: 1, req });
+  await nested(rollback);
+  await nested(() => begin(req));
+  await nested(async () => {
+    await db.queryDrafts({ collection: 'orders', req });
+    await db.createVersion({ collectionSlug: 'orders', parent: 1, req });
+    register('draft');
+  });
+  register('document');
+  await db.commitTransaction(req.transactionID);
+
+  assert.deepEqual(ran, ['draft']);
+  assert.deepEqual(warnings(), [[DROPPED, 'document']]);
+});
+
 test('reading versions is not a write', async () => {
   const { db, ran, register, req, rollback, warnings } = await openRequest();
   const read = () =>
@@ -346,6 +460,48 @@ test('a new user in the transaction of another document waits for it', async () 
   assert.deepEqual(warnings(), []);
 });
 
+test('two copies of the package on one config both know their new users', async () => {
+  const root = new URL('../', import.meta.url);
+  const copy = new URL('node_modules/.cache/copies/new-users/', root);
+  await rm(copy, { force: true, recursive: true });
+  await cp(new URL('dist', root), new URL('dist', copy), { recursive: true });
+  await cp(new URL('package.json', root), new URL('package.json', copy));
+  const second = await import(new URL('dist/index.js', copy));
+  assert.notEqual(second.runAfterCommit, runAfterCommit);
+
+  const options = { sessions: true, writes: true };
+  const { payload } = fakePayload(options);
+  const other = fakePayload(options).payload;
+  other.collections = payload.collections;
+  const { entries, logger } = createTestLogger();
+  await afterCommitPlugin({ logger })({}).onInit(payload);
+  await second.afterCommitPlugin({ logger })({}).onInit(other);
+
+  for (const [name, instance] of [
+    ['first', payload],
+    ['second', other],
+  ]) {
+    const req = { payload: instance };
+    await begin(req);
+    await createUser(req, async () => {
+      await nested(async () => {
+        await instance.db.rollbackTransaction(req.transactionID);
+        delete req.transactionID;
+      });
+      runAfterCommit(req, name, () => assert.fail(name));
+    });
+  }
+  await setImmediate();
+
+  assert.deepEqual(
+    entries.map(({ event, key }) => [event, key]),
+    [
+      [DROPPED, 'first'],
+      [DROPPED, 'second'],
+    ],
+  );
+});
+
 test('installing again adds no second hook to the users', async () => {
   const { payload } = fakePayload({ sessions: true, writes: true });
   const other = fakePayload({ sessions: true, writes: true }).payload;
@@ -406,6 +562,39 @@ test('a callback waits for the transaction that its own flow began after a write
   assert.deepEqual(ran, ['a']);
   assert.deepEqual(warnings(), []);
 });
+
+// Postgres answers COMMIT on an aborted transaction without an error, and no callback waits yet.
+for (const [title, execute, expected] of [
+  ['aborted', () => Promise.reject(new Error('aborted')), []],
+  ['kept', async () => {}, ['a']],
+]) {
+  test(`a callback registered after another flow committed knows that Postgres ${title} the write`, async () => {
+    const statements = [];
+    const { db, ran, register, req, warnings } = await openRequest({
+      execute: (statement) => {
+        statements.push(statement);
+
+        return execute();
+      },
+      name: 'postgres',
+    });
+
+    await db.updateOne({ collection: 'orders', id: 1, req });
+    await nested(async () => {
+      await db.commitTransaction(req.transactionID);
+      delete req.transactionID;
+    });
+    register('a');
+    await setImmediate();
+
+    assert.deepEqual(statements, ['select 1']);
+    assert.deepEqual(ran, expected);
+    assert.deepEqual(
+      warnings(),
+      expected.length > 0 ? [] : [[DROPPED, 'a']],
+    );
+  });
+}
 
 test('a write without a request changes no record', async () => {
   const { db, ran, register, req, rollback } = await openRequest();

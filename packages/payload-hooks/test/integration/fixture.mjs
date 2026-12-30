@@ -99,19 +99,29 @@ export async function createAfterCommitConfig({
       ],
     },
   };
-  const settings = {
-    slug: "settings",
+  // Without document locks a draft save sends no write before its version.
+  const pages = {
+    slug: "pages",
+    fields: [status],
+    hooks: documentHooks("page"),
+    lockDocuments: false,
+    versions,
+  };
+  const globals = ["settings", "banner"].map((slug) => ({
+    slug,
     fields: [status],
     hooks: {
+      beforeChange: [({ req }) => steps.beforeWrite?.({ req })],
       afterChange: [
         async ({ doc, req }) => {
           await steps.afterWrite?.({ req });
-          register(req, "global", "settings", doc.status);
+          register(req, "global", slug, doc.status);
         },
       ],
     },
+    ...(slug === "banner" && { lockDocuments: false }),
     versions,
-  };
+  }));
 
   // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one
   // piece with a test result, it takes them for the next result and fails the file. A plain line between them prevents
@@ -123,8 +133,8 @@ export async function createAfterCommitConfig({
     secret: "x".repeat(32),
     typescript: { autoGenerate: false },
     db,
-    collections: [orders, articles, users, logs],
-    globals: [settings],
+    collections: [orders, articles, pages, users, logs],
+    globals,
     plugins: [afterCommitPlugin({ logger }), ...plugins],
   });
 

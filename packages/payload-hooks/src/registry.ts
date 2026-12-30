@@ -17,6 +17,11 @@ export interface AfterCommitInstance {
 // The number changes with the shape of the instance, so a copy with another shape finds no installation.
 const REGISTRY_SYMBOL = Symbol.for("@nexload-sdk/payload-hooks/after-commit/4");
 
+/** The property that marks a request. Copies share it, because they share what a flow wrote with that request. */
+export const REQUEST_TOKEN = Symbol.for(
+  "@nexload-sdk/payload-hooks/request/4",
+);
+
 type Registry = {
   instances: WeakMap<Payload, AfterCommitInstance>;
   /** What the current flow last wrote. One for the process, because Node.js 22 never releases one that is in use. */

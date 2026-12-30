@@ -54,8 +54,13 @@ export function fakePayload({
   if (writes) {
     for (const method of [
       'create',
+      'createGlobalVersion',
       'createVersion',
+      'findGlobalVersions',
       'findVersions',
+      'queryDrafts',
+      'updateGlobal',
+      'updateGlobalVersion',
       'updateOne',
       'updateVersion',
     ]) {

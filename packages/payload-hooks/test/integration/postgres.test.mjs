@@ -15,6 +15,7 @@ import {
 } from "./cases.mjs";
 
 const databaseURL = process.env.PAYLOAD_HOOKS_POSTGRES_URL;
+const DROPPED = "payload-hooks.after_commit.callback_dropped";
 const ABORTED = "payload-hooks.after_commit.transaction_aborted";
 
 test("Postgres integration", { skip: !databaseURL }, async (t) => {
@@ -34,7 +35,7 @@ test("Postgres integration", { skip: !databaseURL }, async (t) => {
   });
 });
 
-async function extraCases({ entries, payload, ran, t }) {
+async function extraCases({ entries, payload, ran, steps, t }) {
   await t.test("a swallowed SQL error drops the callbacks", async () => {
     const { id, req } = await openTransaction(payload);
     await createOrder(payload, { title: "swallowed", status: "new" }, req);
@@ -52,6 +53,37 @@ async function extraCases({ entries, payload, ran, t }) {
       [{ callbacks: 1, event: ABORTED }],
     );
   });
+
+  await t.test(
+    "a callback registered after another flow committed the aborted transaction is dropped",
+    async () => {
+      const title = "committed-by-another";
+      ran.length = 0;
+      entries.length = 0;
+      let key;
+      steps.afterWrite = async ({ id, req }) => {
+        key = `order:${id}`;
+        await assert.rejects(
+          runSQL(payload, "select * from missing_table", req.transactionID),
+        );
+        await commitTransaction(req);
+      };
+
+      try {
+        await createOrder(payload, { title, status: "new" });
+      } finally {
+        delete steps.afterWrite;
+      }
+      await setImmediate();
+
+      assert.deepEqual(await storedTitles(payload, title), []);
+      assert.deepEqual(ran, []);
+      assert.deepEqual(
+        entries.map(({ event, key }) => ({ event, key })),
+        [{ event: DROPPED, key }],
+      );
+    },
+  );
 
   await t.test(
     "a bulk edit that breaks a unique index runs nothing",
