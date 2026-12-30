@@ -81,6 +81,15 @@ test("a refund larger than the base is REFUND_EXCEEDS_PAID and writes nothing", 
   assert.equal((await h.getInvoice(invoiceId)).status, "paid");
 });
 
+test("a refund that is no whole amount in the unit of the invoice is refused and writes nothing", async () => {
+  const { attemptId, invoiceId } = await h.verifying({ amount: money(100_000, "IRT") });
+
+  await h.record(attemptId, paid());
+  assert.deepEqual(await refund(invoiceId, { baseAmount: money(15, "IRR"), reason: "Rounding", mode: "manual" }), { status: 400, body: { code: "INVALID_AMOUNT" } });
+  assert.equal(await h.count("payment-refunds", { invoice: { equals: invoiceId } }), 0);
+  assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+});
+
 test("refund needs a payment admin, a reason, a positive amount and a paid invoice", async () => {
   const { invoiceId } = await paidInvoice();
   const body = { baseAmount: money(100_000), reason: "x", mode: "manual" };

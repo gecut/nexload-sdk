@@ -20,12 +20,12 @@ const ENDS = { paid: "paid", "already-verified": "paid", failed: "failed", cance
 const never = () => new Promise(() => {});
 
 /** An adapter of `type`. A call that the test gave no answer for fails. */
-function adapterOf(type, { inquiry, cancel, verify, ...descriptor } = {}) {
+function adapterOf(type, { inquiry, cancel, update, verify, ...descriptor } = {}) {
   const unexpected = async () => assert.fail(`${type}: unexpected call`);
 
   return defineAdapter(
-    { ...mockDescriptor, type, capabilities: { ...(inquiry ? { inquiry: true } : {}), ...(cancel ? { cancel: true } : {}) }, ...descriptor },
-    { request: unexpected, parseCallback: unexpected, verify: verify ?? unexpected, ...(inquiry ? { inquiry } : {}), ...(cancel ? { cancel } : {}), redact: (raw) => raw },
+    { ...mockDescriptor, type, capabilities: { ...(inquiry ? { inquiry: true } : {}), ...(cancel ? { cancel: true } : {}), ...(update ? { update: true } : {}) }, ...descriptor },
+    { request: unexpected, parseCallback: unexpected, verify: verify ?? unexpected, ...(inquiry ? { inquiry } : {}), ...(cancel ? { cancel } : {}), ...(update ? { update } : {}), redact: (raw) => raw },
   );
 }
 
@@ -411,6 +411,64 @@ test("a task does not start when its lease could run out first", async () => {
   assert.ok(starts.length >= 1 && starts.length < 4, `${starts.length} tasks ran`);
   assert.ok(starts.every((ms) => ms <= 605), `started at ${starts}`);
   assert.equal(eventsOf("payment.tasks.completed")[0].skipped, 4 - starts.length);
+});
+
+test("a partial refund reaches the provider with the amount and items that stay, or not at all", async () => {
+  const items = [{ id: "sku-1", title: "Item", quantity: 1, unitPrice: { amount: 400_000, unit: "IRR" } }];
+  const remaining = { amount: 400_000, unit: "IRR" };
+  const [whole, withoutItems, unsupported] = [...tasksOf("p", 2), ...tasksOf("none", 1)].map((task) => ({ ...task, kind: "update", payload: { amount: remaining, items } }));
+
+  withoutItems.payload = { amount: remaining };
+
+  const asked = [];
+  const cms = fakeCms({ tasks: [whole, withoutItems, unsupported] });
+  const { worker } = workerOf(cms, [
+    adapterOf("p", {
+      update: async (ctx) => {
+        asked.push([ctx.attempt.id, ctx.amount, ctx.items]);
+
+        return { status: "succeeded", refNumber: "u-1" };
+      },
+    }),
+    adapterOf("none"),
+  ]);
+
+  await worker.tick();
+  // A call without the items could give back the whole purchase.
+  assert.deepEqual(asked, [[whole.attemptId, remaining, items]]);
+  assert.deepEqual(
+    cms.taskReports.map(({ taskId, outcome, error }) => [taskId, outcome, error]),
+    [
+      [whole.taskId, "succeeded", undefined],
+      [withoutItems.taskId, "failed", "INVALID_TASK_PAYLOAD"],
+      [unsupported.taskId, "failed", "METHOD_UNAVAILABLE"],
+    ],
+  );
+});
+
+test("a task report that CMS cannot store is logged once, and the other tasks go on", async () => {
+  const [lost, next] = tasksOf("p", 2);
+  const cms = fakeCms({ tasks: [lost, next] });
+  const { reportTask } = cms;
+  const { worker, log, eventsOf } = workerOf(
+    {
+      ...cms,
+      reportTask: async (input) => {
+        if (input.taskId === lost.taskId) throw new Error("connection reset");
+
+        return reportTask(input);
+      },
+    },
+    [adapterOf("p", { cancel: async () => ({ status: "succeeded" }) })],
+  );
+
+  await worker.tick();
+  assert.deepEqual(cms.taskReports.map(({ taskId }) => taskId), [next.taskId]);
+  assert.deepEqual(eventsOf("payment.task.report_failed").map(({ level, taskId, outcome }) => [level, taskId, outcome]), [["warn", lost.taskId, "retry"]]);
+
+  const [summary] = log.entries.filter((entry) => entry.event === "payment.tasks.completed");
+
+  assert.deepEqual([summary.claimed, summary.succeeded, summary.unreported], [2, 1, 1]);
 });
 
 test("a claim asks for as many tasks as fit in the lease", async () => {

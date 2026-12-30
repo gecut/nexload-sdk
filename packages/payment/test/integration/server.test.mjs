@@ -229,6 +229,38 @@ test("a CMS failure while recording a provider success answers pending and leave
   assert.equal(await countVerifications(attemptId), 0);
 });
 
+test("a start that failed while CMS is down gives the reason of the provider, and the key goes on later", async () => {
+  const { payment } = createServiceClient(payload, serviceToken);
+  const isDown = async () => {
+    throw new Error("CMS unreachable");
+  };
+  const down = createPaymentServer({
+    cms: { payment: { ...payment, failAttempt: isDown } },
+    sealPrivateKeys: [keys.privateKey],
+    callbackUrl: CALLBACK_URL,
+    resultUrl: RESULT_URL,
+    adapters: [boomAdapter],
+    logger: log.logger,
+  });
+  const method = await createMethod({ type: "mock-boom" });
+  const invoice = await newInvoice();
+  const input = { invoiceId: invoice.id, methodId: String(method.id), ownerId, idempotencyKey: "down-1", expectedPayable: money(1_000_000) };
+
+  boom.request = true;
+  try {
+    await assert.rejects(down.start(input), paymentCode("GATEWAY_ERROR"));
+  } finally {
+    boom.request = false;
+  }
+
+  const unrecorded = log.entries.filter((entry) => entry.event === "payment.attempt.fail_unrecorded");
+
+  assert.deepEqual(unrecorded.map(({ level, code }) => [level, code]), [["error", "GATEWAY_ERROR"]]);
+  // No redirect left, so the attempt is still `created` and the same key can go on.
+  assert.equal((await getAttempt(unrecorded[0].attemptId)).status, "created");
+  assert.deepEqual([(await server.start(input)).kind, (await getAttempt(unrecorded[0].attemptId)).status], ["redirect", "redirected"]);
+});
+
 test("callback after start redirects 303 with status=paid and no-store", async () => {
   const { attemptId } = await redirected();
   const response = await callback(attemptId, { status: "success", authority: `mock-${attemptId}` });

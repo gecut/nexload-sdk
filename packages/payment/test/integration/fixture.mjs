@@ -12,7 +12,7 @@ import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { mockDescriptor, paymentContract } from "../../dist/index.js";
 import { paymentPlugin } from "../../dist/payload/index.js";
 
-const OPERATIONS_BASE_PATH = "/api/operations";
+export const OPERATIONS_BASE_PATH = "/api/operations";
 
 /**
  * The database of one boot: a SQLite file in `dir`, or, when `NEXLOAD_TEST_DB` is `postgres`, a new schema in the
@@ -163,6 +163,6 @@ export async function createUser(payload, email, roles) {
 }
 
 /** Answers a fetch call through Payload's own router, as a host does. */
-async function callEndpoint(payload, url, init) {
+export async function callEndpoint(payload, url, init) {
   return handleEndpoints({ config: payload.config, request: new Request(url, init) });
 }
