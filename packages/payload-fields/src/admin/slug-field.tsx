@@ -39,7 +39,7 @@ export const SlugFieldComponent = ({
   const chosenSlug = useRef<string | null>(null);
   const editing = open && !readOnly;
   const changeText = labels?.change?.[lang];
-  const label = fieldLabel(field.label, i18n.language);
+  const label = fieldLabel(field.label, i18n);
   const inputId = `field-${path.replace(/\./g, "__")}`;
   const lockPath = [...path.split(".").slice(0, -1), lockName].join(".");
   // A late autosave answer keeps the mark of the changed slug, a form that is filled again loses it.

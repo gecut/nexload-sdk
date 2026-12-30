@@ -13,6 +13,8 @@ import { formatMoney, type MoneyCurrencyDefinition, type MoneyDisplayOptions, pa
 import { toShownAmount } from "./_shown-amount.js";
 
 type Props = { currency: MoneyCurrencyDefinition; display: MoneyDisplayOptions; displayCurrency?: "IRR" | "IRT"; allowNegative: boolean };
+// Somebody who edits a grouped amount leaves its separators in the wrong place until the blur.
+const withoutSeparators = (text: string) => text.replace(/[٬،,\s]/g, "");
 export const MoneyFieldComponent = ({ field, path: providedPath, currency, display, displayCurrency, readOnly }: NumberFieldClientProps & Props) => {
   const { i18n } = useTranslation();
   const { value, setValue, path, showError, errorMessage, disabled } = useField<number | string | null>({ potentiallyStalePath: providedPath });
@@ -42,7 +44,7 @@ export const MoneyFieldComponent = ({ field, path: providedPath, currency, displ
 
     if (next.trim()) {
       try {
-        const parsed = parseMoneyToMinorUnits(next, inputCurrency);
+        const parsed = parseMoneyToMinorUnits(withoutSeparators(next), inputCurrency);
         nextValue = displayCurrency === "IRT" && currency.code === "IRR"
           ? parsed
           : displayCurrency ? convertMoney(money(parsed, displayCurrency), currency.code as "IRR" | "IRT").amount : parsed;
@@ -56,7 +58,7 @@ export const MoneyFieldComponent = ({ field, path: providedPath, currency, displ
   };
   const blur = () => {
     try {
-      const parsed = parseMoneyToMinorUnits(input, inputCurrency);
+      const parsed = parseMoneyToMinorUnits(withoutSeparators(input), inputCurrency);
       setInput(formatMoney(parsed, inputCurrency, { ...display, showCurrency: false }) ?? "");
     } catch { /* Preserve invalid input for validation. */ }
   };

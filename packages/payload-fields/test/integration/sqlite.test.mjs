@@ -569,3 +569,105 @@ test("a save without the slug lock uses the stored lock", async (t) => {
     assert.equal((await payload.duplicate({ collection, id, data: { title: "دو" }, draft: true, locale: "fa" })).slug, "دو");
   });
 });
+
+test("money text from a client is stored exactly or refused, in every kind of save", async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "payload-fields-money-text-test-"));
+  const fields = () => [
+    { name: "title", type: "text" },
+    moneyField({ name: "price", currency: "IRT" }),
+    { type: "group", label: "Delivery", fields: [moneyField({ name: "fee", currency: "IRT" })] },
+    { name: "layout", type: "blocks", blocks: [{ slug: "offer", fields: [moneyField({ name: "price", currency: "IRT" })] }] },
+  ];
+
+  await separateBootOutput();
+
+  const payload = await getPayload({
+    key: tempDir,
+    config: await buildConfig({
+      collections: [{ slug: "orders", versions: { drafts: true }, fields: fields() }],
+      globals: [{ slug: "delivery", versions: { drafts: true }, fields: fields() }],
+      db: sqliteAdapter({ client: { url: `file:${path.join(tempDir, "test.db")}` } }),
+      plugins: [payloadFieldsPlugin()],
+      secret: "test-secret-must-be-at-least-32-chars-long!",
+      typescript: { autoGenerate: false },
+    }),
+  });
+
+  t.after(async () => {
+    await payload.destroy();
+    fs.rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  const collection = "orders";
+  const stored = { title: "old", price: 5000, fee: 700 };
+  const amounts = ({ price, fee }) => ({ price, fee });
+  const { id } = await payload.create({ collection, data: stored });
+  await payload.updateGlobal({ slug: "delivery", data: stored });
+  const readDocument = () => payload.findByID({ collection, id, draft: true });
+  const total = async () => (await payload.count({ collection })).totalDocs;
+
+  const saves = {
+    create: { save: (data, draft) => payload.create({ collection, data, draft }) },
+    "update by id": { save: (data, draft) => payload.update({ collection, id, data, draft }), read: readDocument },
+    "update by where": {
+      save: async (data, draft) => {
+        const { docs, errors } = await payload.update({ collection, where: { id: { equals: id } }, data, draft });
+
+        // The answer of a bulk update carries only the message, which names the field.
+        if (errors.length > 0) throw Object.assign(new Error(errors[0].message), { bulk: true });
+
+        return docs[0];
+      },
+      read: readDocument,
+    },
+    updateGlobal: {
+      save: (data, draft) => payload.updateGlobal({ slug: "delivery", data, draft }),
+      read: () => payload.findGlobal({ slug: "delivery", draft: true }),
+    },
+  };
+
+  for (const [kind, { save, read }] of Object.entries(saves)) {
+    for (const draft of [false, true]) {
+      await t.test(`${kind}${draft ? " of a draft" : ""}`, async () => {
+        if (read) await save(stored, draft);
+        const refused = async (data, name) => {
+          const documents = await total();
+          await assert.rejects(save(data, draft), (err) => {
+            if (err.bulk) {
+              assert.match(err.message, new RegExp(` ${name}$`, "i"));
+            } else {
+              assert.ok(err instanceof ValidationError, String(err));
+              assert.deepEqual(err.data.errors.map((error) => [error.path, error.message]), [[name, "Amount must be an integer."]]);
+            }
+
+            return true;
+          }, JSON.stringify(data));
+          assert.equal(await total(), documents);
+          if (read) assert.deepEqual(amounts(await read()), amounts(stored));
+        };
+
+        for (const name of ["price", "fee"]) {
+          for (const text of ["125هزار", "125,000 تومان", "125_000", "125,5", "1234,567", "1,2,3"]) await refused({ title: "new", [name]: text }, name);
+          // Without validation a draft keeps the fraction, but never a part of the text.
+          if (draft) assert.equal((await save({ [name]: "1,250.50" }, draft))[name], 1250.5);
+          else await refused({ title: "new", [name]: "1,250.50" }, name);
+
+          for (const [text, amount] of [["125،000", 125000], ["۱۲۵٬۰۰۰", 125000], ["125,000", 125000], ["", null], ["  ", null]]) {
+            const saved = await save({ [name]: text }, draft);
+            assert.equal(saved[name] ?? null, amount, text);
+            if (read) assert.equal((await read())[name] ?? null, amount, text);
+          }
+          if (read) await save(stored, draft);
+        }
+      });
+    }
+  }
+
+  await t.test("a block row that a client sends without its type", async () => {
+    const { id, layout } = await payload.create({ collection, data: { layout: [{ blockType: "offer", price: 5000 }] } });
+    const save = (price) => payload.update({ collection, id, data: { layout: [{ id: layout[0].id, price }] } });
+
+    await refuses(save("125,5"), ["layout.0.price"], "Amount must be an integer.");
+    assert.equal((await save("125,000")).layout[0].price, 125000);
+  });
+});

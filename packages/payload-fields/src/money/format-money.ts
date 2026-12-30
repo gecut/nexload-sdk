@@ -1,4 +1,4 @@
-import { formatNumber, toEnglishDigits } from "@nexload-sdk/persian/digits";
+import { formatNumber, normalizeNumberText } from "@nexload-sdk/persian/digits";
 
 export type MoneyCurrencyDefinition = {
   code: string
@@ -30,17 +30,33 @@ export function resolveCurrency (currency: MoneyCurrency): MoneyCurrencyDefiniti
   return result;
 }
 
-function normalizedNumber (value: string): string {
-  return toEnglishDigits(value.trim()).replace(/[٬,\s]/g, "").replace(/٫/g, ".");
+const MAX_FORMATTERS = 50;
+// Oldest use first. A caller may take the locale from a request, so the number of formats needs a limit.
+const formatters = new Map<string, Intl.NumberFormat>();
+
+function moneyFormatter (locale: string, useGrouping: boolean, fractionDigits: number): Intl.NumberFormat {
+  const key = `${locale}|${useGrouping}|${fractionDigits}`;
+  const formatter = formatters.get(key)
+    ?? new Intl.NumberFormat(locale, { useGrouping, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits, });
+
+  formatters.delete(key);
+  formatters.set(key, formatter);
+  if (formatters.size > MAX_FORMATTERS) formatters.delete(formatters.keys().next().value ?? "");
+
+  return formatter;
 }
 
+/**
+ * Reads the text of one amount without its currency. A separator must stand between groups of three digits, so "125,5"
+ * is refused and never read as 1255.
+ */
 export function parseMoneyToMinorUnits (
   input: string, currency: MoneyCurrency
 ): number {
   const definition = resolveCurrency(currency);
-  const value = normalizedNumber(input);
+  const value = normalizeNumberText(input);
 
-  if (!(/^-?\d+(?:\.\d+)?$/).test(value)) throw new TypeError("Invalid money input.");
+  if (value === null) throw new TypeError("Invalid money input.");
   const negative = value.startsWith("-");
   const [
     whole,
@@ -70,7 +86,7 @@ export function formatMoney (
   const definition = resolveCurrency(currency);
   const major = value / 10 ** definition.fractionDigits;
   const formatted = display.locale
-    ? new Intl.NumberFormat(display.locale, { useGrouping: display.grouping ?? true, minimumFractionDigits: definition.fractionDigits, maximumFractionDigits: definition.fractionDigits, }).format(major)
+    ? moneyFormatter(display.locale, display.grouping ?? true, definition.fractionDigits).format(major)
     : formatNumber(major, { digits: display.digits, grouping: display.grouping, fractionDigits: definition.fractionDigits, });
 
   return display.showCurrency ?? true ? `${formatted} ${definition.label}` : formatted;

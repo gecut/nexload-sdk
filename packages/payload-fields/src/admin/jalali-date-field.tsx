@@ -223,7 +223,7 @@ export const JalaliDateFieldComponent = ({
     : activeDraft?.text ?? formatJalaliPattern(value, pattern, { timeZone, digits: display.digits, });
   const text = valueText ?? (unreadable ? t(lang, "ui.unreadable") : "");
   const inputId = `field-${path.replace(/\./g, "__")}`;
-  const label = fieldLabel(field.label, i18n.language);
+  const label = fieldLabel(field.label, i18n);
   const errorId = `${inputId}-invalid`;
   const calendarId = `${inputId}-calendar`;
   const hasCalendar = appearance !== "timeOnly";

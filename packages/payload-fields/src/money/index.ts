@@ -62,8 +62,9 @@ export function moneyField (options: MoneyFieldOptions): NumberField {
 
     return consumerValidate ? (consumerValidate as NumberFieldSingleValidation)(value, args) : true;
   };
-  const display = {
-    locale: "fa-IR", digits: "persian" as const, grouping: true, showCurrency: true, ...options.display,
+  // A locale brings its own digits, so the default one would hide `digits: "latin"`.
+  const display: MoneyDisplayOptions = {
+    ...(options.display?.digits === "latin" ? {} : { locale: "fa-IR" }), digits: "persian", grouping: true, showCurrency: true, ...options.display,
   };
 
   return {

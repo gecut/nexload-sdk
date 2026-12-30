@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { moneyField } from '../dist/money/index.js';
 import { messages } from '../dist/i18n/messages.js';
-import { UNREADABLE_ENTRY } from '../dist/index.js';
+import { formatMoney, parseMoneyToMinorUnits, UNREADABLE_ENTRY } from '../dist/index.js';
 import { mountAdmin } from './admin-harness.mjs';
 
 test('string input is normalized server-side', async () => {
@@ -168,4 +168,80 @@ test('money cell safely handles invalid and overflowing values', async () => {
     const view = await mountAdmin('money-cell', 'MoneyCell', { ...props, cellData });
     assert.equal(view.find('DefaultCell').props.cellData, '—');
   }
+});
+
+test('an amount text is read exactly or not at all', () => {
+  for (const text of ['125,5', '1,2,3', '12,34', '125_000', '1234,567', '125هزار', '125,000 تومان', '125,', '', '1e5', '1\n2']) {
+    assert.throws(() => parseMoneyToMinorUnits(text, 'IRT'), { name: 'TypeError', message: 'Invalid money input.' }, text);
+  }
+  assert.equal(parseMoneyToMinorUnits('\u200e\u2212۱۲۵٬۰۰۰', 'IRT'), -125000);
+  assert.equal(parseMoneyToMinorUnits('۱۲۵،۰۰۰', 'IRT'), 125000);
+  const dollar = { code: 'USD', label: 'dollar', fractionDigits: 2 };
+  assert.equal(parseMoneyToMinorUnits('۱٬۲۵۰٫۵', dollar), 125050);
+  assert.throws(() => parseMoneyToMinorUnits('1.255', dollar), /unsupported precision/);
+  assert.throws(() => parseMoneyToMinorUnits('9007199254740993', 'IRT'), /safe integer range/);
+  for (const amount of [-5, -125000, 0, 9007199254740991]) {
+    for (const display of [{ locale: 'fa-IR' }, {}, { digits: 'latin' }]) {
+      assert.equal(parseMoneyToMinorUnits(formatMoney(amount, 'IRT', { ...display, showCurrency: false }), 'IRT'), amount);
+    }
+  }
+});
+
+test('`digits: "latin"` of a money field works without a locale', () => {
+  const shown = (display) => {
+    const { currency, display: resolved } = moneyField({ name: 'price', currency: 'IRT', display }).admin.components.Cell.clientProps;
+
+    return formatMoney(125000, currency, resolved);
+  };
+  assert.equal(shown({ digits: 'latin' }), '125,000 تومان');
+  assert.equal(shown(undefined), '۱۲۵٬۰۰۰ تومان');
+  assert.equal(shown({ digits: 'persian' }), '۱۲۵٬۰۰۰ تومان');
+  assert.equal(shown({ digits: 'latin', locale: 'fa-IR' }), '۱۲۵٬۰۰۰ تومان');
+});
+
+test('the default display of a money field keeps the locale fa-IR', () => {
+  const { display } = moneyField({ name: 'price', currency: 'IRT' }).admin.components.Field.clientProps;
+  assert.deepEqual(display, { locale: 'fa-IR', digits: 'persian', grouping: true, showCurrency: true });
+});
+
+test('formatMoney reuses its number formats and keeps a limited number of them', (t) => {
+  const NumberFormat = Intl.NumberFormat;
+  let built = 0;
+  t.after(() => { Intl.NumberFormat = NumberFormat; });
+  Intl.NumberFormat = function (...args) {
+    built++;
+
+    return new NumberFormat(...args);
+  };
+
+  const show = (display, fractionDigits = 0) => formatMoney(1234567, { code: 'X', label: 'x', fractionDigits }, { showCurrency: false, ...display });
+  const first = { locale: 'en-GB' };
+  for (let index = 0; index < 1000; index++) assert.equal(show(first), '1,234,567');
+  assert.ok(built <= 1, `${built} formats built`);
+
+  const others = ['en-US', 'de-DE', 'fa-IR', 'fr-FR', 'sv-SE'].flatMap((locale) =>
+    [true, false].flatMap((grouping) => Array.from({ length: 20 }, (_, fractionDigits) => [{ locale, grouping }, fractionDigits])));
+  assert.equal(others.length, 200);
+  built = 0;
+  for (const [display, fractionDigits] of others) {
+    const expected = new NumberFormat(display.locale, { useGrouping: display.grouping, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(1234567 / 10 ** fractionDigits);
+    assert.equal(show(display, fractionDigits), expected);
+    // A format in use is not dropped.
+    show({ locale: 'en-IN' });
+  }
+  assert.equal(built, 201);
+  show(first);
+  assert.equal(built, 202, 'the first format had left');
+});
+
+test('a negative amount in the Admin can be edited', async () => {
+  const field = moneyField({ name: 'price', currency: 'IRT', allowNegative: true });
+  const view = await mountAdmin('money-field', 'MoneyFieldComponent', { path: 'price', field: {}, ...field.admin.components.Field.clientProps }, { value: -5000 });
+  view.all();
+  const { value } = view.find('input').props;
+  assert.equal(value, '\u200e\u2212۵٬۰۰۰');
+  view.find('input').props.onChange({ target: { value: `${value}1` } });
+  assert.equal(view.state.value, -50001);
+  view.find('input').props.onBlur();
+  assert.equal(view.find('input').props.value, '\u200e\u2212۵۰٬۰۰۱');
 });

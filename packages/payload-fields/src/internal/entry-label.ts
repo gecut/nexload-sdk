@@ -4,7 +4,7 @@ import { fieldLabel } from "./field-label.js";
 
 /** Names a field with its parents and rows like Payload's own validation, for example "Rows 2 > Price". */
 export function entryLabel ({ collection, data, global, path, req, }: FieldHookArgs): string | undefined {
-  const { language, } = req.i18n;
+  const { i18n, } = req;
   const parts: string[] = [];
   let fields: FlattenedField[] | undefined = (collection ?? global)?.flattenedFields;
   let value: unknown = data;
@@ -18,7 +18,7 @@ export function entryLabel ({ collection, data, global, path, req, }: FieldHookA
 
     if (!field || name === undefined) return undefined;
     enter(name);
-    const label = "label" in field && field.label === false ? undefined : fieldLabel("label" in field ? field.label : undefined, language) ?? field.name;
+    const label = "label" in field && field.label === false ? undefined : fieldLabel("label" in field ? field.label : undefined, i18n) ?? field.name;
 
     if (field.type !== "array" && field.type !== "blocks") {
       if (label) parts.push(label);
@@ -40,7 +40,7 @@ export function entryLabel ({ collection, data, global, path, req, }: FieldHookA
     const slug = (value as { blockType?: string } | undefined)?.blockType ?? "";
     const block = req.payload.blocks[slug] ?? field.blocks.find((each) => each.slug === slug);
 
-    if (label) parts.push(label, `${req.t("fields:block")} ${Number(row) + 1} (${fieldLabel(block?.labels?.singular, language) ?? slug})`);
+    if (label) parts.push(label, `${req.t("fields:block")} ${Number(row) + 1} (${fieldLabel(block?.labels?.singular, i18n) ?? slug})`);
     fields = block?.flattenedFields;
   }
 
