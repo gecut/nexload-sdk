@@ -331,4 +331,24 @@ test("Next.js HTTP acceptance fixture", { timeout: BUILD_TIMEOUT_MS + 60_000 }, 
       assert.ok(xml.includes(`/blog/p${i}</loc>`), `expected sitemap.xml to include /blog/p${i}`);
     }
   });
+
+  await t.test("9. custom redirects answer 308 with their own location and no-store", async () => {
+    const rows = [
+      ["/blog/custom-path/", "/shop", `${siteUrl}/shop`],
+      ["/blog/custom-url", "https://other.example/x", "https://other.example/x"],
+    ];
+
+    for (const [from, url, expected] of rows) {
+      const row = await cms.payload.create({
+        collection: "redirects",
+        data: { from, to: { type: "custom", url } },
+      });
+
+      const res = await fetch(`${siteUrl}${row.from}`, { redirect: "manual" });
+      assert.equal(res.status, 308, from);
+      // Next.js may write a location on its own host without the host.
+      assert.equal(new URL(res.headers.get("location") ?? "", siteUrl).href, expected);
+      assert.match(res.headers.get("cache-control") ?? "", /no-store/i);
+    }
+  });
 });
