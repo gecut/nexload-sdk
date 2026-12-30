@@ -10,7 +10,7 @@ import { formatJalaliPattern, toValidDate } from "@nexload-sdk/persian/date";
 import type { JalaliDateDisplayOptions } from "../date/format-date.js";
 import type { JalaliPickerAppearance } from "../date/picker-types.js";
 
-import { resolveBound, toStorableDate } from "../date/date-text.js";
+import { resolveBound, startsWithJalaliYear, toStorableDate } from "../date/date-text.js";
 import { toStoredJalaliInstant } from "../date/stored-instant.js";
 import { resolveLanguage, t } from "../i18n/messages.js";
 import { DATE_FORMAT, DATE_FORMATS, exampleText, JalaliDateInput } from "./_jalali-date-input.js";
@@ -53,7 +53,12 @@ const PAYLOAD_NOONS = ["12:00", "11:30", "11:15"];
 
 const isList = (operator: string | undefined) => operator === "in" || operator === "not_in";
 
-function readDate (text: string, operator: string, { appearance, timeZone, }: DateOptions): Date | null {
+/**
+ * With dashes and a time the text of a client is a Gregorian date-time. A person writes such a year only as a Jalali one,
+ * and the input of the field reads it so.
+ */
+function readDate (entered: string, operator: string, { appearance, timeZone, }: DateOptions): Date | null {
+  const text = startsWithJalaliYear(entered.trim()) ? entered.replaceAll("-", "/") : entered;
   const start = resolveBound(text, "start", appearance, timeZone);
   const end = resolveBound(text, "end", appearance, timeZone);
 
@@ -71,7 +76,7 @@ function readValues (text: string, operator: string, options: DateOptions): stri
 
   if (!instant) return null;
   if (options.appearance !== "dayOnly" || (operator !== "equals" && operator !== "not_equals" && !isList(operator))) return [instant];
-  const startOf = (date: string) => resolveBound(date, "start", options.appearance, options.timeZone)?.getTime();
+  const startOf = (date: string) => readDate(date, "greater_than_equal", options)?.getTime();
   const [day = ""] = instant.split("T");
 
   // Noon in a time zone far to the east lies in the day before in UTC. That day is not the one of the text.

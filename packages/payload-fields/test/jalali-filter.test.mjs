@@ -37,6 +37,19 @@ test("the value of a day follows the operator", () => {
   for (const text of ["1404/07", "1404/13/01", "tomorrow", "1404/07/02،"]) assert.equal(read(text, "equals"), null, text);
 });
 
+test("a date in a Jalali year is Jalali with dashes and a time too, as in the input of the field", () => {
+  for (const text of ["1404-07-02 10:00", "۱۴۰۴-۷-۲ ۱۰:۰۰", " 1404/07/02 10:00 "]) {
+    for (const operator of ["equals", "greater_than_equal"]) assert.equal(read(text, operator, "dayAndTime"), TEN, text);
+    for (const [operator, value] of [["equals", DAY], ["in", storedOn(DAY)], ["greater_than_equal", START], ["less_than_equal", END]]) {
+      assert.equal(read(text, operator), value, `${text} ${operator}`);
+    }
+    assert.equal(read(text, "equals", "monthOnly"), "2025-09-23T08:30:00.000Z", text);
+  }
+  for (const text of ["1404-07-02T10:00", "1404-07-02T10:00Z", "1404-13-01 10:00"]) {
+    for (const appearance of ["dayOnly", "monthOnly", "dayAndTime"]) assert.equal(read(text, "equals", appearance), null, `${text} ${appearance}`);
+  }
+});
+
 test("a day is the instant of the field where noon lies in another day of UTC", () => {
   const noon = (timeZone, operator) => toFilterValue("1404/07/02", operator, { appearance: "dayOnly", timeZone });
   for (const operator of ["equals", "in"]) assert.equal(noon("Pacific/Kiritimati", operator), "2025-09-23T22:00:00.000Z");
