@@ -707,6 +707,8 @@ export function createRevalidatorWith(
           { event: "revalidate.flush.timeout", outcome: "timeout" },
           "revalidate.flush.timeout",
         );
+        // The caller has waited as long as it can, so what still waits must not hold the process for `retryForMs`.
+        lane.letGo();
 
         return false;
       }

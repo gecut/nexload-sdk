@@ -1,6 +1,6 @@
 # Shared Workspace Tooling
 
-This document covers internal tooling packages located in `tools/*` that standardize building, linting, and type-checking across all packages in the `nexload-sdk` monorepo.
+This document covers internal tooling packages located in `tools/*` that standardize building, linting, and type-checking across all packages in the `nexload-sdk` monorepo, and that test the packages together.
 
 ---
 
@@ -98,3 +98,17 @@ export default nexloadConfig({ doctrine: true });
 - The presets need TypeScript 5.5 or later. The repository compiles with 6.0.3, and the presets are tested with 5.9.3 too.
 - `node.json` and `react.json` set `rootDir` to `src` and `outDir` to `dist` of the project that extends them. A project that also includes files outside `src` sets its own `rootDir`, for example `"."` together with `"noEmit": true`.
 - TypeScript 6 loads no `@types` package on its own. With `base.json`, `react.json` and `vite.json` the project names its `types` itself.
+
+---
+
+## 4. `@nexload-sdk/lifecycle`
+
+### Overview
+- **Location:** `tools/lifecycle`, private, tests only. Nothing depends on it, so it adds no dependency cycle.
+- **Role:** runs the built packages together, as an API process and a CMS process do: health manager, `sms` worker, `payload-operations` clients, revalidator and after-commit callbacks on Payload with SQLite.
+- **Growth:** 240 rounds of work leave no listener, timer, socket, object or memory behind.
+- **Shutdown:** the order of [Shutdown order](../architecture/SHUTDOWN.md) ends within its limits, and the process then ends by itself, also when the provider, the web app or the CMS does not answer. The API half also runs on Bun when the `bun` command is there.
+
+```bash
+pnpm exec turbo run test:sqlite --filter=@nexload-sdk/lifecycle
+```

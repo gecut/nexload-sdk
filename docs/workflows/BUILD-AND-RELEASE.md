@@ -40,6 +40,9 @@ pnpm exec turbo run test --filter=@nexload-sdk/payload-operations
 # Other suites: test:types, test:tz, test:sqlite, test:integration, test:postgres, test:consumer, test:compat
 pnpm exec turbo run test:types test:sqlite --filter=@nexload-sdk/payload-operations
 
+# Build the Next.js fixture app with the packages, start it and test it. Needs no network
+pnpm exec turbo run test:app --filter=next-fixture
+
 # Rules of the repository: exports, peers, documented versions, CI steps
 pnpm test:repo
 ```
@@ -106,6 +109,7 @@ Runs on pushes to `main`, on pull requests, by hand, and every Monday. Every job
 2. `pnpm skills:check` and `node scripts/audit-reasoning-skills.mjs`.
 3. `pnpm test:repo`: the rules of the repository in `scripts/tests/`.
 4. `test`, `test:types` and `test:tz` of all packages.
+5. `test:app`: builds `apps/next-fixture` with `cacheComponents: true` and without any environment value, then tests the running server.
 
 **`integration`** starts a `postgres:17` service and runs `test:sqlite`, `test:integration` and `test:postgres` of all packages.
 

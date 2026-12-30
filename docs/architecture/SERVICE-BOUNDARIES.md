@@ -56,4 +56,5 @@ Instead of mixing health check logic with business endpoints:
 - `apps/api` uses `@nexload-sdk/healthcheck-bun` for health routes and the metrics of the Bun process and server.
 - `apps/cms` uses `@nexload-sdk/healthcheck-node` for cgroups and `@nexload-sdk/healthcheck-payload` for Local API ping.
 - `apps/web` uses `@nexload-sdk/healthcheck-next` for App Router route handlers.
+- `apps/api` and `apps/cms` stop in the order of [Shutdown order](./SHUTDOWN.md), `apps/api` first.
 - Infrastructure monitors ingest Prometheus text or OpenTelemetry metrics via `@nexload-sdk/healthcheck-prometheus` and `@nexload-sdk/healthcheck-otel`.

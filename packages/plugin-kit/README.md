@@ -97,7 +97,7 @@ worker.start();
 await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })]);
 ```
 
-Do not await them one after another: the waits add up.
+Do not await them one after another: the waits add up. The whole order, with the wait for the load balancer, the limits and the CMS side, is in [Shutdown order](../../docs/architecture/SHUTDOWN.md).
 
 ### Log events
 

@@ -60,7 +60,7 @@ export type Rules<D> = {
 
 export type RevalidatorOptions = {
   url: string | undefined;
-  secret?: string;
+  secret?: string | undefined;
   enabled?: boolean;
   logger?: Logger;
   endpoint?: string;
@@ -128,6 +128,11 @@ export type Revalidator = {
   /**
    * Waits until all is delivered, `timeoutMs` at most (default: `5_000`). Resolves to `true` when
    * nothing waits and nothing was given up meanwhile, and to `false` otherwise.
+   *
+   * Without this call a process stays alive while the targets of a change wait for their next attempt. After a `flush()` that
+   * reached `timeoutMs` this wait no longer holds it, so it can end, and what still waits is lost with it. A request without
+   * an answer holds it for at most the `timeoutMs` of the revalidator. In a process that goes on the attempts go on too, and
+   * the next change keeps the process alive again. A change that was made before, in a transaction that ends later, does not.
    */
   flush(options?: { timeoutMs?: number }): Promise<boolean>;
 };

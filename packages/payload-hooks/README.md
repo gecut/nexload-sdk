@@ -127,6 +127,8 @@ const settled = await flushAfterCommit(payload, { timeoutMs: 5000 }); // false w
 await payload.destroy();
 ```
 
+A revalidator is flushed between these two calls: see [Shutdown order](../../docs/architecture/SHUTDOWN.md), also for a CMS in `next start`.
+
 Use one value per transaction to merge the work of many documents into one callback:
 
 ```ts

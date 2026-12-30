@@ -154,6 +154,61 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
 
+  apps/next-fixture:
+    dependencies:
+      '@nexload-sdk/healthcheck':
+        specifier: workspace:*
+        version: link:../../packages/healthcheck/core
+      '@nexload-sdk/healthcheck-next':
+        specifier: workspace:*
+        version: link:../../packages/healthcheck/next
+      '@nexload-sdk/healthcheck-node':
+        specifier: workspace:*
+        version: link:../../packages/healthcheck/node
+      '@nexload-sdk/logger':
+        specifier: workspace:*
+        version: link:../../packages/logger
+      '@nexload-sdk/payload-operations':
+        specifier: workspace:*
+        version: link:../../packages/payload-operations
+      '@nexload-sdk/payload-revalidate':
+        specifier: workspace:*
+        version: link:../../packages/payload-revalidate
+      '@nexload-sdk/persian':
+        specifier: workspace:*
+        version: link:../../packages/persian
+      '@nexload-sdk/seo':
+        specifier: workspace:*
+        version: link:../../packages/seo
+      next:
+        specifier: 'catalog:'
+        version: 16.5.3(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.97.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@nexload-sdk/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.4)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
   apps/web:
     devDependencies:
       '@nexload-sdk/eslint-config':
@@ -1086,6 +1141,42 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
+
+  tools/lifecycle:
+    dependencies:
+      '@nexload-sdk/healthcheck':
+        specifier: workspace:*
+        version: link:../../packages/healthcheck/core
+      '@nexload-sdk/healthcheck-node':
+        specifier: workspace:*
+        version: link:../../packages/healthcheck/node
+      '@nexload-sdk/healthcheck-payload':
+        specifier: workspace:*
+        version: link:../../packages/healthcheck/payload
+      '@nexload-sdk/logger':
+        specifier: workspace:*
+        version: link:../../packages/logger
+      '@nexload-sdk/payload-hooks':
+        specifier: workspace:*
+        version: link:../../packages/payload-hooks
+      '@nexload-sdk/payload-operations':
+        specifier: workspace:*
+        version: link:../../packages/payload-operations
+      '@nexload-sdk/payload-revalidate':
+        specifier: workspace:*
+        version: link:../../packages/payload-revalidate
+      '@nexload-sdk/sms':
+        specifier: workspace:*
+        version: link:../../packages/sms
+      '@payloadcms/db-sqlite':
+        specifier: 'catalog:'
+        version: 3.97.0(@types/pg@8.20.0)(payload@3.97.0(graphql@16.12.0)(typescript@6.0.3))(pg@8.20.0)
+      payload:
+        specifier: 'catalog:'
+        version: 3.97.0(graphql@16.12.0)(typescript@6.0.3)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   tools/typescript-config:
     devDependencies:

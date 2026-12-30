@@ -26,17 +26,23 @@ Create a single shared `revalidator` on your Payload server, compose its hooks o
 
 ```ts
 // lib/revalidator.ts (Payload CMS server)
-import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+import { createRevalidator, type Revalidator } from "@nexload-sdk/payload-revalidate";
 
+// `next build` of the CMS loads this file too, and needs no secret or URL.
+const isBuild = process.env.NEXT_PHASE === "phase-production-build";
 const secret = process.env.WEB_REVALIDATION_SECRET;
-if (!secret) {
-  throw new Error("WEB_REVALIDATION_SECRET is required");
-}
 
-export const revalidator = createRevalidator({
+if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+// Next.js gives `instrumentation.ts` a copy of this file of its own. Both copies use one sender, so a `flush()` there waits
+// for the changes that the routes saved.
+const shared = globalThis as { revalidator?: Revalidator };
+
+export const revalidator = (shared.revalidator ??= createRevalidator({
+  enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
-});
+}));
 ```
 
 ```ts
@@ -63,10 +69,21 @@ export const Products: CollectionConfig = {
 // app/api/revalidate/route.ts (Next.js App Router, Node.js runtime)
 import { createRevalidateHandler } from "@nexload-sdk/payload-revalidate/next";
 
-export const POST = createRevalidateHandler({
-  secret: process.env.WEB_REVALIDATION_SECRET!,
-});
+let handler: ReturnType<typeof createRevalidateHandler> | undefined;
+
+// `next build` loads this file, so the secret is read when the first request comes.
+export async function POST(request: Request): Promise<Response> {
+  const secret = process.env.WEB_REVALIDATION_SECRET;
+
+  if (!secret) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+  handler ??= createRevalidateHandler({ secret });
+
+  return handler(request);
+}
 ```
+
+A web server without the secret answers `500` and changes nothing.
 
 A deleted, unpublished, trashed or renamed document expires the tags that hold its `id` or old `slug`, so its old page is gone on the next request. Every other change shows the old page once more while Next.js builds the new one. With localized slugs use the `id`: it covers a rename in every locale. If your app has pages with `generateStaticParams`, read [Prebuilt pages](./guides/#prebuilt-pages) first.
 

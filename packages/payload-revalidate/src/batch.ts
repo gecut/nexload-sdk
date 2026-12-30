@@ -238,6 +238,9 @@ export function createBatcher(options: {
 
   return {
     add(req: PayloadRequest, batch: WireBatch, meta: BatchMeta): void {
+      // Here and not when the batch leaves: one that waited while a flush() gave up must not hold the process again.
+      lane.hold();
+
       if (req.transactionID && isAfterCommitInstalled(req.payload)) {
         addToTransaction(req, batch, meta);
 

@@ -24,9 +24,9 @@ function listFiles(dir) {
     });
 }
 
-const files = [...listFiles("packages"), ...listFiles("tools")];
+const files = [...listFiles("packages"), ...listFiles("tools"), ...listFiles("apps/next-fixture")];
 
-/** The manifests of the workspace packages in `packages` and `tools`, without test fixtures. */
+/** The manifests of the workspace packages in `packages` and `tools` and of the fixture app, without test fixtures. */
 const manifests = files
   .filter((file) => path.basename(file) === "package.json" && !/\/(?:tests?|skills)\//u.test(file))
   .map((file) => ({ ...readJson(file), file }));
@@ -132,6 +132,17 @@ test("a suite that installs packages reaches the registry behind a proxy", () =>
   for (const task of ["test:consumer", "test:compat", "test:compat:latest"]) {
     assert.equal(tasks[task].cache, false, task);
   }
+});
+
+test("the fixture app runs again after a change of a skill file that it reads", () => {
+  // A README of a package is part of the hash through the build of that package. A skill belongs to no package.
+  const suites = files.filter((file) => file.startsWith("apps/next-fixture/test/"));
+  const skills = new Set(suites.flatMap((file) => readFileSync(path.join(root, file), "utf8").match(/\bskills\/[\w./-]+\.md\b/gu) ?? []));
+  const inputs = Object.keys(planTask("test:app", "next-fixture").inputs);
+
+  assert.ok(skills.size > 0);
+  assert.ok(inputs.includes("test/app.test.mjs"));
+  assert.deepEqual([...skills].filter((file) => !inputs.includes(`../../${file}`)), []);
 });
 
 test("the tasks of one package that pack it run one after the other", () => {

@@ -35,6 +35,10 @@
     "test:tz": {
       "dependsOn": ["build", "^build"]
     },
+    "test:app": {
+      "dependsOn": ["build", "^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/seo/references/integration.md"]
+    },
     "test:sqlite": {
       "dependsOn": ["build", "^build"]
     },

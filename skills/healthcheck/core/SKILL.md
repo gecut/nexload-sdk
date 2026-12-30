@@ -52,7 +52,7 @@ Read `packages/healthcheck/core/README.md`, `package.json`, `src/index.ts`, `src
 - Names are unique: a taken name throws in the options, `register` and `registerCollector`. Call `unregister(name)` first.
 - Overlapping runs of one scope and profile share the running call of each check and collector.
 - Every check and collector ends at its time limit; `budgetMs` ends the whole run.
-- The manager listens to no signal without `shutdownSignals`. `shutdownCheck()` runs in readiness only.
+- The manager listens to no signal without `shutdownSignals`. `shutdownCheck()` runs in readiness only. What to stop after it, and in which order: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
 - Profiles are context hints for checks and collectors, not automatic response filters.
 - Timeout defaults to `unhealthy`; `defaults.unhealthyOnTimeout: false` converts timeout status to `degraded`.
 - Manager-level `redaction` and run-level `includeDiagnostics` are deprecated no-ops.

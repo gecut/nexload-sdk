@@ -61,20 +61,31 @@ pnpm add @nexload-sdk/payload-revalidate next
 Create a single `revalidator` instance in your Payload server and share it across collections, globals, and jobs.
 
 ```ts
-import { createRevalidator } from "@nexload-sdk/payload-revalidate";
+// lib/revalidator.ts
+import { createRevalidator, type Revalidator } from "@nexload-sdk/payload-revalidate";
 
+// `next build` of the CMS loads this file too, and needs no secret or URL.
+const isBuild = process.env.NEXT_PHASE === "phase-production-build";
 const secret = process.env.WEB_REVALIDATION_SECRET;
-if (!secret) {
-  throw new Error("WEB_REVALIDATION_SECRET is required");
-}
 
-export const revalidator = createRevalidator({
+if (!secret && !isBuild) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+// Next.js gives `instrumentation.ts` a copy of this file of its own. Both copies use one sender, so a `flush()` there waits
+// for the changes that the routes saved.
+const shared = globalThis as { revalidator?: Revalidator };
+
+export const revalidator = (shared.revalidator ??= createRevalidator({
+  enabled: !isBuild,
   url: process.env.WEB_URL,
   secret,
-});
+}));
 ```
 
-If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so fail fast at startup in signed mode before passing `secret`. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
+A Payload CMS is a Next.js app, and `next build` loads its config with this file. Without the `isBuild` check the build stops when its environment has no secret or no `WEB_URL`. During the build the revalidator is off, so a write in the build sends nothing.
+
+Next.js bundles `instrumentation.ts` and the routes apart, so each has a copy of this file. Without `globalThis` a shutdown handler in `instrumentation.ts` would flush a second, empty revalidator: `flush()` gives `true` at once, and the changes of the routes are lost. With several revalidators, for example one for each web app, give each one a name of its own on `globalThis`. Under one name the second file gets the first revalidator, and its own `url` is ignored. A shutdown flushes all of them at the same time.
+
+If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidator` throws `TypeError` at creation time. Because the sender's `secret` is optional, a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure), so in signed mode throw on the server when it is missing, as above. Leave `secret` out only when the receiver uses `allowUnsigned: true`. Set `enabled: false` in environments where revalidation should be disabled without removing hooks.
 
 ### `RevalidatorOptions`
 
@@ -356,7 +367,7 @@ if (!(await revalidator.flush({ timeoutMs: 20_000 }))) {
 await payload.destroy();
 ```
 
-A script that does not call `process.exit()` stays alive until everything is delivered or given up, so about 60 s when the web app is down. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
+A process that never calls `flush()` stays alive until everything is delivered or given up, so for about 60 s when the web app is down. After a `flush()` that reached its limit it can end by itself, and what still waits is lost with it. A process that goes on keeps trying. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests. Call it before `flush()`, because a callback can add targets: see [Shutdown order](../../docs/architecture/SHUTDOWN.md), also for a CMS in `next start`.
 
 > [!CAUTION]
 > **Never call `flush()` from a hook.** With the plugin it does not wait for the batch of the open transaction, so it says nothing about it. Without the plugin the commit waits for the hook while `flush()` waits for the commit. The save then takes 5 s longer, and the batch can be dropped.
@@ -385,20 +396,30 @@ A write without a transaction behaves the same with or without the plugin. `flus
 
 ## Receiver
 
-Mount `createRevalidateHandler` at `app/api/revalidate/route.ts` in your Next.js App Router app:
+Mount `createRevalidateHandler` at `app/api/revalidate/route.ts` in your Next.js App Router app. Use signed mode when the web app is public or on another host:
 
 ```ts
-// Signed mode (publicly reachable Next.js or separate hosts)
 import { createRevalidateHandler } from "@nexload-sdk/payload-revalidate/next";
 
-export const POST = createRevalidateHandler({
-  secret: process.env.WEB_REVALIDATION_SECRET,
-});
+let handler: ReturnType<typeof createRevalidateHandler> | undefined;
+
+// `next build` loads this file, so the secret is read when the first request comes.
+export async function POST(request: Request): Promise<Response> {
+  const secret = process.env.WEB_REVALIDATION_SECRET;
+
+  if (!secret) throw new Error("WEB_REVALIDATION_SECRET is required");
+
+  handler ??= createRevalidateHandler({ secret });
+
+  return handler(request);
+}
 ```
+
+A server without the secret answers `500` and changes nothing, and the CMS logs the failed request. Do not call `createRevalidateHandler({ secret })` at the top of the file: `next build` loads it, and the build stops when its environment has no secret.
 
 During secret rotation, pass an array of secrets (`secret: [newSecret, oldSecret]`); the receiver accepts a valid signature from any listed key.
 
-For private Docker-internal deployments where `/api/revalidate` is blocked at the public reverse proxy:
+For private Docker-internal deployments where `/api/revalidate` is blocked at the public reverse proxy, no secret is read, so the handler can be the export:
 
 ```ts
 import { createRevalidateHandler } from "@nexload-sdk/payload-revalidate/next";
@@ -528,7 +549,7 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
 | `revalidate.batch.flushed` | Sender | `info`, `error` | Targets were delivered (`outcome: "ok"`), or given up (`outcome: "failed"`, with `err`) |
 | `revalidate.batch.dropped` | Sender | `warn` | Targets were dropped before they were sent. `reason: "queue_full"`: more than 50,000 waited. `reason: "transaction_open"`: only without `afterCommitPlugin()`, the transaction stayed open for more than 5 s |
-| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Nothing is dropped, and delivery goes on |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Delivery goes on for as long as the process runs |
 | `revalidate.target.dropped` | Sender | `warn` | A hook or `enqueue()` got an invalid tag or path (`invalid`) |
 | `revalidate.hook.failed` | Sender | `error` | A rule threw, or a read of the hook failed without a transaction |
 | `revalidate.enqueue.failed` | Sender | `error` | `enqueue()` got an input that it cannot read, and sent nothing of it |
@@ -564,7 +585,7 @@ await revalidator.flush();
 - **`localizeStatus` collections:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). It is not guaranteed that the hook finds the right snapshots and the last published version there. A tag with the `id` alone does not help, because a write without a public snapshot sends nothing. After you unpublish, or publish a renamed draft, in such a collection, send the old targets yourself: `enqueue(req, { tags, expire })` inside the transaction, or `send()` after its commit.
 - **`timestamps: false`:** The hook compares `updatedAt` to tell a draft save from an unpublish. Without it, a draft save of an unpublished document sends its old targets.
 - **No durable delivery:** What waits lives in memory. See [Delivery](#delivery-and-flush).
-- **One target:** Each `createRevalidator` posts to a single `url`. Create one for each web app.
+- **One target:** Each `createRevalidator` posts to a single `url`. Create one for each web app, each under its own name on `globalThis`.
 - **5 seconds without `afterCommitPlugin()`:** A batch whose transaction stays open for more than 5 seconds after the hook ran is dropped with `revalidate.batch.dropped`. Sending early could fill the cache with data from before the commit. Install [the plugin](#exact-commit-timing-with-aftercommitplugin).
 
 ## Agent skills

@@ -5,7 +5,7 @@ Rules for humans and coding agents (Claude Code, Codex, Cursor, Copilot, opencod
 ## Repo Summary
 
 - Monorepo: `pnpm` + `turbo`. Releases: Changesets (`.changeset`).
-- `packages/*` publishable packages · `tools/*` internal tooling · `apps/web` demo app.
+- `packages/*` publishable packages · `tools/*` internal tooling · `apps/web` demo app · `apps/next-fixture` Next.js test app.
 - Source is TypeScript in `src/`. Bundled output goes to `dist/` (generated; never edit).
 - Exports are defined in each package `package.json`. Many packages depend on `@nexload-sdk/logger`.
 

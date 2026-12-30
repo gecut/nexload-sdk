@@ -101,7 +101,7 @@ export const sms = createSmsServer({
 export const worker = sms.worker();
 worker.start(); // one per deployment, one object for the whole process
 
-process.once("SIGTERM", async () => {
+process.on("SIGTERM", async () => {
   await worker.stop({ timeoutMs: 20_000 }); // with an HTTP server or more workers: one `Promise.all`
   await sms.flush();
   process.exit(0);

@@ -109,13 +109,14 @@ export const health = createHealthManager({
   checks: [shutdownCheck()],
 });
 
-// Your own listener owns the exit. Without one the signal ends the process at once.
-process.once("SIGTERM", () => {
+// Your own listener owns the exit. Without one the signal ends the process at once, also a second one.
+process.on("SIGTERM", () => {
   // Readiness answers 503 now. Close after the load balancer has seen it.
   setTimeout(() => process.exit(0), 10_000);
 });
 ```
 
+- A process with workers, callbacks or a database closes them in one order: see [Shutdown order](../../../docs/architecture/SHUTDOWN.md).
 - One handler per signal serves every manager of the process. It leaves when the signal arrives, before the other listeners run, and gives the signal back only when no other listener is there.
 - The first arrival ends the tracking of that signal. `setShutdownState(false)` does not start it again.
 - `SIGKILL`, `SIGSTOP` and names that the platform does not know throw `HEALTHCHECK_INVALID_CONFIG`.

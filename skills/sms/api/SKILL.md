@@ -20,7 +20,7 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 2. Server      createSmsServer({ cms, sealPrivateKeys, adapters, templates, logger })
 3. Worker      const worker = sms.worker({ intervalMs }); worker.start();  // one per deployment, one object
 4. OTP         await sms.sendNow({ template: "otp", to, tokens: { token: code } })
-5. Shutdown    await Promise.all([httpServer.stop(), worker.stop({ timeoutMs: 20_000 })]); await sms.flush();
+5. Shutdown    await Promise.all([httpServer.stop(), worker.stop({ timeoutMs: 20_000 })]); await sms.flush();  // see Delivery
 6. Health      worker.status(): an old runningSince means that a pass hangs
 ```
 
@@ -49,7 +49,7 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 - The worker repeats a report that CMS did not take before it claims new work, so an outage of CMS sends nothing twice while the process runs.
 - A message past its `expiresAt` (template `ttlMs`, default 10 minutes for `sensitive`) fails with `EXPIRED` at claim or when a retry would land after it; it is never sent and an admin cannot retry it. Expiry needs a worker that polls.
 - A message claimed `maxTries + 5` times without a report fails with `CLAIM_LIMIT`, a sensitive one after its first claim. Then it may have been delivered.
-- `worker.stop()` starts no new provider call and gives unsent messages back.
+- `worker.stop()` starts no new provider call and gives unsent messages back. The whole order, with limits and the CMS side: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md).
 - Delivery is at least once: a second SMS can arrive after a crash of the API or after a provider timeout. A sensitive message is sent at most once for each claim.
 - A provider setup problem (`PROVIDER_ACCOUNT`, credentials, seal key, a missing adapter or mapping) or a template CMS queued but this API does not know (`TEMPLATE_NOT_DEPLOYED`: deploy the API with the newer templates module) holds queued messages without spending tries: they are tried again at most `retry.maxHeldDelayMs` (10 min) apart and go out once an admin fixes it, unless they expire first.
 

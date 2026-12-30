@@ -1,0 +1,26 @@
+{
+  "name": "@nexload-sdk/lifecycle",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test:sqlite": "node --test --test-concurrency=1 test/*.test.mjs"
+  },
+  "engines": {
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
+  },
+  "dependencies": {
+    "@nexload-sdk/healthcheck": "workspace:*",
+    "@nexload-sdk/healthcheck-node": "workspace:*",
+    "@nexload-sdk/healthcheck-payload": "workspace:*",
+    "@nexload-sdk/logger": "workspace:*",
+    "@nexload-sdk/payload-hooks": "workspace:*",
+    "@nexload-sdk/payload-operations": "workspace:*",
+    "@nexload-sdk/payload-revalidate": "workspace:*",
+    "@nexload-sdk/sms": "workspace:*",
+    "@payloadcms/db-sqlite": "catalog:",
+    "payload": "catalog:",
+    "zod": "catalog:"
+  }
+}

@@ -290,6 +290,8 @@ await sms.flush(); // records that `sendNow` left behind; at most 5 s with the `
 
 `stop()` starts no new provider call. It waits for the send in flight, gives the unsent messages back to the queue and then reports once more the results that CMS did not take, until three of these reports failed. `timeoutMs` covers all of it; without it the wait has no limit. At the limit the worker logs `sms.worker.stop_timed_out`. It logs the message ids of results that are still open as `sms.worker.reports_lost`: those messages may be sent again, unless they are sensitive.
 
+The whole order, with the wait for the load balancer, the limits and the CMS side, is in [Shutdown order](../../docs/architecture/SHUTDOWN.md).
+
 ## Delivery
 
 No queue can promise "exactly once" to a provider that has no idempotency key. The package makes these promises:
