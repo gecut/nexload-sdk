@@ -47,6 +47,11 @@ function planTask(task, name) {
   return planned;
 }
 
+/** The text that follows each `buildConfig({` with a database: a config that a test boots. */
+function bootedConfigs(source) {
+  return source.split(/\bbuildConfig\(\{/u).slice(1).filter((config) => /\bdb\s*[:,}]/u.test(config));
+}
+
 /** The scripts of a package whose files run `pnpm pack`. */
 function packingScripts({ file: manifest, scripts = {} }) {
   const own = files.filter((file) => file.startsWith(`${path.posix.dirname(manifest)}/`));
@@ -167,16 +172,26 @@ test("the release script versions, builds, tests and commits the generated docs,
   assert.deepEqual(steps, steps.toSorted((a, b) => a - b), cublish);
 });
 
+test("a config with a database is found however it is written", () => {
+  const booted = [
+    "{ db }",
+    "{ db, secret }",
+    "{ secret, db }",
+    '{ secret: "x", db: sqliteAdapter({}) }',
+    '{\n  secret: "x",\n  db: sqliteAdapter({}),\n}',
+    '{\n  secret: "x",\n  db\n}',
+  ];
+
+  assert.deepEqual(booted.filter((config) => bootedConfigs(`await buildConfig(${config});`).length !== 1), []);
+  assert.deepEqual(bootedConfigs('await buildConfig({ secret: "x", collections: [] });'), []);
+});
+
 test("a test that boots Payload turns the type generator off", () => {
   // Without it, Payload starts `generate:types` in a child process on every boot. That process looks for a
   // payload.config file upwards from the `rootDir` of the package, and it never ends when that path is relative.
   const configs = files
     .filter((file) => /\/tests?\/.*\.m?js$/u.test(file))
-    .flatMap((file) => readFileSync(path.join(root, file), "utf8")
-      .split(/\bbuildConfig\(\{/u)
-      .slice(1)
-      .filter((config) => /^\s*db(?::|,)/mu.test(config))
-      .map((config) => ({ config, file })));
+    .flatMap((file) => bootedConfigs(readFileSync(path.join(root, file), "utf8")).map((config) => ({ config, file })));
 
   assert.ok(configs.length > 0);
   assert.deepEqual(configs.filter(({ config }) => !config.includes("autoGenerate: false")).map(({ file }) => file), []);
