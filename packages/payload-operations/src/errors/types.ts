@@ -77,6 +77,12 @@ export type DefinedErrorOf<TPromise> = TPromise extends { readonly [CMS_OPERATIO
   ? TError
   : never;
 
+/** The defined errors a call can reject with: any of them when the promise does not name them. */
+export type RejectedErrorOf<TPromise>
+  = typeof CMS_OPERATION_PROMISE_ERROR_SYMBOL extends keyof TPromise
+    ? DefinedErrorOf<TPromise>
+    : CMSOperationError;
+
 /** A defined error as plain data. A union of errors gives a union that `code` narrows. */
 export type CMSSerializedError<TDefinedError = CMSOperationError>
   = TDefinedError extends CMSOperationError<infer TCode, infer TData>
@@ -91,11 +97,3 @@ export type CMSSerializedError<TDefinedError = CMSOperationError>
 export type CMSOperationResult<TData, TDefinedError = CMSOperationError>
   = | { readonly data: TData, readonly ok: true }
     | { readonly error: CMSSerializedError<TDefinedError>, readonly ok: false };
-
-/** The result of a call. A promise that does not name its errors can still reject with any of them. */
-export type CMSOperationResultOf<TPromise> = CMSOperationResult<
-  AwaitedData<TPromise>,
-  typeof CMS_OPERATION_PROMISE_ERROR_SYMBOL extends keyof TPromise
-    ? DefinedErrorOf<TPromise>
-    : CMSOperationError
->;
