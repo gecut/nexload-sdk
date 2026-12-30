@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { createLocalReq, createPayloadRequest } from "payload";
 
-import { createInvoice } from "../../dist/payload/index.js";
+import { cancelInvoice, createInvoice } from "../../dist/payload/index.js";
 
 import { createPaymentTestPayload, createUser } from "./fixture.mjs";
 import { money, operationCode } from "./verify-helpers.mjs";
@@ -171,6 +171,39 @@ test("a transfer reported after the invoice was paid another way is refused and 
   assert.equal((await getAttempt(attemptId)).status, "created");
 });
 
+test("a transfer reported after the host cancelled the invoice leaves the same warning", async () => {
+  const { attemptId, invoiceId } = await started();
+
+  await cancelInvoice(await createLocalReq({}, payload), invoiceId);
+  assert.equal((await getAttempt(attemptId)).status, "cancelled");
+  await assert.rejects(submit(claim(attemptId, { trackingCode: "TRK-LATE-772" })), operationCode("INVALID_TRANSITION"));
+
+  assert.deepEqual(lateLines(attemptId).map(({ level, invoiceId: id, invoiceStatus }) => [level, id, invoiceStatus]), [["warn", invoiceId, "cancelled"]]);
+  assert.equal(env.logs.some((entry) => JSON.stringify(entry).includes("TRK-LATE-772")), false);
+});
+
+test("a transfer reported for an expired attempt or a withdrawn one on an expired invoice leaves the warning", async () => {
+  const expired = await started();
+
+  await payload.update({ collection: "payment-attempts", id: expired.attemptId, data: { status: "expired" } });
+  await assert.rejects(submit(claim(expired.attemptId)), operationCode("INVALID_TRANSITION"));
+  assert.equal(lateLines(expired.attemptId).length, 1);
+
+  const withdrawn = await submitted();
+
+  await withdraw({ attemptId: withdrawn.attemptId, ownerId });
+  await payload.update({ collection: "payment-invoices", id: withdrawn.invoiceId, data: { expiresAt: new Date(Date.now() - 1000).toISOString() } });
+  await assert.rejects(submit(claim(withdrawn.attemptId)), operationCode("INVALID_TRANSITION"));
+  assert.equal(lateLines(withdrawn.attemptId).length, 1);
+
+  // An expired invoice still takes the claim of an open attempt.
+  const open = await started();
+
+  await payload.update({ collection: "payment-invoices", id: open.invoiceId, data: { expiresAt: new Date(Date.now() - 1000).toISOString() } });
+  assert.deepEqual(await submit(claim(open.attemptId)), { status: "awaiting-review" });
+  assert.equal(lateLines(open.attemptId).length, 0);
+});
+
 test("other refusals of a submit write no warning about a late transfer", async () => {
   const held = await submitted();
   const second = await started();
@@ -178,11 +211,22 @@ test("other refusals of a submit write no warning about a late transfer", async 
   // Another submission holds the invoice.
   await payload.update({ collection: "payment-invoices", id: second.invoiceId, data: { status: "awaiting-review" } });
   await assert.rejects(submit(claim(second.attemptId)), operationCode("REVIEW_PENDING"));
-  // The attempt itself has ended.
+  // The attempt was withdrawn, and the open invoice takes a new one.
   await withdraw({ attemptId: held.attemptId, ownerId });
   await assert.rejects(submit(claim(held.attemptId)), operationCode("INVALID_TRANSITION"));
 
-  assert.deepEqual([...lateLines(held.attemptId), ...lateLines(second.attemptId)], []);
+  // A reviewer has seen these claims, or will.
+  const reviewed = {};
+
+  for (const action of ["approve", "reject", "none"]) {
+    const { attemptId } = await submitted();
+
+    reviewed[action] = attemptId;
+    if (action !== "none") assert.equal((await review(action, attemptId, admin, { reason: "No transfer" })).status, 200);
+    await assert.rejects(submit(claim(attemptId, { trackingCode: "TRK-OTHER" })), operationCode("INVALID_TRANSITION"));
+  }
+
+  for (const attemptId of [held.attemptId, second.attemptId, ...Object.values(reviewed)]) assert.deepEqual(lateLines(attemptId), []);
 });
 
 test("submit on a gateway attempt is INVALID_TRANSITION", async () => {

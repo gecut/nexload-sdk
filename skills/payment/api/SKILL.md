@@ -46,7 +46,7 @@ Run the only service that talks to payment providers. It opens sealed credential
 | Hiding a negative `adjustment.amount`, or taking it for an error | It is a discount. Show it. |
 | Hand-built auto-submit form | `buildRedirectForm(redirect)`; it escapes every field. Add a CSP nonce or hash for its inline script. |
 | No worker, or one per instance | Exactly one `worker()` per deployment, and call `start()`. Without it stuck payments and refunds never finish. |
-| `await a.stop(); await b.stop();` on SIGTERM | The waits add up. `await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })])`. The whole order, with the CMS side: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md). |
+| `await a.stop(); await b.stop();` on SIGTERM | The waits add up. `await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })])`. The whole order, with the CMS side: [Shutdown order](https://github.com/gecut/nexload-sdk/blob/main/docs/architecture/SHUTDOWN.md). |
 | Failing readiness when `worker.status()` shows a failure | Report it as degraded. A restart of API does not bring CMS back. |
 | Switching on `result.kind` with two cases | Three kinds: `redirect`, `card-to-card`, `awaiting-review`. |
 | Logging a provider error or credentials | The engine logs adapter errors as `name` and `code` only. Do not log `start`/callback inputs that hold `nationalCode` or card data. |

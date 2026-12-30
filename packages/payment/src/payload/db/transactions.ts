@@ -19,11 +19,15 @@ function noTransactions(adapter: string): TypeError {
 /**
  * Throws unless the database adapter can run the engine. Payload calls it at init, after the connection. Only a real
  * `beginTransaction` tells: an adapter without transactions resolves it to null, whatever the reason (the option of the
- * host, or MongoDB without a replica set).
+ * host, or MongoDB without a replica set). A Payload that was started with `disableDBConnect` is not checked:
+ * `beginTransaction` of the SQL adapters waits for the connection, so it would never answer.
  */
 export async function assertTransactions({ db }: Payload): Promise<void> {
   // With a replica set it has transactions, but the conditional updates of the engine need a SQL adapter.
   if (db.name === "mongoose") throw new TypeError(`paymentPlugin: the database adapter "mongoose" is not supported. ${OTHER_ADAPTER}`);
+
+  // Only `connect` of the SQL adapters sets it.
+  if (!(db as { drizzle?: unknown }).drizzle) return;
 
   const id = await db.beginTransaction();
 
@@ -32,7 +36,7 @@ export async function assertTransactions({ db }: Payload): Promise<void> {
   await db.rollbackTransaction(id);
 }
 
-/** Throws unless the request has a transaction. It covers a Payload that was started with `disableOnInit`, which skips `assertTransactions`. */
+/** Throws unless the request has a transaction. It covers a Payload that was started with `disableOnInit` or without a connection, which `assertTransactions` does not see. */
 export async function assertInTransaction(req: PayloadRequest): Promise<void> {
   // Without transactions, Payload leaves a promise of null here.
   if (!(await req.transactionID)) throw noTransactions(req.payload.db.name);

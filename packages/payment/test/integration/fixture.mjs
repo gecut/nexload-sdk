@@ -149,6 +149,7 @@ async function destroyPayload(payload) {
  * `pluginOptions` overrides payment plugin options. `transactions: false` turns the transactions of the
  * adapter off. `isSerial` is for races: SQLite then lets a write wait instead of failing it as busy.
  * `onInit` is the one of the host config, and `disableOnInit` starts Payload without any, as its scripts do.
+ * `disableDBConnect` starts it without a database and gives only `payload`.
  * `onQuery` is called with the text of each SQL statement. `destroy` ends Payload and removes what the boot made on Postgres; the caller removes `dir`.
  */
 export async function createPaymentTestPayload({
@@ -163,6 +164,7 @@ export async function createPaymentTestPayload({
   pluginOptions = {},
   onInit,
   disableOnInit = false,
+  disableDBConnect = false,
 }) {
   const keys = generateKeyPairSync("x25519", {
     publicKeyEncoding: { type: "spki", format: "pem" },
@@ -210,7 +212,7 @@ export async function createPaymentTestPayload({
   await setImmediate();
   process.stdout.write("Booting the payment fixture\n");
 
-  const payload = await getPayload({ config, disableOnInit, key: `payment-${randomBytes(6).toString("hex")}` }).catch(async (error) => {
+  const payload = await getPayload({ config, disableOnInit, disableDBConnect, key: `payment-${randomBytes(6).toString("hex")}` }).catch(async (error) => {
     // The caller gets no payload to end.
     if (db) {
       await db.destroy();
@@ -218,6 +220,8 @@ export async function createPaymentTestPayload({
     }
     throw error;
   });
+
+  if (disableDBConnect) return { payload };
 
   const owner = await createUser(payload, "owner@example.com", ["customer"]);
   const admin = await createUser(payload, "admin@example.com", ["admin"]);

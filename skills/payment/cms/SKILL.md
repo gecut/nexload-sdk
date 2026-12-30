@@ -72,7 +72,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 - The customer uploads a receipt to the host's own collection. The host must bind each upload to the uploading session; an unclaimed receipt can be claimed by the first submitter.
 - At submit, CMS claims the receipt (`paymentOwner`). Linked receipts are readable only by their owner and admins (single doc 404, file 403).
 - Approval is refused if a gateway already paid the invoice. Card-to-card attempts never expire by `attemptTtlMs`.
-- A transfer reported after the invoice was paid another way is `INVALID_TRANSITION` and is stored nowhere. Alert on the `payment.card_to_card.submitted_late` warning of CMS (`attemptId`, `invoiceId`, `invoiceStatus`) and give the money back by hand.
+- A transfer reported after the invoice was paid another way or cancelled is `INVALID_TRANSITION` and is stored nowhere. Alert on the `payment.card_to_card.submitted_late` warning of CMS (`attemptId`, `invoiceId`, `invoiceStatus`) and give the money back by hand.
 
 ## Credentials
 

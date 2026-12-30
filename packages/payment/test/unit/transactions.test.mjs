@@ -9,18 +9,19 @@ const { publicKey } = generateKeyPairSync("x25519", { publicKeyEncoding: { type:
 const plugin = paymentPlugin({ sealPublicKey: publicKey, serviceToken: "s".repeat(32), ownerCollection: "users", isAdmin: () => false, methodTypes: [mockDescriptor] });
 
 /** Runs the `onInit` of a config with the plugin on an adapter, and returns the calls in order. `id` null: no transactions. */
-async function init(name, id, config = {}) {
+async function init(name, id, { isConnected = true } = {}) {
   const calls = [];
   const payload = {
     db: {
       name,
+      drizzle: isConnected ? {} : undefined,
       beginTransaction: async () => (calls.push("begin"), id),
       commitTransaction: async () => void calls.push("commit"),
       rollbackTransaction: async (ended) => void calls.push(`rollback ${ended}`),
     },
   };
 
-  await plugin({ collections: [], ...config, onInit: () => void calls.push("host") }).onInit(payload);
+  await plugin({ collections: [], onInit: () => void calls.push("host") }).onInit(payload);
 
   return calls;
 }
@@ -44,4 +45,10 @@ test("MongoDB stops the init with and without a replica set", async () => {
 
 test("an adapter with transactions goes on to the onInit of the host and leaves no transaction open", async () => {
   assert.deepEqual(await init("postgres", "tx-1"), ["begin", "rollback tx-1", "host"]);
+});
+
+test("an adapter that was not connected is not asked for a transaction, which would never come", async () => {
+  for (const name of ["postgres", "sqlite"]) assert.deepEqual(await init(name, null, { isConnected: false }), ["host"]);
+  // Its name is enough to refuse it.
+  await assert.rejects(init("mongoose", null, { isConnected: false }), { name: "TypeError", message: /"mongoose" is not supported/ });
 });

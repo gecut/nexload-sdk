@@ -102,7 +102,7 @@ export const worker = sms.worker();
 worker.start(); // one per deployment, one object for the whole process
 
 process.on("SIGTERM", async () => {
-  await worker.stop({ timeoutMs: 20_000 }); // with an HTTP server or more workers: one `Promise.all`
+  await worker.stop({ timeoutMs: 15_000 }); // with an HTTP server or more workers: one `Promise.all`
   await sms.flush();
   process.exit(0);
 });

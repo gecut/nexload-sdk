@@ -23,8 +23,8 @@ Give every CMS call a limit, and keep the results that CMS did not take, so that
 // before
 await worker.stop();
 
-// after: the container is killed 30 s after SIGTERM
-await Promise.all([server.stop(), worker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })]);
+// after: the container is killed 30 s after SIGTERM and 5 s go to the load balancer, so every worker gets the same 15 s, at the same time
+await Promise.all([server.stop(), worker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })]);
 await sms.flush(); // log rows that `sendNow` left behind
 ```
 

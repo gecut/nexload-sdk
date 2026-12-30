@@ -57,7 +57,7 @@ Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and
 | `payment.attempt.verify_window_missed` | `error` | No callback and no verify came within the window; the attempt failed. |
 | `payment.verification.amount_mismatched` | `error` | Provider verified a different amount than payable. |
 | `payment.invoice.paid_late` | `warn` | A payment came for an invoice that can no longer take it. |
-| `payment.card_to_card.submitted_late` | `warn` | A customer reported a transfer for an invoice that was paid or closed another way. The claim is not stored: give the money back by hand. |
+| `payment.card_to_card.submitted_late` | `warn` | A customer reported a transfer for an invoice that was paid another way or cancelled. The claim is not stored: give the money back by hand. |
 | `payment.task.failed` | `warn` | A provider task failed for good; `onTaskFailed` comes with it. |
 | `payment.task.paid_attempt_cancelled` | `error` | The provider cancelled a wrong amount after the right one was paid. Check there whether the paid invoice still has its money. |
 | `payment.task.cancel_unconfirmed` | `error` | The same cancel may have been sent, and its outcome is unknown. Check at the provider. |

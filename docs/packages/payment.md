@@ -23,7 +23,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - Entry points: `.` (contract, adapter helpers, core, `PAYMENT_SEAL_PURPOSE`), `./payload`, `./payload/client` (admin components), `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
 - Money is `Money` from `@nexload-sdk/persian` everywhere. Unit conversion happens only inside an adapter.
 - Status transitions come from the private `@nexload-sdk/payload-db`, and the worker loop, deadline, credentials opening and admin-endpoint wrapper from the private `@nexload-sdk/plugin-kit`. Both are bundled into `dist`; no public `.d.ts` or built file names them.
-- SQL database adapters only. MongoDB is unsupported because state changes are conditional UPDATEs. The adapter must have transactions (`transactionOptions: {}` on SQLite): `payload/db/transactions.ts` refuses the init without them, and each `withTransaction` of the engine refuses to run its work without one, for a Payload that was started with `disableOnInit`.
+- SQL database adapters only. MongoDB is unsupported because state changes are conditional UPDATEs. The adapter must have transactions (`transactionOptions: {}` on SQLite): `payload/db/transactions.ts` refuses the init without them, and each `withTransaction` of the engine refuses to run its work without one, for a Payload that was started with `disableOnInit` or `disableDBConnect`.
 
 ## Invariants
 
@@ -40,7 +40,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - `submitCardToCard` and `withdrawCardToCard` answer `NOT_OWNER` for a missing attempt, the same as for another owner's, so ids cannot be probed.
 - One provider refund of an invoice runs at a time, because each task carries the new total of the purchase. For the same reason the provider gets no refund after a manual one: nobody knows whether that money left through the provider, so its total is unknown.
 - A repeated start sends nobody to pay for an invoice that takes no payment: a `created` and a `redirected` attempt pass the checks of a new start (`assertPaymentPathOpen`).
-- A card-to-card claim for an invoice that was paid or closed another way is refused and stored nowhere. `payment.card_to_card.submitted_late` (warn, without the tracking code) is all that tells of the money.
+- A card-to-card claim for an invoice that was paid another way or cancelled is refused and stored nowhere. `payment.card_to_card.submitted_late` (warn, without the tracking code) is all that tells of the money.
 - Events are at-least-once. A failing handler never rolls back payment state.
 - Credentials are sealed to the API public key with `@nexload-sdk/seal` (JWE, purpose `nexload:payment`). CMS stores the token only; the admin panel seals in the browser, the Local API path seals server-side. API opens through `createOpener`; a seal failure surfaces as `SEAL_KEY_UNKNOWN` or `SEAL_INVALID`, never with the seal error attached.
 - Contract changes are additive, because CMS and API are deployed separately. Both sides drop unknown keys, so a new field is optional and the old side ignores it. A new enum value would fail there.

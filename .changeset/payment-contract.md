@@ -49,7 +49,7 @@ else {
 
 A new key while the first payment is `verifying` or `paid` would start a second payment. A refusal without a status does not rule that out, because CMS could not say where the attempt is. The same goes for `METHOD_UNAVAILABLE` when the customer had a redirect with the old key: read the state of the payment first.
 
-**Card-to-card.** A transfer that is reported after the invoice was paid another way is still refused with `INVALID_TRANSITION`, and CMS now logs a `payment.card_to_card.submitted_late` warning with `attemptId`, `invoiceId` and `invoiceStatus`. Alert on it: the money must go back by hand.
+**Card-to-card.** A transfer that is reported after the invoice was paid another way or cancelled is still refused with `INVALID_TRANSITION`, and CMS now logs a `payment.card_to_card.submitted_late` warning with `attemptId`, `invoiceId` and `invoiceStatus`. Alert on it: the money must go back by hand.
 
 **Callback**
 

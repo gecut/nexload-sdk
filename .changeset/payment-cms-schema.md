@@ -70,6 +70,8 @@ sqliteAdapter({ client: { url } });
 sqliteAdapter({ client: { url }, transactionOptions: {} });
 ```
 
+With transactions on, `:memory:` does not work on SQLite: use a file, or `file::memory:?cache=shared`. Writes in parallel can fail there with `SQLITE_BUSY`, so use Postgres in production.
+
 ```ts
 // before: a hook on payment-attempts
 hooks: { afterChange: [({ doc }) => doc.status === "failed" && notify(doc)] }

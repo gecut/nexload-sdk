@@ -145,7 +145,9 @@ postgresAdapter({ pool }); // transactions are on; do not set transactionOptions
 sqliteAdapter({ client: { url }, transactionOptions: {} }); // required
 ```
 
-Without them Payload does not start: the plugin throws a `TypeError` at init that names the setting to change. It does so on MongoDB too, with and without a replica set. A script that starts Payload with `disableOnInit`, as `payload migrate` does, skips this check; the functions and operations of the engine that write more than one row then refuse with the same error.
+Without them Payload does not start: the plugin throws a `TypeError` at init that names the setting to change. It does so on MongoDB too, with and without a replica set. A script that starts Payload with `disableOnInit`, as `payload migrate` does, or with `disableDBConnect`, skips this check; the functions and operations of the engine that write more than one row then refuse with the same error.
+
+With `transactionOptions: {}` a SQLite database must be a file, or `file::memory:?cache=shared`: each transaction opens a connection of its own, and with `:memory:` that one is an empty database. SQLite has one writer at a time, so writes in parallel can fail with `SQLITE_BUSY`. Use Postgres in production.
 
 With migrations, generate one when you first install the plugin and again after each upgrade. With `receiptUploadCollection` the plugin also adds a hidden `paymentOwner` field to that collection and a unique `receipt` relation on attempts.
 
@@ -283,8 +285,8 @@ const isDegraded = state !== "started" || isHanging || lastPass?.outcome === "fa
 On shutdown, stop the HTTP server and all workers at the same time. One after another, the waits add up.
 
 ```ts
-// The container is killed 30 s after SIGTERM, so every worker gets the same 20 s, at the same time.
-await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })]);
+// The container is killed 30 s after SIGTERM and 5 s go to the load balancer, so every worker gets the same 15 s, at the same time.
+await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })]);
 ```
 
 `stop({ timeoutMs, signal })` starts no further provider call and waits for the running pass, without a limit when you give none. At the limit it cuts off inquiries, which are asked again later, and logs `payment.worker.stop_timed_out`. A `verify` or a task in flight is never cut off. Tasks that were claimed and not started run again after their lease.
@@ -418,7 +420,7 @@ There is no receipt upload route. The host uploads the receipt to its own `recei
 - A receipt linked to a rejected or withdrawn attempt stays linked and cannot be reused.
 - Approval is refused if the invoice was already paid another way.
 
-**A transfer that comes too late.** When the invoice was paid another way while the customer sent the money, `submitCardToCard` is refused with `INVALID_TRANSITION`, and the engine stores nothing of the claim. You hold money that you must give back by hand. CMS logs one `payment.card_to_card.submitted_late` warning with `attemptId`, `invoiceId` and `invoiceStatus`: alert on it. The attempt has the amount and the card that the money went to. The tracking code is not in the log, so ask the customer for it to find the transfer on the bank statement. A submit for an attempt that has ended, for example because `cancelInvoice` cancelled it, is refused without this line.
+**A transfer that comes too late.** When the invoice was paid another way or cancelled while the customer sent the money, `submitCardToCard` is refused with `INVALID_TRANSITION`, and the engine stores nothing of the claim. You hold money that you must give back by hand. CMS logs one `payment.card_to_card.submitted_late` warning with `attemptId`, `invoiceId` and `invoiceStatus`: alert on it. The attempt has the amount and the card that the money went to. The tracking code is not in the log, so ask the customer for it to find the transfer on the bank statement. An open attempt on an invoice that only expired is still taken, and the reviewer decides.
 
 ## Events
 
@@ -611,7 +613,7 @@ An admin refunds an invoice from the admin panel.
 - **Manual:** you gave the money back outside the system, and the engine records it. It works for each method type.
 - **Provider:** the engine asks the provider. It needs the capability `cancel` for a full refund or `update` for a partial one, else `REFUND_NOT_SUPPORTED` (400). The invoice changes when the provider has done it.
 
-One provider refund of an invoice runs at a time. A second one, or the retry of a failed one, is `REFUND_IN_PROGRESS` (409) until the task of the first has ended. A manual refund is still accepted.
+One provider refund of an invoice runs at a time. A second one, or the retry of a failed one, is `REFUND_IN_PROGRESS` (409) until the task of the first has ended. A manual refund is still accepted, but do not give money back in the provider's own panel while a provider refund is queued. Wait until its task has ended: the queued request still sends the total from before, and the provider then sets that one.
 
 **After a manual refund, refund the rest manually too.** A provider refund tells the provider the new total of the purchase. The engine cannot know whether the manual money left through the provider's own panel or as cash, so it does not know the total that the provider has now, and a wrong one would pay the manual part twice. So once an invoice has a manual refund, a provider refund of it, in full or in part, and the retry of a failed one are `REFUND_NOT_SUPPORTED` with the reason `prior-manual-refund`. Provider refunds first and a manual one after them work.
 

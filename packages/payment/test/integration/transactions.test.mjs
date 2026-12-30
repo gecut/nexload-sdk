@@ -51,6 +51,19 @@ test("Payload starts on an adapter with transactions and runs the onInit of the 
   assert.equal(hostRan, true);
 });
 
+test("a script that starts Payload without a database connection is not kept waiting", { timeout: 20_000 }, async (t) => {
+  for (const transactions of [true, false]) {
+    let hostRan = false;
+    const onInit = () => {
+      hostRan = true;
+    };
+    const { payload } = await createPaymentTestPayload({ dir: await tempDir(t), transactions, disableDBConnect: true, onInit });
+
+    assert.ok(payload.collections["payment-invoices"]);
+    assert.equal(hostRan, true);
+  }
+});
+
 test("a script that starts Payload without onInit is refused at the first operation of several writes", async (t) => {
   const { payload, owner, destroy } = await createPaymentTestPayload({ dir: await tempDir(t), transactions: false, disableOnInit: true });
 
