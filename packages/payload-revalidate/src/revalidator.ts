@@ -23,14 +23,15 @@ import type {
 } from "./types.js";
 
 import { createBatcher } from "./batch.js";
+import {
+  collectionLookups,
+  globalLookups,
+  LookupError,
+  type Lookups,
+} from "./lookups.js";
 import { goneNames, tagNames } from "./own-tags.js";
 import { createSender } from "./sender.js";
-import {
-  defaultIsPublic,
-  type MainReader,
-  type PublishedVersionsReader,
-  resolveSnapshots,
-} from "./visibility.js";
+import { defaultIsPublic, resolveSnapshots } from "./visibility.js";
 import {
   chunkBatch,
   isSafeTag,
@@ -127,8 +128,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
   req: PayloadRequest;
   rules: Rules<D>;
   meta: BatchMeta;
-  readMain: MainReader;
-  readPublishedVersions: PublishedVersionsReader;
+  lookups: Lookups;
   batcher: ReturnType<typeof createBatcher>;
   log: Logger;
 }): Promise<void> {
@@ -139,8 +139,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
     req,
     rules,
     meta,
-    readMain,
-    readPublishedVersions,
+    lookups,
     batcher,
     log,
   } = input;
@@ -151,8 +150,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
     doc,
     previousDoc,
     isPublic,
-    readMain,
-    readPublishedVersions,
+    ...lookups,
   });
 
   if (snapshots.length === 0) {
@@ -188,6 +186,62 @@ async function processHook<D extends Record<string, unknown>>(input: {
   }
 
   batcher.add(req, batch, meta);
+}
+
+/** A delete looks nothing up: its document is the last public one. */
+const NO_LOOKUPS: Lookups = {
+  readMain: async () => null,
+  readPublishedVersions: async () => [],
+};
+
+/**
+ * True when the ID belongs to a started transaction. An adapter without transactions leaves a promise of `null` on the
+ * request, and a start that failed leaves a rejected one.
+ */
+async function isTransaction(
+  id: PayloadRequest["transactionID"],
+): Promise<boolean> {
+  try {
+    return Boolean(await id);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Runs the work of one hook. An error is logged and does not fail the save, with one exception: a failed lookup in a
+ * transaction. That transaction is rolled back or can no longer commit, so a save that reports success would be lost.
+ * The original error goes to Payload, which rolls back and reports it.
+ */
+async function guardHook(input: {
+  req: PayloadRequest;
+  meta: BatchMeta;
+  message: string;
+  log: Logger;
+  run: () => Promise<void>;
+}): Promise<void> {
+  const { req, meta, message, log, run } = input;
+  // A failed lookup can clear it.
+  const { transactionID } = req;
+
+  try {
+    await run();
+  } catch (err) {
+    const isLookup = err instanceof LookupError;
+
+    if (isLookup && (await isTransaction(transactionID))) {
+      throw err.cause;
+    }
+
+    log.error(
+      {
+        event: "revalidate.hook.failed",
+        ...meta,
+        err: isLookup ? err.cause : err,
+      },
+      message,
+    );
+  }
 }
 
 /**
@@ -252,74 +306,30 @@ export function createRevalidatorWith(
         req,
         collection,
       }) => {
-        try {
-          if (
-            req.context.skipRevalidate === true ||
-            collection.slug !== slug
-          ) {
-            return doc;
-          }
-
-          const record = doc as unknown as Doc;
-          const prevRecord = previousDoc as unknown as Doc | undefined;
-          const id = (record as { id?: string | number }).id;
-
-          await processHook<Doc>({
-            operation,
-            doc: record,
-            previousDoc: prevRecord,
-            req,
-            rules: rules as unknown as Rules<Doc>,
-            meta: {
-              collection: slug,
-              id,
-            },
-            readMain: () =>
-              req.payload.db.findOne({
-                collection: slug,
-                where: {
-                  id: { equals: id },
-                },
-                req,
-              }) as Promise<Record<string, unknown> | null>,
-            readPublishedVersions: async () => {
-              // Local API (not db adapter) so localized fields are flattened
-              // to the request locale like every other doc given to rules.
-              const result = await req.payload.findVersions({
-                collection: slug as never,
-                where: {
-                  and: [
-                    { parent: { equals: id } },
-                    { "version._status": { equals: "published" } },
-                  ],
-                },
-                sort: "-createdAt",
-                limit: 2,
-                locale: (req.locale ?? undefined) as never,
-                depth: 0,
-                overrideAccess: true,
-                req,
-              });
-
-              return result.docs.map((entry) => ({
-                ...(entry.version as Record<string, unknown>),
-                id,
-              }));
-            },
-            batcher,
-            log,
-          });
-        } catch (err) {
-          log.error(
-            {
-              event: "revalidate.hook.failed",
-              collection: slug,
-              id: (doc as { id?: string | number }).id,
-              err,
-            },
-            "revalidate hook failed",
-          );
+        if (req.context.skipRevalidate === true || collection.slug !== slug) {
+          return doc;
         }
+
+        const meta = { collection: slug, id: doc.id as string | number };
+
+        await guardHook({
+          req,
+          meta,
+          message: "revalidate hook failed",
+          log,
+          run: () =>
+            processHook<Doc>({
+              operation,
+              doc: doc as Doc,
+              previousDoc: previousDoc as Doc | undefined,
+              req,
+              rules: rules as unknown as Rules<Doc>,
+              meta,
+              lookups: collectionLookups({ req, collection, id: meta.id }),
+              batcher,
+              log,
+            }),
+        });
 
         return doc;
       };
@@ -329,42 +339,30 @@ export function createRevalidatorWith(
         req,
         collection,
       }) => {
-        try {
-          if (
-            req.context.skipRevalidate === true ||
-            collection.slug !== slug
-          ) {
-            return doc;
-          }
-
-          const record = doc as unknown as Doc;
-
-          await processHook<Doc>({
-            operation: "delete",
-            doc: record,
-            previousDoc: undefined,
-            req,
-            rules: rules as unknown as Rules<Doc>,
-            meta: {
-              collection: slug,
-              id: (record as { id?: string | number }).id,
-            },
-            readMain: async () => null,
-            readPublishedVersions: async () => [],
-            batcher,
-            log,
-          });
-        } catch (err) {
-          log.error(
-            {
-              event: "revalidate.hook.failed",
-              collection: slug,
-              id: (doc as { id?: string | number }).id,
-              err,
-            },
-            "revalidate hook failed",
-          );
+        if (req.context.skipRevalidate === true || collection.slug !== slug) {
+          return doc;
         }
+
+        const meta = { collection: slug, id: doc.id as string | number };
+
+        await guardHook({
+          req,
+          meta,
+          message: "revalidate hook failed",
+          log,
+          run: () =>
+            processHook<Doc>({
+              operation: "delete",
+              doc: doc as Doc,
+              previousDoc: undefined,
+              req,
+              rules: rules as unknown as Rules<Doc>,
+              meta,
+              lookups: NO_LOOKUPS,
+              batcher,
+              log,
+            }),
+        });
 
         return doc;
       };
@@ -389,55 +387,30 @@ export function createRevalidatorWith(
         req,
         global,
       }) => {
-        try {
-          if (req.context.skipRevalidate === true || global.slug !== slug) {
-            return doc;
-          }
-
-          const record = doc as unknown as Doc;
-          const prevRecord = previousDoc as unknown as Doc | undefined;
-
-          await processHook<Doc>({
-            operation: "update",
-            doc: record,
-            previousDoc: prevRecord,
-            req,
-            rules: rules as unknown as Rules<Doc>,
-            meta: { global: slug },
-            readMain: () =>
-              req.payload.db.findGlobal({
-                slug,
-                req,
-              }) as Promise<Record<string, unknown> | null>,
-            readPublishedVersions: async () => {
-              const result = await req.payload.findGlobalVersions({
-                slug: slug as never,
-                where: { "version._status": { equals: "published" } },
-                sort: "-createdAt",
-                limit: 2,
-                locale: (req.locale ?? undefined) as never,
-                depth: 0,
-                overrideAccess: true,
-                req,
-              });
-
-              return result.docs.map(
-                (entry) => entry.version as Record<string, unknown>,
-              );
-            },
-            batcher,
-            log,
-          });
-        } catch (err) {
-          log.error(
-            {
-              event: "revalidate.hook.failed",
-              global: slug,
-              err,
-            },
-            "revalidate global hook failed",
-          );
+        if (req.context.skipRevalidate === true || global.slug !== slug) {
+          return doc;
         }
+
+        const meta = { global: slug };
+
+        await guardHook({
+          req,
+          meta,
+          message: "revalidate global hook failed",
+          log,
+          run: () =>
+            processHook<Doc>({
+              operation: "update",
+              doc: doc as Doc,
+              previousDoc: previousDoc as Doc | undefined,
+              req,
+              rules: rules as unknown as Rules<Doc>,
+              meta,
+              lookups: globalLookups({ req, global }),
+              batcher,
+              log,
+            }),
+        });
 
         return doc;
       };

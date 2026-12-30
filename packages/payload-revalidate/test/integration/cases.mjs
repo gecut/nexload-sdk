@@ -48,7 +48,7 @@ export async function runModes(t, { createDb, dialect, dropDb }) {
 
         try {
           const { logger } = createTestLogger();
-          const { config, revalidator, downRevalidator } =
+          const { config, revalidator, downRevalidator, seenByHooks } =
             await createFixtureConfig({
               db: createDb(mode),
               url: server.url,
@@ -68,6 +68,7 @@ export async function runModes(t, { createDb, dialect, dropDb }) {
               payload,
               revalidator,
               downRevalidator,
+              seenByHooks,
               server,
             });
           } finally {
@@ -85,6 +86,36 @@ export async function runModes(t, { createDb, dialect, dropDb }) {
       },
     );
   }
+}
+
+/** Replaces one function of an object until the test ends, and gives the original. */
+function replaceMethod(t, target, name, replacement) {
+  const original = target[name];
+
+  target[name] = replacement;
+  t.after(() => {
+    target[name] = original;
+  });
+
+  return original;
+}
+
+const asksForPublished = ({ where }) =>
+  JSON.stringify(where ?? {}).includes('"version._status":{"equals":"published"}');
+
+/** Makes the next read of published versions fail, and gives the number of failed reads. */
+function failOnce(t, db, name) {
+  let failed = 0;
+  const original = replaceMethod(t, db, name, function (args) {
+    if (failed === 0 && asksForPublished(args)) {
+      failed += 1;
+      throw new Error("lookup failed");
+    }
+
+    return original.call(this, args);
+  });
+
+  return () => failed;
 }
 
 async function startIntegrationServer(getPayloadInstance) {
@@ -131,7 +162,7 @@ async function startIntegrationServer(getPayloadInstance) {
 
 async function runCases(
   t,
-  { commitAware, payload, revalidator, downRevalidator, server },
+  { commitAware, payload, revalidator, downRevalidator, seenByHooks, server },
 ) {
   await t.test("committed data visible", async () => {
     server.reset();
@@ -524,5 +555,195 @@ async function runCases(
     assert.ok(tags.includes("a:la"), `tags: ${tags}`);
     assert.ok(tags.includes("a:lb"), `tags: ${tags}`);
     assert.ok(!tags.some((tag) => tag.includes("[object Object]")));
+  });
+
+  await t.test("a failed version lookup fails the save", async (st) => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "Before", slug: "lookup-1", _status: "published" },
+    });
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { title: "After" },
+      draft: true,
+    });
+    await revalidator.flush();
+    server.reset();
+
+    const failed = failOnce(st, payload.db, "findVersions");
+    const publish = () =>
+      payload.update({
+        collection: "products",
+        id: doc.id,
+        data: { title: "After", _status: "published" },
+      });
+    const storedTitle = async () =>
+      (await payload.findByID({ collection: "products", id: doc.id })).title;
+
+    await assert.rejects(publish(), /lookup failed/);
+    await revalidator.flush();
+    assert.equal(failed(), 1);
+    assert.equal(await storedTitle(), "Before");
+    assert.equal(server.requests.length, 0);
+
+    await publish();
+    await revalidator.flush();
+    assert.equal(await storedTitle(), "After");
+    assert.equal(server.requests.length, 1);
+  });
+
+  await t.test("a failed version lookup fails the save of a global", async (st) => {
+    await payload.updateGlobal({
+      slug: "settings",
+      data: { title: "Before", _status: "published" },
+    });
+    await payload.updateGlobal({
+      slug: "settings",
+      data: { title: "After" },
+      draft: true,
+    });
+    await revalidator.flush();
+    server.reset();
+
+    const failed = failOnce(st, payload.db, "findGlobalVersions");
+    const publish = () =>
+      payload.updateGlobal({
+        slug: "settings",
+        data: { title: "After", _status: "published" },
+      });
+
+    await assert.rejects(publish(), /lookup failed/);
+    await revalidator.flush();
+    assert.equal(failed(), 1);
+    assert.equal(
+      (await payload.findGlobal({ slug: "settings" })).title,
+      "Before",
+    );
+    assert.equal(server.requests.length, 0);
+
+    await publish();
+    await revalidator.flush();
+    assert.equal(server.requests.length, 1);
+  });
+
+  await t.test("restoring a version sends the tags of the version that was live", async () => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "Restore", slug: "va", _status: "published" },
+    });
+
+    for (const slug of ["vb", "vc"]) {
+      await payload.update({
+        collection: "products",
+        id: doc.id,
+        data: { slug, _status: "published" },
+      });
+    }
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { title: "Draft" },
+      draft: true,
+    });
+    const { docs: versions } = await payload.findVersions({
+      collection: "products",
+      where: {
+        and: [
+          { parent: { equals: doc.id } },
+          { "version.slug": { equals: "va" } },
+        ],
+      },
+    });
+    await revalidator.flush();
+    server.reset();
+
+    assert.equal(versions.length, 1);
+    await payload.restoreVersion({
+      collection: "products",
+      id: versions[0].id,
+    });
+    await revalidator.flush();
+
+    assert.equal(server.requests.length, 1);
+    assert.deepEqual(server.requests[0].body.tags, ["p:va", "p:vc"]);
+    assert.deepEqual(server.requests[0].body.expire, ["p:vc"]);
+  });
+
+  await t.test("one autosave costs one read of the main row and no version read of ours", async (st) => {
+    const doc = await payload.create({
+      collection: "products",
+      data: { title: "Autosave", slug: "autosave-1", _status: "published" },
+    });
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { title: "Draft" },
+      draft: true,
+      autosave: true,
+    });
+    await revalidator.flush();
+
+    const mainReads = [];
+    let versionReads = 0;
+    const findOne = replaceMethod(st, payload.db, "findOne", async function (args) {
+      const row = await findOne.call(this, args);
+
+      if (args.select?._status === true) {
+        // The adapter lists every field and leaves the ones it did not read undefined.
+        mainReads.push(
+          Object.keys(row).filter((key) => row[key] !== undefined).toSorted(),
+        );
+      }
+
+      return row;
+    });
+    const findVersions = replaceMethod(st, payload.db, "findVersions", function (args) {
+      versionReads += asksForPublished(args) ? 1 : 0;
+
+      return findVersions.call(this, args);
+    });
+
+    await payload.update({
+      collection: "products",
+      id: doc.id,
+      data: { title: "Draft again" },
+      draft: true,
+      autosave: true,
+    });
+
+    assert.deepEqual(mainReads, [["_status", "id", "updatedAt"]]);
+    assert.equal(versionReads, 0);
+  });
+
+  await t.test("a publish over a draft keeps query.depth, fallbackLocale and context for the next hook", async () => {
+    const doc = await payload.create({
+      collection: "articles",
+      data: { slug: "keep-a", _status: "published" },
+      locale: "en",
+    });
+    await payload.update({
+      collection: "articles",
+      id: doc.id,
+      data: { slug: "keep-b" },
+      draft: true,
+      locale: "en",
+    });
+    await payload.update({
+      collection: "articles",
+      id: doc.id,
+      data: { _status: "published" },
+      context: { from: "editor" },
+      depth: 2,
+      fallbackLocale: false,
+      locale: "en",
+    });
+    await revalidator.flush();
+
+    const { before, after } = seenByHooks;
+    assert.equal(before.depth, 2);
+    assert.deepEqual(after, before);
+    assert.equal(after.context, before.context);
+    assert.equal(after.context.from, "editor");
   });
 }

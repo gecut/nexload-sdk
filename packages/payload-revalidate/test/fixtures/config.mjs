@@ -39,15 +39,37 @@ export async function createFixtureConfig({
     }),
   };
 
+  // What the hooks before and after ours see of the request, the last ones of each.
+  const seenByHooks = {};
+  const recordRequest = (name) => ({ doc, req }) => {
+    seenByHooks[name] = {
+      context: req.context,
+      depth: req.query.depth,
+      fallbackLocale: req.fallbackLocale,
+      locale: req.locale,
+    };
+
+    return doc;
+  };
+
+  const articleHooks = revalidator.hooks("articles", {
+    tags: ({ doc }) => [`a:${doc.slug}`],
+  });
+
   const articles = {
     slug: "articles",
     versions: {
       drafts: true,
     },
     fields: [{ name: "slug", type: "text", localized: true }],
-    hooks: revalidator.hooks("articles", {
-      tags: ({ doc }) => [`a:${doc.slug}`],
-    }),
+    hooks: {
+      ...articleHooks,
+      afterChange: [
+        recordRequest("before"),
+        ...articleHooks.afterChange,
+        recordRequest("after"),
+      ],
+    },
   };
 
   const pages = {
@@ -79,5 +101,5 @@ export async function createFixtureConfig({
     plugins,
   });
 
-  return { config, revalidator, downRevalidator };
+  return { config, revalidator, downRevalidator, seenByHooks };
 }

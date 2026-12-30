@@ -1,5 +1,8 @@
 export type MainReader = () => Promise<Record<string, unknown> | null>;
-export type PublishedVersionsReader = () => Promise<Record<string, unknown>[]>;
+/** Gives the newest published versions, at most `needed`: 1 for an unpublish, 2 for a publish. */
+export type PublishedVersionsReader = (
+  needed: 1 | 2,
+) => Promise<Record<string, unknown>[]>;
 
 /**
  * Default public visibility predicate: not trashed and not a draft.
@@ -67,7 +70,7 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
     if (previousDoc._status === "published") {
       prevPublic = previousDoc;
     } else {
-      const versions = await readPublishedVersions();
+      const versions = await readPublishedVersions(1);
       prevPublic = versions[0] as D | undefined;
     }
 
@@ -84,7 +87,7 @@ export async function resolveSnapshots<D extends Record<string, unknown>>(input:
     if (isPublic(previousDoc)) {
       snapshots.push(previousDoc);
     } else if (previousDoc._status === "draft") {
-      const versions = await readPublishedVersions();
+      const versions = await readPublishedVersions(2);
       const prevPublic = versions[1] as D | undefined;
 
       if (prevPublic && isPublic(prevPublic)) {
