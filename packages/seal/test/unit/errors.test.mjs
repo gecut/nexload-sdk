@@ -34,3 +34,14 @@ test("cause is kept when given", () => {
   const cause = new Error("inner");
   assert.equal(new SealError("SEAL_INVALID", { cause }).cause, cause);
 });
+
+test("a subclass accepts only its own errors", () => {
+  class OwnError extends SealError {
+    name = "OwnError";
+  }
+  const own = new OwnError("SEAL_INVALID");
+  assert.ok(!(new SealError("SEAL_INVALID") instanceof OwnError));
+  assert.ok(own instanceof OwnError);
+  assert.ok(own instanceof SealError);
+  assert.ok(isSealError(own));
+});

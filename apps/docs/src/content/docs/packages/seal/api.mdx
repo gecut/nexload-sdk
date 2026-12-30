@@ -32,4 +32,4 @@ The inventory is generated from the package source exports across `.`, `./open`,
 | `SEAL_KEY_UNKNOWN` | No configured key has the token's `kid`. |
 | `SEAL_PURPOSE_MISMATCH` | The token was sealed for another purpose. |
 
-Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points.
+Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealError(error)` and `instanceof SealError` work across entry points. `instanceof` a subclass of your own holds only for errors of that subclass.

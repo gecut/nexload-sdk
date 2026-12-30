@@ -24,13 +24,16 @@ admin browser --seal(publicKey)--> CMS (stores token only) --token--> API --open
 
 - The protected header (`alg`, `enc`, `kid`, `purpose`) is authenticated; changing it fails decryption.
 - `open` rejects another purpose before decrypting.
+- An opened value leaves the cache `cacheTtlMs` after it was opened, by one unreferenced timer, also when nobody calls again.
 - No error message, `cause` or data contains plaintext. JSON parse failures carry no `cause`.
-- The input field's `beforeChange` hook is the only writer of the sealed and flag fields; the sealed field's `afterRead` hook removes the token from every Payload read. Both live on the fields, so no collection hooks are needed.
+- The input field's `beforeChange` hook is the only writer of the sealed and flag fields. It and `willHoldCredentials` share one rule (`effectOf`), so a consumer that guards a write cannot disagree with the field. A duplicate starts without credentials, although Payload passes its source as `originalDoc`.
+- The sealed field's `afterRead` hook removes the token from every Payload read. Both hooks live on the fields, so no collection hooks are needed.
 
 ## Change checklist
 
 - New consumer: pick a `nexload:<package>` purpose, use `sealedCredentialsField` on CMS and `createOpener` on API with the same purpose.
 - New error code: none without a spec change; consumers map the four codes.
+- Import Zod as `import * as z from "zod"`: it halves the admin entry. `test/unit/entry-isolation.test.mjs` holds the size.
 - Peer floor: `zod >=4.6.0`. The full ranges are in the README.
 
 ## Verification

@@ -1,7 +1,7 @@
 import type { JSONFieldClientProps } from "payload";
 
 import { Button, FieldDescription, FieldError, useDocumentInfo, useField, useFormFields } from "@payloadcms/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isSealError } from "../../core/errors.js";
 import { createSealer } from "../../seal/sealer.js";
@@ -112,6 +112,10 @@ export function SealedCredentialsField({ path, field, publicKey, purpose, schema
     // A save stored (or kept) the credentials: the typed values are no longer needed.
     reset(false);
   }, [savedDocumentData]);
+
+  // React keeps the state of a tree that it hides, but runs its cleanups: the typed values go then. The
+  // effect above empties the rest of the field when the tree is shown again.
+  useLayoutEffect(() => () => setValues({}), []);
 
   if (!schema) return null;
 

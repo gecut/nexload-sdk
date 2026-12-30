@@ -22,7 +22,7 @@ The inventory is generated from the package source exports across `.`, `./payloa
 - **`@nexload-sdk/sms/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
 - **Database:** SQL adapters only. MongoDB is not supported.
 - **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:sms`, exported as `SMS_SEAL_PURPOSE`).
-- **Errors:** `SmsError` with `code` and Persian `messageFa`. `isSmsError(error)` and `error instanceof SmsError` both work across entry points.
+- **Errors:** `SmsError` with `code` and Persian `messageFa`. `isSmsError(error)` and `error instanceof SmsError` also hold for an error of a second installed copy. `instanceof` a subclass of your own holds only for errors of that subclass. A CMS call that failed or took too long is not an `SmsError`; use `isTimeoutError` of `@nexload-sdk/payload-operations/plugins/timeout`.
 
 ## Error Codes Hosts Usually Map
 
@@ -32,20 +32,57 @@ The inventory is generated from the package source exports across `.`, `./payloa
 | `INVALID_TOKENS` | `enqueueSms`, `sendNow` | Missing or unknown token names for the template. |
 | `TEMPLATE_UNKNOWN` | `enqueueSms`, `sendNow` | The template is not in the shared module. |
 | `NO_ACTIVE_PROVIDER` | `sendNow` | No provider is active in CMS. |
-| `PROVIDER_UNMAPPED` | activation | Some template has no mapping for the provider type. |
+| `PROVIDER_UNMAPPED` | activation | Some template has no mapping for the provider type. In an `APIError` (409), with the `SmsError` as `cause`. |
+| `INVALID_CREDENTIALS` | activation | The provider would be active without credentials, or the credentials do not fit its type. In an `APIError` (422), with the `SmsError` as `cause`. |
 | `PROVIDER_ERROR` | `sendNow` | Transient provider failure; the message was not sent. |
 | `PROVIDER_TIMEOUT` | `sendNow` | The provider did not answer within `adapterTimeoutMs`. |
 | `PROVIDER_ACCOUNT` | `sendNow` | The provider account has a problem: no credit, a wrong API key or username. Queued messages are held until an admin fixes it. |
-| `INVALID_TRANSITION` | retry | The message cannot be retried (for example a sensitive message, an expired message or an immediate send). |
+| `INVALID_TRANSITION` | retry, activation | The message cannot be retried (for example a sensitive message, an expired message or an immediate send), or one update call would activate one of several providers. |
+| `CLAIM_LIMIT` | stored as `lastError` | The worker claimed the message too often without a report, a sensitive one once. It may have been delivered. Never thrown. |
 | `EXPIRED` | stored as `lastError` | The message passed its `expiresAt` (template `ttlMs`, 10 minutes for sensitive templates) and was not sent. Never thrown. |
 
-## Logging Events Worth Alerting On
+## Logging Events
 
-Structured logs use `@nexload-sdk/logger` (children `sms.payload` on CMS and `sms.server` on API). Receptors appear only masked; tokens, credentials and provider payloads are never logged.
+Structured logs use `@nexload-sdk/logger`. Receptors appear only masked; tokens, credentials, idempotency keys and provider payloads are never logged. Alert on the events of level `error`, on `sms.message.held` and on `sms.service_token.rejected`.
+
+API, child `sms.server`:
 
 | Event | Level | Meaning |
 | --- | --- | --- |
-| `sms.service_token.rejected` | `warn` | An operations call arrived with a wrong service token. |
-| `sms.message.report_failed` | `error` | The worker could not report a result to CMS. |
-| `sms.immediate.record_failed` | `warn` | `sendNow` could not record its result; the SMS itself was sent. |
-| `sms.delivery.crashed` | `error` | Unexpected error while delivering a message. |
+| `sms.worker.started`, `sms.worker.stopped` | `info` | Start and end of the schedule. |
+| `sms.messages.completed` | `info`; `debug` when nothing was claimed; `warn` when messages were given back because the lease was too short | One line for each pass: `claimed`, `sent`, `failed`, `retry`, `skipped`, `durationMs`, `outcome`. It counts what CMS stored. |
+| `sms.messages.failed` | `error` | The pass failed, for example because CMS did not answer the claim. |
+| `sms.message.report_failed` | `error` | CMS did not take a result. The worker keeps it. |
+| `sms.report.repeat_failed` | `warn` | Kept results still fail; `pending` says how many. |
+| `sms.report.dropped` | `error` | More than 100 results were kept; the message of the oldest may be sent again. |
+| `sms.worker.reports_lost` | `error` | The worker stopped with results that CMS did not take. `messageIds` may be sent again. |
+| `sms.messages.release_failed` | `warn` | CMS did not take unsent messages back; they wait for their lease. |
+| `sms.message.report_retried` | `warn` | CMS refused the provider data; the result is reported without it. |
+| `sms.message.report_gone` | `debug` | The message was deleted before its report. |
+| `sms.worker.pass_slow` | `warn` | A pass runs longer than `leaseMs`. |
+| `sms.worker.pass_failed` | `error` | `runPass` of the host threw. |
+| `sms.worker.stop_timed_out` | `warn` | `stop()` gave up waiting for the pass. |
+| `sms.immediate.record_failed` | `error` | The record of a `sendNow` is missing. The SMS itself is not affected. |
+| `sms.provider.sent` | `debug` | The provider accepted a message. |
+| `sms.provider.refused`, `sms.provider.send_failed`, `sms.provider.redact_failed` | `warn` | A permanent rejection, a failed send that is retried, an answer that is not stored. |
+| `sms.delivery.crashed` | `error` | An unexpected error while a message was sent. |
+| `sms.mock.recorded` | `debug` | The mock adapter recorded a message. |
+
+CMS, child `sms.payload`:
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `sms.message.queued`, `sms.message.duplicate_skipped`, `sms.message.receptor_rejected` | `debug` | What `enqueueSms` did. |
+| `sms.message.sent` | `info` | A result was stored. |
+| `sms.message.failed` | `warn` | The message failed for good; `code` says why. |
+| `sms.message.held` | `warn` | The provider setup needs an admin. |
+| `sms.message.retry_scheduled`, `sms.message.released`, `sms.message.report_ignored` | `debug` | Queued for another try, given back unsent, or reported under an old lease. |
+| `sms.message.expired`, `sms.message.claim_limit_reached` | `warn` | The message ended without a send in time, or without a report. |
+| `sms.messages.end_failed` | `error` | Messages could not be ended, for example because a hook of the host threw. |
+| `sms.messages.purged` | `info`; `debug` when nothing was deleted | `deleted`, `more`, `durationMs`. |
+| `sms.message.retried` | `info` | An admin queued a failed message again. |
+| `sms.message.retry_refused`, `sms.message.retry_forbidden` | `warn` | An admin retry was refused, or the caller is no SMS admin. |
+| `sms.provider.activated` | `info` | Another provider became active. |
+| `sms.service_token.rejected` | `warn` | An operation was called with a missing or wrong service token. |
+
+Payload logs a refused provider write itself, at `error`. `loggingLevels: { APIError: "info" }` in the Payload config lowers it, for every `APIError`.

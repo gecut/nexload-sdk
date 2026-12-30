@@ -43,6 +43,28 @@
         "Explains that some template lacks a mapping for the provider type.",
         "Adds a melipayamak mapping with bodyId to each template in the shared module."
       ]
+    },
+    {
+      "id": 5,
+      "category": "trap",
+      "prompt": "Our order hook can run twice and the customer then gets two SMS. We thought about querying sms-messages before calling enqueueSms.",
+      "expected_output": "Pass an idempotencyKey built from the event; a second call returns reason duplicate with the id and the transaction stays usable.",
+      "expectations": [
+        "Passes { idempotencyKey } as the third argument of enqueueSms instead of a read before the write.",
+        "Handles reason 'duplicate' as a normal result.",
+        "Puts no phone number or secret into the key."
+      ]
+    },
+    {
+      "id": 6,
+      "category": "happy_path",
+      "prompt": "sms-messages has two million rows. Delete old ones, but we count SMS per phone over the last 24 hours.",
+      "expected_output": "smsPlugin retention with times longer than the count window, and a scheduled job that calls purgeSmsMessages(req) while more is true.",
+      "expectations": [
+        "Sets retention.sentMs and failedMs above the 24 hours of the count.",
+        "Calls purgeSmsMessages from a job and repeats it while more is true.",
+        "Says that nothing is deleted without the option and the job."
+      ]
     }
   ]
 }

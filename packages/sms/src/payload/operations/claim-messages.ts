@@ -2,12 +2,13 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { claimLease, endLease } from "@nexload-sdk/payload-db";
+import { claimLeases } from "@nexload-sdk/payload-db";
 
 import { MESSAGES_SLUG } from "../collections/messages.js";
-import { type ActiveProvider, isExpired, type MessageStatus, readActiveProvider, type StoredMessage } from "../messages/rows.js";
+import { type ActiveProvider, readActiveProvider, type StoredMessage } from "../messages/rows.js";
+import { endMessages, leaseRanOut } from "./end-messages.js";
 
-export type ClaimedMessage = { messageId: string; template: string; receptor: string; tokens: Record<string, string>; claimedAt: string };
+export type ClaimedMessage = { messageId: string; template: string; receptor: string; tokens: Record<string, string>; claimedAt: string; expiresInMs?: number };
 
 export type ClaimMessagesOptions = { maxTries: number; logger: Logger };
 
@@ -20,69 +21,64 @@ function readTokens(value: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }
 
-/**
- * `sms.claimMessages`: up to `limit` messages that are `queued` and due (`nextAttemptAt` passed), or `claimed` with a
- * lease older than `leaseMs`, oldest first, each claimed with a conditional update so two workers never hold one row.
- * Returns the active provider once; without one nothing is claimed. Each claim counts in `claims`, which a report resets: a
- * message whose reports never arrive (the same failure every time) stops being sent after `maxTries + MAX_CLAIM_OVERRUN`
- * claims and ends as `failed` with `CLAIM_LIMIT`. A message past its `expiresAt` ends as `failed` with `EXPIRED` the same way and is never returned.
- */
-export async function claimMessages(req: PayloadRequest, input: { limit: number; leaseMs: number }, options: ClaimMessagesOptions): Promise<{ provider: ActiveProvider | null; messages: ClaimedMessage[] }> {
-  const provider = await readActiveProvider(req);
-
-  if (!provider) return { provider: null, messages: [] };
-
-  const now = new Date();
-  const leaseCutoff = new Date(now.getTime() - input.leaseMs);
-  const candidates = await req.payload.find({
+/** Messages a worker may send now: due, or claimed with a lease that ran out. A sensitive one that was claimed goes out again only after a report. */
+async function findCandidates(req: PayloadRequest, limit: number, now: Date, leaseCutoff: Date, claimLimit: number): Promise<StoredMessage[]> {
+  const found = await req.payload.find({
     collection: MESSAGES_SLUG as never,
     where: {
-      or: [
-        { and: [{ status: { equals: "queued" } }, { nextAttemptAt: { less_than_equal: now.toISOString() } }] },
-        { and: [{ status: { equals: "claimed" } }, { claimedAt: { less_than: leaseCutoff.toISOString() } }] },
+      and: [
+        {
+          or: [
+            { and: [{ status: { equals: "queued" } }, { nextAttemptAt: { less_than_equal: now.toISOString() } }] },
+            { and: [leaseRanOut(leaseCutoff), { sensitive: { not_equals: true } }, { claims: { less_than: claimLimit } }] },
+          ],
+        },
+        // `endMessages` ends a bounded number, so expired messages can be left.
+        { or: [{ expiresAt: { exists: false } }, { expiresAt: { greater_than: now.toISOString() } }] },
       ],
     },
-    sort: "createdAt",
-    limit: input.limit,
+    sort: "nextAttemptAt",
+    limit,
     pagination: false,
     depth: 0,
     req,
     overrideAccess: true,
   });
-  const messages: ClaimedMessage[] = [];
+
+  return found.docs as unknown as StoredMessage[];
+}
+
+/**
+ * `sms.claimMessages`: ends the messages that must not go out any more (`endMessages`), also without an active provider. Then
+ * it claims up to `limit` messages that are `queued` and due, or `claimed` with a lease older than `leaseMs`, in the order of
+ * `nextAttemptAt`, in one conditional update, so two workers never hold one row. Returns the active provider once; without one
+ * nothing is claimed. Each claim counts in `claims`, which a report resets: a message whose reports never arrive stops being
+ * sent after `maxTries + MAX_CLAIM_OVERRUN` claims, a sensitive one after its first.
+ */
+export async function claimMessages(req: PayloadRequest, input: { limit: number; leaseMs: number }, options: ClaimMessagesOptions): Promise<{ provider: ActiveProvider | null; messages: ClaimedMessage[] }> {
+  const now = new Date();
+  const leaseCutoff = new Date(now.getTime() - input.leaseMs);
   const claimLimit = options.maxTries + MAX_CLAIM_OVERRUN;
 
-  for (const message of candidates.docs as unknown as StoredMessage[]) {
-    // Losing a claim means another worker took the message: skip it.
-    if (!(await claimLease(req, MESSAGES_SLUG, message.id, now, leaseCutoff))) continue;
+  await endMessages(req, { now, leaseCutoff, claimLimit, logger: options.logger });
 
-    const claims = message.claims ?? 0;
+  const provider = await readActiveProvider(req);
 
-    if (isExpired(message, now)) {
-      // Too late to be worth sending (an OTP the user has given up on): fail it in the write that ends our claim, tokens cleared.
-      const expired = await endLease<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, now.toISOString(), { status: "failed", lastError: "EXPIRED", ...(message.sensitive === true ? { tokens: null } : {}) });
+  if (!provider) return { provider: null, messages: [] };
 
-      if (expired) options.logger.warn({ event: "sms.message.expired", messageId: String(message.id), template: message.template, outcome: "failure" }, "SMS expired before it was sent");
-      continue;
-    }
-
-    if (claims >= claimLimit) {
-      // The claim is ours, so only we end it: the row fails instead of going out again.
-      const failed = await endLease<MessageStatus, StoredMessage>(req, MESSAGES_SLUG, message.id, now.toISOString(), { status: "failed", lastError: "CLAIM_LIMIT", ...(message.sensitive === true ? { tokens: null } : {}) });
-
-      if (failed) options.logger.warn({ event: "sms.message.claim_limit_reached", messageId: String(message.id), template: message.template, claims, outcome: "failure" }, "SMS failed: claimed too many times without a report");
-      continue;
-    }
-
-    await req.payload.update({ collection: MESSAGES_SLUG as never, id: message.id, data: { claims: claims + 1 } as never, req, overrideAccess: true, depth: 0 });
-    messages.push({
+  const candidates = await findCandidates(req, input.limit, now, leaseCutoff, claimLimit);
+  // Losing a claim means that another worker took the message: skip it.
+  const won = new Set(await claimLeases(req, MESSAGES_SLUG, candidates, now, leaseCutoff, { counter: "claims" }));
+  const messages = candidates
+    .filter((message) => won.has(message.id))
+    .map((message) => ({
       messageId: String(message.id),
       template: message.template,
       receptor: message.receptor,
       tokens: readTokens(message.tokens),
       claimedAt: now.toISOString(),
-    });
-  }
+      ...(message.expiresAt ? { expiresInMs: Date.parse(message.expiresAt) - now.getTime() } : {}),
+    }));
 
   return { provider, messages };
 }

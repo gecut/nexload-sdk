@@ -1,7 +1,7 @@
 /**
  * Pure logic behind `SealedCredentialsField`: no React, no Payload runtime. Safe in the browser.
  */
-import { z } from "zod";
+import * as z from "zod";
 
 import type { Sealer } from "../../seal/sealer.js";
 

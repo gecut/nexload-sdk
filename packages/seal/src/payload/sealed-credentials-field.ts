@@ -1,7 +1,7 @@
 import type { Field, FieldHook } from "payload";
 
 import { APIError } from "payload";
-import { z } from "zod";
+import * as z from "zod";
 
 import type { CredentialsJsonSchema } from "./client/helpers.js";
 
@@ -49,12 +49,25 @@ export type SealedCredentialsFieldOptions = {
   rejectInput?: (rejection: CredentialsInputRejection) => Error;
 };
 
+type Data = Record<string, unknown> | undefined;
+
+/** A write, as a collection's `beforeChange` hook sees it before the field hooks run. */
+export type CredentialsChange = {
+  data: Record<string, unknown> | undefined;
+  operation: string;
+  /** The stored document. Ignored on `create`, where a duplicate passes its source: a copy never holds credentials. */
+  originalDoc?: Record<string, unknown> | undefined;
+};
+
 export type SealedCredentialsField = {
   /** Spread into the collection's top-level `fields`. */
   fields: Field[];
+  /**
+   * Whether the document has credentials once this write is stored. Call it from the collection's
+   * `beforeChange` hook. It does not check the input itself: the field refuses the write when that is not valid.
+   */
+  willHoldCredentials(change: CredentialsChange): boolean;
 };
-
-type Data = Record<string, unknown> | undefined;
 
 function jsonSchemaOf(key: string, schema: z.ZodType): CredentialsJsonSchema {
   try {
@@ -111,14 +124,24 @@ function resolveContext(options: SealedCredentialsFieldOptions): FieldContext {
   };
 }
 
-/** With no input: keep the stored token, unless the discriminator changed, which clears it. */
-function applyEmptyInput(ctx: FieldContext, data: Record<string, unknown>, operation: string, originalDoc: Data): void {
-  const next = data[ctx.discriminatorField];
-  const changed = operation === "update" && next !== undefined && next !== originalDoc?.[ctx.discriminatorField];
+/**
+ * What a write does to the credentials: `replace` them with the input, `keep` the stored ones, `clear`
+ * them, or start with `none`. Both the field hook and `willHoldCredentials` go by it.
+ */
+function effectOf(ctx: FieldContext, { data, operation, originalDoc }: CredentialsChange): "clear" | "keep" | "none" | "replace" {
+  if (!isEmptyInput(data?.[ctx.inputField])) return "replace";
+  if (operation === "create") return "none";
+
+  const next = data?.[ctx.discriminatorField];
 
   // Credentials sealed for one discriminator value are meaningless for another.
-  if (changed) data[ctx.sealedField] = null;
-  if (operation === "create" || changed) data[ctx.flagField] = false;
+  return operation === "update" && next !== undefined && next !== originalDoc?.[ctx.discriminatorField] ? "clear" : "keep";
+}
+
+function willHoldCredentials(ctx: FieldContext, change: CredentialsChange): boolean {
+  const effect = effectOf(ctx, change);
+
+  return effect === "replace" || (effect === "keep" && change.originalDoc?.[ctx.flagField] === true);
 }
 
 /** The token to store for a non-empty input, or the refusal `ctx.reject` builds. */
@@ -152,13 +175,15 @@ function beforeChangeHook(ctx: FieldContext): FieldHook {
     const data = siblingData as Record<string, unknown>;
     const originalDoc = previousSiblingDoc as Data;
     const input: unknown = data[ctx.inputField];
+    const effect = effectOf(ctx, { data, operation, originalDoc });
 
     delete data[ctx.inputField];
     delete data[ctx.sealedField];
     delete data[ctx.flagField];
 
-    if (isEmptyInput(input)) {
-      applyEmptyInput(ctx, data, operation, originalDoc);
+    if (effect !== "replace") {
+      if (effect === "clear") data[ctx.sealedField] = null;
+      if (effect !== "keep") data[ctx.flagField] = false;
 
       return undefined;
     }
@@ -256,5 +281,5 @@ function fieldConfigs(ctx: FieldContext): Field[] {
 export function sealedCredentialsField(options: SealedCredentialsFieldOptions): SealedCredentialsField {
   const ctx = resolveContext(options);
 
-  return { fields: fieldConfigs(ctx) };
+  return { fields: fieldConfigs(ctx), willHoldCredentials: (change) => willHoldCredentials(ctx, change) };
 }

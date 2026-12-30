@@ -78,3 +78,12 @@ test("config shape errors are TypeError", () => {
     assert.throws(() => createOpener({ privateKeys: [privateKey], purpose: PURPOSE, cacheTtlMs }), TypeError);
   }
 });
+
+test("concurrent opens of one token give equal values that share nothing", async () => {
+  const value = { apiKey: "k-123", list: [1] };
+  const token = await sealer.seal(value);
+  const opened = await Promise.all(Array.from({ length: 20 }, () => opener.open(token)));
+  for (const one of opened) assert.deepEqual(one, value);
+  assert.equal(new Set(opened).size, 20);
+  assert.equal(new Set(opened.map((one) => one.list)).size, 20);
+});

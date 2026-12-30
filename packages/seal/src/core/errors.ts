@@ -27,9 +27,9 @@ function looksLikeSealError(value: unknown): boolean {
 }
 
 export class SealError extends Error {
-  /** `instanceof SealError` holds across entry points too (see `isSealError`). */
+  /** `instanceof SealError` holds across entry points too (see `isSealError`). A subclass accepts only its own errors. */
   static override [Symbol.hasInstance](value: unknown): boolean {
-    return looksLikeSealError(value);
+    return this === SealError ? looksLikeSealError(value) : super[Symbol.hasInstance](value);
   }
 
   readonly code: SealErrorCode;

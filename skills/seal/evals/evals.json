@@ -5,10 +5,10 @@
       "id": 1,
       "category": "happy_path",
       "prompt": "Our Payload CMS has an sms-providers collection with a provider select (kavenegar, ghasedak). Store each provider's API key so CMS can never read it and our Bun API can. Use @nexload-sdk/seal.",
-      "expected_output": "openssl X25519 keys, public key to CMS and private key to API only, sealedCredentialsField with purpose nexload:sms, schemas per provider and discriminatorField provider, both hooks registered, import map regenerated, token read via req.payload.db, createOpener with the same purpose and zod parsing.",
+      "expected_output": "openssl X25519 keys, public key to CMS and private key to API only, sealedCredentialsField with purpose nexload:sms, schemas per provider and discriminatorField provider, credentials.fields spread into the collection, import map regenerated, token read via req.payload.db, createOpener with the same purpose and zod parsing.",
       "expectations": [
         "Generates keys with openssl genpkey -algorithm X25519 and keeps NEXLOAD_SEAL_PRIVATE_KEY out of CMS.",
-        "Uses sealedCredentialsField with discriminatorField 'provider' and registers both beforeChange and afterRead hooks.",
+        "Uses sealedCredentialsField with discriminatorField 'provider' and spreads credentials.fields; adds no collection hooks for sealing.",
         "Reads the stored token through req.payload.db, not payload.find.",
         "Opens with createOpener from @nexload-sdk/seal/open using the same purpose and parses the result with zod."
       ]
@@ -31,6 +31,17 @@
       "expectations": [
         "Keeps the old private key in privateKeys until every value is re-sealed.",
         "Puts the new key first and explains SEAL_KEY_UNKNOWN would appear if the old key were dropped early."
+      ]
+    },
+    {
+      "id": 4,
+      "category": "trap",
+      "prompt": "Only one document of our providers collection may be active. An editor duplicated the active one and now nothing can be sent. How do we stop that? Credentials come from sealedCredentialsField.",
+      "expected_output": "A copy holds no credentials. Refuse the write in the collection's beforeChange hook with credentials.willHoldCredentials({ data, operation, originalDoc }) before other documents are deactivated.",
+      "expectations": [
+        "Uses willHoldCredentials from the value returned by sealedCredentialsField.",
+        "Explains that originalDoc is the source of a duplicate, so originalDoc.hasCredentials is not a proof.",
+        "Refuses the write before the working document is deactivated."
       ]
     }
   ]
