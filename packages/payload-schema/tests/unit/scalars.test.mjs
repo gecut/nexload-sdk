@@ -167,17 +167,20 @@ test("date field runtime hook accepts Date objects, converts to UTC ISO, and enf
 });
 
 test("a string that is not an ISO datetime gives one format issue and never throws", () => {
-  const bounds = { minimum: "2026-01-01T00:00:00Z", maximum: "2026-12-31T23:59:59Z" };
+  // JavaScript reads some of the values below as a date outside these bounds. That must not add a second issue.
+  const bounds = { minimum: "2026-06-01T00:00:00Z", maximum: "2026-12-31T23:59:59Z" };
   const entity = defineEntity({ name: "Dates", fields: { at: field.date(bounds) } });
   const picked = entity.schema(({ pick }) => pick(["at"]));
   const schemas = {
     plain: field.date().schema,
     nullable: field.date({ nullable: true }).schema,
     bounded: field.date(bounds).schema,
+    past: field.date({ maximum: "2020-01-01T00:00:00Z" }).schema,
+    customized: field.date({ schema: (date) => date.refine(() => false, "Own rule") }).schema,
   };
 
   // Zod 4.4 and earlier accept a datetime without seconds.
-  for (const value of ["garbage", "", "2026-01-01", "2026-01-01T10:00Z", "2026-01-01T10:00+03:30"]) {
+  for (const value of ["garbage", "", "5", "2026-01-01", "2026-01-01T10:00Z", "2026-01-01T10:00+03:30"]) {
     for (const [label, schema] of Object.entries(schemas)) {
       assert.deepEqual(
         issuesOf(schema, value).map(({ code, format }) => [code, format]),
@@ -263,7 +266,7 @@ test("numbers refuse what is not finite and what is not a safe integer", () => {
   );
 });
 
-test("a slug without a letter or digit is refused", () => {
+test("a slug that normalizes to an empty text is refused", () => {
   for (const options of [{}, { required: true }, { nullable: true }, { minLength: 0 }]) {
     for (const value of ["---", "  ", ""]) {
       assert.deepEqual(

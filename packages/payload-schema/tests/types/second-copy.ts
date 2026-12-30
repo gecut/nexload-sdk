@@ -3,7 +3,7 @@ import * as z from "zod";
 // `dist` and `src` declare the same types in two places, as two installed copies of the package do.
 import * as other from "../../dist/index.js";
 import { payloadFields as otherPayloadFields } from "../../dist/payload/index.js";
-import { defineEntity, field, isPayloadSchemaError } from "../../src/index.js";
+import { defineEntity, field, type InferEntityFields, isPayloadSchemaError } from "../../src/index.js";
 import { payloadFields } from "../../src/payload/index.js";
 
 type Exact<TLeft, TRight>
@@ -30,6 +30,9 @@ otherPayloadFields(mixed).all();
 const ownerId: Exact<z.infer<typeof mixed.fields.owner.schema>, number> = true;
 const nested: Exact<z.infer<typeof mixed.fields.seo.schema>, { author: number }> = true;
 void [ownerId, nested];
+
+const otherValues: Exact<InferEntityFields<typeof otherEntity>["seo"], { author: string }> = true;
+void otherValues;
 
 // @ts-expect-error An object with only a name and fields is not an entity.
 payloadFields({ name: "Plain", fields: otherFields });

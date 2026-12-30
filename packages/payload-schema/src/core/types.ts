@@ -341,7 +341,11 @@ type BindContainer<TField extends AnyFieldDefinition, TRelationshipIdSchema exte
         ? BlocksFieldDefinition<BindBlocks<TBlocks, TRelationshipIdSchema>, TNullable, TRequired>
         : TField;
 
-/** Identity, not assignability: a branded ID schema is assignable to the default one and must still be bound. */
+/**
+ * Identity, not assignability: a branded ID schema is assignable to the default one and must still be bound.
+ * Known limit: a schema of your own with the exact type of the default one counts as the default here, but not at run time.
+ * That shows only when the fields come from an entity that already bound another ID schema.
+ */
 type IsDefaultIdSchema<TIdSchema>
   = (<T>() => T extends TIdSchema ? 1 : 2) extends (<T>() => T extends DefaultIdSchema ? 1 : 2) ? true : false;
 
@@ -586,7 +590,10 @@ export interface DefineEntityOptions<
 export type InferEntityField<TField extends FieldDefinition<string, AnyCanonicalSchema, PayloadDataField>>
   = z.infer<TField["schema"]>;
 
-export type InferEntityFields<TEntity extends EntityDefinition<string, EntityFieldMap, AnyCanonicalSchema>> = {
+// Without `schema`: TypeScript cannot compare its generic types with those of a second installed copy.
+export type InferEntityFields<
+  TEntity extends Omit<EntityDefinition<string, EntityFieldMap, AnyCanonicalSchema>, "schema">
+> = {
   [TKey in keyof TEntity["fields"]]: TEntity["fields"][TKey]["schema"] extends AnyCanonicalSchema
     ? z.infer<TEntity["fields"][TKey]["schema"]>
     : never

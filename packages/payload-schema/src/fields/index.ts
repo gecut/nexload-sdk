@@ -355,7 +355,8 @@ function date<
   const TRequired extends boolean = false
 > (options: DateFieldOptions<TNullable, TRequired> = {} as DateFieldOptions<TNullable, TRequired>):
 FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired> {
-  const iso = z.iso.datetime({ offset: true, });
+  // `abort`: a string of the wrong format gives the format issue only, and no later step reads it as a date.
+  const iso = z.iso.datetime({ offset: true, abort: true, });
   const parseBound = (
     value: string | undefined, name: string
   ): number | undefined => {
@@ -383,18 +384,13 @@ FieldDefinition<"date", NullableSchema<string, TNullable>, DateField, TRequired>
   validateRange(
     "date", "instant", minimum, maximum
   );
-  // Zod runs these steps on a string of the wrong format too: they leave it to the format issue.
-  let base: z.ZodType<string, string> = iso.overwrite((value) => {
-    const instant = Date.parse(value);
-
-    return Number.isNaN(instant) ? value : new Date(instant).toISOString();
-  });
+  let base: z.ZodType<string, string> = iso.overwrite((value) => new Date(value).toISOString());
 
   if (minimum !== undefined) base = base.refine(
-    (value) => !(Date.parse(value) < minimum), { error: "Date is before minimum", }
+    (value) => Date.parse(value) >= minimum, { error: "Date is before minimum", }
   );
   if (maximum !== undefined) base = base.refine(
-    (value) => !(Date.parse(value) > maximum), { error: "Date is after maximum", }
+    (value) => Date.parse(value) <= maximum, { error: "Date is after maximum", }
   );
   if (options.schema) base = options.schema(base);
   const schema = applyNullable(
