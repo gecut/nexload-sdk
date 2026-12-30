@@ -41,13 +41,20 @@ The last two end without `onTaskFailed`, because there is nothing to settle. Ale
 | A slow handler | the operation, and the browser of the customer, waited for it | the operation waits 3 s for each event, the redispatch job 30 s. The handler goes on; in the job it counts as a failed try |
 | An event whose handler fails | tried again each minute | after 1 minute, then twice as long each time, up to an hour. It is never given up |
 | A handler that rejects without a value | the event counted as delivered | the event is tried again |
-| `payment.event.dispatch_failed` | an error each time | a warning, and an error at the 10th try |
+| `payment.event.dispatch_failed` | a warning each time | a warning, and an error at the 10th try |
+| `lastError` of an event whose handler had a failed database query | the message with the values of the query, such as a phone number or a code | the reason that the database gave, without the values |
 
 ```ts
 // before: could give the money back twice
 onInvoicePaidLate: ({ payload }) => refundAtProvider(payload.attemptId)
 // after: with `cancelQueued` the engine asks the provider to cancel
 onInvoicePaidLate: ({ payload }) => (payload.cancelQueued ? undefined : refundAtProvider(payload.attemptId))
+```
+
+An alert on error lines can now see `payment.event.dispatch_failed`. A text that the old version stored in `lastError` stays until the redispatch job tries the event again, and every payment admin can read it until then. To clear it at once:
+
+```sql
+UPDATE payment_events SET last_error = NULL WHERE last_error LIKE '%Failed query:%';
 ```
 
 After `onTaskFailed`, always check at the provider before you refund by hand. With `REPORT_MISSING`, `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` or `PENDING` the provider may have done the work, and `error` names only the last try. Then retry the task in the panel, which is a new request to the provider, or refund by hand, never both.

@@ -10,6 +10,7 @@ let failing = false;
 let behave = () => undefined;
 
 const h = await setup({
+  collections: [{ slug: "receipts", fields: [{ name: "phone", type: "text" }, { name: "code", type: "text" }, { name: "owner", type: "relationship", relationTo: "users" }] }],
   events: {
     onInvoicePaid: async (event) => {
       calls.push(event);
@@ -447,6 +448,51 @@ test("an error that the database cannot hold is kept as text and waits like any 
       assert.equal(event.lastError, lastError);
       assertWaits(event, MINUTE);
     }
+  } finally {
+    behave = () => undefined;
+  }
+});
+
+test("a failed query of a handler leaves its reason, not its values", async () => {
+  const [phone, code] = ["09121234567", "OTP-482913"];
+  const values = new RegExp(`${phone}|${code}|params:`);
+  // What the database adapter throws: no user has this id.
+  const error = await h.payload.db.create({ collection: "receipts", data: { phone, code, owner: 999_999 } }).then(() => assert.fail("the query must fail"), (reason) => reason);
+  const query = `Failed query: insert into "receipts" values ($1, $2)\nparams: ${phone},${code}`;
+  const cases = {
+    "a query of the adapter": [error, /foreign key/i],
+    "without a cause": [new Error(query), /^Failed query: insert into "receipts" values \(\$1, \$2\)$/],
+    "in the text of another error": [new Error(`Receipt failed: ${query}`), /^Receipt failed: Failed query: insert/],
+    "a cause that quotes it": [new Error(query, { cause: new Error(query) }), /^Failed query: insert/],
+    "not an error": [query, /^Failed query: insert/],
+  };
+
+  assert.match(String(error.message), /Failed query:[^]*params:/, "the adapter still puts the values in the message");
+
+  try {
+    for (const [label, [failure, expected]] of Object.entries(cases)) {
+      behave = () => Promise.reject(failure);
+
+      const event = await pay();
+
+      assert.equal(event.tries, 1, label);
+      assert.doesNotMatch(event.lastError, values, label);
+      assert.match(event.lastError, expected, label);
+    }
+  } finally {
+    behave = () => undefined;
+  }
+
+  assert.doesNotMatch(JSON.stringify(h.logs), new RegExp(`${phone}|${code}`));
+});
+
+test("a reason that quotes a value is not kept", async () => {
+  // PostgreSQL does so for a value that does not fit the type of its column.
+  const cause = Object.assign(new Error('invalid input syntax for type uuid: "OTP-482913"'), { code: "22P02" });
+
+  try {
+    behave = () => Promise.reject(new Error("Failed query: insert into receipts values ($1)\nparams: OTP-482913", { cause }));
+    assert.equal((await pay()).lastError, "The database refused a value (SQLSTATE 22P02).");
   } finally {
     behave = () => undefined;
   }

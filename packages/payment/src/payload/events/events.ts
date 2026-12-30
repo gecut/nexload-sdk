@@ -75,10 +75,41 @@ const ALERT_AT_TRY = 10;
 /** When to try again after failure number `tries`: a minute later, then twice as long each time, up to an hour. */
 const nextDispatch = (tries: number) => new Date(Date.now() + Math.min(FIRST_RETRY_MS * 2 ** (tries - 1), MAX_RETRY_MS)).toISOString();
 
-/** The message of what a handler threw. PostgreSQL refuses U+0000, and an object without a prototype has no text. */
+// A failed query of Drizzle: `Failed query: <sql>\nparams: <values>`. The values are user data, such as a phone number.
+const QUERY_MARK = "Failed query:";
+const VALUES_MARK = "params:";
+// SQLSTATE class 22, "data exception": PostgreSQL quotes the value in some of these messages.
+const DATA_EXCEPTION = /^22[0-9A-Z]{3}$/;
+
+/** The text up to the values of a failed query. */
+function withoutQueryValues(text: string): string {
+  const query = text.indexOf(QUERY_MARK);
+  const values = query === -1 ? -1 : text.indexOf(VALUES_MARK, query);
+
+  return values === -1 ? text : text.slice(0, values).trimEnd();
+}
+
+/** The message of a failure without the values of a query. For a failed query, the reason that the database gave. */
+function safeMessage(failure: unknown): string {
+  const text = String(failure instanceof Error ? failure.message : failure);
+  const cause = failure instanceof Error && text.startsWith(QUERY_MARK) ? failure.cause : undefined;
+
+  if (!(cause instanceof Error)) return withoutQueryValues(text);
+
+  const code = "code" in cause ? cause.code : undefined;
+
+  if (typeof code === "string" && DATA_EXCEPTION.test(code)) return `The database refused a value (SQLSTATE ${code}).`;
+
+  return withoutQueryValues(cause.message);
+}
+
+/**
+ * What the row keeps of a failure. Every payment admin can read it, and it stays until the event is delivered. PostgreSQL
+ * refuses U+0000, and an object without a prototype has no text.
+ */
 function failureText(failure: unknown): string {
   try {
-    return String(failure instanceof Error ? failure.message : failure).slice(0, MAX_ERROR_LENGTH).replaceAll("\0", "");
+    return safeMessage(failure).slice(0, MAX_ERROR_LENGTH).replaceAll("\0", "");
   } catch {
     // Handled: the caller logs the failure, with this text.
     return "unknown";
@@ -168,7 +199,7 @@ function logErrored(log: EventRuntime["logger"], eventId: string | number, error
 /**
  * Hands an undispatched event to the host's handler (outside any transaction, on a fresh request). On success
  * it sets `dispatchedAt`; on failure it bumps `tries`, sets `nextDispatchAt` and keeps the error message
- * (no stack, no payload) so the admin sees it and the redispatch job retries. Delivery is at least once.
+ * (no stack, no payload, no query values) so the admin sees it and the redispatch job retries. Delivery is at least once.
  *
  * Never throws: a failing handler must not undo the payment state that caused the event. Returns
  * whether the event is now marked dispatched.
