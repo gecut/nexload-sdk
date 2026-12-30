@@ -14,7 +14,7 @@ import { packageByName } from "../../../../lib/package-catalog";
 
 <PackageHero entry={packageByName("@nexload-sdk/payload-revalidate")} eyebrow="Payload CMS cache revalidation" />
 
-`@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It is ESM only; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
+`@nexload-sdk/payload-revalidate` wires per-transaction Payload CMS collection and global hooks (`hooks()`, `globalHooks()`), `enqueue()` for raw SQL, bulk `skipRevalidate` + `send()` jobs, and a Next.js App Router route handler (`createRevalidateHandler`). It is ESM only; the root entry never imports `next`, and `./next` runs in the Next.js Node.js runtime.
 
 ## Installation
 
@@ -68,7 +68,9 @@ export const POST = createRevalidateHandler({
 });
 ```
 
-See [guides](./guides/) for hook composition, visibility rules, batching, proxy blocking, and testing, and the [API reference](./api/) for exports and wire limits.
+A deleted, unpublished, trashed or renamed document expires its own tags, so its old page is gone on the next request. Every other change shows the old page once more while Next.js builds the new one. If your app has pages with `generateStaticParams`, read [Prebuilt pages](./guides/#prebuilt-pages) first.
+
+See [guides](./guides/) for hook composition, expiry, visibility rules, delivery, proxy blocking, and testing, and the [API reference](./api/) for exports and wire limits.
 
 ## Next steps
 

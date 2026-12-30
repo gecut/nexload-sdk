@@ -1,5 +1,28 @@
 # Deployment & Security
 
+## Prebuilt pages
+
+On a page that is not built ahead, a removed document is gone on the next request. For a slug from `generateStaticParams` it depends on the page and on `partialPrefetching` in `next.config`. This was measured on Next.js 16.5.3 with `cacheComponents: true`, with one new server for each case and five reads after the `200`. A changed document gives the same result as a removed one. A server that has already handled other changes can give a better result, so do not rely on one that you see there.
+
+| Page reads `params` | `partialPrefetching` | `"max"` | `expire` | `expire` and the literal path | `expire` and the typed pattern |
+| --- | --- | --- | --- | --- | --- |
+| at the top | unset | old once | new at once | new at once | new at once |
+| inside `<Suspense>` | unset | old once | **old on all five reads** | **old on all five reads** | new at once |
+| at the top | `true` | old once | old once | old once | **HTTP 500 on all five reads** |
+| inside `<Suspense>` | `true` | old once | old once | old once | new at once |
+
+If your app has pages with `generateStaticParams`, do one of the two:
+
+- **Set `partialPrefetching: true`, and do not send the typed pattern.** The old page is shown at most once. This is the default advice, and Next.js recommends the option for new projects.
+- **Leave the option unset, and return the typed pattern next to the tag:** `paths: [{ path: "/product/[slug]", type: "page" }]`. This also refreshes the other pages of the pattern. Remove the pattern before you set `partialPrefetching: true`.
+
+## Deploy order and replicas
+
+- **Versions 1 and 2 work together in either order.** An old receiver ignores `expire` and uses `"max"`, so a removed page stays until its cache time ends. Deploy the web app first when you can.
+- **One step has an order.** With pages from `generateStaticParams` that read `params` inside `<Suspense>` and `partialPrefetching` unset, choose one of the two ways above before the CMS starts to send `expire`.
+- **Update `@nexload-sdk/payload-hooks`, `payload-preset` and `payment` together with this package:** all need the same major of `payload-hooks`.
+- **Several replicas:** The default cache of `"use cache"` and the memory of expired tags live in one process. Use a shared cache handler, or one revalidator for each replica.
+
 ## Signed Mode vs Unsigned Mode
 
 `createRevalidateHandler` enforces an exclusive union: pass either `secret` or `allowUnsigned: true`, never both and never `secret: undefined` or `allowUnsigned: false` (throws `TypeError` at route initialization). On the sender, `secret` is optional, so a missing or empty `WEB_REVALIDATION_SECRET` silently makes the CMS send unsigned requests that a signed receiver rejects with `401` (hooks only log the failure).
@@ -62,20 +85,24 @@ Use the exact Traefik, Nginx, or Caddy snippets in `packages/payload-revalidate/
 | Timestamp replay window | `TIMESTAMP_WINDOW_SECONDS = 60` (`±60` s) | **Signed mode only (`secret` set):** receiver rejects invalid/missing timestamps (`!/^\d{1,12}$/`) or `Math.abs(now - ts) > 60` with `401` (`unauthorized`). Not checked when `allowUnsigned: true`. |
 | Tag format | `/^[\p{L}\p{M}\p{N}_\-.:/]{1,256}$/u` | Sender drops in hooks (`warn`) or rejects in `send()` (when `enabled !== false`); receiver rejects with `400` (`unsafe_target`). |
 | Path format & length | Leading `/`, max `1024` chars, safe URI chars | Sender normalizes UTF-8 without double-encoding `%XX` (drops in hooks or rejects in `send()` when `enabled !== false`); receiver rejects with `400` (`unsafe_target`). |
-| Transaction wait cap (only without `afterCommitPlugin()`) | `5000` ms (`10` ms poll interval) | When `enabled !== false`, pending batch dropped with `revalidate.batch.dropped` if DB transaction stays open `> 5000` ms. |
+| Dynamic path pattern | `/shop/[slug]` needs `type: "page" \| "layout"` | Sender drops it in hooks and `enqueue()` or rejects in `send()`. |
+| Transaction limit (only without `afterCommitPlugin()`) | `5000` ms | The batch is dropped with `revalidate.batch.dropped`, `reason: "transaction_open"`. |
+| Waiting targets | `50,000` | The oldest are dropped with `revalidate.batch.dropped`, `reason: "queue_full"`. |
+| Remembered expired tags | `1,000` for one process | The oldest is forgotten; a later `"max"` on it can show an entry from before the expiry. |
+| Reading side (Next.js) | `128` tags in one `cacheTag()` call, `256` characters in one tag | Next.js leaves out the others with a warning. |
 
 Atomic validation: a batch with even one invalid target is rejected by the receiver with `400` and triggers zero `revalidateTag` or `revalidatePath` calls.
 
 ## Runtime Constraints
 
 - **Sender (`.`):** Node.js (`^22.23.5 || ^24.22.3 || >=26.13.1`), ESM only, never imports `next` or `next/*`.
-- **Receiver (`./next`):** Next.js App Router Node.js runtime (`next/cache`). Do not export `runtime = "edge"`.
+- **Receiver (`./next`):** Next.js App Router Node.js runtime (`next/cache`). Do not export `runtime = "edge"`. Keep the route out of the `matcher` of `proxy.ts`: redirects are not followed.
 
 ## Limitations (from README)
 
-- **`versions.maxPerDoc: 1`:** Recovering the prior published snapshot when `previousDoc` is a draft requires at least two retained versions; `maxPerDoc: 1` prevents recovering older published snapshots.
-- **`localizeStatus: true` collections:** With `localizeStatus`, `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` in `Rules` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1, and stable or `id`-based tags alone do not fix this because when no snapshot is public the hook emits no targets. After unpublishing or publishing a renamed draft in such a collection, call `await revalidator.send({ tags, paths })` with the old targets only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`); if your code runs inside someone else's transaction (such as a hook or a job step sharing `req`), do not call `send()` there at all, because it posts before commit and throws on failure.
-- **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or retries exhaust, the batch is dropped and logged.
-- **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators to notify multiple frontends).
-- **Never call `flush()` from a hook:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires.
-- **5-second transaction wait cap (only without `afterCommitPlugin()`; with the plugin, batches are sent exactly on commit and discarded on rollback):** A batch whose transaction stays open longer than 5000 ms after the hook ran is dropped with `revalidate.batch.dropped` (sending early could refill caches with uncommitted data); use `context: { skipRevalidate: true }` and call `await revalidator.send(...)` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`). If your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all, because it posts before commit and throws on failure.
+- **Pruned versions:** The tags of a published version that `maxPerDoc` has deleted are lost. The hook warns with `revalidate.version.pruned`.
+- **`localizeStatus` collections:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). It is not guaranteed that the hook finds the right snapshots and the last published version there. A tag with the `id` alone does not help, because a write without a public snapshot sends nothing. After you unpublish, or publish a renamed draft, in such a collection, send the old targets yourself: `enqueue(req, { tags, expire })` inside the transaction, or `send()` after its commit.
+- **`timestamps: false`:** The hook compares `updatedAt` to tell a draft save from an unpublish. Without it, a draft save of an unpublished document sends its old targets.
+- **No durable delivery:** What waits lives in memory. Check the result of `flush()` before a process ends.
+- **One target:** Each `createRevalidator` posts to a single `url`. Create one for each web app.
+- **5 seconds without `afterCommitPlugin()`:** A batch whose transaction stays open for more than 5 seconds after the hook ran is dropped with `revalidate.batch.dropped`. Sending early could fill the cache with data from before the commit. Install the plugin.

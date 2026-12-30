@@ -13,8 +13,12 @@
 - [Runtime constraints](#runtime-constraints)
 - [Sender setup](#sender-setup)
 - [Collection and global hooks](#collection-and-global-hooks)
+- [What expires at once](#what-expires-at-once)
+- [Prebuilt pages](#prebuilt-pages)
 - [Visibility and `isPublic`](#visibility-and-ispublic)
-- [Bulk jobs and `flush()`](#bulk-jobs-and-flush)
+- [Raw SQL and `enqueue()`](#raw-sql-and-enqueue)
+- [Bulk jobs and `send()`](#bulk-jobs-and-send)
+- [Delivery and `flush()`](#delivery-and-flush)
 - [Receiver](#receiver)
 - [Security](#security)
 - [Shared tag map pattern](#shared-tag-map-pattern)
@@ -78,15 +82,18 @@ If `enabled` is not `false` and `url` is `undefined` or empty, `createRevalidato
 | --- | --- | --- | --- |
 | `url` | `string \| undefined` | — | Base URL of the Next.js app (required when `enabled !== false`) |
 | `secret` | `string` | `undefined` | Shared HMAC-SHA256 secret. Omit only when the receiver uses `allowUnsigned: true` behind a private network |
-| `enabled` | `boolean` | `true` | When `false`, hooks and `send()` are no-ops and one debug log is emitted at creation |
+| `enabled` | `boolean` | `true` | When `false`, hooks, `enqueue()` and `send()` do nothing, `flush()` gives `true`, and one debug log is emitted at creation |
 | `logger` | `Logger` | `@nexload-sdk/logger` default | Custom logger instance; a child `{ module: "payload-revalidate" }` is created |
 | `endpoint` | `string` | `"/api/revalidate"` (`REVALIDATE_ENDPOINT`) | Receiver path appended to `url` |
-| `timeoutMs` | `number` | `3000` | Per-attempt HTTP request timeout in milliseconds |
-| `retries` | `number` | `2` | Retry count after initial failure (up to 3 total attempts; retries on network errors, aborts, `408`, `429`, `5xx`) |
+| `timeoutMs` | `number` | `3000` | Time limit of one request in milliseconds, above `0` and at most `2147483647` |
+| `retries` | `number` | `2` | How many times a request is sent again after a temporary error: a network error, a timeout, `408`, `429` or `5xx` |
+| `retryForMs` | `number` | `60000` | How long hooks and `enqueue()` keep trying after `retries` are used up. `send()` does not use it. See [Delivery](#delivery-and-flush) |
 
 ## Collection and global hooks
 
-Hooks resolve public snapshots, collect targets into a per-transaction batch, and return immediately without awaiting HTTP requests or throwing on network errors.
+Hooks find out what the write changed for the public, add the targets to the batch of the transaction, and return. They never wait for an HTTP request, and a web app that is down never fails a save.
+
+One error does fail the save: a read of the hook itself that fails inside a transaction. The database has then rolled the transaction back, or will refuse its commit, so a save that reports success would be lost. Payload reports the original error. Without a transaction the data is already stored, so the error is only logged as `revalidate.hook.failed`. An error in a rule is always only logged.
 
 ### Composing with existing hooks
 
@@ -150,20 +157,119 @@ export const SiteSettings: GlobalConfig = {
 };
 ```
 
+### What a rule receives
+
+- **A relation is an ID or a document.** `doc` has the depth of the caller, and `previousDoc` has IDs. Accept both:
+
+  ```ts
+  const categoryId = typeof doc.category === "object" ? doc.category?.id : doc.category;
+  ```
+
+- **`select` removes fields.** A caller that saves with `select` gives the hook only the selected fields. Put `_status`, `deletedAt`, `updatedAt` and `slug`, as far as the collection has them, and every other field that a rule or `isPublic` reads in `forceSelect`:
+
+  ```ts
+  forceSelect: { _status: true, deletedAt: true, updatedAt: true, slug: true },
+  ```
+
+  Without it the hook can take a hidden document for a public one, and a result without a slug counts as a rename, so the old slug expires at each such write. The hook warns with `revalidate.document.stripped` when `_status` or `slug` is missing. It cannot see that a delete left out the slug, or that a rule reads another field.
+- **A restored version** comes from Payload with the values of all locales, and the rule gets the ones of the request locale. This covers top-level fields. A localized field inside a group, an array or a block is still an object with one value for each locale.
+
+### Paths
+
+- A path is the URL that a visitor opens, such as `/shop/red-chair`, or the pattern of the route, such as `/shop/[slug]`. A pattern needs a `type` (`"page"` or `"layout"`), because Next.js ignores it without one. A hook drops a pattern without a `type` with a warning, and `send()` throws a `TypeError`.
+- The pattern is the folder in `app`, so route groups count: `/(site)/shop/[slug]`.
+- Query strings and fragments are not supported. A character outside the safe set, `?` and `#` included, is percent-encoded as part of the path.
+- With Cache Components prefer tags. A tag reaches each page that used the data.
+
+## What expires at once
+
+The receiver has two ways to apply a tag:
+
+| | Next.js call | Next visitor |
+| --- | --- | --- |
+| Changed data | `revalidateTag(tag, "max")` | gets the old page once more, while Next.js builds the new one |
+| Expired data | `revalidateTag(tag, { expire: 0 })` | waits for the new page |
+
+`"max"` alone would keep a removed document public: a loader that throws for a missing document stores nothing, so its old entry is never replaced. These tags therefore expire without a rule:
+
+| Change | Expires |
+| --- | --- |
+| Delete, unpublish, trash, or hidden by `isPublic` | the tags that name the `id` or `slug` of the last public document |
+| Rename | the tags that name the old slug |
+| Unpublish of a global | the tags that name the slug of the global |
+
+A tag names a value when the value stands between separators (`: / . _ -`) or at an end of the tag. `product:12` names `12`, and `product:121` does not. All other tags of the rule, such as `products`, use `"max"`, so a list can show a removed document once more.
+
+### `Rules.expire` and `Targets.expire`
+
+`expire` in the rules adds tags to this default. It never turns the default off. A tag that is only in `expire` is sent too. Use it for data that must never be shown once more, such as a price:
+
+```ts
+const productHooks = revalidator.hooks("products", {
+  tags: ({ doc }) => ["products", `product:${doc.slug}`],
+  expire: ({ doc, removed }) => [
+    `price:${doc.id}`,
+    // A removed product leaves the lists at once too. Their next visitor waits.
+    ...(removed ? ["products"] : []),
+  ],
+});
+```
+
+`ctx.removed` is `true` when no version of the document is public after the write.
+
+Name the tags yourself in two cases:
+
+- **The URL comes from another field than `id` or `slug`,** such as a `code`. The default does not know this name. Add ``expire: ({ doc }) => [`item:${doc.code}`]``. The rule runs for the new and for the last public document, so it covers a new code too. The next visitor then waits at each change.
+- **A write with `locale: "all"`.** A localized `slug` is then an object, so its tags are not found.
+
+`send()` and `enqueue()` take `expire` as well: `revalidator.send({ expire: ["price:12"] })`.
+
+### What the receiver remembers
+
+In Next.js a later `"max"` on an expired tag cancels the expiry, and an entry from before it would be shown again. So the receiver remembers the last 1,000 expired tags of the process and uses `{ expire: 0 }` for them each time. Two things follow:
+
+- After a tag has expired once, the next visitor waits at each later change of that tag.
+- **Keep bare IDs and slugs of other things out of shared tags.** `tenant:1:catalog` expires when document `1` is deleted, and `shop:products` when a document with the slug `shop` goes. Then every page with that tag waits. `tenant1:catalog` does not name the ID `1`.
+
+After a removal of more than 1,000 documents, a later `"max"` on one of the first tags can show its old entry until the `revalidate` time of that entry.
+
+### What a `200` means
+
+`200` means that Next.js accepted the change. Next.js applies it after the response.
+
+The default cache of `"use cache"` lives in the memory of one process. With several replicas of the web app, use a shared cache handler, or one revalidator for each replica. The memory of expired tags is also one for each process.
+
+## Prebuilt pages
+
+A page that is not built ahead follows the rules above: a removed document is gone on the next request. For a slug from `generateStaticParams` it depends on the page and on `partialPrefetching` in `next.config`. This was measured on Next.js 16.5.3 with `cacheComponents: true`, with one new server for each case and five reads after the `200`. A changed document gives the same result as a removed one. A server that has already handled other changes can give a better result, so do not rely on one that you see there.
+
+| Page reads `params` | `partialPrefetching` | `"max"` | `expire` | `expire` and the literal path | `expire` and the typed pattern |
+| --- | --- | --- | --- | --- | --- |
+| at the top | unset | old once | new at once | new at once | new at once |
+| inside `<Suspense>` | unset | old once | **old on all five reads** | **old on all five reads** | new at once |
+| at the top | `true` | old once | old once | old once | **HTTP 500 on all five reads** |
+| inside `<Suspense>` | `true` | old once | old once | old once | new at once |
+
+If your app has pages with `generateStaticParams`, do one of the two:
+
+- **Set `partialPrefetching: true`, and do not send the typed pattern.** The old page is shown at most once. This is the default advice, and Next.js recommends the option for new projects.
+- **Leave the option unset, and return the typed pattern next to the tag:** `paths: [{ path: "/product/[slug]", type: "page" }]`. This also refreshes the other pages of the pattern. Remove the pattern before you set `partialPrefetching: true`.
+
 ## Visibility and `isPublic`
 
 By default, `isPublic(doc)` returns `doc.deletedAt == null && doc._status !== "draft"` (collections without drafts count as public unless trashed).
 
 | Change | Resolved snapshots |
 | --- | --- |
-| Draft save or autosave, including over a live doc | none |
+| Draft save or autosave, over a live or an unpublished doc | none |
 | Create published, publish, restore from trash | new doc |
 | Update of a public doc (incl. rename, category move) | new doc and previous doc |
-| Unpublish, trash, hard delete of a public doc | last public doc |
+| Unpublish, trash, hard delete of a public doc | last public doc, with `removed: true` |
+| Restored version | as a publish or a draft save, whichever it is |
 
 Rules run once per resolved snapshot with `doc` set to that snapshot; results are unioned and deduplicated.
 
-When `previousDoc` is a draft (for example, publishing after a renamed draft or unpublishing after saving a draft), the hook performs one extra version lookup (`findVersions` / `findGlobalVersions` within the same transaction) to recover the prior published snapshot. Collections or globals configured with `versions: { maxPerDoc: 1 }` retain only the latest version, so older published snapshots cannot be recovered in those cases.
+When `previousDoc` is a draft (for example, publishing after a renamed draft or unpublishing after saving a draft), the hook reads the last published version in the same transaction. Payload deletes the oldest versions above `maxPerDoc` (`max` for a global). Each draft save adds one, and autosaves in a row share one. When `maxPerDoc` is smaller than the number of draft saves since the last publish, that version is gone and the old pages keep their cache. The hook then warns with `revalidate.version.pruned`. A document with a full history that was never public gives the same warning, because nothing stored tells the two apart. Set `maxPerDoc` well above the number of drafts that you save between two publishes, or `0` for no limit.
 
 ### Custom `isPublic` and `localizeStatus`
 
@@ -176,11 +282,34 @@ const postHooks = revalidator.hooks("posts", {
 });
 ```
 
-## Bulk jobs and `flush()`
+## Raw SQL and `enqueue()`
 
-### Bulk jobs with `skipRevalidate`
+A hook does not see a raw SQL write. `enqueue(req, targets)` adds targets to the batch of the transaction of `req`:
 
-Skip per-document hooks inside bulk operations with `req.context.skipRevalidate = true`, then call `await revalidator.send(...)` only after the transaction that owns the write has committed: for a top-level Local API call that does not receive a `req` with an open transaction (as below), that is when the call returns, or after `await commitTransaction(req)` if you pass a `req` whose transaction you opened yourself (`initTransaction`). If your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all.
+```ts
+import { sql } from "@payloadcms/db-postgres";
+
+// `req` has an open transaction, as in a hook or after initTransaction(req).
+const { db } = req.payload.db.sessions[await req.transactionID];
+
+await db.execute(sql`update products set stock = stock - 1 where id = ${id}`);
+revalidator.enqueue(req, { tags: [`stock:${id}`] });
+```
+
+It returns at once and never throws. Invalid targets are dropped with a warning, `context.skipRevalidate` turns it off, and a rollback discards the targets with the rest of the batch.
+
+Use it in place of a request from `runAfterCommit()`:
+
+```ts
+runAfterCommit(req, `stock:${id}`, () => revalidator.send({ tags })); // before: the commit waits for the request
+revalidator.enqueue(req, { tags }); // after
+```
+
+Without `afterCommitPlugin()` a batch belongs to the request object, not to the transaction. Then pass the same `req` to nested calls, namely the one that commits, and commit within 5 seconds.
+
+## Bulk jobs and `send()`
+
+A bulk write needs nothing special with `afterCommitPlugin()`: one transaction gives one batch. To replace the tags of thousands of documents by one shared tag, skip the hooks and call `send()` after the commit:
 
 ```ts
 await payload.update({
@@ -195,19 +324,39 @@ await revalidator.send({
 });
 ```
 
-> [!CAUTION]
-> **Never call `revalidator.send(...)` from inside a hook or someone else's transaction (such as a job step sharing `req`).** Unlike hooks, `send()` posts immediately (before commit) and throws on failure (`TypeError` if any target in `targets` is invalid, or a request error if delivery fails), which would fail the save. Call `send()` only after the transaction that owns the write has committed: when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you opened the transaction yourself (`initTransaction`).
-
-### `flush()`
-
-`await revalidator.flush()` waits for all pending transaction waiters and in-flight HTTP sends (bounded by the 5000 ms wait cap). With `afterCommitPlugin()` installed, it waits only for sends already started by a commit. Use it in tests, CLI scripts, or Next.js `after()` / `waitUntil()`.
+`send()` posts at once and does not wait for a transaction. It throws a `TypeError` for an invalid target, and the error of the first request that failed for good.
 
 > [!CAUTION]
-> **Never call `flush()` from a hook.** Inside an open transaction, the database commit waits on the hook while `flush()` waits on the transaction to clear, causing `flush()` to hit the 5000 ms wait cap and drop the batch.
+> **Never call `send()` inside an open transaction,** for example in a hook or in a job step that shares `req`. The web app would load the data from before the commit again, and a failed request would fail the save. Call it when a top-level Local API call has returned, or after `await commitTransaction(req)` when you opened the transaction with `initTransaction`. Inside a transaction use `enqueue()`.
+
+## Delivery and `flush()`
+
+Each revalidator sends the batches of hooks and `enqueue()` one request at a time. Batches that arrive while a request is open are merged, so a target that many saves name is sent once. A tag that expires in one of them expires. The save never waits for this.
+
+- **Temporary errors.** The next attempt comes after 200 ms, and each pause doubles up to 5 s. Other targets go first. A target is given up when it is older than `retryForMs` and has failed more than `retries` times. It is also given up when the web app has not answered for `retryForMs` since the target came and more than `retries` requests failed in that time. So the default survives a restart of the web app of up to a minute. `retryForMs: 0` leaves only `retries`, as in version 1.
+- **Permanent errors,** such as `401` or `400`, are not tried again.
+- **Bound.** At most 50,000 targets wait. Above that the oldest ones are dropped with `revalidate.batch.dropped` and `reason: "queue_full"`. One large change that starts while nothing waits is not cut.
+- **`send()` does not use this queue** and has `retries` alone, because its caller waits. For an awaited call that must survive a restart, set a higher `retries`: `8` waits for about 20 s when the connection is refused.
+- **No durable delivery.** What waits lives in memory. A process that ends loses it.
+
+`flush({ timeoutMs })` waits until all of it is delivered, 5 s at most by default. It gives `true` when nothing waits and nothing was given up meanwhile, and `false` otherwise. Call it at the end of a script, in a shutdown handler or in a test:
+
+```ts
+if (!(await revalidator.flush({ timeoutMs: 20_000 }))) {
+  // The pages keep their old content until the cache time ends.
+}
+
+await payload.destroy();
+```
+
+A script that does not call `process.exit()` stays alive until everything is delivered or given up, so about 60 s when the web app is down. `flushAfterCommit()` of `@nexload-sdk/payload-hooks` does not wait for these requests.
+
+> [!CAUTION]
+> **Never call `flush()` from a hook.** With the plugin it does not wait for the batch of the open transaction, so it says nothing about it. Without the plugin the commit waits for the hook while `flush()` waits for the commit. The save then takes 5 s longer, and the batch can be dropped.
 
 ### Exact commit timing with `afterCommitPlugin`
 
-Without extra setup, the sender polls `req.transactionID` to learn that a transaction ended, and it cannot tell a commit from a rollback. Install `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (or use `nexloadPreset()`, which installs it) to make batches commit-exact:
+Without extra setup, the sender polls `req.transactionID` to learn that a transaction ended. It cannot tell a commit from a rollback, so a write that was rolled back sends its targets too. Install `afterCommitPlugin()` from `@nexload-sdk/payload-hooks` (or use `nexloadPreset()`, which installs it) to make batches commit-exact:
 
 ```ts
 import { afterCommitPlugin } from "@nexload-sdk/payload-hooks";
@@ -220,11 +369,12 @@ export default buildConfig({
 
 With the plugin installed on the Payload instance, a batch created inside a transaction is:
 
-- sent exactly when the transaction commits (the HTTP send starts after the commit and the commit does not wait for it);
-- never sent after a rollback (the batch is discarded silently, with no `revalidate.batch.dropped` warning);
-- not subject to the 5-second transaction wait cap, so long transactions still revalidate.
+- one for the transaction, also when nested calls use other request objects;
+- sent when the transaction has committed, and the commit does not wait for the request;
+- never sent after a rollback;
+- not subject to the limit of 5 seconds, so long transactions still revalidate.
 
-Requests without a transaction behave the same with or without the plugin. `flush()` waits for in-flight sends; it does not wait for transactions that have not committed yet.
+A write without a transaction behaves the same with or without the plugin. `flush()` does not wait for a transaction that is still open.
 
 ## Receiver
 
@@ -258,7 +408,12 @@ The receiver validates in order before calling `revalidateTag` or `revalidatePat
 4. HMAC signature and `±60` s timestamp window when signed (`401`)
 5. Valid JSON schema, `1..50` targets, and every tag/path matches the safe pattern (`400`)
 
-A batch with even one invalid target is rejected with `400` and triggers zero cache calls.
+A batch with even one invalid target is rejected with `400` and triggers zero cache calls. The same holds for an `expire` list with a tag that is not in `tags`.
+
+### Limits of the reading side
+
+- Next.js takes at most 128 tags in one `cacheTag()` call, and 256 characters in one tag. It leaves out the others with a warning in its log, and they never revalidate the entry.
+- Keep `/api/revalidate` out of the `matcher` of `proxy.ts`. A redirect to a login or a locale is not followed, and the request counts as failed.
 
 ## Security
 
@@ -345,14 +500,17 @@ Body JSON:
 ```json
 {
   "tags": ["products", "product:fa:میز"],
-  "paths": [{ "path": "/shop/%D9%85%DB%8C%D8%B2", "type": "page" }]
+  "paths": [{ "path": "/shop/%D9%85%DB%8C%D8%B2" }],
+  "expire": ["product:fa:میز"]
 }
 ```
+
+- **`expire`:** the tags that expire at once, each also in `tags`. Absent when there is none. The receiver of version 1 ignores it and uses `"max"` for all tags, so the CMS and the web app can be deployed in either order. Read [Prebuilt pages](#prebuilt-pages) first when the web app has pages with `generateStaticParams`.
 
 - **Max targets per request:** `50` (`MAX_TARGETS`)
 - **Max body size:** `8192` bytes UTF-8 (`MAX_BODY_BYTES`)
 - **Timestamp window:** `±60` seconds (`TIMESTAMP_WINDOW_SECONDS`)
-- **Path encoding:** Sender normalizes with `encodeURI(decodeURI(path))`; invalid tags or paths in hooks are dropped with a warning log.
+- **Path encoding:** The sender percent-encodes each character outside the safe set and keeps a valid `%XX`. Invalid tags or paths in hooks and `enqueue()` are dropped with a warning.
 
 ## Logging events
 
@@ -361,16 +519,21 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | Event | Side | Level | Meaning |
 | --- | --- | --- | --- |
 | `revalidate.client.disabled` | Sender | `debug` | `createRevalidator` created with `enabled: false` |
-| `revalidate.batch.flushed` | Sender | `info` | Transaction batch flushed to sender |
-| `revalidate.batch.dropped` | Sender | `warn` | Only without `afterCommitPlugin`: transaction wait cap exceeded; the pending batch is discarded (`outcome: "dropped"`) |
-| `revalidate.flush.timeout` | Sender | `warn` | `flush()` hit its wait cap before pending work finished (`outcome: "timeout"`); nothing is dropped |
-| `revalidate.target.dropped` | Sender | `warn` | Invalid tag or path dropped in hook (`outcome: "dropped"`) |
-| `revalidate.hook.failed` | Sender | `error` | Hook rule or snapshot resolution threw |
-| `revalidate.request.sent` | Sender | `info` | Batch POST succeeded |
-| `revalidate.request.retried` | Sender | `warn` | Retryable failure (`408`, `429`, `5xx`, network, timeout) |
-| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: non-retryable response or retries exhausted. Receiver: `revalidateTag`/`revalidatePath` threw (`outcome: "cache_error"`, response `500` `{ error: "cache_error" }`) |
-| `revalidate.request.handled` | Receiver | `info` | Valid request revalidated tags/paths (`200`) |
-| `revalidate.request.rejected` | Receiver | `warn` | Request rejected (`400`, `401`, `405`, `413`, `415`) |
+| `revalidate.batch.flushed` | Sender | `info`, `error` | Targets were delivered (`outcome: "ok"`), or given up (`outcome: "failed"`, with `err`) |
+| `revalidate.batch.dropped` | Sender | `warn` | Targets were dropped before they were sent. `reason: "queue_full"`: more than 50,000 waited. `reason: "transaction_open"`: only without `afterCommitPlugin()`, the transaction stayed open for more than 5 s |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit. Nothing is dropped, and delivery goes on |
+| `revalidate.target.dropped` | Sender | `warn` | A hook or `enqueue()` got an invalid tag or path (`invalid`) |
+| `revalidate.hook.failed` | Sender | `error` | A rule threw, or a read of the hook failed without a transaction |
+| `revalidate.enqueue.failed` | Sender | `error` | `enqueue()` got an input that it cannot read, and sent nothing of it |
+| `revalidate.version.pruned` | Sender | `warn` | The version history is full and holds no older published version, so old tags can be missing |
+| `revalidate.document.stripped` | Sender | `warn` | The hook got a document without the fields in `missing`. Add them to `forceSelect` |
+| `revalidate.request.sent` | Sender | `info` | The web app accepted a request |
+| `revalidate.request.retried` | Sender | `warn` | A temporary error (`408`, `429`, `5xx`, network, timeout). The targets are sent again |
+| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: a permanent error, or no attempt is left. Receiver: `revalidateTag` or `revalidatePath` threw (`outcome: "cache_error"`, response `500` `{ error: "cache_error" }`) |
+| `revalidate.request.handled` | Receiver | `info` | Next.js accepted the targets (`200`). `expireCount` is the number of tags that expired |
+| `revalidate.request.rejected` | Receiver | `warn` | Request rejected (`400`, `401`, `405`, `413`, `415`). `outcome` is the reason, such as `invalid_expire` or `unreadable_body` |
+
+An entry of the sender has `collection`, `global` and `id` only when they are equal for all its targets. A request carries the trace ID of its first change. When its changes have several, `traceIds` lists up to 10 of them.
 
 ## Testing
 
@@ -380,16 +543,21 @@ Use `createTestRevalidator` from `@nexload-sdk/payload-revalidate/testing` to ca
 import { createTestRevalidator } from "@nexload-sdk/payload-revalidate/testing";
 
 const { revalidator, calls, clear } = createTestRevalidator();
+// Run the operations, then:
+await revalidator.flush();
+// calls: [{ tags: ["products", "product:chair"], paths: [], expire: ["product:chair"] }]
 ```
+
+`expire` is there after a removal, a rename or an own `expire` rule. A fake of your own needs all methods of `Revalidator`: `hooks`, `globalHooks`, `enqueue`, `send` and `flush`.
 
 ## Limitations
 
-- **`versions.maxPerDoc: 1`:** When `previousDoc` is a draft, recovering the prior published snapshot requires at least two retained versions; setting `maxPerDoc: 1` prevents recovering older published snapshots.
-- **`localizeStatus` collections:** With `localizeStatus`, `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` predicate in `Rules` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1, and stable or `id`-based tags alone do not fix this because when no snapshot is public the hook emits no targets. After unpublishing, or after publishing a renamed draft, in such a collection, call `await revalidator.send({ tags, paths })` with the old targets only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`); if your code runs inside someone else's transaction (such as a hook or a job step sharing `req`), do not call `send()` there at all because it posts before commit and throws on failure.
-- **No durable delivery:** Batches are held in memory per transaction and retried with bounded backoff; if the process crashes or all retries fail, the batch is dropped and logged.
-- **No multi-target fan-out:** Each `createRevalidator` instance posts to a single `url` (instantiate multiple revalidators if you need to notify multiple frontends).
-- **Never call `flush()` from a hook, or `send()` inside an open transaction:** Calling `flush()` inside a collection or global hook deadlocks against the open transaction until the 5000 ms wait cap expires. Calling `revalidator.send(...)` inside someone else's transaction (such as a hook or a job step sharing `req`) posts immediately before commit and throws on failure; call `send()` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`).
-- **5-second transaction wait cap (only without `afterCommitPlugin`):** Without [`afterCommitPlugin()`](#exact-commit-timing-with-aftercommitplugin) installed, a batch whose transaction stays open longer than 5 seconds after the hook ran is dropped with a `revalidate.batch.dropped` warning (sending early could refill the cache with uncommitted data); long bulk jobs should use `context.skipRevalidate` and call `await revalidator.send(...)` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`). If your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all.
+- **Pruned versions:** The tags of a published version that `maxPerDoc` has deleted are lost. See [Visibility](#visibility-and-ispublic).
+- **`localizeStatus` collections:** `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). It is not guaranteed that the hook finds the right snapshots and the last published version there. A tag with the `id` alone does not help, because a write without a public snapshot sends nothing. After you unpublish, or publish a renamed draft, in such a collection, send the old targets yourself: `enqueue(req, { tags, expire })` inside the transaction, or `send()` after its commit.
+- **`timestamps: false`:** The hook compares `updatedAt` to tell a draft save from an unpublish. Without it, a draft save of an unpublished document sends its old targets.
+- **No durable delivery:** What waits lives in memory. See [Delivery](#delivery-and-flush).
+- **One target:** Each `createRevalidator` posts to a single `url`. Create one for each web app.
+- **5 seconds without `afterCommitPlugin()`:** A batch whose transaction stays open for more than 5 seconds after the hook ran is dropped with `revalidate.batch.dropped`. Sending early could fill the cache with data from before the commit. Install [the plugin](#exact-commit-timing-with-aftercommitplugin).
 
 ## Agent skills
 

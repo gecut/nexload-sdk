@@ -32,7 +32,12 @@ export type WireBatch = {
 };
 
 export type Ctx<D> = {
+  /**
+   * The public document. A relation in it can be an ID or a document, because it has the depth of the caller, and
+   * `select` of the caller can leave out fields: put the ones that a rule reads in `forceSelect`.
+   */
   doc: D;
+  /** The document before the write. Its relations are IDs. */
   previousDoc?: D;
   locale: TypedLocale | null;
   locales: TypedLocale[];

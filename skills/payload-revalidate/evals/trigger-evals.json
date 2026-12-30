@@ -6,6 +6,8 @@
   { "query": "Write custom isPublic rule for a localizeStatus: true Payload collection in @nexload-sdk/payload-revalidate", "should_trigger": true },
   { "query": "Emit locale-scoped cache tags for localized Payload documents when slugs differ per locale", "should_trigger": true },
   { "query": "Test Payload collection revalidation hooks in memory with createTestRevalidator", "should_trigger": true },
+  { "query": "An unpublished Payload product is still visible on the Next.js site although /api/revalidate returned 200", "should_trigger": true },
+  { "query": "Revalidate Next.js tags after a raw SQL stock update inside a Payload transaction", "should_trigger": true },
   { "query": "Use allowUnsigned: true on /api/revalidate behind Nginx or Traefik reverse proxy", "should_trigger": true },
   { "query": "Configure auditPlugin in payload.config.ts to log collection create, update, and delete events", "should_trigger": false },
   { "query": "Configure @nexload-sdk/logger with request trace context and redaction in a Node.js API", "should_trigger": false },

@@ -20,8 +20,8 @@ import type { Logger } from "@nexload-sdk/logger";
 
 export type PathTarget = string | { path: string; type?: "layout" | "page" };
 export type WirePath = { path: string; type?: "layout" | "page" };
-export type Targets = { tags?: string[]; paths?: PathTarget[] };
-export type WireBatch = { tags: string[]; paths: WirePath[] };
+export type Targets = { tags?: string[]; paths?: PathTarget[]; expire?: string[] };
+export type WireBatch = { tags: string[]; paths: WirePath[]; expire?: string[] };
 
 export type Ctx<D> = {
   doc: D;
@@ -29,12 +29,14 @@ export type Ctx<D> = {
   locale: TypedLocale | null;
   locales: TypedLocale[];
   operation: "create" | "update" | "delete";
+  removed: boolean; // no version of the document is public after this write
   req: PayloadRequest;
 };
 
 export type Rules<D> = {
   tags?: string[] | ((ctx: Ctx<D>) => string[]);
   paths?: PathTarget[] | ((ctx: Ctx<D>) => PathTarget[]);
+  expire?: string[] | ((ctx: Ctx<D>) => string[]);
   isPublic?: (doc: D) => boolean;
 };
 
@@ -46,6 +48,7 @@ export type RevalidatorOptions = {
   endpoint?: string;
   timeoutMs?: number;
   retries?: number;
+  retryForMs?: number;
 };
 
 export type Revalidator = {
@@ -62,8 +65,9 @@ export type Revalidator = {
   ): {
     afterChange: GlobalAfterChangeHook[];
   };
+  enqueue(req: PayloadRequest, targets: Targets): void;
   send(targets: Targets): Promise<void>;
-  flush(): Promise<void>;
+  flush(options?: { timeoutMs?: number }): Promise<boolean>;
 };
 
 export const REVALIDATE_ENDPOINT = "/api/revalidate";
@@ -96,31 +100,37 @@ export function verifyRevalidateRequest(input: {
 | --- | --- | --- | --- |
 | `url` | `string \| undefined` | — | Required non-empty trimmed string when `enabled !== false`; else throws `TypeError("payload-revalidate: url is required")`. Trailing slashes stripped. |
 | `secret` | `string` | `undefined` | Optional on sender: when `enabled !== false` and truthy, signs requests with `x-revalidate-signature`; a missing or empty value silently sends unsigned requests that a signed receiver rejects with `401` (hooks only log the failure). In signed mode, read `WEB_REVALIDATION_SECRET` and fail fast at startup when missing or empty before passing the defined string. Leave `secret` out only when the receiver uses `allowUnsigned: true`. |
-| `enabled` | `boolean` | `true` | When `false`, logs `debug` (`revalidate.client.disabled`) and returns no-op hooks/`send`/`flush` without validating `url`, `timeoutMs`, or `retries`. |
+| `enabled` | `boolean` | `true` | When `false`, logs `debug` (`revalidate.client.disabled`) and returns hooks, `enqueue` and `send` that do nothing and a `flush` that gives `true`, without validating the other options. |
 | `logger` | `Logger` | `@nexload-sdk/logger` | Creates child `{ module: "payload-revalidate" }`. |
 | `endpoint` | `string` | `"/api/revalidate"` (`REVALIDATE_ENDPOINT`) | Normalized with leading `/`; appended to `url`. |
-| `timeoutMs` | `number` | `3000` | Finite number `> 0` (`AbortSignal.timeout`), else throws `TypeError("payload-revalidate: timeoutMs must be a finite number > 0")`. |
-| `retries` | `number` | `2` | Integer `>= 0` (up to `1 + retries` = 3 attempts), else throws `TypeError("payload-revalidate: retries must be a finite integer >= 0")`. |
+| `timeoutMs` | `number` | `3000` | Time limit of one request. `> 0` and `<= 2147483647`, else throws `TypeError("payload-revalidate: timeoutMs must be a number > 0 and <= 2147483647")`. |
+| `retries` | `number` | `2` | Integer `>= 0`, else throws `TypeError("payload-revalidate: retries must be a finite integer >= 0")`. |
+| `retryForMs` | `number` | `60000` | For hooks and `enqueue()` only. Finite number `>= 0`, else throws `TypeError("payload-revalidate: retryForMs must be a finite number >= 0")`. `0` leaves only `retries`. |
 
 ### Sender Runtime Semantics
 
-- **Retry policy:** Retries on HTTP `408`, `429`, `>= 500`, network errors, and aborts. Does not follow redirects (`redirect: "manual"`). Backoff: `200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 101)` ms.
-- **Hook gating & safety:** When `enabled: false`, hooks, `send()`, and `flush()` are immediate no-ops. Otherwise, hooks return immediately if `req.context.skipRevalidate === true` or `collection.slug !== slug` (`global.slug !== slug`). Errors inside hooks are caught and logged as `revalidate.hook.failed`; hooks never throw or await HTTP.
-- **Visibility (`defaultIsPublic`):** `doc.deletedAt == null && doc._status !== "draft"`.
-  - Delete: `[doc]` if `isPublic(doc)` else `[]`.
-  - Non-string `_status` (for example, collections without drafts, or `localizeStatus: true` when `locale === "all"`): `resolveSnapshots` checks only `isPublic(doc)` and normalized `previousDoc` (`isPublic(previousDoc)`), and does **not** run `readMain` or `readPublishedVersions` (`findVersions` / `findGlobalVersions`) version recovery.
-  - Draft save (`_status === "draft"`): returns `[]` when `previousDoc` is absent/empty; otherwise checks main doc (`findOne`/`findGlobal`); if main `_status === "published"`, returns `[]`; else recovers prior published version via `previousDoc` or `findVersions`/`findGlobalVersions` (`limit: 2`, `versions[0]`).
-  - Publish / public update: includes `doc` if public; if `previousDoc` was `"draft"`, recovers prior published version at `versions[1]`.
-  - `localizeStatus: true`: `_status` reaches the hooks as a string for a normal single-locale request (localized fields are flattened) and as a per-locale map when the request locale is `"all"`. A custom `isPublic` must handle both shapes (string: compare to `"published"`; map: check the locale(s) you care about). Snapshot resolution and published-version recovery are not guaranteed to be correct for `localizeStatus` collections in v1, and stable or `id`-based tags alone do not fix this because when no snapshot is public the hook emits no targets. After unpublishing or publishing a renamed draft in such a collection, call `await revalidator.send({ tags, paths })` with the old targets only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`); if your code runs inside someone else's transaction (such as a hook or a job step sharing `req`), do not call `send()` there at all, because it posts before commit and throws on failure.
-- **Locale context (`Ctx<D>`):** When `req.payload.config.localization` is unset, `locale: null` and `locales: []`. Otherwise `locales = loc.localeCodes` and `locale = req.locale ?? loc.defaultLocale` (`"all"` passed through as-is).
+- **Hook gating:** A hook does nothing when `enabled: false`, when `req.context.skipRevalidate === true`, or when it runs in another collection or global than its `slug`.
+- **Hook errors:** An error in a rule is logged as `revalidate.hook.failed`. A failed read of the hook fails the save when `req.transactionID` belongs to a transaction, with the original error. Without a transaction it is logged.
+- **Visibility (`defaultIsPublic`):** `doc.deletedAt == null && doc._status !== "draft"`. The rules run for each public document that the write affects:
+  - Delete: the document, when it was public.
+  - `_status` is not a string (no drafts, or `localizeStatus: true` with `locale === "all"`): `doc` and `previousDoc`, each when `isPublic` says so. No read of versions.
+  - Draft save: none, when the main row is still published or older than the document. Otherwise it is an unpublish: the last public document, from `previousDoc` or from the versions.
+  - Publish or public update: `doc`, and the last public document before it. A draft `previousDoc` is never public, whatever `isPublic` says, so the published versions are read (`-updatedAt`).
+  - Restored version: Payload passes all locales, and the rules get the request locale (top-level fields only).
+- **`ctx.removed`:** `true` after a delete, an unpublish, a trash, or when `isPublic(doc)` is `false`.
+- **What expires without a rule:** the tags of the rule that name the `id` or `slug` of a removed document, the old `slug` after a rename, or the `slug` of an unpublished global. A tag names a value between separators (`: / . _ -`) or at an end: `product:12` names `12`, `product:121` does not. A result without a `slug` counts as a rename.
+- **Locale context (`Ctx<D>`):** Without localization `locale: null` and `locales: []`. Otherwise `locales` has all codes and `locale = req.locale ?? defaultLocale` (`"all"` passed through as-is).
 - **Target validation & chunking:**
   - Tags must match `/^[\p{L}\p{M}\p{N}_\-.:/]{1,256}$/u`.
-  - Paths accept `string` or `{ path: string; type?: "layout" | "page" }`, must start with `"/"`, percent-encode raw UTF-8 without double-encoding valid `%XX`, reject lone surrogates, and match `/^\/[A-Za-z0-9\-._~%!$&'()*+,;=:@/[\]]*$/` within `1..1024` chars.
-  - Deduplicates preserving first-seen order (`paths` keyed by `${type ?? ""}|${path}`).
-  - When `enabled !== false`, hooks drop invalid targets with `revalidate.target.dropped` (`warn`) and `send()` rejects with `TypeError("payload-revalidate: invalid targets: ...")` (when `enabled: false`, both are no-ops).
-  - Chunks batches so `tags.length + paths.length <= 50` (`MAX_TARGETS`) and UTF-8 JSON `<= 8192` bytes (`MAX_BODY_BYTES`).
-- **Transaction batching & `flush()`:** When `enabled !== false`, keyed by `req` via `WeakMap` (merging same-transaction entries). Waits `queueMicrotask` when `!req.transactionID`; otherwise resolves `PromiseLike` if needed and polls every `10` ms up to `5000` ms wait cap (`DEFAULT_WAIT_CAP_MS`). `flush()` waits for pending batches and in-flight `send()` calls up to `5000` ms (no-op when `enabled: false`). Never call `flush()` inside a hook.
-- **Explicit `send()`:** When `enabled !== false`, normalizes and chunks targets, then posts immediately via transport without waiting for `req.transactionID` (rejects with `TypeError("payload-revalidate: invalid targets: ...")` on invalid targets and rejects on HTTP/network failure after retries; no-op when `enabled: false`). For `localizeStatus` transitions or bulk jobs using `context: { skipRevalidate: true }`, call `await revalidator.send(...)` only after the transaction that owns the write has committed (when a top-level Local API call without an open-transaction `req` returns, or after `await commitTransaction(req)` if you passed a `req` opened with `initTransaction`); if your code runs inside someone else's transaction (for example inside a hook or a job step sharing `req`), do not call `send()` there at all, because it posts before commit and rejects (throws when awaited) on failure.
+  - Paths start with `"/"`, have `1..1024` characters after encoding, and take `type: "layout" | "page"`. A dynamic pattern (`/shop/[slug]`) without a `type` is invalid. Characters outside the safe set, `?` and `#` included, are percent-encoded as part of the path; a valid `%XX` stays; a lone surrogate is invalid.
+  - A tag that is only in `expire` is added to `tags`.
+  - Hooks and `enqueue()` drop invalid targets with `revalidate.target.dropped`. `send()` rejects with `TypeError("payload-revalidate: invalid targets: ...")`.
+  - A request has at most 50 targets (`MAX_TARGETS`) and 8192 bytes (`MAX_BODY_BYTES`). A tag and its entry in `expire` stay together.
+- **Batches:** With `afterCommitPlugin()` one for each transaction, also over several request objects, sent after the commit, never after a rollback. Without it, or without a transaction, one for each request object: sent when `req.transactionID` is cleared (polled every `10` ms), dropped after `5000` ms.
+- **`enqueue(req, targets)`:** Adds to that batch. Returns at once and never throws. Respects `skipRevalidate`. An input that it cannot read is logged as `revalidate.enqueue.failed`.
+- **Delivery:** One request at a time for each revalidator. Batches that arrive meanwhile are merged; an expired tag stays expired. Temporary errors: `408`, `429`, `>= 500`, network, timeout. Pause: `min(200 * 2 ** (n - 1), 5000)` ms plus up to 100 ms. A target is given up when it is older than `retryForMs` and failed more than `retries` times, or when the web app has not answered for `retryForMs` since it came and more than `retries` requests failed in that time. Other errors are final. Redirects are not followed and are final. At most 50,000 targets wait; the oldest are dropped above that.
+- **`send(targets)`:** Posts at once, one chunk after the other, not through that queue. Each chunk is tried `1 + retries` times. Rejects with the first error. Never inside an open transaction.
+- **`flush({ timeoutMs })`:** Default `5000`. Waits for batches of requests without the plugin, for delivery and for open `send()` calls. `true` when nothing waits and nothing was given up, dropped or failed meanwhile; `false` otherwise. It does not wait for a transaction that is still open. `TypeError` for a `timeoutMs` outside `> 0` and `<= 2147483647`. Never inside a hook.
 
 ---
 
@@ -146,13 +156,13 @@ export function createRevalidateHandler(
   1. `request.method !== "POST"` → `405` `{ error: "method_not_allowed" }`
   2. `!contentType?.toLowerCase().startsWith("application/json")` → `415` `{ error: "unsupported_media_type" }`
   3. Finite `content-length > 8192` → `413` `{ error: "payload_too_large" }`
-  4. Missing `request.body` → `400` `{ error: "missing_body" }`
+  4. Missing `request.body` → `400` `{ error: "missing_body" }`. A body stream that fails → `400` `{ error: "unreadable_body" }`
   5. Streamed body `> 8192` bytes UTF-8 → `413` `{ error: "payload_too_large" }`
   6. **Signed mode only (`secret` set; `!allowUnsigned && secret !== undefined`):** invalid/missing `x-revalidate-timestamp`, timestamp outside `±60` s (`TIMESTAMP_WINDOW_SECONDS`), or HMAC mismatch → `401` `{ error: "unauthorized" }`. With `allowUnsigned: true`, there is no signature or timestamp check (only method, content type, body presence/size, JSON schema, target count, and safe-pattern checks run), so anyone who can reach the route can trigger invalidations and `/api/revalidate` must be blocked at the public reverse proxy.
-  7. JSON parse / shape failure → `400` (`"invalid_json"`, `"invalid_payload"`, `"invalid_tags"`, `"invalid_paths"`)
+  7. JSON parse / shape failure → `400` (`"invalid_json"`, `"invalid_payload"`, `"invalid_tags"`, `"invalid_paths"`, and `"invalid_expire"`, also for an `expire` tag that is not in `tags`)
   8. `tags.length + paths.length` not in `1..50` → `400` `{ error: "invalid_batch_size" }`
   9. Any unsafe tag or path (including a `%` not followed by two hex digits) → `400` `{ error: "unsafe_target" }` (zero cache calls executed)
-  10. Calls `revalidateTag(tag, "max")` for each tag and `revalidatePath(item.path, item.type)` for each path → `200` `{ revalidated: { tags, paths } }`. If a cache call throws → logs `revalidate.request.failed` (`outcome: "cache_error"`) and returns `500` `{ error: "cache_error" }`.
+  10. Calls `revalidateTag` once for each tag, with `{ expire: 0 }` when the tag is in `expire` or is one of the last 1,000 expired tags of the process, else with `"max"`, and `revalidatePath(item.path, item.type)` for each path → `200` `{ revalidated: { tags, paths, expire? } }`. Next.js applies it after the response. If a cache call throws → logs `revalidate.request.failed` (`outcome: "cache_error"`) and returns `500` `{ error: "cache_error" }`.
 
 ---
 
@@ -168,7 +178,7 @@ export function createTestRevalidator(options?: Partial<RevalidatorOptions>): {
 };
 ```
 
-Defaults `url` to `"http://test.invalid"` and replaces HTTP transport with an in-memory recorder pushing each `WireBatch` chunk into `calls`. `clear()` resets `calls.length = 0`. Zero network calls.
+Defaults `url` to `"http://test.invalid"` and replaces HTTP transport with an in-memory recorder pushing each `WireBatch` chunk into `calls`, with `expire` when tags expire. `clear()` resets `calls.length = 0`. Zero network calls.
 
 ---
 
@@ -186,9 +196,12 @@ Body JSON:
 ```json
 {
   "tags": ["products", "product:fa:میز"],
-  "paths": [{ "path": "/shop/%D9%85%DB%8C%D8%B2", "type": "page" }]
+  "paths": [{ "path": "/shop/%D9%85%DB%8C%D8%B2" }],
+  "expire": ["product:fa:میز"]
 }
 ```
+
+`expire` is a subset of `tags` and absent when empty. Version 1 ignores it.
 
 ---
 
@@ -199,13 +212,18 @@ All logs use `@nexload-sdk/logger` child `{ module: "payload-revalidate" }`. Rec
 | Event | Side | Level | Fields & Notes |
 | --- | --- | --- | --- |
 | `revalidate.client.disabled` | Sender | `debug` | Emitted once when `enabled: false`; msg `"payload-revalidate disabled"`. |
-| `revalidate.batch.flushed` | Sender | `info` / `error` | `...meta`, `tagCount`, `pathCount`, `outcome: "ok"` (`info`) or `outcome: "failed"` + `err` (`error`). |
-| `revalidate.batch.dropped` | Sender | `warn` | Wait-cap timeout on pending batch (`...meta`, `tagCount`, `pathCount`, `outcome: "dropped"`). |
-| `revalidate.flush.timeout` | Sender | `warn` | `flush()` hit its wait cap before pending work finished (`outcome: "timeout"`); nothing is dropped. |
-| `revalidate.target.dropped` | Sender | `warn` | `...meta`, `invalid`, `outcome: "dropped"`; msg `"invalid revalidate target dropped"`. |
-| `revalidate.hook.failed` | Sender | `error` | `collection`/`global`, `id?`, `err`; caught error inside hook. |
-| `revalidate.request.sent` | Sender | `info` | `...meta`, `attempt`, `durationMs`, `outcome: "ok"`, `tagCount`, `pathCount`. |
+| `revalidate.batch.flushed` | Sender | `info` / `error` | `...meta`, `tagCount`, `pathCount`, `outcome: "ok"` (`info`), or `outcome: "failed"` + `err` (`error`) for targets that were given up. |
+| `revalidate.batch.dropped` | Sender | `warn` | `...meta`, `tagCount`, `pathCount`, `outcome: "dropped"`, `reason: "queue_full"` (more than 50,000 waited) or `"transaction_open"` (without the plugin, open for > 5000 ms). |
+| `revalidate.flush.timeout` | Sender | `warn` | `flush()` reached its time limit (`outcome: "timeout"`); nothing is dropped. |
+| `revalidate.target.dropped` | Sender | `warn` | `...meta`, `invalid`, `outcome: "dropped"`; hooks and `enqueue()`. |
+| `revalidate.hook.failed` | Sender | `error` | `collection`/`global`, `id?`, `err`. |
+| `revalidate.enqueue.failed` | Sender | `error` | `err`; nothing of that call is sent. |
+| `revalidate.version.pruned` | Sender | `warn` | `collection`/`global`, `id?`; the history is full and has no older published version. |
+| `revalidate.document.stripped` | Sender | `warn` | `collection`/`global`, `id?`, `missing` (`_status`, `slug`); add them to `forceSelect`. |
+| `revalidate.request.sent` | Sender | `info` | `...meta`, `attempt`, `durationMs`, `outcome: "ok"`, `tagCount`, `pathCount`, `status`. |
 | `revalidate.request.retried` | Sender | `warn` | `...meta`, `attempt`, `durationMs`, `outcome: "retry"`, `tagCount`, `pathCount`, `status?`, `err`. |
-| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: `...meta`, `attempt`, `durationMs`, `outcome: "failed"`, `tagCount`, `pathCount`, `status?`, `err`. Receiver: `tagCount`, `pathCount`, `outcome: "cache_error"`, `err` (response `500` `{ error: "cache_error" }`). |
-| `revalidate.request.handled` | Receiver | `info` | `tagCount`, `pathCount`, `outcome: "ok"` (on `200`). |
+| `revalidate.request.failed` | Sender, Receiver | `error` | Sender: `...meta`, `attempt`, `durationMs`, `outcome: "failed"`, `tagCount`, `pathCount`, `status?`, `err`. Receiver: `tagCount`, `pathCount`, `expireCount`, `outcome: "cache_error"`, `err` (response `500` `{ error: "cache_error" }`). |
+| `revalidate.request.handled` | Receiver | `info` | `tagCount`, `pathCount`, `expireCount`, `outcome: "ok"` (on `200`). |
 | `revalidate.request.rejected` | Receiver | `warn` | `outcome` (error reason string), `status` (`400`, `401` in signed mode only, `405`, `413`, `415`). |
+
+`...meta` is `collection`, `global` and `id`, each only when it is equal for all targets of the entry, and `traceIds` (up to 10) when the changes have several trace IDs. An `enqueue()` in the batch removes `collection` and `id`.
