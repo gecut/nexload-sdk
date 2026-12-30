@@ -24,6 +24,10 @@ export interface NextMetricsRouteOptions {
   protect?: NextHealthRouteProtection
   prefix?: string
   defaultLabels?: Record<string, string>
+  /** Label names to write besides the built-in list of `@nexload-sdk/healthcheck-prometheus`. */
+  allowedLabels?: readonly string[]
+  /** Writes a `# HELP` line for each metric that has a description. */
+  includeDescriptions?: boolean
   /** The longest time the run may take. */
   budgetMs?: number
 }
@@ -36,7 +40,9 @@ export const createNextHealthRoute: (
   manager: HealthRouteManager, options: NextHealthRouteOptions
 ) => HealthRoute = createHealthRoute;
 
-function metricsFormat ({ format, prefix, defaultLabels, }: NextMetricsRouteOptions): Pick<MetricsRouteOptions, "contentType" | "serialize"> {
+function metricsFormat ({ format, prefix, defaultLabels, allowedLabels, includeDescriptions, }: NextMetricsRouteOptions): Pick<MetricsRouteOptions, "contentType" | "serialize"> {
+  const exporter = { prefix, defaultLabels, allowedLabels, includeDescriptions, };
+
   if (format === "json") {
     return {
       contentType: "application/json; charset=utf-8",
@@ -48,7 +54,7 @@ function metricsFormat ({ format, prefix, defaultLabels, }: NextMetricsRouteOpti
     return {
       contentType: "application/openmetrics-text; version=1.0.0; charset=utf-8",
       serialize: (report) => toOpenMetricsText(
-        report, { prefix, defaultLabels, }
+        report, exporter
       ),
     };
   }
@@ -56,7 +62,7 @@ function metricsFormat ({ format, prefix, defaultLabels, }: NextMetricsRouteOpti
   return {
     contentType: "text/plain; version=0.0.4; charset=utf-8",
     serialize: (report) => toPrometheusText(
-      report, { prefix, defaultLabels, }
+      report, exporter
     ),
   };
 }

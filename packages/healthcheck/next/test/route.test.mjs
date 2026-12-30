@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createHealthManager,
   defineHealthCheck,
+  defineMetricCollector,
   STRICT_READINESS_HTTP_STATUS_POLICY
 } from "@nexload-sdk/healthcheck";
 import { createHealthRoute } from "@nexload-sdk/healthcheck/http";
@@ -193,4 +194,33 @@ test("metrics formats", async () => {
   assert.equal(scope, "all");
   assert.equal(db.name, "db");
   assert.equal("details" in db, false);
+});
+
+test("allowedLabels and includeDescriptions reach the text", async () => {
+  const manager = createHealthManager({
+    service: { name: "web" },
+    collectors: [
+      defineMetricCollector({
+        name: "queue",
+        collect: () => ({
+          metrics: ["a", "b"].map((queue, index) => ({
+            name: "queue.depth",
+            value: index,
+            type: "gauge",
+            labels: { queue },
+            description: "Waiting jobs."
+          }))
+        })
+      })
+    ]
+  });
+
+  for (const format of ["prometheus", "openmetrics"]) {
+    const route = createNextMetricsRoute(manager, { format, allowedLabels: ["queue"], includeDescriptions: true });
+    const response = await route.GET(new Request("https://example.com/api/metrics"));
+    const text = await response.text();
+
+    assert.match(text, /^# HELP nexload_queue_depth Waiting jobs\.\n# TYPE nexload_queue_depth gauge$/m);
+    assert.match(text, /^nexload_queue_depth\{queue="a",.*\} 0\nnexload_queue_depth\{queue="b",.*\} 1$/m);
+  }
 });
