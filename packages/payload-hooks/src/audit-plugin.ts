@@ -39,8 +39,9 @@ export type AuditPluginOptions = {
   /**
    * Leaves out updates that save a draft over a draft, such as autosaves. Default: `false`.
    *
-   * A new document, a publish, a draft over a published document and a move into or out of the trash are still logged.
-   * An unpublish that follows draft saves is left out too, because Payload gives its hooks the same arguments.
+   * A new document, a publish, a draft over a published document, a restored version and a move into or out of the trash
+   * are still logged. An unpublish that follows draft saves is left out too, because Payload gives its hooks the same
+   * arguments. So is the first draft of a global that was never saved, which Payload reads as a draft.
    */
   skipDrafts?: boolean;
   logger?: Pick<Logger, "info">;

@@ -274,6 +274,17 @@ async function runAuditCases(t, { db, dialect, dropDb }) {
       const autosave = { ...draft, autosave: true };
       const publish = { data: { _status: "published" } };
       const unpublish = { data: { _status: "draft" } };
+      /** Restores a draft version of the document or global, as the latest draft or in place of the saved data. */
+      const restore = (entity, options) => async () => {
+        const isGlobal = "slug" in entity;
+        const find = isGlobal ? "findGlobalVersions" : "findVersions";
+        const { docs } = await payload[find]({
+          ...entity,
+          where: { "version._status": { equals: "draft" } },
+        });
+        const run = isGlobal ? "restoreGlobalVersion" : "restoreVersion";
+        await payload[run]({ ...entity, id: docs[0].id, ...options });
+      };
 
       for (const [title, isLogged, save] of [
         [
@@ -302,11 +313,23 @@ async function runAuditCases(t, { db, dialect, dropDb }) {
         ["a second draft", false, saveDoc(draft)],
         // The hooks cannot tell it from a draft save.
         ["an unpublish after drafts", false, saveDoc(unpublish)],
+        ["a third draft", false, saveDoc(draft)],
+        [
+          "a restored version over a draft",
+          true,
+          restore({ collection: "docs" }, { draft: true }),
+        ],
+        [
+          "a restored draft in place of the saved document",
+          true,
+          restore({ collection: "docs" }),
+        ],
         // Payload reads a global that was never saved as a draft.
         ["a first draft of a global", false, saveGlobal({ ...draft, slug: "banner" })],
         ["a publish of a global", true, saveGlobal(publish)],
         ["a draft over a published global", true, saveGlobal(draft)],
         ["an autosave of a global", false, saveGlobal(autosave)],
+        ["a restored version of a global", true, restore({ slug: "settings" })],
       ]) {
         assert.equal((await audited(save)).length, 1, title);
         assert.equal(withoutDrafts.entries.length, isLogged ? 1 : 0, title);

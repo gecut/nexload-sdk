@@ -10,6 +10,7 @@ export type AuditDocument = {
 
 /** What the entry builders read from the arguments of an `afterChange` hook. */
 export type AuditChange = {
+  context?: { isRestoringVersion?: unknown };
   data?: AuditDocument;
   doc?: AuditDocument;
   operation: "create" | "update";
@@ -40,10 +41,12 @@ function statusField(doc?: AuditDocument): Record<string, unknown> {
 
 /**
  * True for a draft that is saved over a draft. A change of `deletedAt` is not one: it moves the document into the trash
- * or out of it. `select` can leave the field out of the result, so the submitted value counts too.
+ * or out of it. `select` can leave the field out of the result, so the submitted value counts too. A restored version is
+ * not one either: it can also replace the published document.
  */
-export function isDraftSave({ data, doc, operation, previousDoc }: AuditChange): boolean {
+export function isDraftSave({ context, data, doc, operation, previousDoc }: AuditChange): boolean {
   return operation === "update"
+    && context?.isRestoringVersion !== true
     && doc?._status === "draft"
     && previousDoc?._status === "draft"
     && (doc.deletedAt ?? data?.deletedAt ?? null) === (previousDoc.deletedAt ?? null);

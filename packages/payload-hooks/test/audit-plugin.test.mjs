@@ -700,6 +700,8 @@ for (const [title, change, isSkipped] of [
     false,
   ],
   ['a status per locale', { doc: { ...draft, _status: { en: 'draft' } }, previousDoc: draft }, false],
+  // Payload marks the request of a restore. Its version can replace a published document that has newer drafts.
+  ['a restored version', { context: { isRestoringVersion: true }, doc: draft, previousDoc: draft }, false],
   ['a change without a previous document', { doc: draft, previousDoc: undefined }, false],
 ]) {
   test(`skipDrafts ${isSkipped ? 'leaves out' : 'keeps'} ${title}`, () => {
