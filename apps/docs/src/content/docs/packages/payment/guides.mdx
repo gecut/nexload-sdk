@@ -233,6 +233,8 @@ const invoice = await createInvoice(req, {
 
 `cancelInvoice(req, id)` cancels an open invoice and its card-to-card attempts that were not submitted, and throws `INVOICE_NOT_OPEN` otherwise. A customer who is at a provider at that moment can still pay; that payment is recorded and comes as `onInvoicePaidLate`.
 
+In an after-commit callback, call `cancelInvoice` and `markDelivered` with a new request (`createLocalReq({}, payload)`), not with the one of the commit: they reject with a `TransactionEndedError` when the transaction of the request has ended.
+
 Money is always `Money` from `@nexload-sdk/persian`.
 
 ## API routes
