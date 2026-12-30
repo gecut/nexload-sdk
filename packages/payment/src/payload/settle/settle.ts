@@ -9,9 +9,8 @@ import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { addProviderRef, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { addProviderRef, loadAttempt, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { ENDED, LIVE } from "../attempts/statuses.js";
-import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
@@ -89,11 +88,7 @@ type Settled = SettleResult & { outcome: "paid" | "late" | "raced"; invoiceId: s
 
 async function settle(req: PayloadRequest, attempt: StoredAttempt, verification: SuccessfulVerification, options: SettleOptions): Promise<Settled> {
   const attemptId = String(attempt.id);
-  const claim = (from: readonly AttemptStatus[]) =>
-    transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, from, {
-      status: "paid",
-      nextReconcileAt: null,
-    });
+  const claim = (from: readonly AttemptStatus[]) => updateAttempt(req, attempt.id, from, { status: "paid", nextReconcileAt: null });
   // Claiming the attempt makes this request the only one that settles it: a concurrent
   // confirmation finds the status moved and writes nothing.
   let claimed = await claim(LIVE);

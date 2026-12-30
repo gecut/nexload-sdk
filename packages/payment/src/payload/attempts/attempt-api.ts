@@ -60,6 +60,32 @@ export async function loadAttempt(req: PayloadRequest, attemptId: string): Promi
   return attempt;
 }
 
+/**
+ * Changes an attempt that has one of the statuses `from` and meets every condition, as one update of the columns in
+ * `data`. Returns the attempt as this update left it, or null when it did not match.
+ *
+ * Every move that can meet a payment goes through here. `transition` claims the status and then writes the whole row.
+ * Without adapter transactions a payment can be recorded between the two, and the second write would undo it. Because
+ * this is a database update, collection hooks do not run, so `data` never holds `authority`: a hook derives its key.
+ */
+export async function updateAttempt(
+  req: PayloadRequest,
+  id: string | number,
+  from: readonly AttemptStatus[],
+  data: Record<string, unknown>,
+  conditions: readonly Where[] = [],
+): Promise<StoredAttempt | null> {
+  const doc: unknown = await req.payload.db.updateOne({
+    collection: ATTEMPTS_SLUG as never,
+    where: { and: [{ id: { equals: id } }, { status: { in: [...from] } }, ...conditions] },
+    data,
+    req,
+    options: { atomic: true },
+  });
+
+  return doc as StoredAttempt | null;
+}
+
 /** Whether every value of `providerRef` is stored. A nested object in another key order counts as different, which costs one write. */
 function holdsAll(stored: StoredAttempt["providerRef"], providerRef: Record<string, unknown>): boolean {
   return Object.entries(providerRef).every(([key, value]) => JSON.stringify(stored?.[key]) === JSON.stringify(value));
@@ -91,22 +117,12 @@ export async function addProviderRef(
 
     if (holdsAll(attempt.providerRef, merged)) return attempt;
 
-    const asRead: Where[] = [{ id: { equals: attempt.id } }, { status: { equals: attempt.status } }];
-
-    if (races < MAX_REF_RACES) asRead.push({ updatedAt: { equals: attempt.updatedAt } });
-
+    const asRead: Where[] = races < MAX_REF_RACES ? [{ updatedAt: { equals: attempt.updatedAt } }] : [];
     // Later than the time that was read, also within one millisecond, so that a concurrent merge sees this write.
     const updatedAt = new Date(Math.max(Date.now(), Date.parse(attempt.updatedAt) + 1)).toISOString();
-    // One column only: `payload.update` would write the whole row over a change that came meanwhile.
-    const written: unknown = await req.payload.db.updateOne({
-      collection: ATTEMPTS_SLUG as never,
-      where: { and: asRead },
-      data: { providerRef: merged, updatedAt },
-      req,
-      options: { atomic: true },
-    });
+    const written = await updateAttempt(req, attempt.id, [attempt.status], { providerRef: merged, updatedAt }, asRead);
 
-    if (written !== null) return { ...attempt, providerRef: merged, updatedAt };
+    if (written) return written;
   }
 }
 

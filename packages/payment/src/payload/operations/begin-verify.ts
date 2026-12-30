@@ -2,16 +2,13 @@ import type { PayloadRequest } from "payload";
 
 import type { Money } from "@nexload-sdk/persian";
 
-import { transition } from "@nexload-sdk/payload-db";
-
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { loadAttempt, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { hastenVerifying, watchEnded } from "../attempts/clock.js";
 import { ENDED } from "../attempts/statuses.js";
-import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { readMoney } from "../invoices/invoice-api.js";
 import { readMethodRow, relationId } from "./start-attempt.js";
@@ -47,7 +44,7 @@ function isFinal(attempt: StoredAttempt): boolean {
 async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Promise<StoredAttempt> {
   if (attempt.status !== "redirected") return attempt;
 
-  const moved = await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, "redirected", {
+  const moved = await updateAttempt(req, attempt.id, ["redirected"], {
     status: "verifying",
     nextReconcileAt: null,
     reconcileTries: 0,

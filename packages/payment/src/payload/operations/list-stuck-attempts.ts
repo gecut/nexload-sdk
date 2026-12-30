@@ -3,12 +3,10 @@ import type { PayloadRequest, Where } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
 import type { Money } from "@nexload-sdk/persian";
 
-import { transition } from "@nexload-sdk/payload-db";
-
 import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
-import { type StoredAttempt } from "../attempts/attempt-api.js";
+import { type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { rescheduleAttempt, windowEnd, windowOver } from "../attempts/clock.js";
 import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
@@ -51,7 +49,7 @@ async function findAttempts(req: PayloadRequest, where: Where, limit: number): P
 
 /**
  * Expires up to `limit` gateway `created` attempts past their `expiresAt` (the customer never
- * reached the provider), each with a conditional transition so a concurrent start or attach wins
+ * reached the provider), each with a conditional update so a concurrent start or attach wins
  * cleanly. Returns how many this call expired. Card-to-card attempts never expire by TTL: the
  * customer may be mid-transfer, so they end only by submit, withdraw, review or invoice cancel.
  */
@@ -70,7 +68,7 @@ async function expireCreated(req: PayloadRequest, now: Date, limit: number): Pro
   let expired = 0;
 
   for (const attempt of stale) {
-    if (await transition<AttemptStatus>(req, ATTEMPTS_SLUG, attempt.id, "created", { status: "expired", nextReconcileAt: null })) expired += 1;
+    if (await updateAttempt(req, attempt.id, ["created"], { status: "expired", nextReconcileAt: null })) expired += 1;
   }
 
   return expired;

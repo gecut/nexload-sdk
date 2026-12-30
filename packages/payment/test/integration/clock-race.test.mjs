@@ -38,6 +38,48 @@ function beforeUpdate(matches, run) {
   };
 }
 
+/** Runs `run` once, just after the operations wrote an attempt with data that `matches`, while the operation still runs. */
+function afterUpdate(matches, run) {
+  const { updateOne } = db;
+
+  db.updateOne = async function (args) {
+    const written = await updateOne.call(this, args);
+
+    if (args.collection === "payment-attempts" && written && matches(args.data)) {
+      db.updateOne = updateOne;
+      await run();
+    }
+
+    return written;
+  };
+
+  return () => {
+    const fired = db.updateOne === updateOne;
+
+    db.updateOne = updateOne;
+    assert.ok(fired, "the operation wrote the attempt");
+  };
+}
+
+/** The statuses that the operations write to attempts while `run` runs, one entry per write. */
+async function statusWrites(run) {
+  const { updateOne } = db;
+  const written = [];
+
+  db.updateOne = function (args) {
+    if (args.collection === "payment-attempts" && "status" in args.data) written.push(args.data.status);
+
+    return updateOne.call(this, args);
+  };
+  try {
+    await run();
+  } finally {
+    db.updateOne = updateOne;
+  }
+
+  return written;
+}
+
 const beforeExpiry = (run) => beforeUpdate((data) => data.status === "expired", run);
 const beforeReference = (run) => beforeUpdate((data) => "providerRef" in data && !("status" in data), run);
 const beforePaid = (run) => beforeUpdate((data) => data.status === "paid", run);
@@ -189,6 +231,52 @@ test("a report between the references and the claim of a payment does not replac
   settled();
   assert.deepEqual((await c.getAttempt(attemptId)).providerRef, { a: 1, b: 2, ...payment });
   assert.equal((await c.getInvoice(invoiceId)).delivery.status, "pending");
+});
+
+test("a payment stays recorded when another request was about to move its attempt", withoutTransactions, async (t) => {
+  const payment = { payRef: "X" };
+  const moves = [
+    { name: "failed report", start: "verifying", to: "failed", run: (id) => c.record(id, { status: "failed" }) },
+    { name: "cancelled report", start: "verifying", to: "cancelled", run: (id) => c.record(id, { status: "cancelled" }) },
+    { name: "wrong amount", start: "verifying", to: "failed", run: (id) => c.record(id, paid({ amount: 5, unit: "IRR" })) },
+    { name: "failAttempt", start: "redirected", to: "failed", run: (id) => c.fail(id, "GATEWAY_TIMEOUT") },
+    { name: "callback", start: "redirected", to: "verifying", run: (id) => c.begin(id) },
+  ];
+
+  for (const { name, start, to, run } of moves) {
+    await t.test(name, async () => {
+      const { attemptId, invoiceId } = await c[start]({ providerRef: { a: 1 } });
+      const settled = afterUpdate((data) => data.status === to, () => c.record(attemptId, { ...paid(), providerRef: payment }));
+
+      await run(attemptId);
+      settled();
+
+      const attempt = await c.getAttempt(attemptId);
+
+      assert.equal(attempt.status, "paid");
+      assert.deepEqual(attempt.providerRef, { a: 1, ...payment });
+      assert.equal(attempt.nextReconcileAt ?? null, null);
+      assert.equal((await c.getInvoice(invoiceId)).status, "paid");
+      assert.equal(await c.count("payment-verifications", { and: [{ attempt: { equals: attemptId } }, { outcome: { equals: "succeeded" } }] }), 1);
+      assert.equal(await c.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onInvoicePaid" } }] }), 1);
+    });
+  }
+});
+
+test("every move of a gateway attempt that can meet a payment is one write", async () => {
+  const redirected = await c.redirected();
+  const failing = await c.redirected();
+  const failed = await c.verifying();
+  const cancelled = await c.verifying();
+
+  assert.deepEqual(await statusWrites(() => c.begin(redirected.attemptId)), ["verifying"]);
+  assert.deepEqual(await statusWrites(() => c.record(redirected.attemptId, paid())), ["paid"]);
+  assert.deepEqual(await statusWrites(() => c.fail(failing.attemptId, "GATEWAY_TIMEOUT")), ["failed"]);
+  assert.deepEqual(await statusWrites(() => c.record(failed.attemptId, { status: "failed" })), ["failed"]);
+  assert.deepEqual(await statusWrites(() => c.record(cancelled.attemptId, { status: "cancelled" })), ["cancelled"]);
+  // The first claim finds an ended attempt and changes nothing.
+  assert.deepEqual(await statusWrites(() => c.record(failed.attemptId, paid())), ["paid", "paid"]);
+  assert.equal((await c.getAttempt(failed.attemptId)).status, "paid");
 });
 
 test("two unfinished reports keep the references of both without transactions", withoutTransactions, async () => {

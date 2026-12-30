@@ -2,16 +2,15 @@ import type { PayloadRequest } from "payload";
 
 import type { Money } from "@nexload-sdk/persian";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { withTransaction } from "@nexload-sdk/payload-db";
 
 import type { AdapterDescriptor, VerifyStatus } from "../../adapter/types.js";
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
-import { addProviderRef, loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { addProviderRef, loadAttempt, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { endAbandoned, rescheduleAttempt, unwatchEnded } from "../attempts/clock.js";
 import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
-import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
 import { writeEvent } from "../events/events.js";
@@ -70,7 +69,7 @@ type EndMove = (end: End) => Promise<boolean>;
 const endOpen =
   (req: PayloadRequest, attempt: StoredAttempt): EndMove =>
   async (end) =>
-    (await transition<AttemptStatus, StoredAttempt>(req, ATTEMPTS_SLUG, attempt.id, VERIFIABLE, { ...end, nextReconcileAt: null })) !== null;
+    (await updateAttempt(req, attempt.id, VERIFIABLE, { ...end, nextReconcileAt: null })) !== null;
 
 /**
  * Ends the attempt as `failed` or `cancelled` with a failed verification row; `failed` also writes
