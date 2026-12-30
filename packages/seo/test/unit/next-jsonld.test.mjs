@@ -268,3 +268,41 @@ test("drops malformed breadcrumb items instead of throwing", () => {
     { "@type": "ListItem", position: 2, name: "Bag", item: "https://shop.example/shop/bag" },
   ]);
 });
+
+test("keeps JSON-LD for a canonical with a redundant trailing slash", () => {
+  const doc = toSeoDocument(
+    { id: 6, title: "Page", meta: { canonicalUrl: "/a/" } },
+    {
+      path: "/a",
+      entity: { kind: "article", author: { id: "1", name: "Author" } },
+    },
+  );
+  const { jsonLd } = resolveSeo(doc, site);
+
+  assert.notEqual(jsonLd, null);
+  const article = JSON.parse(jsonLd)["@graph"].find((node) => node["@type"] === "Article");
+  assert.equal(article.url, "https://shop.example/a");
+});
+
+test("keeps the host of a protocol-relative logo, article image and product image", () => {
+  const image = "//cdn.example/a.jpg";
+  const expected = "https://cdn.example/a.jpg";
+  const cdnSite = { ...site, organization: { ...site.organization, logoUrl: image } };
+  const nodeOf = (doc, type) =>
+    JSON.parse(resolveSeo(doc, cdnSite).jsonLd)["@graph"].find((node) => node["@type"] === type);
+  const article = toSeoDocument(
+    { id: 7, title: "News", meta: { image: { url: image, alt: "a" } } },
+    { path: "/news", entity: { kind: "article", author: { id: "1", name: "Author" } } },
+  );
+  const product = toSeoDocument(
+    { id: 8, title: "Bag" },
+    {
+      path: "/bag",
+      entity: { kind: "product", sku: "S", images: [image], inStock: true },
+    },
+  );
+
+  assert.equal(nodeOf(article, "Organization").logo, expected);
+  assert.equal(nodeOf(article, "Article").image, expected);
+  assert.deepEqual(nodeOf(product, "Product").image, [expected]);
+});

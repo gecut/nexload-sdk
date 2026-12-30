@@ -5,5 +5,6 @@ export {
   isSelfCanonical,
   toAbsoluteUrl,
   toRedirectKey,
+  tryAssetUrl,
   validateCanonicalInput,
 } from "./url.js";

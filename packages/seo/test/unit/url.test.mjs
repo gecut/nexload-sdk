@@ -7,6 +7,7 @@ import {
   encodePath,
   isSelfCanonical,
   toAbsoluteUrl,
+  tryAssetUrl,
   validateCanonicalInput,
 } from "../../dist/internal.js";
 
@@ -160,4 +161,78 @@ test("canonicalUrlOf and isSelfCanonical", () => {
     canonicalUrlOf({ ...doc, meta: { canonicalUrl: "https://other.example/x" } }, site),
     "https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85",
   );
+});
+
+test("encodePath keeps the characters that a path may hold", () => {
+  assert.equal(encodePath("/shop/a,b:c@d;e=f+g$h&i"), "/shop/a,b:c@d;e=f+g$h&i");
+  assert.equal(encodePath("/shop/a%2Cb"), "/shop/a,b");
+  assert.equal(encodePath("/shop/a%2cb%3a%40"), "/shop/a,b:@");
+  assert.equal(encodePath("/a%2Fb"), "/a%2Fb");
+  assert.equal(encodePath("/a%3Fb%23c"), "/a%3Fb%23c");
+  assert.equal(encodePath("/a%252Cb"), "/a%252Cb");
+  // A segment that is not valid UTF-8 follows the same rule.
+  assert.equal(encodePath("/off/%FF,a:b@c%2Cd"), "/off/%FF,a:b@c,d");
+  // The query keeps its escapes.
+  assert.equal(encodePath("/s?q=a%2Cb%26c"), "/s?q=a%2Cb%26c");
+});
+
+test("toAbsoluteUrl keeps a full URL as the URL parser writes it", () => {
+  const site = "https://shop.example";
+  const image = "https://img.example/sig/rs:fill:300:300/plain/s3://b/a.jpg@webp?x=a%2Cb";
+
+  assert.equal(toAbsoluteUrl(site, image), image);
+  assert.equal(
+    toAbsoluteUrl(site, "https://img.example/a%2Cb%7Ec.jpg?sig=a/b,c%2f"),
+    "https://img.example/a%2Cb%7Ec.jpg?sig=a/b,c%2f",
+  );
+  assert.equal(
+    toAbsoluteUrl(site, "https://img.example/f_auto,q_auto/کفش.jpg#top"),
+    "https://img.example/f_auto,q_auto/%DA%A9%D9%81%D8%B4.jpg",
+  );
+});
+
+test("a protocol-relative image keeps its host, and a path never changes the host", () => {
+  assert.equal(tryAssetUrl("https://shop.example", "//cdn.example/a.jpg"), "https://cdn.example/a.jpg");
+  assert.equal(tryAssetUrl("http://localhost:3000", "//cdn.example/a.jpg"), "http://cdn.example/a.jpg");
+  assert.equal(tryAssetUrl("https://shop.example", "/a.jpg"), "https://shop.example/a.jpg");
+  assert.equal(tryAssetUrl("https://shop.example", "https://"), undefined);
+  assert.equal(tryAssetUrl("https://shop.example", "//"), undefined);
+  assert.equal(new URL(toAbsoluteUrl("https://shop.example", "//x/y")).host, "shop.example");
+});
+
+test("a canonical that differs by one trailing slash is the page itself", () => {
+  const site = "https://shop.example";
+  const page = { id: "1", path: "/a", title: "t", meta: { canonicalUrl: "/a/" } };
+
+  assert.equal(isSelfCanonical(page, site), true);
+  assert.equal(canonicalUrlOf(page, site), "https://shop.example/a");
+
+  const slashed = { ...page, path: "/a/", meta: { canonicalUrl: "https://shop.example/a" } };
+  assert.equal(isSelfCanonical(slashed, site), true);
+  assert.equal(canonicalUrlOf(slashed, site), "https://shop.example/a/");
+
+  const withQuery = { ...page, path: "/a?p=2", meta: { canonicalUrl: "/a/?p=2" } };
+  assert.equal(isSelfCanonical(withQuery, site), true);
+  assert.equal(canonicalUrlOf(withQuery, site), "https://shop.example/a?p=2");
+
+  const home = { ...page, path: "/", meta: { canonicalUrl: "https://shop.example" } };
+  assert.equal(isSelfCanonical(home, site), true);
+  assert.equal(canonicalUrlOf(home, site), "https://shop.example/");
+
+  const otherPage = { ...page, meta: { canonicalUrl: "/a/?p=2" } };
+  assert.equal(isSelfCanonical(otherPage, site), false);
+  assert.equal(canonicalUrlOf(otherPage, site), "https://shop.example/a/?p=2");
+  assert.equal(isSelfCanonical({ ...page, meta: { canonicalUrl: "/a//" } }, site), false);
+  assert.equal(isSelfCanonical({ ...page, meta: { canonicalUrl: "/" } }, site), false);
+});
+
+test("both spellings of a legal character name the same page", () => {
+  const site = "https://shop.example";
+  const page = { id: "1", path: "/a,b", title: "t" };
+
+  for (const canonicalUrl of ["/a%2Cb", "https://shop.example/a%2Cb", "https://shop.example/a,b/"]) {
+    const doc = { ...page, meta: { canonicalUrl } };
+    assert.equal(isSelfCanonical(doc, site), true, canonicalUrl);
+    assert.equal(canonicalUrlOf(doc, site), "https://shop.example/a,b", canonicalUrl);
+  }
 });

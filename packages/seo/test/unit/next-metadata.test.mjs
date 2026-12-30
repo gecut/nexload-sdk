@@ -221,3 +221,40 @@ test("falls back to page URL when canonicalUrl is invalid", () => {
 
   assert.equal(metadata.alternates?.canonical, "https://shop.example/shop/%DA%A9%D9%81%D8%B4");
 });
+
+test("keeps the host of a protocol-relative image", () => {
+  const { metadata } = resolveSeo(
+    { ...doc, meta: { image: { url: "//cdn.example/a.jpg", alt: "a" } } },
+    site,
+  );
+
+  assert.equal(metadata.openGraph?.images?.[0]?.url, "https://cdn.example/a.jpg");
+  assert.deepEqual(metadata.twitter?.images, ["https://cdn.example/a.jpg"]);
+});
+
+test("falls back to the site default image when the document image is malformed", () => {
+  const siteWithDefault = {
+    ...site,
+    defaultImage: { url: "/default.jpg", alt: "default", width: 1200, height: 630 },
+  };
+  const { metadata } = resolveSeo(
+    { ...doc, meta: { image: { url: "https://", alt: "bad", width: 1, height: 1 } } },
+    siteWithDefault,
+  );
+
+  assert.deepEqual(metadata.openGraph?.images, [
+    { url: "https://shop.example/default.jpg", alt: "default", width: 1200, height: 630 },
+  ]);
+  assert.equal(metadata.twitter?.card, "summary_large_image");
+  assert.deepEqual(metadata.twitter?.images, ["https://shop.example/default.jpg"]);
+});
+
+test("a canonical with a redundant trailing slash gives the page's own URL", () => {
+  const { metadata } = resolveSeo(
+    { ...doc, path: "/a", meta: { canonicalUrl: "/a/" } },
+    site,
+  );
+
+  assert.equal(metadata.alternates?.canonical, "https://shop.example/a");
+  assert.equal(metadata.openGraph?.url, "https://shop.example/a");
+});

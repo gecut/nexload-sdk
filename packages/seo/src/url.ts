@@ -3,6 +3,8 @@ import type { SeoDocument } from "./types.js";
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const LONE_PERCENT_RE = /%(?![0-9A-Fa-f]{2})/g;
 const UNSAFE_SEGMENT_CHARS_RE = /[^A-Za-z0-9\-._~!$&'()*+,;=%]+/g;
+// RFC 3986 allows : @ , ; = + $ & in a path segment, and encodeURIComponent escapes them.
+const ESCAPED_LEGAL_PATH_CHARS_RE = /%(?:3A|40|2C|3B|3D|2B|24|26)/gi;
 
 function escapeLonePercents(segment: string): string {
   return segment.replace(LONE_PERCENT_RE, "%25");
@@ -26,6 +28,10 @@ function encodeSegment(segment: string): string {
   } catch {
     return escaped.replace(UNSAFE_SEGMENT_CHARS_RE, (ch) => encodeURIComponent(ch));
   }
+}
+
+function encodePathSegment(segment: string): string {
+  return encodeSegment(segment).replace(ESCAPED_LEGAL_PATH_CHARS_RE, decodeURIComponent);
 }
 
 function encodeQueryPart(part: string): string {
@@ -110,7 +116,7 @@ export function encodePath(path: string): string {
   const encodedPath =
     normalizedSegments.length <= 1
       ? "/"
-      : normalizedSegments.map(encodeSegment).join("/");
+      : normalizedSegments.map(encodePathSegment).join("/");
 
   if (queryIndex === -1 || rawQuery.length === 0) {
     return encodedPath;
@@ -145,7 +151,7 @@ export function toRedirectKey(path: string): string {
     .join("/");
 }
 
-/** Resolve a relative path or absolute URL against the site origin using single-encoding normalization. */
+/** Encode a path once and put it on the site origin, or return an absolute URL as the URL parser writes it. */
 export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
   const origin = assertSiteUrl(siteUrl);
 
@@ -159,13 +165,13 @@ export function toAbsoluteUrl(siteUrl: string, pathOrUrl: string): string {
       throw new TypeError("Invalid absolute URL");
     }
 
-    return `${parsed.origin}${encodePath(parsed.pathname + parsed.search)}`;
+    return `${parsed.origin}${parsed.pathname}${parsed.search}`;
   }
 
   return `${origin}${encodePath(pathOrUrl)}`;
 }
 
-/** Resolve a relative path or absolute URL against the site origin, returning undefined on TypeError. */
+/** Do the same as `toAbsoluteUrl`, returning undefined when the value is not a web URL. */
 export function tryAbsoluteUrl(siteUrl: string, value: string): string | undefined {
   try {
     return toAbsoluteUrl(siteUrl, value);
@@ -176,6 +182,16 @@ export function tryAbsoluteUrl(siteUrl: string, value: string): string | undefin
 
     throw err;
   }
+}
+
+/**
+ * Resolve the URL of an image or a logo, returning undefined when it is not a web URL.
+ * A value that starts with `//` keeps its own host and gets the protocol of the site.
+ */
+export function tryAssetUrl(siteUrl: string, value: string): string | undefined {
+  const url = value.startsWith("//") ? `${new URL(siteUrl).protocol}${value}` : value;
+
+  return tryAbsoluteUrl(siteUrl, url);
 }
 
 /** Validate a user-entered canonical URL or path for a given site origin. */
@@ -232,16 +248,34 @@ export function validateCanonicalInput(
   return true;
 }
 
+// One spelling for each page URL, so that an override and the path of a document compare equal.
+function pageUrlOf(siteUrl: string, pathOrUrl: string): string {
+  const { origin, pathname, search } = new URL(toAbsoluteUrl(siteUrl, pathOrUrl));
+
+  return `${origin}${encodePath(pathname + search)}`;
+}
+
+function withoutTrailingSlash(pageUrl: string): string {
+  return pageUrl.replace(/^([^?]*)\/(?=\?|$)/, "$1");
+}
+
 /** Compute the absolute canonical URL for a document. */
 export function canonicalUrlOf(doc: SeoDocument, siteUrl: string): string {
+  const ownUrl = pageUrlOf(siteUrl, doc.path);
   const override = doc.meta.canonicalUrl;
-  const target =
-    override && validateCanonicalInput(override, siteUrl) === true ? override : doc.path;
 
-  return toAbsoluteUrl(siteUrl, target);
+  if (!override || validateCanonicalInput(override, siteUrl) !== true) {
+    return ownUrl;
+  }
+
+  const overrideUrl = pageUrlOf(siteUrl, override);
+
+  return withoutTrailingSlash(overrideUrl) === withoutTrailingSlash(ownUrl)
+    ? ownUrl
+    : overrideUrl;
 }
 
 /** Return true when a document's canonical URL resolves to its own path. */
 export function isSelfCanonical(doc: SeoDocument, siteUrl: string): boolean {
-  return canonicalUrlOf(doc, siteUrl) === toAbsoluteUrl(siteUrl, doc.path);
+  return canonicalUrlOf(doc, siteUrl) === pageUrlOf(siteUrl, doc.path);
 }

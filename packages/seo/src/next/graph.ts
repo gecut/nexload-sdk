@@ -5,7 +5,13 @@ import { convertMoney } from "@nexload-sdk/persian/money";
 
 import type { SeoDocument, SeoSite } from "../types.js";
 
-import { assertSiteUrl, canonicalUrlOf, isSelfCanonical, tryAbsoluteUrl } from "../url.js";
+import {
+  assertSiteUrl,
+  canonicalUrlOf,
+  isSelfCanonical,
+  tryAbsoluteUrl,
+  tryAssetUrl,
+} from "../url.js";
 
 type JsonLdNode = Record<string, unknown>;
 
@@ -73,7 +79,7 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
   };
 
   if (site.organization.logoUrl) {
-    const logoUrl = tryAbsoluteUrl(siteOrigin, site.organization.logoUrl);
+    const logoUrl = tryAssetUrl(siteOrigin, site.organization.logoUrl);
 
     if (logoUrl !== undefined) {
       organization.logo = logoUrl;
@@ -139,7 +145,7 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
       article.dateModified = modifiedDate;
     }
     if (doc.meta.image) {
-      const imageUrl = tryAbsoluteUrl(siteOrigin, doc.meta.image.url);
+      const imageUrl = tryAssetUrl(siteOrigin, doc.meta.image.url);
 
       if (imageUrl !== undefined) {
         article.image = imageUrl;
@@ -161,7 +167,7 @@ export function buildJsonLd(doc: SeoDocument, site: SeoSite, logger: Logger): st
     }
     if (doc.entity.images.length > 0) {
       const images = doc.entity.images
-        .map((imageUrl) => tryAbsoluteUrl(siteOrigin, imageUrl))
+        .map((imageUrl) => tryAssetUrl(siteOrigin, imageUrl))
         .filter((url): url is string => url !== undefined);
 
       if (images.length > 0) {

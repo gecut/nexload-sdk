@@ -6,7 +6,7 @@ import { logger } from "@nexload-sdk/logger";
 
 import type { SeoDocument, SeoImage, SeoSite } from "../types.js";
 
-import { canonicalUrlOf, tryAbsoluteUrl } from "../url.js";
+import { canonicalUrlOf, tryAssetUrl } from "../url.js";
 import { buildJsonLd } from "./graph.js";
 
 type ResolvedOgImage = {
@@ -32,8 +32,15 @@ function formatTitle(doc: SeoDocument, site: SeoSite): string {
   return site.titleTemplate.replace("%s", () => raw);
 }
 
-function buildOgImage(image: SeoImage, siteUrl: string): ResolvedOgImage | undefined {
-  const url = tryAbsoluteUrl(siteUrl, image.url);
+function buildOgImage(
+  image: SeoImage | undefined,
+  siteUrl: string,
+): ResolvedOgImage | undefined {
+  if (!image) {
+    return undefined;
+  }
+
+  const url = tryAssetUrl(siteUrl, image.url);
 
   if (url === undefined) {
     return undefined;
@@ -171,8 +178,8 @@ export function resolveSeo(
 
   const title = formatTitle(doc, site);
   const canonical = canonicalUrlOf(doc, site.url);
-  const rawImage = doc.meta.image ?? site.defaultImage;
-  const ogImage = rawImage !== undefined ? buildOgImage(rawImage, site.url) : undefined;
+  const ogImage =
+    buildOgImage(doc.meta.image, site.url) ?? buildOgImage(site.defaultImage, site.url);
 
   const metadata: Metadata = {
     metadataBase: new URL(site.url),

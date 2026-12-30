@@ -456,3 +456,48 @@ test("falls back to page path on invalid canonicalUrl and keeps other pages of t
     ["https://shop.example/bad-canonical", "https://shop.example/good-page"],
   );
 });
+
+test("lists a page whose canonical has a redundant trailing slash", async () => {
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      pages: async () => ({
+        docs: [makeDoc(1, "/a", { meta: { canonicalUrl: "/a/" } }), makeDoc(2, "/b")],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  assert.deepEqual(
+    (await sitemap()).map((entry) => entry.url),
+    ["https://shop.example/a", "https://shop.example/b"],
+  );
+});
+
+test("writes page and image URLs with their legal characters and host", async () => {
+  const sitemap = createSitemap({
+    site: makeSite(),
+    sources: {
+      products: async () => ({
+        docs: [
+          makeDoc(1, "/shop/a,b", {
+            entity: {
+              kind: "product",
+              sku: "S",
+              images: ["//cdn.example/a.jpg", "https://img.example/rs:fill:300/a.jpg@webp"],
+              inStock: true,
+            },
+          }),
+        ],
+        hasNextPage: false,
+      }),
+    },
+  });
+  const [entry] = await sitemap();
+
+  assert.equal(entry.url, "https://shop.example/shop/a,b");
+  assert.deepEqual(entry.images, [
+    "https://cdn.example/a.jpg",
+    "https://img.example/rs:fill:300/a.jpg@webp",
+  ]);
+});

@@ -6,7 +6,7 @@ import { logger } from "@nexload-sdk/logger";
 
 import type { SeoDocument, SeoSite } from "../types.js";
 
-import { canonicalUrlOf, encodePath, isSelfCanonical, tryAbsoluteUrl } from "../url.js";
+import { canonicalUrlOf, encodePath, isSelfCanonical, tryAssetUrl } from "../url.js";
 
 const MAX_PAGES = 1000;
 const SIZE_WARNING_THRESHOLD = 45000;
@@ -93,7 +93,7 @@ function toSitemapEntry(doc: SeoDocument, site: SeoSite): SitemapEntry {
 
   if (site.sitemap.images && doc.entity?.kind === "product" && doc.entity.images.length > 0) {
     const images = doc.entity.images
-      .map((imageUrl) => tryAbsoluteUrl(site.url, imageUrl))
+      .map((imageUrl) => tryAssetUrl(site.url, imageUrl))
       .filter((url): url is string => url !== undefined);
 
     if (images.length > 0) {
