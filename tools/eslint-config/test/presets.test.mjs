@@ -63,6 +63,7 @@ const ACCEPTED = [
   ["a component used only in JSX", 'import { Foo } from "./foo.js";\n\nexport const A = () => <Foo />;\n'],
   ["a ref object, a ref callback and different props", 'export const A = ({ box, set }) => (\n  <div id="a" title="a" ref={box}>\n    <p ref={(node) => set(node)}>a</p>\n  </div>\n);\n'],
   ["props that differ only in case or namespace", 'export const A = () => <Box href="#a" hRef="#b" xlink:href="#c" />;\n\nfunction Box() {\n  return null;\n}\n'],
+  ["a fallback that also replaces null", 'export function A({ label }) {\n  const text = label ?? "a";\n\n  return <p>{text}</p>;\n}\n'],
   ["a keyed fragment", 'import { Fragment } from "react";\n\nexport const A = ({ rows }) => rows.map((row) => (\n  <Fragment key={row}>\n    <dt>{row}</dt>\n    <dd>{row}</dd>\n  </Fragment>\n));\n'],
 ];
 

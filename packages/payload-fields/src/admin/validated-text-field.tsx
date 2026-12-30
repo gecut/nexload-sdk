@@ -8,7 +8,6 @@ import { type ChangeEvent, type RefObject, useEffect, useRef } from "react";
 import type { ValidatedTextKind } from "../internal/validated-text.js";
 
 export const ValidatedTextFieldComponent = ({ field, path: providedPath, readOnly, kind, }: TextFieldClientProps & { kind: ValidatedTextKind }) => {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- Payload holds `null` for an empty field, and a default replaces only `undefined`.
   const { value, setValue, path, showError, errorMessage, disabled, } = useField<string>({ potentiallyStalePath: providedPath, });
   // Payload passes only the lock from the permissions as a prop.
   const locked = readOnly || field.admin?.readOnly || disabled;

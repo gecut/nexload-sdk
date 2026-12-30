@@ -100,9 +100,10 @@ export const baseConfig: Linter.Config[] = defineConfig(
       "unicorn/prefer-date-now": "error",
       "unicorn/prefer-array-some": "error",
       "unicorn/prefer-array-find": "error",
-      "unicorn/prefer-default-parameters": "error",
       "unicorn/name-replacements": "off",
       "unicorn/no-null": "off",
+      // Its fix replaces only `undefined`, and most of the code it reports also has to replace `null`.
+      "unicorn/prefer-default-parameters": "off",
       "unicorn/no-array-reduce": "off",
     },
   },

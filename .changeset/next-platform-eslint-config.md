@@ -36,10 +36,11 @@ More code can fail:
 
 - `nexload-jsx/no-string-refs` also reports a template string as `ref`. The old rule did that only with an option.
 - The recommended rules of ESLint 10 add `no-unassigned-vars`, `no-useless-assignment` and `preserve-caught-error`.
-- `unicorn/prefer-default-parameters` finds more cases. Take a default only where the value is never `null`.
 - ESLint 10 looks for `eslint.config.*` from the folder of each file, not from the current folder.
 
 Fixed in the factory: `node: true` now adds the globals of Node.js next to `react`, `next` and `payload` too, and `files` limits the presets and `rules` to a part of the project. Before, both options did nothing in these cases. If you set `files`, check that it covers everything you want to lint. `nodeGlobalsConfig` is exported for configs that you compose yourself.
+
+`unicorn/prefer-default-parameters` is off. Its new version also reports values that can be `null`, which a default parameter does not replace.
 
 `@typescript-eslint/no-floating-promises` accepts `test()`, `it()`, `describe()` and `suite()` of `node:test`, so an override for test files can go.
 
