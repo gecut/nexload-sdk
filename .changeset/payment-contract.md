@@ -1,0 +1,81 @@
+---
+"@nexload-sdk/payment": minor
+---
+
+Accept discounts, guard repeated starts, and answer a callback safely when the outcome is not known. This 0.x minor contains breaking changes.
+
+**Discounts.** A method with a negative `adjustmentPercent` broke the list of methods. Now it works from the list to the refund, and `adjustment.amount` is negative in the list. Deploy CMS and API before you save the first one.
+
+**New error codes.** `PaymentErrorCode` gets `CMS_TIMEOUT`, `VERIFICATION_IN_PROGRESS` and `REFUND_IN_PROGRESS`. An exhaustive `switch`, `match` or `Record` over it needs them:
+
+```ts
+const titles: Record<PaymentErrorCode, string> = {
+  // ...
+  CMS_TIMEOUT: "Check the state of the payment",
+  VERIFICATION_IN_PROGRESS: "Another payment is being verified",
+  REFUND_IN_PROGRESS: "Another refund is in progress",
+};
+```
+
+**Start**
+
+| | Before | After |
+| --- | --- | --- |
+| Two starts at once with one key, and one of them fails at the provider | the attempt could fail while the other customer was paying it | only an attempt without a redirect can fail; the losing start gets the redirect of the other one |
+| `failAttempt` for a `redirected` attempt | accepted | `INVALID_TRANSITION` |
+| A repeated start after the method or its card was disabled | worked | `METHOD_UNAVAILABLE`, unless the customer has a redirect already |
+| The mode of a method changes while a payment is open | the open payment used the new mode | each payment keeps the mode that it started in |
+| A method whose type has no adapter on API | `available: true` | `available: false` and one warning, `payment.method.adapter_missing` |
+
+An attempt whose provider call failed has ended. The next try needs a new key; a network error or `CMS_TIMEOUT` keeps the old one:
+
+```ts
+// before
+await payment.start({ ...input, idempotencyKey: key }); // INVALID_TRANSITION for ever after a provider error
+// after
+const status = error.details?.status;
+
+if (status === "verifying" || status === "paid") showPayment();
+else if (error.code !== "CMS_TIMEOUT") key = crypto.randomUUID();
+```
+
+A new key while the first payment is `verifying` or `paid` would start a second payment.
+
+**Callback**
+
+| | Before | After |
+| --- | --- | --- |
+| A callback without an authority | the attempt was verified | nothing changes and the browser gets `pending`. For a provider that never sends one, set `callbackAuthority: "none"` on the descriptor |
+| A payment that the invoice could not take | `status=paid` | `status=paid&late=1`, so the page can announce a refund |
+| CMS does not answer | the browser waited without a limit | `pending` after `cmsTimeoutMs`, 10 s by default, and the worker finds the payment |
+| A callback body | read without a limit | at most 64 KiB, else `error` |
+| References that the callback brings (`providerRef` of `parseCallback`) | dropped when the verify had no final answer | stored on the attempt |
+| `adapterTimeoutMs`, `eligibilityTimeoutMs` that a timer cannot hold | fired at once | `RangeError` from `createPaymentServer` |
+
+Each call of the server can now throw `CMS_TIMEOUT`, and CMS may still have done the work. After one from `submitCardToCard` or `withdrawCardToCard`, read the attempt before you try again.
+
+The start and callback routes need an idle timeout above `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, 60 s by default. Bun closes a silent connection after 10 s:
+
+```ts
+server.timeout(request, 65);
+```
+
+**Adapters**
+
+| | Before | After |
+| --- | --- | --- |
+| `pending` from `inquiry` | asked again for ever | means that nobody has paid, and ends an attempt that nobody returned from. Answer `retryable` while the provider holds money |
+| A field of the wrong type in an answer | the whole answer was refused by CMS, and the payment stayed open | the field is left out, `payment.provider.result_invalid` names it, and the payment is recorded |
+| `Infinity` or `NaN` in `timing` | `Infinity` was accepted | refused by `defineAdapterDescriptor` |
+| `runAdapterContract`: `verify` and `inquiry` | checked `verifiedAmount` only | checks each field: a reference number is text, and an absent field is left out, not `null` |
+| `runAdapterContract`: `redact` | missed a credential with line breaks, or one in a key | finds it |
+| `runAdapterContract`: `expectError` | matched a `PaymentError` only | matches the `code` of any `Error` |
+
+```ts
+// before
+async inquiry() { return { status: "pending", refNumber: null }; } // the money is reserved, not settled
+// after
+async inquiry() { return { status: "retryable" }; }
+```
+
+`ctx.invoice` gives `request` the id and the `ref` of the invoice, for the order id in the panel of the provider. `ctx.previous` gives a task the last `pending` answer.
