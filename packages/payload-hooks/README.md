@@ -25,7 +25,7 @@
 
 ## Overview
 
-`@nexload-sdk/payload-hooks` attaches structured audit logging hooks to Payload CMS collections via `auditPlugin`. It solves inconsistent or missing visibility into document writes, reads, and authentication lifecycle events across collections. It is for Payload 3 backend teams who want structured, identifier-only audit logs routed through `@nexload-sdk/logger`.
+`@nexload-sdk/payload-hooks` attaches structured audit logging hooks to Payload CMS collections and globals via `auditPlugin`. It solves inconsistent or missing visibility into document writes, reads, and authentication lifecycle events across collections, and into updates of globals. It is for Payload 3 backend teams who want structured, identifier-only audit logs routed through `@nexload-sdk/logger`.
 
 What it is not:
 
@@ -35,11 +35,11 @@ What it is not:
 
 ## Philosophy
 
-Writes log once per document; reads (off by default) log once per request: `find` logs a `count`, and `findByID` logs the document `id`. Auth events are on by default and apply only to collections with `auth` enabled.
+Writes log once per document and once per update of a global; reads (off by default) log once per request: `find` logs a `count`, and `findByID` logs the document `id`. Auth events are on by default and apply only to collections with `auth` enabled.
 
-- **IDs-only logging:** Audit entries emit collection slugs, document IDs, user IDs, and counts—never document bodies, credentials, or PII.
+- **IDs-only logging:** Audit entries emit the slugs of collections and globals, document IDs, the ID and the collection of the user, the draft status, and counts—never document bodies, credentials, or PII.
 - **Non-blocking by design:** Logger failures are caught so logging issues never abort a database operation.
-- **Additive hook attachment:** `auditPlugin` runs at `AUDIT_PLUGIN_ORDER` (`1000`) and appends hooks after existing collection hooks without altering fields.
+- **Additive hook attachment:** `auditPlugin` runs at `AUDIT_PLUGIN_ORDER` (`1000`) and appends hooks after the existing hooks of collections and globals without altering fields.
 
 ## Install
 
@@ -207,20 +207,49 @@ export const audit = auditPlugin({
 
 An unknown slug in `collections` or `exclude` throws `auditPlugin: unknown collection "<slug>"` at config time.
 
+### Globals
+
+Each update of a global writes `payload.global.updated` when `operations` has `"update"`. Name the globals to audit, or turn them off with `false`:
+
+```ts
+import { auditPlugin } from "@nexload-sdk/payload-hooks";
+
+export const audit = auditPlugin({ globals: ["store-settings"] });
+```
+
+An unknown slug in `globals` throws `auditPlugin: unknown global "<slug>"` at config time. `exclude` is for collections only. Reads of globals are not logged.
+
+### Drafts and autosaves
+
+Entries of created and updated documents and of updated globals have the `status` that was saved, `"draft"` or `"published"`. An autosave gives one entry each time, so a collection with autosave writes many while someone types. `skipDrafts: true` leaves out the updates that save a draft over a draft:
+
+```ts
+import { auditPlugin } from "@nexload-sdk/payload-hooks";
+
+export const audit = auditPlugin({ skipDrafts: true });
+```
+
+A new document, a publish, a draft over a published document, and a move into or out of the trash are still logged. An unpublish is left out when draft saves came between it and the last publish, because Payload gives its hooks the same arguments as for a draft save. Keep the default when you need every unpublish.
+
 ### Audit entries and transactions
 
-With `afterCommitPlugin()` installed, `payload.document.created`, `payload.document.updated` and `payload.document.deleted` entries are written after the transaction commits. A write that rolls back produces no entry. Without `afterCommitPlugin()`, or when the request has no transaction, entries are written immediately as before. Read and auth entries (`afterOperation`) are always written immediately.
+With `afterCommitPlugin()` installed, `payload.document.created`, `payload.document.updated`, `payload.document.deleted` and `payload.global.updated` entries are written after the transaction commits. A write that rolls back produces no entry. Without `afterCommitPlugin()`, or when the request has no transaction, entries are written immediately as before. Read and auth entries (`afterOperation`) are always written immediately.
 
 ### Emitted events
 
-- `payload.document.created`
-- `payload.document.updated`
-- `payload.document.deleted`
-- `payload.documents.listed`
-- `payload.document.read`
-- `payload.auth.logged_in`
-- `payload.auth.password_reset_requested`
-- `payload.auth.password_reset`
+| Event | Fields |
+| --- | --- |
+| `payload.document.created`, `payload.document.updated` | `collection`, `operation`, `id`, user, `status` |
+| `payload.document.deleted` | `collection`, `operation`, `id`, user |
+| `payload.global.updated` | `global`, `operation`, user, `status` |
+| `payload.documents.listed` | `collection`, `operation`, `count`, user |
+| `payload.document.read` | `collection`, `operation`, `id`, user |
+| `payload.auth.logged_in`, `payload.auth.password_reset` | `collection`, `operation`, user |
+| `payload.auth.password_reset_requested` | `collection`, `operation` |
+
+- **User:** `userId` and `userCollection`, the slug of the auth collection of that user. Two auth collections can have users with the same ID. Both are left out when the request has no user, as in a script.
+- **`status`:** `_status` of the saved document. It is left out when the collection or global has no drafts, when `select` leaves the field out of the result, and when it is an object with a status per locale.
+- **Password reset request:** Payload saves the reset token with an update, so `forgotPassword` also writes `payload.document.updated` for that user.
 
 ### Legacy `logOperation` (deprecated)
 
@@ -232,7 +261,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 
 | Export | Kind | Summary |
 | --- | --- | --- |
-| `auditPlugin` | `function` | Payload plugin that attaches identifier-only audit hooks at order `1000` |
+| `auditPlugin` | `function` | Payload plugin that attaches identifier-only audit hooks to collections and globals at order `1000` |
 | `afterCommitPlugin` | `function` | Payload plugin that wraps transaction lifecycle to run `runAfterCommit` callbacks after commit |
 | `isAfterCommitInstalled` | `function` | `isAfterCommitInstalled(payload)` returns `true` from the moment Payload creates its database adapter with `afterCommitPlugin()` in the config; lets other packages choose commit-exact behaviour without throwing |
 | `runAfterCommit` | `function` | Schedule a callback to run only after `req`'s transaction commits |
@@ -255,7 +284,9 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 | --- | --- | --- | --- |
 | `collections` | `"all" \| string[]` | `"all"` | Collection slugs to audit, or `"all"` (unknown slugs throw at config time) |
 | `exclude` | `string[]` | `[]` | Collection slugs to skip (unknown slugs throw at config time) |
-| `operations` | `AuditOperation[]` | `["create", "update", "delete", "auth"]` | Enabled operations (`read` is off by default) |
+| `globals` | `"all" \| string[] \| false` | `"all"` | Global slugs to audit, `"all"`, or `false` for none (unknown slugs throw at config time) |
+| `operations` | `AuditOperation[]` | `["create", "update", "delete", "auth"]` | Enabled operations (`read` is off by default); globals need `update` |
+| `skipDrafts` | `boolean` | `false` | Leaves out updates that save a draft over a draft |
 | `logger` | `{ info: ... }` | `@nexload-sdk/logger` default | Custom logger with an `info` method |
 
 ## Runtime and compatibility
@@ -271,7 +302,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 > Payload creates its implicit default `users` auth collection during config sanitization, **after** plugins run. It cannot be audited automatically or named in `collections` or `exclude`. Declare your auth collection explicitly to audit auth and write events.
 
 > [!WARNING]
-> Without `afterCommitPlugin()`, write events are emitted by `afterChange` and `afterDelete` inside the operation before the database transaction commits. If the transaction later fails and rolls back, a log entry may describe a change that did not persist. Install `afterCommitPlugin()` (or use `nexloadPreset()`) to write them after commit.
+> Without `afterCommitPlugin()`, write events, also those of globals, are emitted by `afterChange` and `afterDelete` inside the operation before the database transaction commits. If the transaction later fails and rolls back, a log entry may describe a change that did not persist. Install `afterCommitPlugin()` (or use `nexloadPreset()`) to write them after commit.
 
 > [!NOTE]
 > Authentication auditing logs successful logins and password reset events; failed logins are not logged.

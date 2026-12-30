@@ -2,6 +2,7 @@ import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
   CollectionAfterOperationHook,
+  GlobalAfterChangeHook,
   Payload,
   PayloadRequest,
   Plugin,
@@ -11,14 +12,37 @@ import type { Logger } from "@nexload-sdk/logger";
 
 import logger from "@nexload-sdk/logger";
 
-import { isAfterCommitInstalled, runAfterCommit } from "./after-commit.js";
+import type {
+  AuditDocument,
+  AuditEntry,
+  AuditOperation,
+  AuditUser,
+} from "./audit-entries.js";
 
-export type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
+import { isAfterCommitInstalled, runAfterCommit } from "./after-commit.js";
+import {
+  buildChangeEntry,
+  buildDeleteEntry,
+  buildGlobalEntry,
+  buildOperationEntry,
+  isDraftSave,
+} from "./audit-entries.js";
+
+export type { AuditOperation } from "./audit-entries.js";
 
 export type AuditPluginOptions = {
   collections?: "all" | string[];
   exclude?: string[];
+  /** The globals whose updates are logged, when `operations` has `update`. Default: `"all"`. */
+  globals?: "all" | string[] | false;
   operations?: AuditOperation[];
+  /**
+   * Leaves out updates that save a draft over a draft, such as autosaves. Default: `false`.
+   *
+   * A new document, a publish, a draft over a published document and a move into or out of the trash are still logged.
+   * An unpublish that follows draft saves is left out too, because Payload gives its hooks the same arguments.
+   */
+  skipDrafts?: boolean;
   logger?: Pick<Logger, "info">;
 };
 
@@ -26,32 +50,20 @@ export const AUDIT_PLUGIN_ORDER = 1000;
 
 type AuditLogger = Pick<Logger, "info">;
 type ConfigCollection = NonNullable<Parameters<Plugin>[0]["collections"]>[number];
+type ConfigGlobal = NonNullable<Parameters<Plugin>[0]["globals"]>[number];
 
 const DEFAULT_OPERATIONS: AuditOperation[] = ["create", "update", "delete", "auth"];
 
-function changeEventAndMessage(operation: string): { event: string; message: string } {
-  return operation === "create"
-    ? { event: "payload.document.created", message: "Payload document created" }
-    : { event: "payload.document.updated", message: "Payload document updated" };
-}
-
-function userBinding(userId?: unknown): Record<string, unknown> {
-  return userId == null ? {} : { userId };
-}
-
-function normalizeOperations(operations: AuditOperation[] = DEFAULT_OPERATIONS): AuditOperation[] {
-  return operations;
-}
-
-function validateCollectionSlugs(
-  collections: Set<string>,
-  options: AuditPluginOptions,
+function validateSlugs(
+  kind: "collection" | "global",
+  entities: { slug: string }[] = [],
+  requested: string[] = [],
 ): void {
-  const requested = Array.isArray(options.collections) ? options.collections : [];
+  const slugs = new Set(entities.map(({ slug }) => slug));
 
-  for (const slug of [...requested, ...(options.exclude ?? [])]) {
-    if (!collections.has(slug)) {
-      throw new Error(`auditPlugin: unknown collection "${slug}"`);
+  for (const slug of requested) {
+    if (!slugs.has(slug)) {
+      throw new Error(`auditPlugin: unknown ${kind} "${slug}"`);
     }
   }
 }
@@ -70,179 +82,73 @@ function isCollectionTargeted(
   return true;
 }
 
-function buildChangeEntry(
-  collectionSlug: string,
-  operation: string,
-  doc?: { id?: string | number },
-  userId?: unknown,
-): { entry: Record<string, unknown>; message: string } {
-  const { event, message } = changeEventAndMessage(operation);
-
-  return {
-    entry: {
-      event,
-      collection: collectionSlug,
-      operation,
-      id: doc?.id,
-      ...userBinding(userId),
-    },
-    message,
-  };
+/** An application can call the hooks itself, without a request. */
+function userOf(req: PayloadRequest | undefined): AuditUser | undefined {
+  return req?.user;
 }
-
-function buildDeleteEntry(
-  collectionSlug: string,
-  operationId?: string | number,
-  doc?: { id?: string | number },
-  userId?: unknown,
-): { entry: Record<string, unknown>; message: string } {
-  return {
-    entry: {
-      event: "payload.document.deleted",
-      collection: collectionSlug,
-      operation: "delete",
-      id: doc?.id ?? operationId,
-      ...userBinding(userId),
-    },
-    message: "Payload document deleted",
-  };
-}
-
-function buildFindEntry(
-  collectionSlug: string,
-  operation: string,
-  result?: Record<string, unknown> | null,
-): { entry: Record<string, unknown>; message: string } {
-  const count = (result as { docs?: unknown[] } | null | undefined)?.docs?.length ?? 0;
-
-  return {
-    entry: {
-      event: "payload.documents.listed",
-      collection: collectionSlug,
-      operation,
-      count,
-    },
-    message: "Payload documents listed",
-  };
-}
-
-function buildFindByIdEntry(
-  collectionSlug: string,
-  operation: string,
-  result?: Record<string, unknown> | null,
-): { entry: Record<string, unknown>; message: string } {
-  const id = (result as { id?: string | number } | null | undefined)?.id;
-
-  return {
-    entry: {
-      event: "payload.document.read",
-      collection: collectionSlug,
-      operation,
-      id,
-    },
-    message: "Payload document read",
-  };
-}
-
-function buildAuthEntry(
-  collectionSlug: string,
-  operation: string,
-  result?: Record<string, unknown> | null,
-): { entry: Record<string, unknown>; message: string } | undefined {
-  if (operation === "login" || operation === "resetPassword") {
-    const userId = (result as { user?: { id?: string | number } } | null | undefined)?.user?.id;
-    const isLogin = operation === "login";
-
-    return {
-      entry: {
-        event: isLogin ? "payload.auth.logged_in" : "payload.auth.password_reset",
-        collection: collectionSlug,
-        operation,
-        ...userBinding(userId),
-      },
-      message: isLogin ? "Payload user logged in" : "Payload password reset",
-    };
-  }
-
-  if (operation === "forgotPassword") {
-    return {
-      entry: {
-        event: "payload.auth.password_reset_requested",
-        collection: collectionSlug,
-        operation,
-      },
-      message: "Payload password reset requested",
-    };
-  }
-
-  return undefined;
-}
-
-function buildOperationEntry(
-  collectionSlug: string,
-  operation: string,
-  result: Record<string, unknown> | null | undefined,
-  operations: AuditOperation[],
-  hasAuth: boolean,
-): { entry: Record<string, unknown>; message: string } | undefined {
-  if (operations.includes("read")) {
-    if (operation === "find") return buildFindEntry(collectionSlug, operation, result);
-    if (operation === "findByID") return buildFindByIdEntry(collectionSlug, operation, result);
-  }
-
-  if (operations.includes("auth") && hasAuth) {
-    return buildAuthEntry(collectionSlug, operation, result);
-  }
-
-  return undefined;
-}
-
-function extractUserId(req?: { user?: { id?: unknown } | null }): unknown {
-  return req?.user?.id;
-}
-
-let auditSequence = 0;
 
 /**
- * Runs `write` after the transaction commits when `afterCommitPlugin()` is
- * installed for the request's Payload instance, otherwise immediately.
- * Every entry gets its own key so entries in one transaction never replace each other.
+ * Logs what `build` gives after the transaction commits when `afterCommitPlugin()` is installed for the Payload
+ * instance of the request, otherwise immediately. Each entry has its own symbol as key, so no entry replaces another
+ * one of the same transaction, also not one of a second copy of this package.
  */
-function emit(req: unknown, write: () => void): void {
-  const payload = (req as { payload?: Payload } | null | undefined)?.payload;
+function logChange(
+  log: AuditLogger,
+  req: PayloadRequest | undefined,
+  build: () => AuditEntry | undefined,
+): void {
+  try {
+    const built = build();
 
-  if (payload && isAfterCommitInstalled(payload)) {
-    auditSequence += 1;
-    runAfterCommit(req as PayloadRequest, `nexload-audit:${auditSequence}`, write);
+    if (!built) return;
 
-    return;
+    const write = () => {
+      log.info(built.entry, built.message);
+    };
+    const payload = req?.payload as Payload | undefined;
+
+    if (req && payload && isAfterCommitInstalled(payload)) {
+      runAfterCommit(req, Symbol("nexload-audit"), write);
+
+      return;
+    }
+
+    write();
+  } catch {
+    // Logging must never break a Payload operation.
   }
-
-  write();
 }
 
 function createAfterChangeHook(
   operations: AuditOperation[],
+  skipDrafts: boolean,
   log: AuditLogger,
 ): CollectionAfterChangeHook {
   return (args) => {
-    try {
-      if (operations.includes(args.operation)) {
-        const doc = args.doc as { id?: string | number } | undefined;
-        const { entry, message } = buildChangeEntry(
-          args.collection.slug,
-          args.operation,
-          doc,
-          extractUserId(args.req),
-        );
+    logChange(log, args.req, () => {
+      const change = { ...args, user: userOf(args.req) };
 
-        emit(args.req, () => {
-          log.info(entry, message);
-        });
-      }
-    } catch {
-      // Logging must never break a Payload operation.
-    }
+      return operations.includes(args.operation) && !(skipDrafts && isDraftSave(change))
+        ? buildChangeEntry(args.collection.slug, change)
+        : undefined;
+    });
+
+    return args.doc;
+  };
+}
+
+function createGlobalAfterChangeHook(
+  skipDrafts: boolean,
+  log: AuditLogger,
+): GlobalAfterChangeHook {
+  return (args) => {
+    logChange(log, args.req, () => {
+      const change = { ...args, operation: "update" as const, user: userOf(args.req) };
+
+      return skipDrafts && isDraftSave(change)
+        ? undefined
+        : buildGlobalEntry(args.global.slug, change);
+    });
 
     return args.doc;
   };
@@ -252,21 +158,11 @@ function createAfterDeleteHook(
   log: AuditLogger,
 ): CollectionAfterDeleteHook {
   return (args) => {
-    try {
-      const doc = args.doc as { id?: string | number } | undefined;
-      const { entry, message } = buildDeleteEntry(
-        args.collection.slug,
-        args.id,
-        doc,
-        extractUserId(args.req),
-      );
+    logChange(log, args.req, () => {
+      const doc = args.doc as AuditDocument | undefined;
 
-      emit(args.req, () => {
-        log.info(entry, message);
-      });
-    } catch {
-      // Logging must never break a Payload operation.
-    }
+      return buildDeleteEntry(args.collection.slug, doc?.id ?? args.id, userOf(args.req));
+    });
 
     return args.doc;
   };
@@ -278,14 +174,12 @@ function createAfterOperationHook(
 ): CollectionAfterOperationHook {
   return (args) => {
     try {
-      const result = args.result as Record<string, unknown> | null | undefined;
-      const hasAuth = Boolean((args.collection as { auth?: unknown }).auth);
       const built = buildOperationEntry(
-        args.collection.slug,
+        args.collection,
         args.operation,
-        result,
         operations,
-        hasAuth,
+        args.result as Parameters<typeof buildOperationEntry>[3],
+        userOf(args.req),
       );
 
       if (built) {
@@ -323,19 +217,39 @@ function attachCollectionHooks(
   return { ...collection, hooks: collectionHooks };
 }
 
+function attachGlobalHook(global: ConfigGlobal, afterChange: GlobalAfterChangeHook): ConfigGlobal {
+  return {
+    ...global,
+    hooks: { ...global.hooks, afterChange: [...(global.hooks?.afterChange ?? []), afterChange] },
+  };
+}
+
 export function auditPlugin(options: AuditPluginOptions = {}): Plugin {
-  const operations = normalizeOperations(options.operations);
+  const {
+    collections = "all",
+    exclude = [],
+    globals = "all",
+    operations = DEFAULT_OPERATIONS,
+    skipDrafts = false,
+  } = options;
   const log = options.logger ?? logger;
 
   const hookHandlers = {
-    afterChange: createAfterChangeHook(operations, log),
+    afterChange: createAfterChangeHook(operations, skipDrafts, log),
     afterDelete: createAfterDeleteHook(log),
     afterOperation: createAfterOperationHook(operations, log),
   };
+  const globalAfterChange = createGlobalAfterChangeHook(skipDrafts, log);
+
+  const isGlobalTargeted = (slug: string) =>
+    operations.includes("update") && (Array.isArray(globals) ? globals.includes(slug) : globals === "all");
 
   const plugin: Plugin = (config) => {
-    const slugs = new Set(config.collections?.map((collection) => collection.slug) ?? []);
-    validateCollectionSlugs(slugs, options);
+    validateSlugs("collection", config.collections, [
+      ...(Array.isArray(collections) ? collections : []),
+      ...exclude,
+    ]);
+    validateSlugs("global", config.globals, Array.isArray(globals) ? globals : []);
 
     return {
       ...config,
@@ -346,6 +260,9 @@ export function auditPlugin(options: AuditPluginOptions = {}): Plugin {
 
         return attachCollectionHooks(collection, operations, hookHandlers);
       }),
+      globals: config.globals?.map((global) =>
+        isGlobalTargeted(global.slug) ? attachGlobalHook(global, globalAfterChange) : global,
+      ),
     };
   };
 

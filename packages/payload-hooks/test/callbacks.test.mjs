@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, rm } from 'node:fs/promises';
 import process from 'node:process';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -16,6 +15,7 @@ import {
   transactionValue,
 } from '../dist/index.js';
 import { deferred, fakePayload } from './fake-payload.mjs';
+import { importCopy } from './import-copy.mjs';
 
 const BACKGROUND = { background: true };
 const FAILED = 'payload-hooks.after_commit.callback_failed';
@@ -72,12 +72,7 @@ test('two symbol keys with one description both run', async () => {
 });
 
 test('two copies of the package share one queue and keep their symbol keys apart', async () => {
-  const root = new URL('../', import.meta.url);
-  const copy = new URL('node_modules/.cache/copies/symbol-keys/', root);
-  await rm(copy, { recursive: true, force: true });
-  await cp(new URL('dist', root), new URL('dist', copy), { recursive: true });
-  await cp(new URL('package.json', root), new URL('package.json', copy));
-  const second = await import(new URL('dist/index.js', copy));
+  const second = await importCopy('symbol-keys');
   assert.notEqual(second.runAfterCommit, runAfterCommit);
   const { commit, payload, ran, req } = await openRequest();
 

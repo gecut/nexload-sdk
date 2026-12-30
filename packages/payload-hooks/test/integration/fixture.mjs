@@ -5,6 +5,18 @@ import { buildConfig } from "payload";
 
 import { afterCommitPlugin, runAfterCommit } from "../../dist/index.js";
 
+/**
+ * Prints a plain line before Payload boots.
+ *
+ * The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one piece
+ * with a test result, it takes them for the next result and fails the file. A plain line between them prevents that.
+ * The runner sends a result before the next immediate, so the line comes after it.
+ */
+export async function announceBoot() {
+  await setImmediate();
+  process.stdout.write("Booting the payload-hooks fixture\n");
+}
+
 export async function createAfterCommitConfig({
   db,
   logger,
@@ -123,11 +135,7 @@ export async function createAfterCommitConfig({
     versions,
   }));
 
-  // The schema push prints a spinner whose first characters are not ASCII. When the test runner reads them in one
-  // piece with a test result, it takes them for the next result and fails the file. A plain line between them prevents
-  // that. The runner sends a result before the next immediate, so the line comes after it.
-  await setImmediate();
-  process.stdout.write("Booting the payload-hooks fixture\n");
+  await announceBoot();
 
   const config = await buildConfig({
     secret: "x".repeat(32),

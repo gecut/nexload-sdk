@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { cp, rm } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers';
-import { URL } from 'node:url';
 
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 
@@ -12,6 +10,7 @@ import {
   runAfterCommit,
 } from '../dist/index.js';
 import { deferred, fakePayload } from './fake-payload.mjs';
+import { importCopy } from './import-copy.mjs';
 
 async function init(payload, options) {
   const config = afterCommitPlugin(options)({});
@@ -360,12 +359,7 @@ test('throwing logger does not reject commit', async () => {
 });
 
 test('two installed copies share installation', async () => {
-  const root = new URL('../', import.meta.url);
-  const copy = new URL('node_modules/.cache/copies/shared-installation/', root);
-  await rm(copy, { recursive: true, force: true });
-  await cp(new URL('dist', root), new URL('dist', copy), { recursive: true });
-  await cp(new URL('package.json', root), new URL('package.json', copy));
-  const second = await import(new URL('dist/index.js', copy));
+  const second = await importCopy('shared-installation');
   assert.notEqual(second.runAfterCommit, runAfterCommit);
 
   const { payload } = fakePayload();

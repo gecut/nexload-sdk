@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers';
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 
 import * as api from '../dist/index.js';
+import { importCopy } from './import-copy.mjs';
 
 const config = () => ({
   collections: [
@@ -511,4 +512,245 @@ test('with afterCommitPlugin a rolled back delete writes no entry', async () => 
 
   // Assert
   assert.equal(s.entries.length, 0);
+});
+
+const STAFF = { collection: 'staff', id: 3 };
+
+test('entries name the collection of the user', () => {
+  // Arrange
+  const s = setup();
+  const [posts, users] = s.collections;
+  const auth = { collection: { slug: 'users', auth: true } };
+  const user = { collection: 'users', email: 'secret@example.com', id: 5 };
+
+  // Act
+  posts.hooks.afterChange[0](args({ operation: 'create', req: { user: STAFF } }));
+  posts.hooks.afterDelete[0](args({ req: { user: STAFF } }));
+  for (const operation of ['login', 'resetPassword']) {
+    users.hooks.afterOperation[0](args({ ...auth, operation, result: { token: 'secret', user } }));
+  }
+
+  // Assert
+  assert.deepStrictEqual(
+    s.entries.map(({ event, userCollection, userId }) => ({ event, userCollection, userId })),
+    [
+      { event: 'payload.document.created', userCollection: 'staff', userId: 3 },
+      { event: 'payload.document.deleted', userCollection: 'staff', userId: 3 },
+      { event: 'payload.auth.logged_in', userCollection: 'users', userId: 5 },
+      { event: 'payload.auth.password_reset', userCollection: 'users', userId: 5 },
+    ],
+  );
+  assert.equal(JSON.stringify(s.entries).includes('secret'), false);
+});
+
+test('find and findByID name the user', () => {
+  // Arrange
+  const s = setup({ operations: ['read'] });
+  const hook = s.collections[0].hooks.afterOperation[0];
+  const req = { user: STAFF };
+
+  // Act
+  hook(args({ operation: 'find', req, result: { docs: [{ id: 1 }] } }));
+  hook(args({ operation: 'findByID', req, result: { id: 9 } }));
+
+  // Assert
+  assert.deepStrictEqual(entry(s.entries, 0), {
+    event: 'payload.documents.listed',
+    collection: 'posts',
+    operation: 'find',
+    count: 1,
+    userId: 3,
+    userCollection: 'staff',
+  });
+  assert.deepStrictEqual(entry(s.entries, 1), {
+    event: 'payload.document.read',
+    collection: 'posts',
+    operation: 'findByID',
+    id: 9,
+    userId: 3,
+    userCollection: 'staff',
+  });
+});
+
+test('a change names the status of the document', () => {
+  // Arrange
+  const s = setup();
+  const statuses = ['draft', 'published', { en: 'draft', fa: 'published' }, undefined];
+
+  // Act
+  for (const _status of statuses) {
+    s.collections[0].hooks.afterChange[0](args({ doc: { _status, id: 7 } }));
+  }
+
+  // Assert
+  const change = {
+    event: 'payload.document.updated',
+    collection: 'posts',
+    operation: 'update',
+    id: 7,
+  };
+  assert.deepStrictEqual(
+    s.entries.map((_, index) => entry(s.entries, index)),
+    [{ ...change, status: 'draft' }, { ...change, status: 'published' }, change, change],
+  );
+});
+
+const setupGlobals = (options = {}, globals = [{ slug: 'settings', fields: [] }, { slug: 'banner', fields: [] }]) => {
+  const capture = createTestLogger();
+  const result = api.auditPlugin({ logger: capture.logger, ...options })({ ...config(), globals });
+
+  return { ...capture, globals: result.globals };
+};
+
+const globalArgs = (extra = {}) => ({
+  global: { slug: 'settings' },
+  req: { user: STAFF },
+  doc: { _status: 'published', globalType: 'settings', id: 1 },
+  previousDoc: {},
+  ...extra,
+});
+
+test('a global update is logged after commit and not after a rollback', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const s = setupGlobals();
+  const hook = s.globals[0].hooks.afterChange[0];
+  const call = (transactionID) => {
+    const given = globalArgs({ req: { payload, transactionID, user: STAFF } });
+    assert.equal(hook(given), given.doc);
+  };
+
+  // Act
+  call('audit-global-rollback');
+  await payload.db.rollbackTransaction('audit-global-rollback');
+  call('audit-global-commit');
+
+  // Assert
+  assert.equal(s.entries.length, 0);
+  await payload.db.commitTransaction('audit-global-commit');
+  assert.equal(s.entries.length, 1);
+  assert.equal(s.entries[0].msg, 'Payload global updated');
+  assert.deepStrictEqual(entry(s.entries), {
+    event: 'payload.global.updated',
+    global: 'settings',
+    operation: 'update',
+    userId: 3,
+    userCollection: 'staff',
+    status: 'published',
+  });
+});
+
+test('a global hook returns the document when the logger throws', () => {
+  // Arrange
+  const logger = {
+    info() {
+      throw new Error('log down');
+    },
+  };
+  const given = globalArgs();
+
+  // Act & Assert
+  assert.equal(setupGlobals({ logger }).globals[0].hooks.afterChange[0](given), given.doc);
+});
+
+test('globals: false, a list, and an unknown slug', () => {
+  // Arrange
+  const host = () => {};
+  const counts = (options) =>
+    setupGlobals(options, [
+      { slug: 'settings', fields: [], hooks: { afterChange: [host] } },
+      { slug: 'banner', fields: [] },
+    ]).globals.map(({ hooks }) => hooks?.afterChange.length ?? 0);
+
+  // Act & Assert
+  assert.deepEqual(counts({}), [2, 1]);
+  assert.deepEqual(counts({ globals: 'all' }), [2, 1]);
+  assert.deepEqual(counts({ globals: false }), [1, 0]);
+  assert.deepEqual(counts({ globals: ['banner'] }), [1, 1]);
+  assert.deepEqual(counts({ globals: [] }), [1, 0]);
+  assert.throws(() => counts({ globals: ['missing'] }), /auditPlugin: unknown global "missing"/);
+  assert.throws(() => setup({ globals: ['missing'] }), /auditPlugin: unknown global "missing"/);
+});
+
+test('no global hook when operations has no update', () => {
+  // Arrange & Act
+  const { globals } = setupGlobals({ operations: ['create', 'delete', 'read', 'auth'] });
+
+  // Assert
+  assert.deepEqual(globals.map(({ hooks }) => hooks), [undefined, undefined]);
+});
+
+const DELETED_AT = '2026-01-01T00:00:00.000Z';
+const draft = { _status: 'draft', deletedAt: null, id: 7 };
+const published = { ...draft, _status: 'published' };
+const { deletedAt: _, ...draftWithoutTrash } = draft;
+
+for (const [title, change, isSkipped] of [
+  ['a draft over a draft', { doc: draft, previousDoc: draft }, true],
+  ['a draft of a collection without a trash', { doc: draftWithoutTrash, previousDoc: draft }, true],
+  ['a draft in the trash', { doc: { ...draft, deletedAt: DELETED_AT }, previousDoc: { ...draft, deletedAt: DELETED_AT } }, true],
+  ['a new draft', { doc: draft, operation: 'create', previousDoc: {} }, false],
+  ['a publish', { doc: published, previousDoc: draft }, false],
+  ['a draft over a published document', { doc: draft, previousDoc: published }, false],
+  ['a move to the trash', { doc: { ...draft, deletedAt: DELETED_AT }, previousDoc: draft }, false],
+  ['a move out of the trash', { doc: draft, previousDoc: { ...draft, deletedAt: DELETED_AT } }, false],
+  [
+    'a move to the trash whose result leaves out deletedAt',
+    { data: { deletedAt: DELETED_AT }, doc: draftWithoutTrash, previousDoc: draft },
+    false,
+  ],
+  ['a status per locale', { doc: { ...draft, _status: { en: 'draft' } }, previousDoc: draft }, false],
+  ['a change without a previous document', { doc: draft, previousDoc: undefined }, false],
+]) {
+  test(`skipDrafts ${isSkipped ? 'leaves out' : 'keeps'} ${title}`, () => {
+    // Arrange
+    const skipping = setup({ skipDrafts: true });
+    const usual = setup();
+
+    // Act
+    for (const s of [skipping, usual]) {
+      assert.equal(s.collections[0].hooks.afterChange[0](args(change)), change.doc);
+    }
+
+    // Assert
+    assert.equal(skipping.entries.length, isSkipped ? 0 : 1);
+    assert.equal(usual.entries.length, 1);
+  });
+}
+
+test('skipDrafts leaves out a draft save of a global only', () => {
+  // Arrange
+  const s = setupGlobals({ skipDrafts: true });
+  const hook = s.globals[0].hooks.afterChange[0];
+
+  // Act
+  hook(globalArgs({ doc: draft, previousDoc: draft }));
+  hook(globalArgs({ doc: draft, previousDoc: published }));
+  hook(globalArgs({ doc: published, previousDoc: draft }));
+
+  // Assert
+  assert.deepEqual(
+    s.entries.map(({ status }) => status),
+    ['draft', 'published'],
+  );
+});
+
+test('two copies of the package in one transaction write both entries', async () => {
+  // Arrange
+  const payload = await commitAwarePayload();
+  const req = { payload, transactionID: 'audit-two-copies' };
+  const capture = createTestLogger();
+  // Both are fresh, so that neither has written an entry before.
+  const copies = [await importCopy('audit-1'), await importCopy('audit-2')];
+  assert.notEqual(copies[0].auditPlugin, copies[1].auditPlugin);
+
+  // Act
+  for (const [index, { auditPlugin }] of copies.entries()) {
+    const [posts] = auditPlugin({ logger: capture.logger })(config()).collections;
+    posts.hooks.afterChange[0](args({ doc: { id: index + 1 }, req }));
+  }
+  await payload.db.commitTransaction('audit-two-copies');
+
+  // Assert
+  assert.deepEqual(capture.entries.map(({ id }) => id), [1, 2]);
 });
