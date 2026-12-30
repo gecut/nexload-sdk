@@ -27,19 +27,25 @@ const titles: Record<PaymentErrorCode, string> = {
 | The mode of a method changes while a payment is open | the open payment used the new mode | each payment keeps the mode that it started in |
 | A method whose type has no adapter on API | `available: true` | `available: false` and one warning, `payment.method.adapter_missing` |
 
-An attempt whose provider call failed has ended. The next try needs a new key; a network error or `CMS_TIMEOUT` keeps the old one:
+An attempt whose provider call failed has ended, and the next try needs a new key. Take one only when `details.status` says so. A network error, another error that is no `PaymentError`, and `CMS_TIMEOUT` keep the old one. Any other refusal without a status: send the same key once more, and that answer has it:
 
 ```ts
 // before
 await payment.start({ ...input, idempotencyKey: key }); // INVALID_TRANSITION for ever after a provider error
 // after
+if (!isPaymentError(error) || error.code === "CMS_TIMEOUT") return tryAgain(); // with the same key
+
 const status = error.details?.status;
 
 if (status === "verifying" || status === "paid") showPayment();
-else if (error.code !== "CMS_TIMEOUT") key = crypto.randomUUID();
+else if (status || repeated) [key, repeated] = [crypto.randomUUID(), false]; // the attempt has ended
+else {
+  repeated = true;
+  tryAgain(); // once more with the same key
+}
 ```
 
-A new key while the first payment is `verifying` or `paid` would start a second payment.
+A new key while the first payment is `verifying` or `paid` would start a second payment. This can also be so after `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` or an `INVALID_TRANSITION` without a status, when two starts shared the key and the customer of the other one is back already.
 
 **Callback**
 
@@ -52,7 +58,7 @@ A new key while the first payment is `verifying` or `paid` would start a second 
 | References that the callback brings (`providerRef` of `parseCallback`) | dropped when the verify had no final answer | stored on the attempt |
 | `adapterTimeoutMs`, `eligibilityTimeoutMs` that a timer cannot hold | fired at once | `RangeError` from `createPaymentServer` |
 
-Each call of the server can now throw `CMS_TIMEOUT`, and CMS may still have done the work. After one from `submitCardToCard` or `withdrawCardToCard`, read the attempt before you try again.
+`listMethods`, `start`, `submitCardToCard` and `withdrawCardToCard` can now throw `CMS_TIMEOUT`, and CMS may still have done the work. `handleCallback` answers `pending` instead. After one from `submitCardToCard` or `withdrawCardToCard`, read the attempt before you try again.
 
 The start and callback routes need an idle timeout above `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, 60 s by default. Bun closes a silent connection after 10 s:
 
@@ -68,7 +74,7 @@ server.timeout(request, 65);
 | A field of the wrong type in an answer | the whole answer was refused by CMS, and the payment stayed open | the field is left out, `payment.provider.result_invalid` names it, and the payment is recorded |
 | `Infinity` or `NaN` in `timing` | `Infinity` was accepted | refused by `defineAdapterDescriptor` |
 | `runAdapterContract`: `verify` and `inquiry` | checked `verifiedAmount` only | checks each field: a reference number is text, and an absent field is left out, not `null` |
-| `runAdapterContract`: `redact` | missed a credential with line breaks, or one in a key | finds it |
+| `runAdapterContract`: `redact` | missed a credential that JSON escapes: one with a line break, a quote or a backslash | finds it |
 | `runAdapterContract`: `expectError` | matched a `PaymentError` only | matches the `code` of any `Error` |
 
 ```ts
