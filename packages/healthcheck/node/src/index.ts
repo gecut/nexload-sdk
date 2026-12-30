@@ -1,5 +1,3 @@
-import dns from "node:dns/promises";
-import net from "node:net";
 import os from "node:os";
 import process from "node:process";
 
@@ -7,18 +5,13 @@ import type {
   HealthCheckDefinition,
   HealthCheckRunResult,
   HealthMetric,
-  HealthMetrics,
   HealthScope,
   RuntimeAdapter,
   RuntimeCpuSnapshot,
   RuntimeMemorySnapshot
 } from "@nexload-sdk/healthcheck";
 
-import {
-  defineHealthCheck,
-  defineMetricCollector,
-  HEALTH_ERROR_CODES
-} from "@nexload-sdk/healthcheck";
+import { defineHealthCheck, defineMetricCollector } from "@nexload-sdk/healthcheck";
 
 import type { ContainerResourceOptions } from "./cgroup.js";
 
@@ -26,6 +19,7 @@ import { readContainerResourceSnapshot } from "./cgroup.js";
 import { onSignals } from "./signals.js";
 
 export * from "./cgroup.js";
+export * from "./network.js";
 
 function finitePositive (value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0
@@ -178,112 +172,6 @@ export function containerMetricsCollector (options: ContainerResourceOptions & {
         ],
         resources: { container: snapshot, },
       };
-    },
-  });
-}
-
-export function tcpCheck (
-  name: string, options: {
-    host: string
-    port: number
-    scopes?: readonly HealthScope[]
-    timeoutMs?: number
-  }
-): HealthCheckDefinition<string> {
-  return defineHealthCheck({
-    name,
-    component: "tcp",
-    scopes: options.scopes ?? ["readiness"],
-    critical: { readiness: true, diagnostics: false, },
-    timeoutMs: options.timeoutMs,
-    run (ctx) {
-      const startedAt = ctx.now();
-
-      return new Promise((resolve) => {
-        const socket = net.createConnection({ host: options.host, port: options.port, });
-        const finish = (
-          status: "ok" | "unhealthy", error?: Error
-        ) => {
-          socket.destroy();
-          resolve({
-            status,
-            metrics: {
-              latencyMs: ctx.now() - startedAt,
-              up: status === "ok",
-            },
-            error: error
-              ? {
-                code: HEALTH_ERROR_CODES.TCP_CONNECT_FAILED,
-                message: "TCP connection failed.",
-                causeName: error.name,
-                causeMessage: error.message,
-              }
-              : undefined,
-          });
-        };
-
-        socket.once(
-          "connect", () => finish("ok")
-        );
-        socket.once(
-          "error", (error) => finish(
-            "unhealthy", error
-          )
-        );
-        ctx.signal.addEventListener(
-          "abort", () => finish(
-            "unhealthy", new Error("TCP check aborted.")
-          ), { once: true, }
-        );
-      });
-    },
-  });
-}
-
-export function dnsCheck (
-  name: string, options: {
-    hostname: string
-    recordType?: "A" | "AAAA" | "CNAME" | "TXT" | "MX"
-    scopes?: readonly HealthScope[]
-    timeoutMs?: number
-  }
-): HealthCheckDefinition<string> {
-  return defineHealthCheck({
-    name,
-    component: "dns",
-    scopes: options.scopes ?? ["readiness"],
-    critical: { readiness: true, diagnostics: false, },
-    timeoutMs: options.timeoutMs,
-    async run (): Promise<HealthCheckRunResult> {
-      try {
-        const startedAt = performance.now();
-        const recordType = options.recordType ?? "A";
-        const records = await dns.resolve(
-          options.hostname, recordType
-        );
-        const recordCount = Array.isArray(records) ? records.length : 1;
-
-        return {
-          status: recordCount > 0 ? "ok" : "unhealthy",
-          metrics: {
-            latencyMs: performance.now() - startedAt,
-            records: recordCount,
-          } satisfies HealthMetrics,
-        };
-      } catch (errorValue) {
-        const error = errorValue instanceof Error ? errorValue : new Error(String(errorValue));
-
-        return {
-          status: "unhealthy",
-          metrics: { latencyMs: null, records: 0, } satisfies HealthMetrics,
-          error: {
-            code: HEALTH_ERROR_CODES.DNS_RESOLVE_FAILED,
-            message: "DNS resolution failed.",
-            causeName: error.name,
-            causeMessage: error.message,
-          },
-        };
-      }
     },
   });
 }

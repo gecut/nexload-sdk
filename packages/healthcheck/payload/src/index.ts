@@ -9,13 +9,18 @@ import type {
 import { defineHealthCheck, HEALTH_ERROR_CODES } from "@nexload-sdk/healthcheck";
 
 export interface PayloadHealthCheckOptions {
+  /** Defaults to `"payload"`. Give each check of a manager its own name. */
+  name?: string
   collection: string
   limit?: number
   timeoutMs?: number
   where?: Record<string, unknown>
   depth?: number
+  /** Without it, the query makes no count and `totalDocs` is `null`. */
   expectedMinDocuments?: number
   scopes?: readonly HealthScope[]
+  /** Defaults to `{ readiness: true, diagnostics: false }`. */
+  critical?: boolean | Partial<Record<HealthScope, boolean>>
 }
 
 type PayloadLike = Pick<Payload, "find">;
@@ -33,15 +38,17 @@ function getTotalDocs (result: unknown): number | null {
 
 export function payloadHealthCheck (
   payload: PayloadLike, options: PayloadHealthCheckOptions
-): HealthCheckDefinition<"payload"> {
+): HealthCheckDefinition<string> {
   return defineHealthCheck({
-    name: "payload",
+    name: options.name ?? "payload",
     component: "payload",
     scopes: options.scopes ?? ["readiness"],
-    critical: { readiness: true, diagnostics: false, },
+    critical: options.critical ?? { readiness: true, diagnostics: false, },
     timeoutMs: options.timeoutMs,
     async run (ctx) {
       const startedAt = ctx.now();
+      const expectedMin = options.expectedMinDocuments;
+      const counted = expectedMin !== undefined;
 
       try {
         const result = await payload.find({
@@ -49,10 +56,11 @@ export function payloadHealthCheck (
           limit: options.limit ?? 1,
           depth: options.depth ?? 0,
           where: options.where as PayloadFindArgs["where"],
+          ...(counted ? {} : { pagination: false, }),
         });
-        const totalDocs = getTotalDocs(result);
-        const expectedMin = options.expectedMinDocuments;
-        const ok = expectedMin === undefined || (totalDocs !== null && totalDocs >= expectedMin);
+        // Without pagination Payload gives the length of the page, not the number of documents.
+        const totalDocs = counted ? getTotalDocs(result) : null;
+        const ok = !counted || (totalDocs !== null && totalDocs >= expectedMin);
         const metrics: HealthMetrics = {
           latencyMs: ctx.now() - startedAt,
           totalDocs,
