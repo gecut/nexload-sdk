@@ -219,6 +219,7 @@ All logs use `@nexload-sdk/logger` child `{ module: "payload-revalidate" }`. Rec
 | `revalidate.hook.failed` | Sender | `error` | `collection`/`global`, `id?`, `err`. |
 | `revalidate.enqueue.failed` | Sender | `error` | `err`; nothing of that call is sent. |
 | `revalidate.version.pruned` | Sender | `warn` | `collection`/`global`, `id?`; the history is full and has no older published version. |
+| `revalidate.version.uncounted` | Sender | `warn` | `collection`/`global`, `id?`, `err`; without a transaction, the versions could not be counted. The targets are sent. |
 | `revalidate.document.stripped` | Sender | `warn` | `collection`/`global`, `id?`, `missing` (`_status`, `slug`); add them to `forceSelect`. |
 | `revalidate.request.sent` | Sender | `info` | `...meta`, `attempt`, `durationMs`, `outcome: "ok"`, `tagCount`, `pathCount`, `status`. |
 | `revalidate.request.retried` | Sender | `warn` | `...meta`, `attempt`, `durationMs`, `outcome: "retry"`, `tagCount`, `pathCount`, `status?`, `err`. |

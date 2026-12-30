@@ -585,7 +585,7 @@ The loop runs in `AsyncLocalStorage.snapshot()` from `createRevalidator`, each c
   - published versions are lost when `maxPerDoc` is smaller than the number of draft saves since the last publish. Correct the sentence about `maxPerDoc: 1`
   - paths: characters outside the safe set, `?` and `#` included, are encoded as part of the path; no query strings; a dynamic pattern needs `type`, and its route groups count; prefer tags with Cache Components
   - limits of the reading side: 128 tags for each `cacheTag()` call, 256 characters for each tag. Keep `/api/revalidate` out of the matcher of `proxy.ts`
-  - the new events and fields: `revalidate.version.pruned`, `revalidate.document.stripped`, `reason` of `revalidate.batch.dropped`, `expireCount`, `traceIds`, and the reasons `invalid_expire` and `unreadable_body`
+  - the new events and fields: `revalidate.version.pruned`, `revalidate.version.uncounted`, `revalidate.enqueue.failed`, `revalidate.document.stripped`, `reason` of `revalidate.batch.dropped`, `expireCount`, `traceIds`, and the reasons `invalid_expire` and `unreadable_body`
 
   In the skill, update the decision flow, invariants, caveats, checklist and both references, and add one eval for a removed document that stays visible and one for a raw SQL write in a transaction.
 

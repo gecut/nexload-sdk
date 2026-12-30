@@ -40,6 +40,7 @@ All logs use `@nexload-sdk/logger` with child bindings `{ module: "payload-reval
 | `revalidate.hook.failed` | Sender | `error` | A rule threw, or a read of the hook failed without a transaction |
 | `revalidate.enqueue.failed` | Sender | `error` | `enqueue()` got an input that it cannot read, and sent nothing of it |
 | `revalidate.version.pruned` | Sender | `warn` | The version history is full and holds no older published version, so old tags can be missing |
+| `revalidate.version.uncounted` | Sender | `warn` | Without a transaction, the versions could not be counted (`err`). The targets are sent, and `revalidate.version.pruned` can be missing |
 | `revalidate.document.stripped` | Sender | `warn` | The hook got a document without the fields in `missing`. Add them to `forceSelect` |
 | `revalidate.request.sent` | Sender | `info` | The web app accepted a request |
 | `revalidate.request.retried` | Sender | `warn` | A temporary error (`408`, `429`, `5xx`, network, timeout). The targets are sent again |
