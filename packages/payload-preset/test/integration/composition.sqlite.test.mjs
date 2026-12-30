@@ -10,7 +10,7 @@ import { buildConfig, getPayload } from 'payload';
 
 import { createTestLogger } from '@nexload-sdk/logger/testing';
 import { jalaliDateField, moneyField, searchKeyField, slugField } from '@nexload-sdk/payload-fields';
-import { runAfterCommit } from '@nexload-sdk/payload-hooks';
+import { flushAfterCommit, runAfterCommit } from '@nexload-sdk/payload-hooks';
 import { createTestRevalidator } from '@nexload-sdk/payload-revalidate/testing';
 import { nexloadSeo } from '@nexload-sdk/seo/payload';
 
@@ -87,6 +87,7 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
         transactionOptions: {},
       }),
       collections: [posts, { slug: 'users', auth: true, fields: [] }],
+      globals: [{ slug: 'announcement', fields: [{ name: 'text', type: 'text' }] }],
       plugins: [
         ...nexloadPreset({ audit: { logger: auditCapture.logger } }),
         redirectsPlugin({ collections: ['posts'] }),
@@ -189,11 +190,19 @@ test('preset, after-commit, seo, revalidate and fields compose on SQLite', async
       /boom/,
     );
     await revalidator.flush();
+    assert.equal(await flushAfterCommit(payload), true);
     assert.equal(calls.length, callsBeforeBoom);
     assert.equal(committed.length, committedBeforeBoom);
     assert.equal(auditCapture.entries.filter((e) => e.collection === 'posts').length, postEntriesBeforeBoom);
     const boomRows = await payload.find({ collection: 'posts', where: { title: { equals: 'boom' } } });
     assert.equal(boomRows.totalDocs, 0);
+
+    // 10. An update of a global gives one audit entry, without its content.
+    const entriesBeforeGlobal = auditCapture.entries.length;
+    await payload.updateGlobal({ slug: 'announcement', data: { text: 'سلام' } });
+    const globalEntries = auditCapture.entries.slice(entriesBeforeGlobal);
+    assert.deepEqual(globalEntries.map(({ event, global }) => [event, global]), [['payload.global.updated', 'announcement']]);
+    assert.doesNotMatch(JSON.stringify(globalEntries), /سلام/);
   } finally {
     try {
       await payload?.destroy?.();

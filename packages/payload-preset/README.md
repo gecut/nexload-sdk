@@ -87,14 +87,18 @@ export default buildConfig({
 
 ### Customizing or disabling preset plugins
 
-Pass `false` (or `afterCommit: false`) to disable any individual plugin, or pass options directly to `fields` or `audit`:
+Pass `false` to disable any individual plugin, or pass options directly to `afterCommit`, `fields` or `audit`:
 
 ```ts
+import logger from "@nexload-sdk/logger";
 import { nexloadPreset } from "@nexload-sdk/payload-preset";
 
 export const plugins = nexloadPreset({
   persian: true,
   logger: true,
+  afterCommit: {
+    logger: logger.child({ module: "cms" }), // receives the errors and warnings of the callbacks
+  },
   fields: {
     generateSlugAccess: ({ req }) => Boolean(req.user),
   },
@@ -129,6 +133,7 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 | `persianPlugin` | `function` | Adds `fa` translation support, `Asia/Tehran` timezone, and `fa` RTL defaults |
 | `payloadLoggerPlugin` | `function` | Applies `getPayloadLoggerConfig()` when `config.logger` is `undefined` |
 | `NexloadPresetOptions` | `type` | Options object accepted by `nexloadPreset` |
+| `AfterCommitPluginOptions` | `type` | Re-exported from `@nexload-sdk/payload-hooks` |
 | `AuditOperation` | `type` | Re-exported from `@nexload-sdk/payload-hooks` |
 | `AuditPluginOptions` | `type` | Re-exported from `@nexload-sdk/payload-hooks` |
 
@@ -140,9 +145,9 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 | `logger` | `boolean` | `true` | Enables `payloadLoggerPlugin()` when `config.logger` is unset |
 | `fields` | `false \| PayloadFieldsPluginOptions` | `{}` | Options for `payloadFieldsPlugin`, or `false` to disable |
 | `audit` | `false \| AuditPluginOptions` | `{}` | Options for `auditPlugin`, or `false` to disable |
-| `afterCommit` | `boolean` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`; `false` leaves it out |
+| `afterCommit` | `boolean \| AfterCommitPluginOptions` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`, with the options of an object; `false` leaves it out |
 
-`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The plugin runs in `onInit` and has no `order`.
+`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The plugin installs when Payload creates its database adapter, and has no `order`. When a plugin listed later also installs `afterCommitPlugin()`, the `logger` of the preset stays in use.
 
 ## Runtime and compatibility
 
