@@ -154,3 +154,32 @@ export async function createSeoFixtureConfig({
     ],
   });
 }
+
+/** One collection with drafts and no redirects. `path` is the path callback of the collection. */
+export async function createNoRedirectsConfig({ db, path }) {
+  await separateBootOutput();
+
+  return buildConfig({
+    secret: "nexload-seo-integration-secret-0000000000",
+    typescript: { autoGenerate: false },
+    db,
+    collections: [
+      {
+        slug: "posts",
+        versions: { drafts: true },
+        fields: [
+          { name: "title", type: "text" },
+          { name: "slug", type: "text" },
+        ],
+      },
+    ],
+    plugins: [
+      nexloadSeo({
+        siteUrl: "https://shop.example",
+        settingsAccess: { update: () => true },
+        redirects: false,
+        collections: { posts: { path } },
+      }),
+    ],
+  });
+}
