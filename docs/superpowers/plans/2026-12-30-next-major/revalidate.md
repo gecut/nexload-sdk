@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A removed document leaves the site on the next request, no committed change is lost in silence, and a slow or restarting web app never holds up a save.
+**Goal:** A removed document leaves the site on the next request (for prebuilt pages see the table in Task 7), no committed change is lost in silence, and a slow or restarting web app never holds up a save.
 
 **Architecture:** The wire body gets an optional `expire` list, a subset of `tags`, that an old receiver ignores. Hooks and `enqueue()` collect targets in one object per transaction (`transactionValue`), and the commit hands it to one outgoing lane per revalidator. The lane sends one request at a time, merges what arrives meanwhile, and retries for a bounded time.
 
@@ -83,7 +83,7 @@
 
 - **What "the document's own tags" means.** After a delete, an unpublish or a trash, a tag expires when it names the `id` or `slug` of the last public document. After a rename, a tag expires when it names the old slug. For a global, the tag that names the global's slug. A tag names a value when the value stands between separators (`: / . _ -`) or at an end of the tag, so `product:12` names `12` and `product:121` does not. A tag such as `catalog` stays on `"max"`. A wrong match only costs one visitor a wait.
 - **`Rules.expire` adds tags, it never replaces the default**, so a rule for prices cannot switch off the expiry of a removed document.
-- **The receiver remembers expired tags** (1,000 tags, 24 hours). In Next.js a later `"max"` on the same tag moves its expiry one year ahead, so an entry that nobody read in between would be served again. While a tag is remembered, `"max"` for it is sent as `{ expire: 0 }`. One process has one default cache, so memory of the process is the right place. After 24 hours an entry with the usual `revalidate` time is dropped anyway.
+- **The receiver remembers expired tags** (the last 1,000 tags, no time limit). In Next.js a later `"max"` on the same tag moves its expiry one year ahead, so an entry from before the expiry would be served again. While a tag is remembered, `"max"` for it is sent as `{ expire: 0 }`. The default cache is one for the process, so all handlers of `createRevalidateHandler` share one memory under `globalThis`. A time limit would be wrong: the cache keeps an old entry until the `revalidate` time of that entry (7 days with `weeks`, 30 days with `max`, longer with an own profile), and a read after the expiry does not replace it, because a cached function that throws for a removed document stores nothing.
 - **An `expire` entry that is not in `tags` is a `400`**, because it would not count against `MAX_TARGETS`.
 - **The commit callback only hands targets to the lane.** It is synchronous and does not use `background`: with a hanging web app more than 100 background callbacks would make commits wait. `revalidator.flush()` waits for the lane; `flushAfterCommit()` does not.
 - **One lane, one request at a time.** Each target has its own age and number of attempts, so one bad request holds up the others for 60 s at most and traffic never extends the life of an old target.
@@ -96,7 +96,7 @@
 | --- | --- |
 | `src/wire.ts` | limits, signature, normalizing, chunks |
 | `src/next/handler.ts`, `src/next/index.ts` | receiver; binding to `next/cache.js` |
-| `src/next/expired-tags.ts` | new: bounded memory of expired tags |
+| `src/next/expired-tags.ts` | new: bounded memory of expired tags, one for the process |
 | `src/own-tags.ts` | new: which tags name a document that is gone |
 | `src/target-set.ts` | new: tags, expired tags, paths, metadata and trace IDs that merge |
 | `src/lookups.ts` | new: reads of the main row and of published versions, for collections and globals |
@@ -107,6 +107,7 @@
 | `src/sender.ts` | one signed POST with an owned deadline; backoff |
 | `src/revalidator.ts` | public factory and hooks |
 | `test/clock.mjs` | new: advances the mock clock and lets promises run |
+| `test/next-cache.test.mjs` | new: the exported handler with the real `next/cache.js` and the real default cache |
 | `test/fixtures/v1.1.0/` | new: recorded requests and the frozen receiver of 1.1.0 |
 
 `src/lane.ts` and `src/revalidator.ts` become entry points in `esbuild.config.mjs`, like `wire.ts` and `visibility.ts`: built for the tests, not in `exports`.
@@ -116,7 +117,7 @@
 ### Task 1: The receiver expires tags, and both versions understand each other
 
 **Files:**
-- Create: `src/next/expired-tags.ts`, `test/fixtures/v1.1.0/{requests.json,handler.mjs,README.md}`, `test/compat.test.mjs`
+- Create: `src/next/expired-tags.ts`, `test/fixtures/v1.1.0/{requests.json,handler.mjs,README.md}`, `test/compat.test.mjs`, `test/next-cache.test.mjs`
 - Modify: `src/types.ts` (`WireBatch`), `src/wire.ts` (`chunkBatch`), `src/next/handler.ts`, `src/next/index.ts`
 - Test: `test/receiver.test.mjs`, `test/targets.test.mjs`
 
@@ -131,8 +132,9 @@ export type TagMode = "max" | { expire: 0 };
 export type CacheDeps = { revalidateTag(tag: string, mode: TagMode): void; revalidatePath(path: string, type?: "layout" | "page"): void };
 // next/expired-tags.ts
 export const MAX_EXPIRED_TAGS = 1000;
-export const EXPIRED_TAG_MEMORY_MS = 86_400_000;
-export function createExpiredTags(): { add(tag: string): void; has(tag: string): boolean };
+export type ExpiredTags = { add(tag: string): void; has(tag: string): boolean };
+export function createExpiredTags(tags?: Set<string>): ExpiredTags;
+export function processExpiredTags(): ExpiredTags;   // the one of the process, for next/cache.js
 ```
 
 - [ ] **Step 1: Record version 1.1.0 before any edit**
@@ -160,11 +162,19 @@ test("expire goes to the cache as { expire: 0 }, the other tags as max, each tag
 // response { revalidated: { tags, paths, expire: ["product:a"] } }; log field expireCount === 1
 test("a later max does not bring an expired tag back", …);
 // request 1 expires product:a; request 2 has only tags ["product:a","catalog"] → product:a gets { expire: 0 }, catalog gets "max"
-test("the memory of expired tags ends after 24 hours and holds 1000 tags", …); // mock Date; tag 0 is forgotten after 1001 tags
+test("the memory of expired tags has no time limit", …);         // mock Date, 400 days
+test("the memory of expired tags holds the last 1000 tags", …);  // tag 0 is forgotten after 1001 tags
 for (const expire of ["product:a", [1], ["other"], {}]) // → 400 { error: "invalid_expire" }, zero cache calls
 for (const [body, reason] of [['{"tags":"a"}', "invalid_tags"], ['{"tags":[1]}', "invalid_tags"], ['{"paths":[{}]}', "invalid_paths"],
   ['{"paths":[{"path":"/a","type":"x"}]}', "invalid_paths"], ['[]', "invalid_payload"], ['null', "invalid_payload"]]) // → 400, zero cache calls
 test("a body stream that fails gives 400 unreadable_body and one warning", …);
+```
+
+`next-cache.test.mjs`, in a real work store of Next.js, with a new handler for each request and a mock `performance.now`:
+
+```js
+test("the handler gives next/cache.js the mode of each tag, and the paths", …);
+for (const profile of ["days", "weeks", "max", "never"]) // expire, wait up to the revalidate time, "max": the old entry stays a miss
 ```
 
 `targets.test.mjs`:
@@ -179,7 +189,7 @@ test("chunkBatch keeps expire with its tags", …);
 
 - [ ] **Step 4: Implement**
 
-`parseWirePayload` returns `expire` and checks that each entry is a string and is in `tags`. `createHandler` creates one memory per handler. `chunkBatch` measures the real body, including `expire`; measure each target once and keep a running size, because Task 6 makes large batches normal. `next/index.ts` passes the mode through: `revalidateTag: (tag, mode) => revalidateTag(tag, mode)`. A read error of the body gives `reject(400, "unreadable_body")` with `err` in the one warning.
+`parseWirePayload` returns `expire` and checks that each entry is a string and is in `tags`. `createHandler` takes the memory as its third argument, because it belongs to the cache behind `deps`; without one it creates its own. `createRevalidateHandler` passes the memory of the process. `chunkBatch` measures the real body, including `expire`; measure each target once and keep a running size, because Task 6 makes large batches normal. `next/index.ts` passes the mode through: `revalidateTag: (tag, mode) => revalidateTag(tag, mode)`. A read error of the body gives `reject(400, "unreadable_body")` with `err` in the one warning.
 
 - [ ] **Step 5: Run** the unit suite and the lint. Expected: `# fail 0`, `# cancelled 0`.
 
@@ -565,7 +575,8 @@ The loop runs in `AsyncLocalStorage.snapshot()` from `createRevalidator`, each c
 - [ ] **Step 3: Write the documentation** from the source. README and guides state:
   - what expires at once and what is served once more: the rule for tags that name a document, `Rules.expire` with a price example, `ctx.removed`, `Targets.expire`, and that a document whose URL comes from another field than `id` or `slug` needs `expire`
   - `200` means accepted: Next.js applies the change after the response. The default cache lives in one process, so several web replicas need a shared cache handler or one revalidator each
-  - the measured result for `generateStaticParams` with and without `partialPrefetching: true`, and what to do
+  - pages with `generateStaticParams`: the table, the condition and the advice of "Prebuilt pages" below. README, guide and skill all have them
+  - the receiver remembers the last 1,000 expired tags of the process. A tag that expired once makes the next visitor wait at each later change. After a removal of more than 1,000 documents a later `"max"` can show an old entry of the first ones until its `revalidate` time
   - `enqueue()` for raw SQL, with a before and after of `runAfterCommit(req, key, () => revalidator.send(…))`; without `afterCommitPlugin()` it has the cap of 5 s, and nested calls must pass the same `req`
   - the lane: one request at a time, bound of 50,000 targets, `retryForMs`, `retries` for `send()` alone, the 60 s a script can stay alive, `flush()` and its result, and that `flushAfterCommit()` does not wait for the lane
   - a failed lookup fails the save when it runs in a transaction. Correct the sentence that hooks never fail a save
@@ -577,11 +588,25 @@ The loop runs in `AsyncLocalStorage.snapshot()` from `createRevalidator`, each c
 
   In the skill, update the decision flow, invariants, caveats, checklist and both references, and add one eval for a removed document that stays visible and one for a raw SQL write in a transaction.
 
+  **Prebuilt pages.** Measured on Next.js 16.5.3 with `cacheComponents: true`, for a slug from `generateStaticParams`. One build, and a new server for each case; five reads after the `200`. A changed document gives the same result as a removed one.
+
+  | Page reads `params` | `partialPrefetching` | `"max"` | `expire` | `expire` and the literal path | `expire` and the typed pattern |
+  | --- | --- | --- | --- | --- | --- |
+  | at the top | unset | old once | new at once | new at once | new at once |
+  | inside `<Suspense>` | unset | old once | **old on all five reads** | **old on all five reads** | new at once |
+  | at the top | `true` | old once | old once | old once | **HTTP 500 on all five reads** |
+  | inside `<Suspense>` | `true` | old once | old once | old once | new at once |
+
+  So "gone on the next request" holds for a page that was not built ahead, and for some prebuilt pages. The second row is worse than 1.1.0, where one read was enough. The advice, one of the two:
+
+  - Set `partialPrefetching: true` in `next.config`, and do not send the typed pattern. The old page is shown at most once. This is the default advice: Next.js recommends the option for new projects.
+  - Leave it unset, and return the typed pattern next to the tag: `paths: [{ path: "/product/[slug]", type: "page" }]`. This also refreshes the other pages of the pattern. Remove the pattern before you set `partialPrefetching: true`.
+
 - [ ] **Step 4: Write the changesets**, each only for `@nexload-sdk/payload-revalidate`, `major`. Each break as before and after:
 
 | Changeset | Before | After |
 | --- | --- | --- |
-| expire | a removed document stayed until its `revalidate` time | gone on the next request, which waits for the new page |
+| expire | a removed document stayed until its `revalidate` time | gone on the next request, which waits for the new page. For a slug from `generateStaticParams` it depends on `partialPrefetching`: name the condition here and link to the table in the README |
 | expire | `revalidateTag(tag, "max")` for every tag | `{ expire: 0 }` for the tags in `expire` |
 | expire | `/shop/[slug]` without `type` was sent and did nothing | dropped with a warning in a hook, `TypeError` in `send()` |
 | delivery | one POST for each transaction, many at a time | one at a time, merged; `collection` and `id` of a log entry only when all are equal |
@@ -593,7 +618,11 @@ The loop runs in `AsyncLocalStorage.snapshot()` from `createRevalidator`, each c
 | snapshots | draft saves of an unpublished document sent requests | they send none |
 | snapshots | `createTestRevalidator().calls` had `{ tags, paths }` | also `expire` after a removal |
 
-`payload-revalidate-expire.md` states the deploy order: **either order works, web first is better**. An old CMS with a new web app works as before. A new CMS with an old web app works too: the old receiver ignores `expire`, so a removed page stays until its cache time ends. The new behaviour starts when both run the new version, and each side can be rolled back alone. `payload-revalidate-delivery.md` shows the migration:
+`payload-revalidate-expire.md` states the deploy order: **either order works, web first is better**. An old CMS with a new web app works as before. A new CMS with an old web app works too: the old receiver ignores `expire`, so a removed page stays until its cache time ends. The new behaviour starts when both run the new version, and each side can be rolled back alone.
+
+One step has an order. The web app must be ready **before** the CMS starts to send `expire` when it has pages with `generateStaticParams` that read `params` inside `<Suspense>` and `partialPrefetching` is unset. With `expire` alone such a page keeps its build content; with 1.1.0 it was old for one read. The changeset has this as its own paragraph with the two ways out: deploy the web app with `partialPrefetching: true` first, or let the rules of the new CMS version return the typed pattern. It also warns that the typed pattern together with `partialPrefetching: true` gives HTTP 500 on a page that reads `params` at the top.
+
+`payload-revalidate-delivery.md` shows the migration:
 
 ```ts
 runAfterCommit(req, `stock:${id}`, () => revalidator.send({ tags })); // before: the commit waits for the request
