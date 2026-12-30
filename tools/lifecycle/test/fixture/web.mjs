@@ -1,3 +1,5 @@
+import { createServer } from "node:net";
+
 import { listen, readBody } from "./shared.mjs";
 
 /** Plays the web app: it takes each revalidate request and keeps the tags. */
@@ -15,11 +17,17 @@ export async function startWeb() {
   return { ...server, tags };
 }
 
-/** Gives the address of a web app that is down: nothing listens on its port. */
-export async function downWebUrl() {
-  const server = await listen(() => {});
+/**
+ * Plays a web app that is down: it ends each connection without an answer. It keeps its port, because another server of
+ * this machine can take a port that is free again, and would then answer.
+ */
+export async function startDownWeb() {
+  const server = createServer((socket) => socket.destroy());
 
-  await server.close();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
-  return server.url;
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
 }

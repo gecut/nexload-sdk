@@ -13,18 +13,17 @@ import { startApi } from "./api.mjs";
 import { endByItself, logged, orderInput, say } from "./child.mjs";
 import { startCms } from "./cms.mjs";
 import { LIMITS } from "./shared.mjs";
-import { downWebUrl, startWeb } from "./web.mjs";
+import { startDownWeb, startWeb } from "./web.mjs";
 
 const { values: { directory, scenario } } = parseArgs({ options: { directory: { type: "string" }, scenario: { type: "string" } } });
 const isOutage = scenario === "outage";
 const never = () => new Promise(() => {});
 
 const { logger, entries } = createTestLogger({ level: "warn" });
-const web = isOutage ? undefined : await startWeb();
-const webUrl = web?.url ?? await downWebUrl();
+const web = await (isOutage ? startDownWeb() : startWeb());
 let isCallbackHung = false;
 const cms = await startCms({
-  directory, logger, webUrl,
+  directory, logger, webUrl: web.url,
   async callback() {
     if (isOutage && !isCallbackHung) {
       isCallbackHung = true;
@@ -40,7 +39,7 @@ let closing;
 const { health, lifetime, orders, sms, worker } = startApi({
   cmsUrl: cms.url, privateKey: cms.privateKey, serviceToken: cms.serviceToken, logger,
   intervalMs: scenario === "growth" ? 60_000 : 50,
-  checks: [payloadHealthCheck(cms.payload, { collection: "orders" }), httpCheck("web", webUrl)],
+  checks: [payloadHealthCheck(cms.payload, { collection: "orders" }), httpCheck("web", web.url)],
   async send() {
     providerCalls += 1;
     if (closing) callsAfterSignal += 1;
@@ -50,7 +49,7 @@ const { health, lifetime, orders, sms, worker } = startApi({
   },
 });
 
-endByItself(() => ({ callsAfterSignal, log: logged(entries), tags: web && [...web.tags] }));
+endByItself(() => ({ callsAfterSignal, log: logged(entries), tags: web.tags && [...web.tags] }));
 
 const countOf = async (collection, where) => (await cms.payload.count({ collection, ...(where && { where }) })).totalDocs;
 
@@ -84,7 +83,7 @@ const shutdown = () => (closing ??= (async () => {
   await sayStored();
   await step("database", () => cms.payload.destroy());
   await step("health", () => health.dispose());
-  await web?.close();
+  await web.close();
 })());
 
 // `on` and not `once`: without a listener the second signal would end the process at once.

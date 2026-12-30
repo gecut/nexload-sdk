@@ -65,7 +65,7 @@ test("an outage does not hold the process", async (t) => {
   assert.ok(msAfterSignal < 8_000, `${msAfterSignal} ms`);
   assert.equal(exit.callsAfterSignal, 0);
   assert.equal(countEvents(exit, "sms.worker.stop_timed_out"), 1);
-  assert.equal(countEvents(exit, "revalidate.flush.timeout"), 1);
+  assert.equal(countEvents(exit, "revalidate.flush.timeout"), 1, JSON.stringify(exit.log));
   assert.deepEqual([results.callbacks, results.revalidator], [false, false]);
 });
 
