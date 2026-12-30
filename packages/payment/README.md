@@ -52,7 +52,7 @@ pnpm add @payloadcms/ui react
 | --- | --- | --- |
 | `zod` | `>=4.6.0 <5.0.0` | Required (the admin panel uses `z.fromJSONSchema`) |
 | `payload` | `>=3.95.0 <4.0.0` | Optional, needed by `./payload` |
-| `@nexload-sdk/payload-hooks` | workspace version | Optional, needed by `./payload` |
+| `@nexload-sdk/payload-hooks` | `^4.0.0` | Optional, needed by `./payload` |
 | `@payloadcms/ui` | `>=3.95.0 <4.0.0` | Optional, needed by `./payload/client` |
 | `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Optional, needed by `./payload/client` |
 

@@ -83,7 +83,7 @@ pnpm add @nexload-sdk/payload-schema zod
 | **Payload CMS** | `>=3.95.0 <4.0.0` | Core headless CMS |
 | **React / React-DOM** | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Matches Payload 3 Admin UI runtime |
 | **Module Format** | ESM only | Server & Admin Import Map safe |
-| **Optional Peers** | `@nexload-sdk/payload-schema` of the same major, `zod` `>=4.6.0 <5.0.0` | Only needed when importing `./schema` |
+| **Optional Peers** | `@nexload-sdk/payload-schema` `^4.0.0`, `zod` `>=4.6.0 <5.0.0` | Only needed when importing `./schema` |
 
 ***
 

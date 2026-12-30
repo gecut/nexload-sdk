@@ -87,6 +87,15 @@ export const collectionFields = withJalaliTimestamps(fields);
 * `data-side` on `jalali-date-field__calendar` is `below` or `above`. Use it for space between input and calendar: `margin-block-start` below, `margin-block-end` above.
 * Classes for your admin CSS: `jalali-date-field__control`, `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` and `jalali-date-field__clear`.
 
+### Calendar Package
+
+The Persian calendar comes from `@daypicker/persian` 10 with `react-day-picker` 10. Both are dependencies of this package, so the Admin field needs no extra install. For a Persian calendar in your own component, add both to your project:
+
+```tsx
+import { DayPicker } from "@daypicker/persian";
+import "react-day-picker/style.css";
+```
+
 ### Date Storage Guarantees
 
 * The database always stores standard UTC ISO 8601 strings (e.g. `2026-07-24T08:30:00.000Z`).
@@ -122,6 +131,15 @@ const fields = [
 * In the Admin UI, users type numbers with Persian or Latin digits and thousands grouping. A text that is no amount, such as `125هزار`, gets a message at the field while somebody types, and the server refuses the save.
 * In REST, GraphQL, and Local API calls, values are stored as integers.
 * **Critical Requirement:** `payloadFieldsPlugin()` is **REQUIRED** if money values are sent as strings through REST or Local API (e.g. `"۱۲۳٬۴۵۶"` or `"123456"`). Payload's core runs `parseFloat()` on number fields before field hooks run, which corrupts Persian digits. The plugin registers a `beforeOperation` hook that normalizes string values to safe integers before Payload processes them.
+
+### Localized Amounts
+
+Write a localized number or money field one locale at a time. Payload 3.90 and later refuses every `update` with `locale: "all"` in a collection that has such a field. The answer is `This field has an invalid input.`, also when the save does not touch the field and when the document has no amount. A plain Payload `number` field behaves the same. Reading with `locale: "all"` works.
+
+```ts
+await payload.update({ collection: "products", id, data: { price: 7 }, locale: "fa" });
+await payload.update({ collection: "products", id, data: { price: 8 }, locale: "en" });
+```
 
 ***
 

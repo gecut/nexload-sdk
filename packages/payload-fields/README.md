@@ -10,7 +10,7 @@
 ![Runtime: Node | Payload 3 | React 19](https://img.shields.io/badge/runtime-Node%20%7C%20Payload%203%20%7C%20React%2019-lightgrey.svg)
 
 > [!IMPORTANT]
-> Since version 4.0.0 the package is ESM-only and targets Payload `>=3.95.0 <4.0.0` (React 19), slugs are unique by default, validation messages adapt to `fa` vs other locales, and `./schema` adds `@nexload-sdk/payload-schema` integration.
+> The package is ESM-only and targets Payload `>=3.95.0 <4.0.0` (React 19). Since version 4.0.0 slugs are unique by default, validation messages adapt to `fa` vs other locales, and `./schema` adds `@nexload-sdk/payload-schema` integration.
 
 ## Table of contents
 
@@ -69,7 +69,7 @@ pnpm add @nexload-sdk/payload-schema zod
 | `@payloadcms/ui` | `>=3.95.0 <4.0.0` | Required |
 | `react` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Required |
 | `react-dom` | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Required |
-| `@nexload-sdk/payload-schema` | the version released together with this package, same major | Optional (for `./schema`) |
+| `@nexload-sdk/payload-schema` | `^4.0.0` | Optional (for `./schema`) |
 | `zod` | `>=4.6.0 <5.0.0` | Optional (for `./schema`) |
 
 ## Quick start
@@ -161,6 +161,13 @@ A read-only field is plain text. For Admin CSS, the parts are `jalali-date-field
 ```css
 .jalali-date-field__calendar[data-side="below"] { margin-block-start: 8px; }
 .jalali-date-field__calendar[data-side="above"] { margin-block-end: 8px; }
+```
+
+The Persian calendar comes from `@daypicker/persian` 10 with `react-day-picker` 10. Both are dependencies of this package, so the Admin field needs no extra install. For a Persian calendar in your own component, add both to your project:
+
+```tsx
+import { DayPicker } from "@daypicker/persian";
+import "react-day-picker/style.css";
 ```
 
 ### Schema adapter (`@nexload-sdk/payload-fields/schema`)

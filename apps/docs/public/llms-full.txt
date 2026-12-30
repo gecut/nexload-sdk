@@ -2946,7 +2946,7 @@ If the header has fewer entries than `trustedProxyHops`, the request is denied. 
 
 ### 1. Next.js Static Compilation Stale Responses
 
-If Next.js attempts to statically pre-render the route at build time, ensure you export `dynamic = 'force-dynamic'` or let `createNextHealthRoute` set dynamic runtime headers automatically:
+If Next.js renders the route at build time, export `dynamic` from the route file. The response headers of `createNextHealthRoute` do not change how Next.js renders the route:
 
 ```ts
 export const dynamic = "force-dynamic";
@@ -2973,7 +2973,7 @@ Next.js App Router route factories for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-next) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/next)
 
-`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It automatically enforces `Cache-Control: no-store` headers, prevents static optimization of health endpoints, maps status codes to Kubernetes expectations, and provides token-based proxy protection.
+`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It sends `Cache-Control: no-store, max-age=0` with every response, maps status codes to Kubernetes expectations, and provides token-based proxy protection.
 
 ***
 
@@ -2997,8 +2997,8 @@ export const { GET } = createNextHealthRoute(health, {
 
 ## What You Get
 
-* **Next.js App Router Handlers**: Export `GET` and `HEAD` handlers compliant with Next.js 14, 15, and canary.
-* **Zero-Cache Guarantees**: Forces `force-dynamic` behavior with `Cache-Control: no-store, no-cache, must-revalidate` to prevent CDN and browser caching.
+* **Next.js App Router Handlers**: Export `GET` and `HEAD` handlers for the App Router of Next.js `>=16.4.5 <17.0.0`.
+* **No Caching**: Every response, a refused one too, has `Cache-Control: no-store, max-age=0`, so a CDN and a browser keep no copy. Do not replace this header through the `headers` option. Export `dynamic = "force-dynamic"` from the route file, because a header does not stop Next.js from rendering a route at build time.
 * **HTTP Status Code Mapping**: Returns `200 OK` for `"ok"` and `"degraded"`, and `503 Service Unavailable` for `"unhealthy"`.
 * **Diagnostics Authorization**: Protect operational details behind Bearer tokens or secret headers when exposing internal metrics.
 
@@ -3905,7 +3905,7 @@ Public interface exported by @nexload-sdk/healthcheck-payload.
 | Runtime / Engine | Version Requirement | Verification Status |
 |---|---|---|
 | **Node.js** | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | Tested on Node 22 and 24 |
-| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
+| **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Type-checked with 3.97.0 |
 | **Module Format** | ESM only | Native ECMAScript Modules |
 | **Side Effects** | `false` | Fully tree-shakeable |
 
@@ -6765,7 +6765,7 @@ Public type exported by @nexload-sdk/payload-fields.
 | **Payload CMS** (`payload`) | `>=3.95.0 <4.0.0` | Tested on 3.95.0 and 3.97.0 |
 | **`@payloadcms/ui`** | `>=3.95.0 <4.0.0` | The version of `payload` |
 | **`react`** and **`react-dom`** | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | The range that Payload accepts |
-| **`@nexload-sdk/payload-schema`** | Released together, same major | Optional, for `./schema` |
+| **`@nexload-sdk/payload-schema`** | `^4.0.0` | Optional, for `./schema` |
 | **`zod`** | `>=4.6.0 <5.0.0` | Optional, for `./schema` |
 | **Module Format** | ESM only | Server and Admin Import Map safe |
 | **Side Effects** | `false` | Fully tree-shakeable |
@@ -6861,6 +6861,15 @@ export const collectionFields = withJalaliTimestamps(fields);
 * `data-side` on `jalali-date-field__calendar` is `below` or `above`. Use it for space between input and calendar: `margin-block-start` below, `margin-block-end` above.
 * Classes for your admin CSS: `jalali-date-field__control`, `jalali-date-field__input`, `jalali-date-field__calendar`, `jalali-date-field__text` and `jalali-date-field__clear`.
 
+### Calendar Package
+
+The Persian calendar comes from `@daypicker/persian` 10 with `react-day-picker` 10. Both are dependencies of this package, so the Admin field needs no extra install. For a Persian calendar in your own component, add both to your project:
+
+```tsx
+import { DayPicker } from "@daypicker/persian";
+import "react-day-picker/style.css";
+```
+
 ### Date Storage Guarantees
 
 * The database always stores standard UTC ISO 8601 strings (e.g. `2026-07-24T08:30:00.000Z`).
@@ -6896,6 +6905,15 @@ const fields = [
 * In the Admin UI, users type numbers with Persian or Latin digits and thousands grouping. A text that is no amount, such as `125هزار`, gets a message at the field while somebody types, and the server refuses the save.
 * In REST, GraphQL, and Local API calls, values are stored as integers.
 * **Critical Requirement:** `payloadFieldsPlugin()` is **REQUIRED** if money values are sent as strings through REST or Local API (e.g. `"۱۲۳٬۴۵۶"` or `"123456"`). Payload's core runs `parseFloat()` on number fields before field hooks run, which corrupts Persian digits. The plugin registers a `beforeOperation` hook that normalizes string values to safe integers before Payload processes them.
+
+### Localized Amounts
+
+Write a localized number or money field one locale at a time. Payload 3.90 and later refuses every `update` with `locale: "all"` in a collection that has such a field. The answer is `This field has an invalid input.`, also when the save does not touch the field and when the document has no amount. A plain Payload `number` field behaves the same. Reading with `locale: "all"` works.
+
+```ts
+await payload.update({ collection: "products", id, data: { price: 7 }, locale: "fa" });
+await payload.update({ collection: "products", id, data: { price: 8 }, locale: "en" });
+```
 
 ***
 
@@ -7116,7 +7134,7 @@ pnpm add @nexload-sdk/payload-schema zod
 | **Payload CMS** | `>=3.95.0 <4.0.0` | Core headless CMS |
 | **React / React-DOM** | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` | Matches Payload 3 Admin UI runtime |
 | **Module Format** | ESM only | Server & Admin Import Map safe |
-| **Optional Peers** | `@nexload-sdk/payload-schema` of the same major, `zod` `>=4.6.0 <5.0.0` | Only needed when importing `./schema` |
+| **Optional Peers** | `@nexload-sdk/payload-schema` `^4.0.0`, `zod` `>=4.6.0 <5.0.0` | Only needed when importing `./schema` |
 
 ***
 
@@ -13564,7 +13582,7 @@ Public type exported by @nexload-sdk/payment.
 
 * **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`. Needs `zod >=4.6.0 <5.0.0`.
 * **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
-* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
+* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks ^4.0.0`). Never imports `./server` and never calls `fetch`.
 * **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
 * **Database:** SQL adapters only. MongoDB is not supported.
 * **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.

@@ -1304,7 +1304,7 @@ Public type exported by @nexload-sdk/payment.
 
 * **Module format:** ESM only (`"type": "module"`), Node `^22.23.5 || ^24.22.3 || >=26.13.1`. Needs `zod >=4.6.0 <5.0.0`.
 * **`@nexload-sdk/payment`, `./server`, `./server/adapters`, `./testing`:** never import `payload`.
-* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks`). Never imports `./server` and never calls `fetch`.
+* **`@nexload-sdk/payment/payload`:** Payload server only (`payload >=3.95.0 <4.0.0`, `@nexload-sdk/payload-hooks ^4.0.0`). Never imports `./server` and never calls `fetch`.
 * **`@nexload-sdk/payment/payload/client`:** Payload admin panel only (`@payloadcms/ui >=3.95.0 <4.0.0`, `react ~19.0.9 || ~19.1.10 || ~19.2.9 || ^19.3.1`).
 * **Database:** SQL adapters only. MongoDB is not supported.
 * **Seal:** credentials are sealed and opened by `@nexload-sdk/seal` (purpose `nexload:payment`, exported as `PAYMENT_SEAL_PURPOSE`). Generate keys with `openssl`, see the guide.

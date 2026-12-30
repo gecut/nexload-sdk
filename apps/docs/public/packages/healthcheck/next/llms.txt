@@ -243,7 +243,7 @@ If the header has fewer entries than `trustedProxyHops`, the request is denied. 
 
 ### 1. Next.js Static Compilation Stale Responses
 
-If Next.js attempts to statically pre-render the route at build time, ensure you export `dynamic = 'force-dynamic'` or let `createNextHealthRoute` set dynamic runtime headers automatically:
+If Next.js renders the route at build time, export `dynamic` from the route file. The response headers of `createNextHealthRoute` do not change how Next.js renders the route:
 
 ```ts
 export const dynamic = "force-dynamic";
@@ -270,7 +270,7 @@ Next.js App Router route factories for @nexload-sdk/healthcheck.
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/healthcheck-next) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/healthcheck/next)
 
-`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It automatically enforces `Cache-Control: no-store` headers, prevents static optimization of health endpoints, maps status codes to Kubernetes expectations, and provides token-based proxy protection.
+`@nexload-sdk/healthcheck-next` binds `@nexload-sdk/healthcheck` to Next.js App Router Route Handlers. It sends `Cache-Control: no-store, max-age=0` with every response, maps status codes to Kubernetes expectations, and provides token-based proxy protection.
 
 ***
 
@@ -294,8 +294,8 @@ export const { GET } = createNextHealthRoute(health, {
 
 ## What You Get
 
-* **Next.js App Router Handlers**: Export `GET` and `HEAD` handlers compliant with Next.js 14, 15, and canary.
-* **Zero-Cache Guarantees**: Forces `force-dynamic` behavior with `Cache-Control: no-store, no-cache, must-revalidate` to prevent CDN and browser caching.
+* **Next.js App Router Handlers**: Export `GET` and `HEAD` handlers for the App Router of Next.js `>=16.4.5 <17.0.0`.
+* **No Caching**: Every response, a refused one too, has `Cache-Control: no-store, max-age=0`, so a CDN and a browser keep no copy. Do not replace this header through the `headers` option. Export `dynamic = "force-dynamic"` from the route file, because a header does not stop Next.js from rendering a route at build time.
 * **HTTP Status Code Mapping**: Returns `200 OK` for `"ok"` and `"degraded"`, and `503 Service Unavailable` for `"unhealthy"`.
 * **Diagnostics Authorization**: Protect operational details behind Bearer tokens or secret headers when exposing internal metrics.
 

@@ -22,4 +22,4 @@ The universal root, `./contract`, `./errors`, `./client`, and `./plugins/timeout
 - `payload`: `>=3.95.0 <4.0.0` (peer dependency for `./server`).
 - `@payloadcms/sdk`: `>=3.95.0 <4.0.0` (optional peer dependency, required only for `./cms`).
 
-Verify declarations and declaration maps, source maps, ESM resolution, external peers, subpath imports, and a packed consumer when packaging changes.
+Verify declarations, source maps, ESM resolution, external peers, subpath imports, and a packed consumer when packaging changes.

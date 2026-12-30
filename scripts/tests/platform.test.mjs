@@ -85,7 +85,7 @@ test("payload-fields pins both packages of the calendar to one exact version", (
 /** Guides that say how to use or change the packages. Plans, research and scenarios of evaluations may name old versions. */
 const guides = execFileSync(
   "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "README.md", "AGENTS.md", "docs/*.md", "packages/*README.md", "tools/*README.md", "skills/*.md", "apps/docs/src/content/*.md", "apps/docs/src/content/*.mdx"],
+  ["ls-files", "--cached", "--others", "--exclude-standard", "README.md", "AGENTS.md", "docs/*.md", "packages/*README.md", "tools/*README.md", "skills/*.md", "apps/docs/src/content/*.md", "apps/docs/src/content/*.mdx", "apps/docs/src/lib/package-catalog.ts"],
   { cwd: root, encoding: "utf8" },
 )
   .trim()
@@ -97,7 +97,7 @@ const readGuide = (file) => readFileSync(path.join(root, file), "utf8");
 /** A table cell escapes the pipe of a range. */
 const unescapePipes = (text) => text.replaceAll("\\|", "|");
 
-/** The lines of a guide outside its "Migration" sections, which have to name the old platform. */
+/** The lines of a guide outside its "Migration" sections, which have to name the old platform. A title of a page opens none. */
 function currentLines(text) {
   const lines = [];
   let migration = 0;
@@ -109,7 +109,9 @@ function currentLines(text) {
     else if (marker && line.trim().startsWith(fence)) fence = undefined;
 
     const [, hashes, title] = (fence === undefined && /^(#+)\s+(.*)/u.exec(line)) || [];
-    if (hashes && (migration === 0 || hashes.length <= migration)) migration = /\b(?:migrat|upgrad)/iu.test(title) ? hashes.length : 0;
+    if (hashes && (migration === 0 || hashes.length <= migration)) {
+      migration = hashes.length > 1 && /\b(?:migrat|upgrad)/iu.test(title) ? hashes.length : 0;
+    }
     if (migration === 0) lines.push({ line, number: index + 1 });
   }
 
@@ -117,7 +119,7 @@ function currentLines(text) {
 }
 
 const outdated = [
-  ">=3.85", ">=3.68.5", ">=20.9.0", "^19.0.1", ">=4.1.0", ">=4.2.0", ">=16.0.0 <17", "ESLint 9", "eslint@^9",
+  ">=3.85", ">=3.68.5", ">=20.9.0", "^19.0.1", ">=4.1.0", ">=4.2.0", ">=16.0.0 <17", ">=14.0.0", "Next.js 14", "Next.js 15", "ESLint 9", "eslint@^9", "TypeScript 5+",
   "Dual ESM", "ESM + CJS", "ESM%20%2B%20CJS", "ESM/CJS", "ESM and CJS", "CJS/ESM", "index.cjs", "index.mjs", "createBundler", "react-day-picker/persian",
 ];
 
@@ -125,6 +127,12 @@ test("the old platform is allowed only below a migration heading", () => {
   const text = ["old", "## Migration", "old", "### Steps", "old", "```bash", "# old", "```", "## API", "old"].join("\n");
 
   assert.deepEqual(currentLines(text).map(({ number }) => number), [1, 9, 10]);
+});
+
+test("a page title about a migration does not open a migration section", () => {
+  const text = ["# Migration and validation", "old", "## Upgrade from 1.x", "old", "## API", "old"].join("\n");
+
+  assert.deepEqual(currentLines(text).map(({ number }) => number), [1, 2, 5, 6]);
 });
 
 test("no guide names an old platform", () => {
@@ -146,6 +154,28 @@ test("no guide runs a package test without its build", () => {
 
 const published = manifests.filter(({ file, private: internal }) => /^(?:packages|tools)\//u.test(file) && !internal);
 
+/** The release notes that wait in `.changeset`: package names with their bump, and the text. */
+const changesets = readdirSync(path.join(root, ".changeset"))
+  .filter((file) => file.endsWith(".md") && file !== "README.md")
+  .map((file) => {
+    const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(readGuide(path.join(".changeset", file)));
+
+    return { file, body, bumps: Object.fromEntries([...head.matchAll(/^["']?([^"'\n]+)["']?: (major|minor|patch)$/gmu)].map(([, name, bump]) => [name, bump])) };
+  });
+
+/**
+ * The range of a peer from this repository, as the published manifest will have it. pnpm writes the new version of the
+ * peer for `workspace:^`, so a waiting major counts already.
+ */
+function workspaceRange(name) {
+  const [major] = published.find((manifest) => manifest.name === name).version.split(".");
+  const waits = changesets.some(({ bumps }) => bumps[name] === "major");
+
+  return `^${Number(major) + (waits ? 1 : 0)}.`;
+}
+
+const publishedRange = ([peer, range]) => [peer, range === "workspace:^" ? workspaceRange(peer) : range];
+
 /** The API page of a package on the docs site. */
 const apiPage = (name) => path.join("apps/docs/src/content/docs/packages", name.replace("@nexload-sdk/", "").replace(/^healthcheck(?:-|$)(.*)/u, (_, part) => `healthcheck/${part || "core"}`), "api.mdx");
 
@@ -155,7 +185,8 @@ for (const { name, file, engines: declared, peerDependencies = {} } of published
       const lines = currentLines(readGuide(guide)).map(({ line }) => unescapePipes(line));
       const states = (subject, range) => lines.some((line) => new RegExp(`(?<![\\w@/-])${subject}(?![\\w/-])`, "u").test(line) && line.includes(range));
       const missing = Object.entries(peerDependencies)
-        .filter(([peer, range]) => !range.startsWith("workspace:") && !states(peer, range))
+        .map(publishedRange)
+        .filter(([peer, range]) => !states(peer, range))
         .map(([peer, range]) => `${peer} ${range}`);
 
       assert.deepEqual(missing, []);
@@ -176,15 +207,6 @@ for (const guide of ["apps/docs/src/content/docs/start/installation.mdx", "docs/
   });
 }
 
-/** The release notes that wait in `.changeset`: package names with their bump, and the text. */
-const changesets = readdirSync(path.join(root, ".changeset"))
-  .filter((file) => file.endsWith(".md") && file !== "README.md")
-  .map((file) => {
-    const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(readGuide(path.join(".changeset", file)));
-
-    return { file, body, bumps: Object.fromEntries([...head.matchAll(/^["']?([^"'\n]+)["']?: (major|minor|patch)$/gmu)].map(([, name, bump]) => [name, bump])) };
-  });
-
 test("the notes of the platform change break each package at its own level", () => {
   for (const { file, bumps } of changesets.filter(({ file: name }) => name.startsWith("next-platform-"))) {
     const expected = Object.keys(bumps).map((name) => [name, published.find((manifest) => manifest.name === name)?.version.startsWith("0.") ? "minor" : "major"]);
@@ -193,15 +215,60 @@ test("the notes of the platform change break each package at its own level", () 
   }
 });
 
-for (const { name, file, engines: declared } of published) {
+for (const { name, file, engines: declared, peerDependencies = {} } of published) {
   // A changeset moves into the changelog when its version is written.
-  test(`the release notes of ${name} announce its Node range`, () => {
+  test(`the release notes of ${name} announce its Node range and its peers from this repository`, () => {
     const changelog = path.join(root, path.dirname(file), "CHANGELOG.md");
     const notes = [
       ...changesets.filter(({ bumps }) => name in bumps).map(({ body }) => body),
       existsSync(changelog) ? readFileSync(changelog, "utf8") : "",
     ];
 
+    const workspacePeers = Object.entries(peerDependencies).filter(([, range]) => range.startsWith("workspace:")).map(publishedRange);
+
     assert.ok(notes.some((text) => unescapePipes(text).includes(declared.node)), declared.node);
+    for (const [peer, range] of workspacePeers) {
+      const [, shortName] = peer.split("/");
+
+      assert.ok(notes.some((text) => text.split("\n").some((line) => line.includes(shortName) && line.includes(range))), `${peer} ${range}`);
+    }
   });
 }
+
+test("an API page claims a test on the lowest Payload only for a package that has one", () => {
+  // CI runs the database suites and `test:compat` on the lowest peer, and the unit tests only on the version of the lockfile.
+  const found = published
+    .filter(({ scripts = {} }) => !["test:sqlite", "test:integration", "test:postgres", "test:compat"].some((script) => script in scripts))
+    .map(({ name }) => apiPage(name))
+    .filter((page) => existsSync(path.join(root, page)) && readGuide(page).split("\n").some((line) => /tested on 3\.95\.0/iu.test(line)));
+
+  assert.deepEqual(found, []);
+});
+
+test("the guides of payload-fields name the calendar package and the limit of localized numbers", () => {
+  const expected = {
+    "packages/payload-fields/README.md": ["@daypicker/persian", 'locale: "all"'],
+    "apps/docs/src/content/docs/packages/payload-fields/guides.mdx": ["@daypicker/persian", 'locale: "all"'],
+    "skills/payload-fields/jalali-date/references/picker-modes.md": ["@daypicker/persian", 'locale: "all"'],
+    "skills/payload-fields/money/references/minor-unit-contract.md": ['locale: "all"'],
+  };
+  const missing = Object.entries(expected).flatMap(([file, texts]) => texts.filter((text) => !readGuide(file).includes(text)).map((text) => `${file}: ${text}`));
+
+  assert.deepEqual(missing, []);
+});
+
+test("the pages of healthcheck-next show the cache header that the routes send", () => {
+  const sent = new Set(Array.from(readGuide("packages/healthcheck/next/src/index.ts").matchAll(/"cache-control": "([^"]+)"/gu), ([, value]) => value));
+  const pages = guides.filter((file) => file.startsWith("apps/docs/src/content/docs/packages/healthcheck/next/"));
+  const shown = pages.flatMap((file) => Array.from(readGuide(file).matchAll(/`cache-control: ([^`]+)`/giu), ([, value]) => value));
+
+  assert.equal(sent.size, 1);
+  assert.deepEqual(shown.filter((value) => !sent.has(value)), []);
+  assert.ok(shown.length > 0, "a page shows the header");
+});
+
+test("no guide asks for declaration maps, which the packages do not ship", () => {
+  const found = guides.filter((file) => /\bverify [^.\n]*declaration maps/iu.test(readGuide(file)));
+
+  assert.deepEqual(found, []);
+});

@@ -77,7 +77,7 @@ If the header has fewer entries than `trustedProxyHops`, the request is denied. 
 ## Troubleshooting & Common Pitfalls
 
 ### 1. Next.js Static Compilation Stale Responses
-If Next.js attempts to statically pre-render the route at build time, ensure you export `dynamic = 'force-dynamic'` or let `createNextHealthRoute` set dynamic runtime headers automatically:
+If Next.js renders the route at build time, export `dynamic` from the route file. The response headers of `createNextHealthRoute` do not change how Next.js renders the route:
 ```ts
 export const dynamic = "force-dynamic";
 ```
