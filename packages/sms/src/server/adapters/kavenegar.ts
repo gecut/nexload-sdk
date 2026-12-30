@@ -38,7 +38,7 @@ const ACCOUNT = new Set([401, 403, 407, 416, 418, 426, 429, 501]);
 const MAX_TOKEN_LENGTH = 100;
 
 const MAX_SPACES: Readonly<Record<string, number>> = { token10: 5, token20: 8 };
-// Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) and `_` become spaces, as persianpartshop does.
+// Control and zero-width characters (ZWNJ, ZWJ, marks, BOM) and `_` become spaces, which `sanitizeKavenegarToken` then removes or limits.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is replaced
 const CONTROL_OR_ZERO_WIDTH = /[\u0000-\u001F\u007F\u200B-\u200F\uFEFF_]+/g;
 
