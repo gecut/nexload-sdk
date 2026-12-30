@@ -12,9 +12,21 @@ topic: optimization
 
 Declare an auth collection in the config to include it in auditing. Payload creates its implicit users collection after plugins run.
 
-## Interpret write events in context
+## Send network requests in the background
 
-Write events from afterChange and afterDelete run before the database transaction commits.
+The save waits for each callback. Give a callback that sends a network request `{ background: true }`, and merge the work of many documents into one callback with `transactionValue`. See [merge the work of many documents](../guides/#merge-the-work-of-many-documents).
+
+## Know the cost of the check
+
+On Postgres, a transaction that writes a document or has callbacks costs one more round trip: a `select 1` before the `COMMIT`. Postgres answers the `COMMIT` of an aborted transaction without an error, so only this check shows that nothing was saved. SQLite and other adapters send nothing.
+
+## Install the after-commit plugin with the audit plugin
+
+With `afterCommitPlugin()`, write events are logged after the commit, and a write that rolls back gives none. Without it they are logged before the commit and can describe a change that was not saved.
+
+## Leave out autosaves
+
+A collection with autosave writes many entries while someone types. Set `skipDrafts: true` to leave them out, and read its [limits](../guides/#drafts-and-autosaves) first.
 
 ## Avoid read auditing by default
 

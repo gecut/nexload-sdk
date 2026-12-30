@@ -19,7 +19,7 @@ This document provides the authoritative inventory matrix and dependency graph f
 | **`@nexload-sdk/payload-operations`** | `packages/payload-operations` | Contract-first custom operations, endpoints & client SDK | Node.js / Isomorphic Client | Implemented |
 | **`@nexload-sdk/payload-editor`** | `packages/payload-editor` | Semantic presets & feature builder for Payload Lexical | Node.js / React UI | Implemented |
 | **`@nexload-sdk/payload-fields`** | `packages/payload-fields` | Semantic fields: Unicode slug, Jalali date, integer money, Iranian contact/identity | Node.js / React 19 UI | Implemented |
-| **`@nexload-sdk/payload-hooks`** | `packages/payload-hooks` | Type-safe collection operation logging hooks | Node.js (Payload >=3.95) | Implemented |
+| **`@nexload-sdk/payload-hooks`** | `packages/payload-hooks` | After-commit callbacks, shared transactions & audit logging of collections and globals | Node.js (Payload >=3.95) | Implemented |
 | **`@nexload-sdk/logger`** | `packages/logger` | Configure-once structured logging with redaction and child bindings | Isomorphic / Node / Bun | Implemented |
 | **`@nexload-sdk/persian`** | `packages/persian` | Persian/Iranian utilities; core has zero runtime dependencies, `./zod` needs the optional Zod peer | Isomorphic (Node, Bun, Edge, Browser) | Implemented |
 | **`@nexload-sdk/bundler`** | `tools/bundler` | Workspace build runner: `buildPackage` bundles ESM with esbuild and writes declarations | Node.js CLI / Tooling | Internal Tooling |

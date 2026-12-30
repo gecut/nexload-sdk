@@ -147,7 +147,9 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 | `audit` | `false \| AuditPluginOptions` | `{}` | Options for `auditPlugin`, or `false` to disable |
 | `afterCommit` | `boolean \| AfterCommitPluginOptions` | `true` | Installs `afterCommitPlugin()` from `@nexload-sdk/payload-hooks`, with the options of an object; `false` leaves it out |
 
-`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The plugin installs when Payload creates its database adapter, and has no `order`. When a plugin listed later also installs `afterCommitPlugin()`, the `logger` of the preset stays in use.
+`auditPlugin` logs updates of globals as well as documents. Pass `audit: { globals: false }` to turn that off, or `audit: { skipDrafts: true }` to leave out autosaves.
+
+`afterCommitPlugin()` is what makes `runAfterCommit` usable in app code, lets `@nexload-sdk/payload-revalidate` send batches exactly on commit, and makes `auditPlugin` write change and delete entries after the transaction commits. Pass `afterCommit: false` to opt out; then revalidation falls back to its bounded wait and audit entries are written immediately. The save waits for each callback without `{ background: true }`, and a Postgres transaction that writes costs one more round trip, for the check before the `COMMIT`. See the [table of outcomes](../payload-hooks/README.md#run-side-effects-after-commit). The plugin installs when Payload creates its database adapter, and has no `order`. When a plugin listed later also installs `afterCommitPlugin()`, the `logger` of the preset stays in use.
 
 ## Runtime and compatibility
 
@@ -171,7 +173,7 @@ export const plugins = [persianPlugin(), payloadLoggerPlugin()];
 
 - [logger](../logger/README.md) — Global structured logger bridged by `payloadLoggerPlugin`
 - [payload-fields](../payload-fields/README.md) — Field factories and `payloadFieldsPlugin` (`order: 900`)
-- [payload-hooks](../payload-hooks/README.md) — Collection `auditPlugin` (`order: 1000`)
+- [payload-hooks](../payload-hooks/README.md) — `afterCommitPlugin`, and `auditPlugin` for collections and globals (`order: 1000`)
 - [persian](../persian/README.md) — Provides `TEHRAN_TIME_ZONE`
 
 ## Agent skills

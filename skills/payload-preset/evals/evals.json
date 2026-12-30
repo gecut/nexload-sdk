@@ -29,11 +29,11 @@
       "id": 3,
       "category": "failure_security",
       "prompt": "Audit a Payload configuration for potential data leaks in audit logs, checking password reset requests, user logins, document updates, and database rollback semantics.",
-      "expected_output": "A security review verifying that credentials and request bodies are excluded, and explaining the pre-commit emission caveat.",
+      "expected_output": "A security review verifying that credentials and request bodies are excluded, and explaining when write entries are written relative to the commit.",
       "expectations": [
         "Verifies that payload.auth.password_reset_requested never logs user email addresses or reset tokens.",
         "Confirms that payload.document.created and updated never log request bodies or field values.",
-        "Explains that write events are emitted in afterChange before database transaction commit."
+        "Explains that write entries wait for the commit with afterCommit enabled (the default) and can describe a rolled-back change with afterCommit: false."
       ]
     },
     {

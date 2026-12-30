@@ -1,6 +1,6 @@
 # @nexload-sdk/payload-hooks
 
-**Type-safe Payload CMS collection audit and operation logging hooks for Node.js.**
+**After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS.**
 
 [![npm version](https://img.shields.io/npm/v/@nexload-sdk/payload-hooks)](https://www.npmjs.com/package/@nexload-sdk/payload-hooks)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
@@ -25,10 +25,15 @@
 
 ## Overview
 
-`@nexload-sdk/payload-hooks` attaches structured audit logging hooks to Payload CMS collections and globals via `auditPlugin`. It solves inconsistent or missing visibility into document writes, reads, and authentication lifecycle events across collections, and into updates of globals. It is for Payload 3 backend teams who want structured, identifier-only audit logs routed through `@nexload-sdk/logger`.
+`@nexload-sdk/payload-hooks` runs side effects and writes audit logs only for data that the database kept. It is for Payload 3 backend teams.
+
+- **`afterCommitPlugin` and `runAfterCommit`** run a callback, such as an SMS, a webhook or a cache call, after the transaction commits, and not at all when it does not.
+- **`withTransaction`** saves several writes together or none of them.
+- **`auditPlugin`** logs document writes, reads and authentication events of collections and updates of globals through `@nexload-sdk/logger`.
 
 What it is not:
 
+- Not a job queue: callbacks live in the memory of the process, so a crash after the commit loses them.
 - Not a database-backed audit trail; events are log-only and no audit records are persisted.
 - Not an access control layer or data mutation hook.
 - Not a full payload/body logger; document bodies, emails, and credentials are never logged.
@@ -60,11 +65,12 @@ bun add @nexload-sdk/payload-hooks payload
 ## Quick start
 
 ```ts
-import { auditPlugin } from "@nexload-sdk/payload-hooks";
+import { afterCommitPlugin, auditPlugin } from "@nexload-sdk/payload-hooks";
 import { buildConfig } from "payload";
 
 export default buildConfig({
   plugins: [
+    afterCommitPlugin(), // audit entries of writes wait for the commit
     auditPlugin({
       operations: ["create", "update", "delete", "read", "auth"],
     }),
@@ -141,7 +147,29 @@ if (tags) {
 }
 ```
 
-**How `runAfterCommit` behaves:**
+**When a callback runs:**
+
+| What happens to the transaction of the data | Callback | Log entry |
+| --- | --- | --- |
+| It commits | Runs | None |
+| It rolls back | Dropped | None for a callback that waited; `callback_dropped` for one that is registered later |
+| Its `COMMIT` fails, and the save rejects | Dropped | Same as for a rollback |
+| Postgres aborted it after an SQL error, also when a hook swallowed the error | Dropped | `transaction_aborted` when callbacks waited; `callback_dropped` for one that is registered later |
+| In a bulk write, a nested call for one document fails and rolls it back | Dropped for each document that was written before the rollback. Runs for each one that is written after it | Same as for a rollback |
+| It has ended, and `req` still has its ID | Runs on the next microtask | None |
+| There is none | Runs on the next microtask | None |
+| The caller wrote nothing itself, and the last write of `req` was rolled back | Runs | `callback_unverified` |
+
+**The log events:**
+
+| Event | Level | Fields | Meaning |
+| --- | --- | --- | --- |
+| `payload-hooks.after_commit.callback_failed` | `error` | `key`, `err` | A callback threw. The commit and the other callbacks are not affected. |
+| `payload-hooks.after_commit.transaction_aborted` | `warn` | `callbacks`, `err` | Postgres saved nothing, so the `callbacks` that waited were dropped. |
+| `payload-hooks.after_commit.callback_dropped` | `warn` | `key`, `reason: "rolled_back"` | A callback was registered for data that was rolled back. |
+| `payload-hooks.after_commit.callback_unverified` | `warn` | `key` | A callback runs, but the last write of its request was rolled back. |
+
+**The rules in detail:**
 
 - **Plugin required:** Calling `runAfterCommit` or `transactionValue` without `afterCommitPlugin()` installed on `req.payload` throws `Error("[payload-hooks] runAfterCommit requires afterCommitPlugin()")` synchronously.
 - **Inside a transaction (`req.transactionID` value or `Promise`):** `fn` is stored per Payload instance under the resolved transaction ID and `key`. Re-registering the same `key` in the same transaction replaces the callback (last wins) while keeping the first registration's position. Registration order across mixed `Promise` and value transaction IDs follows resolution order.
@@ -321,6 +349,14 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 
 ## Migration
 
+### From v3 to v4
+
+- Update `payload-hooks`, `payload-revalidate`, `payload-preset` and `payment` together. A copy of version 3 does not find the installation of version 4, so its `runAfterCommit` throws.
+- Give `afterCommitPlugin({ logger })` a logger with `error` and `warn`. When the plugin is listed twice, the first `logger` is used, not the last.
+- Give a callback that sends a network request `{ background: true }`, so that the save no longer waits for it.
+- `auditPlugin()` also logs updates of globals. Set `globals: false` to turn that off. Entries have the new fields `userCollection` and `status`, and entries of reads have the user, so change a test that compares whole entries.
+- `logOperation("afterChange")` returns the document and not the submitted data.
+
 ### From v2 to v3
 
 - Install `payload` (`>=3.85.0 <4.0.0`) as a peer dependency.
@@ -330,7 +366,8 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 ## Related packages
 
 - [logger](../logger/README.md) — Default structured logger used by `auditPlugin`
-- [payload-preset](../payload-preset/README.md) — Composed Payload preset that bundles `auditPlugin`
+- [payload-preset](../payload-preset/README.md) — Composed Payload preset that installs `afterCommitPlugin` and `auditPlugin`
+- [payload-revalidate](../payload-revalidate/README.md) — Sends its cache revalidation after the commit when `afterCommitPlugin` is installed
 
 ## Agent skills
 

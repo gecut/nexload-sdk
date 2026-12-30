@@ -5,13 +5,13 @@
 ```ts
 import type { Plugin } from "payload";
 import type { PayloadFieldsPluginOptions } from "@nexload-sdk/payload-fields";
-import type { AuditOperation, AuditPluginOptions } from "@nexload-sdk/payload-hooks";
+import type { AfterCommitPluginOptions, AuditPluginOptions } from "@nexload-sdk/payload-hooks";
 
-export type { AuditOperation, AuditPluginOptions } from "@nexload-sdk/payload-hooks";
+export type { AfterCommitPluginOptions, AuditOperation, AuditPluginOptions } from "@nexload-sdk/payload-hooks";
 
 export type NexloadPresetOptions = {
   persian?: boolean;
-  afterCommit?: boolean; // default true: installs afterCommitPlugin()
+  afterCommit?: boolean | AfterCommitPluginOptions; // default true: installs afterCommitPlugin()
   fields?: false | PayloadFieldsPluginOptions;
   audit?: false | AuditPluginOptions;
   logger?: boolean;
@@ -28,9 +28,9 @@ export function payloadLoggerPlugin(): Plugin;
 | --- | --- | --- | --- | --- |
 | `persianPlugin()` | `@nexload-sdk/payload-preset` | Default (0) | unset | Injects Persian i18n, fallback language `fa`, RTL on `fa` locale objects, Tehran timezone defaults. |
 | `payloadLoggerPlugin()` | `@nexload-sdk/payload-preset` | Default (0) | unset | Bridges `@nexload-sdk/logger` config to Payload if `config.logger` is unset. |
-| `afterCommitPlugin()` | `@nexload-sdk/payload-hooks` | Default (0) | unset | Wraps `db.commitTransaction` / `rollbackTransaction` on `onInit` so `runAfterCommit` callbacks, audit write entries and payload-revalidate batches run after commit. Left out with `afterCommit: false`. |
+| `afterCommitPlugin()` | `@nexload-sdk/payload-hooks` | Default (0) | unset | Wraps `config.db.init`, so it installs on the database adapter when Payload creates it. With it, `runAfterCommit` callbacks, audit write entries and payload-revalidate batches run after the commit. Left out with `afterCommit: false`. |
 | `payloadFieldsPlugin(options)` | `@nexload-sdk/payload-fields` | 900 (`PAYLOAD_FIELDS_PLUGIN_ORDER`) | `nexload-fields` | Registers string-money conversion in `beforeOperation` and slug generator endpoints. |
-| `auditPlugin(options)` | `@nexload-sdk/payload-hooks` | 1000 (`AUDIT_PLUGIN_ORDER`) | `nexload-audit` | Attaches `afterChange`, `afterDelete`, and `afterOperation` audit logging hooks. |
+| `auditPlugin(options)` | `@nexload-sdk/payload-hooks` | 1000 (`AUDIT_PLUGIN_ORDER`) | `nexload-audit` | Attaches `afterChange`, `afterDelete`, and `afterOperation` audit logging hooks to collections and `afterChange` to globals. |
 
 Because `payloadFieldsPlugin` runs at order 900 and `auditPlugin` runs at order 1000, collections registered by host plugins (which run at default order 0 or earlier) are always present and processed, regardless of where host plugins appear in Payload's `plugins` array.
 
@@ -39,15 +39,39 @@ Because `payloadFieldsPlugin` runs at order 900 and `auditPlugin` runs at order 
 ## `@nexload-sdk/payload-hooks`
 
 ```ts
-import type { Plugin } from "payload";
+import type { Payload, PayloadRequest, Plugin } from "payload";
 import type { Logger } from "@nexload-sdk/logger";
+
+export type AfterCommitCallback = () => void | Promise<void>;
+export type AfterCommitKey = string | symbol;
+export type AfterCommitPluginOptions = { logger?: Pick<Logger, "error" | "warn"> };
+export type RunAfterCommitOptions = { background?: boolean }; // default false
+export type FlushAfterCommitOptions = { timeoutMs?: number }; // default 10_000
+
+export function afterCommitPlugin(options?: AfterCommitPluginOptions): Plugin;
+export function isAfterCommitInstalled(payload: Payload): boolean;
+export function runAfterCommit(
+  req: PayloadRequest,
+  key: AfterCommitKey,
+  fn: AfterCommitCallback,
+  options?: RunAfterCommitOptions,
+): void;
+export function flushAfterCommit(payload: Payload, options?: FlushAfterCommitOptions): Promise<boolean>;
+export function transactionValue<T extends object>(
+  req: PayloadRequest,
+  key: AfterCommitKey,
+  create: () => T,
+): T | undefined;
+export function withTransaction<T>(req: PayloadRequest, work: () => Promise<T>): Promise<T>;
 
 export type AuditOperation = "create" | "update" | "delete" | "read" | "auth";
 
 export type AuditPluginOptions = {
   collections?: "all" | string[];
   exclude?: string[];
+  globals?: "all" | string[] | false; // default "all"
   operations?: AuditOperation[];
+  skipDrafts?: boolean; // default false
   logger?: Pick<Logger, "info">;
 };
 
