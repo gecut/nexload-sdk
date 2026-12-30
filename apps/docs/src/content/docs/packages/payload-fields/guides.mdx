@@ -32,8 +32,8 @@ const fields = [
 ```
 
 ### Uniqueness & Collision Suffixing
-- Slugs are unique by default (`unique: true`). When another document has the slug, also one in the trash, the new one gets the first free number from `-2` to `-50`, and after that a random suffix such as `-3f9c1a7e`. One query finds it.
-- An update that keeps its slug runs no query. A save that publishes a draft looks again, because another document may have taken the slug since. A save of a draft through the Local API or GraphQL looks as well.
+- Slugs are unique by default (`unique: true`). When another document has the slug, also one in the trash, the new one gets the first free number from `-2` to `-50`, and after that a random suffix such as `-3f9c1a7e`. One query finds it. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
+- An update that keeps its slug runs no query. A save that publishes a draft looks again, because another document may have taken the slug since. A save of a draft through the Local API, a hook or GraphQL looks as well.
 - **Two creates at the same moment** can choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that create again.
 - **Top-level only:** Uniqueness collision queries apply only to top-level fields. Slugs placed inside nested arrays or groups receive character normalization only.
 - If migrating an existing database with duplicate slug values, resolve duplicates before creating unique indexes or pass `unique: false`.
@@ -44,6 +44,8 @@ A slug is never `""`. A title without a letter or a digit, such as `"!!!"`, keep
 ```ts
 const withoutSlug = { or: [{ slug: { equals: null } }, { slug: { equals: "" } }] };
 ```
+
+The tests run on SQLite and PostgreSQL, where a unique index accepts many `null`. MongoDB can count `null` as a value, so test two documents without a slug there, or make the slug required.
 
 ### Slug Locking Mechanism
 - When a document is created, `slugLock` defaults to `true`.
@@ -159,7 +161,7 @@ payloadFieldsPlugin({
 
 `jalaliDateField` (except `timeOnly`) and the converted dates have a list filter with the input and calendar of the field. Run `pnpm payload generate:importmap` after the update: until then Payload cannot find the component and shows its own filter.
 
-- The filter reads the Jalali text that the field reads. It also takes two things that the field refuses: a Gregorian day with dashes, such as `2025-09-24`, and a time after the day for `dayOnly` and `monthOnly`, which it ignores.
+- The filter reads the Jalali text that the field reads. It also takes Gregorian text with dashes, which the input of the field refuses: `2025-09-24`, and `2025-09-24 10:00` for `dayAndTime`. For `dayOnly` and `monthOnly` it ignores a time after the day.
 - A day stands for its right edge: "greater than or equal" and "less than" use its first millisecond, "greater than" and "less than or equal" its last one, in the time zone of the field.
 - For `dayAndTime`, "equals" and "in" need a time as well. Use a range for `createdAt` and other timestamps.
 - "Equals" on a `dayOnly` field finds the whole UTC day, so also a date that Payload's own picker stored. "In" takes days with a comma between them. It finds the instants that this package and Payload's picker store, and no other time of that day.
@@ -222,7 +224,7 @@ In your own input, `null` from `parseNumber` or a thrown error can mean "not fin
 An `IRR` field with `displayCurrency: "IRT"` shows and reads one decimal in the input, so `12,345` rials are `1,234.5` toman. The list cell rounds.
 
 ### Amounts in the Admin Form
-- The input keeps the cursor while somebody types, and groups the digits when the focus leaves it. A pasted `125,5` is unreadable; it is not read as `1255`.
+- The input keeps the cursor while somebody types, and groups the digits when the focus leaves it. A pasted `125,5` is unreadable; it is not read as `1255`. Only the separators that the field wrote itself move with the digits: `000` in `125,000` replaced by a typed `5` gives `1,255`.
 - An amount that the config or the permissions lock is plain text.
 - While the text is unreadable the form holds `UNREADABLE_ENTRY`, so the server refuses the save and names the field.
 
@@ -417,7 +419,7 @@ export const customerEntity = defineEntity({
 });
 ```
 
-`minLength` and `maxLength` of `schemaFields.ltrText` count UTF-16 units, as Payload does: an emoji counts two.
+`minLength` and `maxLength` of `schemaFields.ltrText` count UTF-16 units, as Payload does: an emoji counts two. The schema takes them from `overrides` too.
 
 In a file that the browser loads, write `import * as z from "zod"`. One `import { z } from "zod"` brings all of Zod into the bundle.
 

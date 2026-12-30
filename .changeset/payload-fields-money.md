@@ -37,4 +37,4 @@ What to do:
 
 The plugin is still needed for text: without it Payload stores `"125,000"` as `125` before any hook of the field runs. It does not read money in the blocks of a rich text.
 
-Fixed: a negative amount reads its own text again. A refusal names a field whose label is a function by that label. `formatMoney` keeps its last 50 number formats, so a list no longer builds one for each cell.
+Fixed: a negative amount reads its own text again, and with Latin digits its minus stays in front of the digits in an RTL panel. A refusal names a field whose label is a function by that label. `formatMoney` keeps its last 50 number formats, so a list no longer builds one for each cell.

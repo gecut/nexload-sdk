@@ -51,7 +51,9 @@ When the Admin input cannot parse the typed text, it puts `UNREADABLE_ENTRY` (`"
 
 The field shows `money.unreadable` in one `role="alert"` between the label and the input. While the text can still become an amount (digits, separators, a minus), the message waits until the focus has left the field and the press has ended, so nothing moves under the pointer. Any other character brings it at once. The input gets `aria-invalid`, the field gets the class `error`, and `FieldError` stays silent, so there is one message.
 
-A digit typed into `1,000` moves the separators of the field out of place, and the field still reads it. A separator that the person typed or pasted counts as it stands: `125,5` is unreadable.
+A digit typed into `1,000` moves the separators of the field out of place, and the field still reads it. The same is true when somebody deletes or types over digits: `000` in `125,000` replaced by `5` is `1255`, and the blur shows `1,255`. A separator that the person typed or pasted counts as it stands: `125,5` is unreadable. When the text has the form of the field again, for example after an undo, its separators are the own ones again.
+
+The Admin input and the list cell put the invisible mark U+200E in front of the minus of Latin digits, as the Persian text has it, so the minus stays in front in an RTL panel. `formatMoney` does not add it to Latin text.
 
 Payload skips validation on a draft save (unless `versions.drafts.validate` is `true`) and for a field whose own or parent condition fails. The `beforeValidate` hook of the field therefore refuses `NaN` and infinite numbers itself, with Payload's `ValidationError` (400, full path such as `rows.1.price`). With `locale: "all"` a localized field holds an object such as `{ fa, en }`; the hook then checks the value of each locale. It stops at the first such field. Other rules (integer, bounds, sign) still depend on validation, so a draft can hold `1.5`. The answer of a refused save names one unreadable field at a time.
 

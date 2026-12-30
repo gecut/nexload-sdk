@@ -38,7 +38,7 @@ These do not change: fields of the factories, fields with `timezone`, dates in t
 
 ## Filter
 
-The filter has the input and the calendar of the field and reads the same Jalali text. It also takes two things that the field refuses: a Gregorian day with dashes (`2025-09-24`), and a time after the day for `dayOnly` and `monthOnly`, which it ignores. The operator decides the value:
+The filter has the input and the calendar of the field and reads the same Jalali text. It also takes Gregorian text with dashes, which the input of the field refuses: `2025-09-24`, and `2025-09-24 10:00` for `dayAndTime`. For `dayOnly` and `monthOnly` it ignores a time after the day. The operator decides the value:
 
 | Operator | `dayOnly`, `monthOnly` | `dayAndTime` |
 | --- | --- | --- |

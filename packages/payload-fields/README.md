@@ -162,8 +162,8 @@ An update that does not send the lock, for example a partial update through the 
 
 #### Free slug and no slug
 
-- A top-level slug is unique. When another document has it, also one in the trash, the new one gets the first free number from `-2` to `-50`, and after that a random suffix such as `-3f9c1a7e`. One query finds it.
-- An update that keeps its slug runs no query. Two kinds of save look again, because the slug of a draft stands only in the versions: a save that publishes a draft, and a save of a draft through the Local API or GraphQL.
+- A top-level slug is unique. When another document has it, also one in the trash, the new one gets the first free number from `-2` to `-50`, and after that a random suffix such as `-3f9c1a7e`. One query finds it. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
+- An update that keeps its slug runs no query. Two kinds of save look again, because the slug of a draft stands only in the versions: a save that publishes a draft, and a save of a draft through the Local API, a hook or GraphQL.
 - Two creates at the same moment can still choose the same slug. The unique index then refuses one of them with a `ValidationError` at the slug. Run that create again.
 - A slug is never `""`. A title without a letter or a digit (`"!!!"`) keeps the stored slug on an update and gives `null` on a create. A cleared slug is `null`. An old row keeps its `""` until its next save, so a query for a missing slug asks for both:
 
@@ -171,6 +171,7 @@ An update that does not send the lock, for example a partial update through the 
 where: { or: [{ slug: { equals: null } }, { slug: { equals: "" } }] }
 ```
 
+- The tests run on SQLite and PostgreSQL, where a unique index accepts many `null`. MongoDB can count `null` as a value, so test two documents without a slug there, or make the slug required.
 - A `generator` that gives no slug answers `500`, as one that throws. The field shows the message below its button.
 
 ### Jalali calendar (`calendarYearsAhead`)
@@ -240,7 +241,7 @@ payloadFieldsPlugin({
 
 `jalaliDateField` (except `timeOnly`) and the converted dates have a list filter with the input and calendar of the field. Run `pnpm payload generate:importmap` after the update: until then Payload cannot find the component and shows its own filter.
 
-- The filter reads the Jalali text that the field reads. It also takes two things that the field refuses: a Gregorian day with dashes, such as `2025-09-24`, and a time after the day for `dayOnly` and `monthOnly`, which it ignores.
+- The filter reads the Jalali text that the field reads. It also takes Gregorian text with dashes, which the input of the field refuses: `2025-09-24`, and `2025-09-24 10:00` for `dayAndTime`. For `dayOnly` and `monthOnly` it ignores a time after the day.
 - A day stands for its right edge: "greater than or equal" and "less than" use its first millisecond, "greater than" and "less than or equal" its last one, in the time zone of the field.
 - For `dayAndTime`, "equals" and "in" need a time as well. Use a range for `createdAt` and other timestamps.
 - "Equals" on a `dayOnly` field finds the whole UTC day, so also a date that Payload's own picker stored. "In" takes days with a comma between them. It finds the instants that this package and Payload's picker store, and no other time of that day.
@@ -318,7 +319,7 @@ export const customerEntity = defineEntity({
 });
 ```
 
-`minLength` and `maxLength` of `schemaFields.ltrText` count UTF-16 units, as Payload does: an emoji counts two.
+`minLength` and `maxLength` of `schemaFields.ltrText` count UTF-16 units, as Payload does: an emoji counts two. The schema takes them from `overrides` too.
 
 ### Persian search keys (`searchKeyField`)
 

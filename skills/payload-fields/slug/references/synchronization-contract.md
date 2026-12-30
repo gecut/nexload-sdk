@@ -44,7 +44,7 @@ Consumer `beforeValidate` hooks run first; package synchronization/normalization
 
 ## Uniqueness
 
-Only a top-level slug with `unique: true` (the default) looks for other documents, in the locale of the request. One query reads the slug and its numbers `-2` to `-50`, in the trash too. The first free one wins; without one the slug gets a random suffix of eight characters.
+Only a top-level slug with `unique: true` (the default) looks for other documents, in the locale of the request. One query reads the slug and its numbers `-2` to `-50`, in the trash too. The first free one wins; without one the slug gets a random suffix of eight characters. An `afterRead` hook that changes the slug hides the taken numbers, so any taken slug then gets the random suffix.
 
 | Save | Query |
 | --- | --- |
@@ -53,11 +53,13 @@ Only a top-level slug with `unique: true` (the default) looks for other document
 | update with another slug | one |
 | publication of a draft, and any other save that writes a draft into the document | one, because the slug of a draft stands only in the versions |
 | draft save through REST or the Admin (`?draft=true`) with the same slug | none |
-| draft save through the Local API or GraphQL with the same slug | one |
+| draft save through the Local API or GraphQL with the same slug, also from a hook in the draft request of another document | one |
 
 Two creates at the same moment can still collide. The unique index refuses the second with a `ValidationError` at the slug. A field hook cannot run the insert again, so the caller does.
 
 A stored `""` of an older version becomes `null` with the next save. Until then ask for both: `{ or: [{ slug: { equals: null } }, { slug: { equals: "" } }] }`.
+
+The tests run on SQLite and PostgreSQL, where a unique index accepts many `null`. MongoDB can count `null` as a value, so test two documents without a slug there, or make the slug required.
 
 ## Admin control
 
@@ -67,7 +69,7 @@ Typing and building set the lock to false, and it stays false. With an active lo
 
 An autosave does not disable the form, so its answer can arrive after the change and bring the active lock back: Payload keeps only the field that changed last. While the form still shows the chosen slug and marks it as changed (`isModified`), the component takes the lock off again. It leaves the lock alone in a read-only form, and after Payload fills the form again, for example with the published version, even if that version has the same slug. If somebody edits another field before that answer arrives, Payload also puts the sent slug back in the form, as it does for every field; the slug must then be changed again.
 
-A failed generator shows its message in `slug-field-component__error` below the button until the next edit or try. The request ends when the field goes away, gets locked or moves to another row.
+A failed generator shows its message in `slug-field-component__error` below the button until the next edit or try. The request ends when the field goes away, gets locked or moves to another row; after a move the message says so, and the button works again. A lock also takes the message away.
 
 `labels: { change?: { fa, en }, generate?: { fa, en } }` names the two actions. Only `labels`, `source`, `lockName` and the generator key reach client props; the follow rule stays on the server.
 
