@@ -102,7 +102,8 @@ const MAX_REF_RACES = 10;
 /**
  * Adds the provider references of a report to the stored ones and returns the attempt as it now stands. A reported
  * value replaces the stored one, except on a paid attempt: a refund needs the references of the payment that was
- * recorded. Only the report that recorded the payment (`isRecorded`) replaces values there.
+ * recorded. Only the report that recorded the payment (`isRecorded`) replaces values there. A value of `callbackRef`
+ * came through the browser, so it never replaces another one.
  *
  * In a transaction the touch holds the row. Without one, the write needs the status and `updatedAt` that were read,
  * and a report that comes too late reads and merges again.
@@ -111,14 +112,16 @@ export async function addProviderRef(
   req: PayloadRequest,
   attemptId: string | number,
   providerRef: Record<string, unknown>,
-  { isRecorded = false } = {},
+  { isRecorded = false, callbackRef }: { isRecorded?: boolean; callbackRef?: Record<string, unknown> | undefined } = {},
 ): Promise<StoredAttempt> {
   await touchRow(req, ATTEMPTS_SLUG, attemptId, [...sourcesOf("paid"), "paid"]);
 
   for (let races = 0; ; races += 1) {
     const attempt = await loadAttempt(req, String(attemptId));
     const keepsStored = attempt.status === "paid" && !isRecorded;
-    const merged = keepsStored ? { ...providerRef, ...attempt.providerRef } : { ...attempt.providerRef, ...providerRef };
+    const merged = keepsStored
+      ? { ...callbackRef, ...providerRef, ...attempt.providerRef }
+      : { ...callbackRef, ...attempt.providerRef, ...providerRef };
 
     if (holdsAll(attempt.providerRef, merged)) return attempt;
 

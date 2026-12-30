@@ -28,17 +28,23 @@ export class UnusableAnswerError extends Error {
 
 const asFields = (answer: unknown): Fields => (answer !== null && typeof answer === "object" ? (answer as Fields) : {});
 
-/** Whether the request to CMS can carry `value`: a cycle and a BigInt make `JSON.stringify` throw, and a function is no JSON. */
-function isJson(value: unknown): boolean {
+/**
+ * Whether the request to CMS can carry `value` and its database can store it. A cycle and a BigInt make `JSON.stringify`
+ * throw, and a function is no JSON. PostgreSQL refuses U+0000 and half of a surrogate pair, in a key too.
+ */
+function isStorable(value: unknown): boolean {
   try {
-    return (JSON.stringify(value) as string | undefined) !== undefined;
+    const json = JSON.stringify(value) as string | undefined;
+
+    // JSON writes both characters as an escape. An escaped backslash goes first, so that a written-out "\u0000" passes.
+    return json !== undefined && !/\\u(?:0000|d)/.test(json.replaceAll("\\\\", ""));
   } catch {
     // Handled: the caller leaves the value out and logs its field name.
     return false;
   }
 }
 
-/** The text fields of an answer. A number becomes text. The names of the fields that were not text go to `invalid`. */
+/** The text fields of an answer. A number becomes text. The names of the fields that were not storable text go to `invalid`. */
 function readTexts(answer: Fields, names: readonly TextField[], invalid: string[]): Partial<Record<TextField, string>> {
   const texts: Partial<Record<TextField, string>> = {};
 
@@ -46,8 +52,11 @@ function readTexts(answer: Fields, names: readonly TextField[], invalid: string[
     const value = answer[name];
 
     if (value === undefined) continue;
-    if (typeof value !== "string") invalid.push(name);
-    if (typeof value === "string" || Number.isFinite(value)) texts[name] = String(value);
+
+    const isText = typeof value === "string" && isStorable(value);
+
+    if (!isText) invalid.push(name);
+    if (isText || Number.isFinite(value)) texts[name] = String(value);
   }
 
   return texts;
@@ -61,7 +70,7 @@ function readProviderData(adapter: Redactor, answer: Fields, invalid: string[]):
     const providerData = adapter.redact(answer.providerData);
 
     if (providerData === undefined) return {};
-    if (isJson(providerData)) return { providerData };
+    if (isStorable(providerData)) return { providerData };
   } catch {
     // Handled: the field is left out and named in the log line of the answer. The error may quote provider data.
   }
@@ -70,16 +79,20 @@ function readProviderData(adapter: Redactor, answer: Fields, invalid: string[]):
   return {};
 }
 
-/** `providerRef` when CMS can store it, else nothing. */
+/**
+ * The entries of `providerRef` that CMS can store. Each is judged alone: the next inquiry or a refund can need one
+ * reference, and an unusable one beside it must not take it away.
+ */
 function readProviderRef(value: unknown, name: string, invalid: string[]): { providerRef?: Record<string, unknown> } {
   if (value === undefined) return {};
 
   const parsed = ProviderRefSchema.safeParse(value);
+  const entries = parsed.success ? Object.entries(parsed.data).filter(([, entry]) => entry !== undefined) : [];
+  const storable = entries.filter(([key, entry]) => isStorable(key) && isStorable(entry));
 
-  if (parsed.success && isJson(parsed.data)) return { providerRef: parsed.data };
-  invalid.push(name);
+  if (!parsed.success || storable.length < entries.length) invalid.push(name);
 
-  return {};
+  return storable.length > 0 ? { providerRef: Object.fromEntries(storable) } : {};
 }
 
 /** Logs the names of the invalid fields once per answer, never their values. */
@@ -153,12 +166,12 @@ export function safeTaskResult(adapter: Redactor, answer: unknown, log: Logger, 
   return result;
 }
 
-/** The references of a callback that CMS can store. */
-export function safeCallbackRef(providerRef: unknown, log: Logger, fields: Fields): Record<string, unknown> {
+/** The references of a callback that CMS can store, or undefined when there are none. */
+export function safeCallbackRef(providerRef: unknown, log: Logger, fields: Fields): Record<string, unknown> | undefined {
   const invalid: string[] = [];
   const read = readProviderRef(providerRef, "callback.providerRef", invalid);
 
   logInvalid(log, fields, invalid);
 
-  return read.providerRef ?? {};
+  return read.providerRef;
 }

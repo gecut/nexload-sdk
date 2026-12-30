@@ -4,7 +4,7 @@ import test from "node:test";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
 import { VerifyReportSchema } from "../../dist/index.js";
-import { safeReport, safeTaskResult } from "../../dist/server/report.js";
+import { safeCallbackRef, safeReport, safeTaskResult } from "../../dist/server/report.js";
 
 const amount = { amount: 1_000_000, unit: "IRR" };
 const paid = { status: "paid", verifiedAmount: amount };
@@ -59,6 +59,34 @@ test("a field that the contract refuses is left out", () => {
 
   for (const providerRef of [[], null, new Map(), cycle, { big: 1n }]) assert.deepEqual(report({ ...paid, providerRef }).value, paid);
   assert.deepEqual(report({ status: "pending", verifiedAmount: { amount: "5", unit: "IRR" } }).value, { status: "pending" });
+});
+
+test("text that a database refuses is left out", () => {
+  // U+0000 and half of a surrogate pair: PostgreSQL takes neither in `jsonb`, and no U+0000 in `text`.
+  for (const text of ["12\u0000", "\u0000", "a\ud800", "\udc00b"]) {
+    const { value, entries } = report({ ...paid, refNumber: text, cardMasked: text, failureCode: text, providerData: { a: [text] }, providerRef: { a: text } });
+
+    assert.deepEqual(value, paid);
+    assertInvalid(entries, ["refNumber", "cardMasked", "failureCode", "providerData", "providerRef"]);
+    assert.deepEqual(report({ ...paid, providerData: { [text]: 1 }, providerRef: { [text]: 1 } }).value, paid, "as a key");
+    assert.deepEqual(taskResult({ status: "succeeded", refNumber: text, providerData: text }).value, { status: "succeeded" });
+    assert.deepEqual(run((_adapter, ref, log, fields) => safeCallbackRef(ref, log, fields), { t: text, sale: "s" }).value, { sale: "s" });
+  }
+
+  // The same characters written out, a whole pair and other control characters are ordinary text.
+  for (const text of ["\\u0000", "\\\\ud800", "\u{1f600}", "\u0001\n\"\\"]) {
+    const answer = { ...paid, refNumber: text, providerData: { [text]: text }, providerRef: { a: { [text]: text } } };
+
+    assert.deepEqual(report(answer), { value: answer, entries: [] });
+  }
+});
+
+test("one bad reference does not take the others with it", () => {
+  const { value, entries } = report({ ...paid, providerRef: { sale: "s", big: 1n, note: "\u0000", run: () => 1, none: undefined, type: 1 } });
+
+  assert.deepEqual(value, { ...paid, providerRef: { sale: "s", type: 1 } });
+  assertInvalid(entries, ["providerRef"]);
+  assert.deepEqual(report({ ...paid, providerRef: { sale: "s", none: undefined } }), { value: { ...paid, providerRef: { sale: "s" } }, entries: [] });
 });
 
 test("provider data that cannot be redacted or sent is left out", () => {

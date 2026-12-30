@@ -295,6 +295,7 @@ export function safeReport(adapter: PaymentAdapter, answer: unknown, log: Logger
 export function safeTaskResult(adapter: PaymentAdapter, answer: unknown, log: Logger, fields: Record<string, unknown>): (Omit<TaskResult, "providerData"> & { providerData?: unknown }) | undefined;
 ```
 
+- Produces, contract: `recordVerification` input `callbackRef: ProviderRefSchema.optional()`, the references of the callback request. CMS adds only those that the attempt lacks. An older CMS ignores the field.
 - Produces, contract: `late: z.boolean().optional()` in the output of `recordVerification` and in the `final` state of `beginVerify`. Set to `true` only for a `paid` attempt that is not the `paidAttempt` of its invoice. Internally `SettleResult` gets `late`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -334,7 +335,7 @@ test("an invalid answer of the provider is recorded without the bad field", …)
   - Load the logger skill. In `beginVerify` of `callback.ts`, `CMS_TIMEOUT` is not a refusal: only other `PaymentError`s become `CallbackRefused`. `isTimeout` stays about providers.
   - `parseCallback` gets the request of `readCallbackRequest`, both inside `withDeadline(adapterTimeoutMs)`. A GET or an empty body passes unchanged. A timeout answers `pending`; any other parse failure answers `error` as today.
   - A missing authority answers `pending` before the second `beginVerify`, unless the descriptor says `"none"`.
-  - Callback references: only when the authority was present and matched, only keys that the attempt does not have, merged under the references of the answer.
+  - Callback references: only when the authority was present and matched, only keys that the attempt does not have when CMS writes them, under the references of the answer (`callbackRef`).
   - `safeReport` replaces `toReport` and `lacksVerifiedAmount`; `undefined` counts as a thrown answer. `providerData` that `JSON.stringify` refuses is left out. The worker uses the new functions in place of the old ones, with no other change here.
   - Also check in `createPaymentServer` with one local helper that a timer can hold the three deadlines.
 - [ ] **Step 4: Run** the same, `server`, `e2e`, `worker` and `verify`, and `$P …/callback.test.mjs`. Expected: PASS.

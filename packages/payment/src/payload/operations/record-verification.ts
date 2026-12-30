@@ -29,6 +29,8 @@ export type RecordVerificationInput = {
     providerData?: unknown;
     providerRef?: Record<string, unknown>;
   };
+  /** References of the callback request. They only fill gaps: a stored one and one of the answer stand. */
+  callbackRef?: Record<string, unknown>;
   /** API knows of no callback and the provider reports no payment: end the attempt once its window is over. */
   abandoned?: boolean;
 };
@@ -187,8 +189,8 @@ async function apply(req: PayloadRequest, input: RecordVerificationInput, option
   let isSettled = isSettledAlready(attempt, report);
 
   // First, and whatever the answer: a cancel, a refund or the next inquiry needs what the provider sent.
-  if (report.providerRef) {
-    attempt = await addProviderRef(req, attempt.id, report.providerRef);
+  if (report.providerRef ?? input.callbackRef) {
+    attempt = await addProviderRef(req, attempt.id, report.providerRef ?? {}, { callbackRef: input.callbackRef });
     isSettled = isSettledAlready(attempt, report);
   }
   if (isSettled) return currentStatuses(req, input.attemptId);
@@ -253,10 +255,11 @@ async function hasSuccess(req: PayloadRequest, successKey: string): Promise<bool
  * attempt (`markPaid`); a different or missing amount fails it with `AMOUNT_MISMATCH` (and queues a
  * `cancel` for the verified amount, for BNPL); `failed` and `cancelled` end it; `pending` and
  * `retryable` leave its status and set the time of the next question (`rescheduleAttempt`). A `providerRef`
- * is stored whatever the answer (`addProviderRef`). With `abandoned`, an attempt that is still
- * `redirected` after its window ends instead: `expired`, or `failed` when the report says so. A success for an attempt that already failed, was
- * cancelled or expired still settles it (the provider holds the money); any other report for such an
- * attempt only moves or stops its reconcile clock. A report for a paid attempt returns the current statuses.
+ * is stored whatever the answer, and a `callbackRef` where the attempt has no value (`addProviderRef`).
+ * With `abandoned`, an attempt that is still `redirected` after its window ends instead: `expired`, or
+ * `failed` when the report says so. A success for an attempt that already failed, was cancelled or
+ * expired still settles it (the provider holds the money); any other report for such an attempt only
+ * moves or stops its reconcile clock. A report for a paid attempt returns the current statuses.
  * The result carries `late` when the attempt is paid but its invoice could not take the payment.
  */
 export async function recordVerification(

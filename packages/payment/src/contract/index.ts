@@ -193,6 +193,9 @@ export const paymentContract = defineCMSOperations({
       input: z.object({
         attemptId: z.string(),
         result: VerifyReportSchema,
+        // References that the browser brought in the callback. CMS adds those that the attempt lacks: they never replace
+        // a stored one or one of `result.providerRef`. An older CMS ignores them.
+        callbackRef: ProviderRefSchema.optional(),
         // API knows of no callback and the provider reports no payment. CMS ends the attempt only while it is still
         // `redirected` and its window plus 5 minutes is over; otherwise the result counts as `retryable`. For an
         // attempt that ended before, it stops the asking.

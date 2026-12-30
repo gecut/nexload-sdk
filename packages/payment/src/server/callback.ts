@@ -65,16 +65,11 @@ async function beginVerify(runtime: ServerRuntime, attemptId: string, peek: bool
   }
 }
 
-/** The callback references that the attempt does not have yet: what was stored at the request stands. */
-function newReferences(callbackRef: Record<string, unknown>, stored: Record<string, unknown> = {}): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(callbackRef).filter(([key]) => !Object.hasOwn(stored, key)));
-}
-
 /**
  * Verifies with the provider synchronously (spec 7.2 step 8) and records the result. A thrown or
  * timed-out verify is an unknown outcome: it is recorded `retryable`, which leaves the attempt
- * `verifying` for the reconciler, never `failed`. `callbackRef` goes with every report, below what the
- * provider answered, because a later inquiry or refund can need a value that only the callback had.
+ * `verifying` for the reconciler, never `failed`. `callbackRef` goes with every report, because a later
+ * inquiry or refund can need a value that only the callback had.
  */
 async function verifyAndRecord(
   runtime: ServerRuntime,
@@ -82,16 +77,12 @@ async function verifyAndRecord(
   adapter: PaymentAdapter,
   state: VerifyState,
   callback: ParsedCallback,
-  callbackRef: Record<string, unknown>,
+  callbackRef: Record<string, unknown> | undefined,
 ): Promise<CallbackResult> {
   const provider = adapter.descriptor.type;
   const startedAt = Date.now();
-  const record = (result: VerifyReport) => {
-    const providerRef = { ...callbackRef, ...result.providerRef };
-    const report = Object.keys(providerRef).length > 0 ? { ...result, providerRef } : result;
-
-    return runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId, result: report }, { signal }));
-  };
+  const record = (result: VerifyReport) =>
+    runtime.callCms((signal) => runtime.cms.recordVerification({ attemptId, result, ...(callbackRef ? { callbackRef } : {}) }, { signal }));
   let report: VerifyReport;
 
   try {
@@ -199,7 +190,7 @@ async function resolve(runtime: ServerRuntime, attemptId: string, request: Reque
   if (begun.state === "final") return { status: resultStatus(begun.status), late: begun.late };
 
   // Without the authority anyone could have sent these values, so they are not kept.
-  const callbackRef = hasAuthority ? newReferences(safeCallbackRef(callback.providerRef, runtime.log, { attemptId, provider }), begun.providerRef) : {};
+  const callbackRef = hasAuthority ? safeCallbackRef(callback.providerRef, runtime.log, { attemptId, provider }) : undefined;
 
   return verifyAndRecord(runtime, attemptId, adapter, begun, callback, callbackRef);
 }

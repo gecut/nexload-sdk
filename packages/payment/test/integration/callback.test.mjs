@@ -172,6 +172,24 @@ test("callback references are kept under those of the answer, and only with the 
   assert.deepEqual(await refsOf(attemptId), { type: 2, tracking: "answer", sale: "s" });
 });
 
+test("a callback reference never replaces one that was stored while verify ran", async () => {
+  const { attemptId, authority } = await redirected();
+  const verify = async () => {
+    await h.record(attemptId, { status: "pending", providerRef: { tracking: "provider" } });
+    throw new Error("down");
+  };
+
+  assert.deepEqual(await serverWith({ adapter: { verify } }).callback(attemptId, { authority, tracking: "callback", sale: "s" }), { status: "pending" });
+  assert.deepEqual(await refsOf(attemptId), { tracking: "provider", sale: "s" });
+
+  // On a paid attempt too, and what the answer says goes above what the callback said.
+  const report = { status: "paid", verifiedAmount: money(1_000_000), providerRef: { type: "answer" } };
+
+  await h.record(attemptId, report, { callbackRef: { tracking: "callback", type: "callback" } });
+  await h.record(attemptId, report, { callbackRef: { type: "callback", late: "l" } });
+  assert.deepEqual(await refsOf(attemptId), { tracking: "provider", sale: "s", type: "answer", late: "l" });
+});
+
 test("a callback whose credentials cannot be opened keeps its references", async () => {
   const { attemptId, authority } = await redirected();
   const s = serverWith({
@@ -358,11 +376,11 @@ test("CMS sends `late` only for a late payment", async () => {
 test("a CMS that does not answer after a confirmed payment gives pending", async () => {
   for (const name of ["recordVerification", "beginVerify"]) {
     const { attemptId, authority } = await redirected();
-    const s = serverWith({ cmsTimeoutMs: 50, operations: { [name]: never } });
+    const s = serverWith({ cmsTimeoutMs: 400, operations: { [name]: never } });
     const startedAt = Date.now();
 
     assert.deepEqual(await s.callback(attemptId, { authority }), { status: "pending" }, name);
-    assert.ok(Date.now() - startedAt < 1_000, name);
+    assert.ok(Date.now() - startedAt < 2_000, name);
 
     const call = s.calls.cms.at(-1);
 
@@ -401,4 +419,17 @@ test("an invalid answer of the provider is recorded without the bad field", asyn
   assert.equal(row.refNumber, "5");
   assert.equal(row.cardMasked ?? null, null);
   assert.deepEqual(s.events("payment.provider.result_invalid").map((entry) => entry.fields), [["refNumber", "cardMasked", "providerData"]]);
+});
+
+test("text that a database refuses does not keep a confirmed payment from being recorded", async () => {
+  const bad = "12\u0000";
+  const { attemptId, authority, invoiceId } = await redirected();
+  const s = serverWith({
+    adapter: { verify: async (ctx) => ({ status: "paid", verifiedAmount: ctx.amount, refNumber: bad, providerData: { bad }, providerRef: { bad, sale: "s" } }) },
+  });
+
+  assert.deepEqual(await s.callback(attemptId, { authority, t: bad, half: "\ud800", kept: "k" }), { status: "paid" });
+  assert.equal((await h.getInvoice(invoiceId)).status, "paid");
+  assert.deepEqual(await refsOf(attemptId), { sale: "s", half: "\ufffd", kept: "k" });
+  assert.deepEqual(s.events("payment.provider.result_invalid").map((entry) => entry.fields), [["callback.providerRef"], ["providerRef", "refNumber", "providerData"]]);
 });
