@@ -9,9 +9,50 @@ export type TargetSet = {
   expire: Set<string>;
   paths: Map<string, WirePath>;
   meta: BatchMeta;
+  /** Trace IDs of the writes, the first `MAX_TRACE_IDS` of them. */
+  traceIds: Set<string>;
 };
 
+const MAX_TRACE_IDS = 10;
 const META_KEYS = ["collection", "global", "id"] as const;
+
+/** Keeps only the values that are equal in all of them. */
+export function mergeMeta(metas: Iterable<BatchMeta>): BatchMeta {
+  let merged: BatchMeta | undefined;
+
+  for (const meta of metas) {
+    if (!merged) {
+      merged = { ...meta };
+
+      continue;
+    }
+
+    for (const key of META_KEYS) {
+      if (merged[key] !== meta[key]) {
+        delete merged[key];
+      }
+    }
+  }
+
+  return merged ?? {};
+}
+
+/** Gives the first `MAX_TRACE_IDS` different IDs. */
+export function mergeTraceIds(lists: Iterable<Iterable<string>>): Set<string> {
+  const merged = new Set<string>();
+
+  for (const list of lists) {
+    for (const traceId of list) {
+      if (merged.size >= MAX_TRACE_IDS) {
+        return merged;
+      }
+
+      merged.add(traceId);
+    }
+  }
+
+  return merged;
+}
 
 function addBatch(into: TargetSet, batch: WireBatch): void {
   for (const tag of batch.tags) {
@@ -34,7 +75,11 @@ function addBatch(into: TargetSet, batch: WireBatch): void {
 /**
  * Creates a set that holds the targets of one write.
  */
-export function createTargetSet(batch: WireBatch, meta: BatchMeta): TargetSet {
+export function createTargetSet(
+  batch: WireBatch,
+  meta: BatchMeta,
+  traceId?: string,
+): TargetSet {
   const set: TargetSet = {
     tags: new Set(),
     expire: new Set(),
@@ -42,6 +87,7 @@ export function createTargetSet(batch: WireBatch, meta: BatchMeta): TargetSet {
     meta: Object.fromEntries(
       Object.entries<string | number | undefined>(meta).filter(([, value]) => value !== undefined),
     ),
+    traceIds: new Set(traceId ? [traceId] : []),
   };
 
   addBatch(set, batch);
@@ -57,23 +103,12 @@ export function mergeTargets(
   into: TargetSet,
   batch: WireBatch,
   meta: BatchMeta,
+  traceId?: string,
 ): void {
   addBatch(into, batch);
+  into.meta = mergeMeta([into.meta, meta]);
 
-  for (const key of META_KEYS) {
-    if (into.meta[key] !== meta[key]) {
-      delete into.meta[key];
-    }
+  if (traceId) {
+    into.traceIds = mergeTraceIds([into.traceIds, [traceId]]);
   }
-}
-
-/**
- * Gives the set as one batch, which can be larger than one request.
- */
-export function toWireBatch(set: TargetSet): WireBatch {
-  return {
-    tags: [...set.tags],
-    paths: [...set.paths.values()],
-    ...(set.expire.size > 0 && { expire: [...set.expire] }),
-  };
 }

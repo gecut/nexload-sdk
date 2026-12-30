@@ -17,3 +17,13 @@ test("createTestRevalidator works without url, records send(), and clears calls"
   clear();
   assert.equal(calls.length, 0);
 });
+
+test("flush of a test revalidator gives true after its batches were recorded", async () => {
+  const { revalidator, calls } = createTestRevalidator();
+  const req = { context: {}, payload: {} };
+
+  revalidator.enqueue(req, { tags: ["products"] });
+
+  assert.equal(await revalidator.flush(), true);
+  assert.deepEqual(calls, [{ tags: ["products"], paths: [] }]);
+});

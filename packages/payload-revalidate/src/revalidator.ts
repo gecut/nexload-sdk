@@ -12,19 +12,23 @@ import type {
   TypedLocale,
 } from "payload";
 
+import { setImmediate } from "node:timers/promises";
+
 import { logger, type Logger } from "@nexload-sdk/logger";
 
-import type { BatchMeta } from "./batch.js";
 import type {
+  BatchMeta,
   Ctx,
   Revalidator,
   RevalidatorOptions,
   Rules,
   Targets,
   Transport,
+  WireBatch,
 } from "./types.js";
 
-import { createBatcher } from "./batch.js";
+import { type Batcher, createBatcher } from "./batch.js";
+import { createLane } from "./lane.js";
 import { flattenLocales } from "./localized.js";
 import {
   collectionLookups,
@@ -33,7 +37,7 @@ import {
   type Lookups,
 } from "./lookups.js";
 import { goneNames, tagNames } from "./own-tags.js";
-import { createSender } from "./sender.js";
+import { backoffMs, createSender, sleep } from "./sender.js";
 import { defaultIsPublic, resolveSnapshots } from "./visibility.js";
 import {
   chunkBatch,
@@ -44,7 +48,49 @@ import {
 
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_RETRIES = 2;
+const DEFAULT_RETRY_FOR_MS = 60_000;
 const DEFAULT_WAIT_CAP_MS = 5000;
+const DEFAULT_FLUSH_MS = 5000;
+/** The longest time of a timer. A longer one would end at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+function checkTimeout(timeoutMs: number): void {
+  if (
+    !Number.isFinite(timeoutMs) ||
+    timeoutMs <= 0 ||
+    timeoutMs > MAX_TIMER_MS
+  ) {
+    throw new TypeError(
+      `payload-revalidate: timeoutMs must be a number > 0 and <= ${MAX_TIMER_MS}`,
+    );
+  }
+}
+
+/** Sends one chunk and tries again after a temporary error, `retries` times. Throws the last error. */
+async function sendWithRetries(
+  transport: Transport,
+  chunk: WireBatch,
+  retries: number,
+): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    const canRetry = attempt <= retries;
+    const outcome = await transport(
+      chunk,
+      {},
+      { attempt, canRetry: () => canRetry },
+    );
+
+    if (outcome.status === "sent") {
+      return;
+    }
+
+    if (outcome.status === "failed" || !canRetry) {
+      throw outcome.error;
+    }
+
+    await sleep(backoffMs(attempt));
+  }
+}
 
 function normalizePreviousDoc<D extends Record<string, unknown>>(
   previousDoc: D | undefined,
@@ -210,7 +256,7 @@ function addTargets(input: {
   req: PayloadRequest;
   targets: Targets;
   meta: BatchMeta;
-  batcher: ReturnType<typeof createBatcher>;
+  batcher: Batcher;
   log: Logger;
 }): void {
   const { req, targets, meta, batcher, log } = input;
@@ -244,7 +290,7 @@ async function processHook<D extends Record<string, unknown>>(input: {
   meta: BatchMeta;
   hasDrafts: boolean;
   lookups: Lookups;
-  batcher: ReturnType<typeof createBatcher>;
+  batcher: Batcher;
   log: Logger;
 }): Promise<void> {
   const {
@@ -376,7 +422,9 @@ export function createRevalidatorWith(
       },
       enqueue() {},
       async send() {},
-      async flush() {},
+      async flush() {
+        return true;
+      },
     };
   }
 
@@ -384,12 +432,33 @@ export function createRevalidatorWith(
     throw new TypeError("payload-revalidate: url is required");
   }
 
+  const {
+    retries = DEFAULT_RETRIES,
+    retryForMs = DEFAULT_RETRY_FOR_MS,
+  } = options;
+
+  if (!Number.isInteger(retries) || retries < 0) {
+    throw new TypeError(
+      "payload-revalidate: retries must be a finite integer >= 0",
+    );
+  }
+
+  if (!Number.isFinite(retryForMs) || retryForMs < 0) {
+    throw new TypeError(
+      "payload-revalidate: retryForMs must be a finite number >= 0",
+    );
+  }
+
+  const lane = createLane({ transport, logger: log, retries, retryForMs });
   const batcher = createBatcher({
-    transport,
+    lane,
     logger: log,
     waitCapMs: DEFAULT_WAIT_CAP_MS,
   });
-  const inFlightSends = new Set<Promise<void>>();
+  const openSends = new Set<Promise<void>>();
+  let failedSends = 0;
+  const countLost = (): number =>
+    batcher.dropped + lane.givenUp + failedSends;
 
   return {
     hooks<S extends CollectionSlug>(
@@ -560,7 +629,7 @@ export function createRevalidatorWith(
 
         for (const chunk of chunks) {
           try {
-            await transport(chunk);
+            await sendWithRetries(transport, chunk, retries);
           } catch (err) {
             if (!hasError) {
               firstError = err;
@@ -574,54 +643,59 @@ export function createRevalidatorWith(
         }
       })();
 
-      inFlightSends.add(task);
-      const cleanup = () => {
-        inFlightSends.delete(task);
-      };
-
-      task.then(cleanup, cleanup);
+      openSends.add(task);
+      task.then(
+        () => openSends.delete(task),
+        () => {
+          openSends.delete(task);
+          failedSends += 1;
+        },
+      );
 
       return task;
     },
 
-    async flush(): Promise<void> {
-      const deadline = Date.now() + DEFAULT_WAIT_CAP_MS;
+    async flush({ timeoutMs = DEFAULT_FLUSH_MS } = {}): Promise<boolean> {
+      checkTimeout(timeoutMs);
 
-      await batcher.flush(deadline);
+      const lostBefore = countLost();
+      let isLate = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<false>((resolve) => {
+        timer = setTimeout(() => {
+          isLate = true;
+          resolve(false);
+        }, timeoutMs);
+      });
+      const settle = async (): Promise<true> => {
+        // A callback that payload-hooks has scheduled, but not started, counts too.
+        await setImmediate();
 
-      while (inFlightSends.size > 0) {
-        const remaining = deadline - Date.now();
-
-        if (remaining <= 0) {
-          log.warn(
-            { event: "revalidate.flush.timeout", outcome: "timeout" },
-            "revalidate.flush.timeout",
-          );
-
-          return;
+        while (
+          !isLate &&
+          !(batcher.isIdle && lane.isIdle && openSends.size === 0)
+        ) {
+          await batcher.idle();
+          await lane.idle();
+          await Promise.allSettled(openSends);
         }
 
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timedOut = await Promise.race([
-          Promise.allSettled(inFlightSends).then(() => false),
-          new Promise<boolean>((resolve) => {
-            timer = setTimeout(() => resolve(true), remaining);
-          }),
-        ]);
+        return true;
+      };
+      const isSettled = await Promise.race([settle(), deadline]);
 
-        if (timer !== undefined) {
-          clearTimeout(timer);
-        }
+      clearTimeout(timer);
 
-        if (timedOut) {
-          log.warn(
-            { event: "revalidate.flush.timeout", outcome: "timeout" },
-            "revalidate.flush.timeout",
-          );
+      if (!isSettled) {
+        log.warn(
+          { event: "revalidate.flush.timeout", outcome: "timeout" },
+          "revalidate.flush.timeout",
+        );
 
-          return;
-        }
+        return false;
       }
+
+      return countLost() === lostBefore;
     },
   };
 }
@@ -631,7 +705,7 @@ export function createRevalidatorWith(
  */
 export function createRevalidator(options: RevalidatorOptions): Revalidator {
   if (options.enabled === false) {
-    return createRevalidatorWith(options, async () => {});
+    return createRevalidatorWith(options, async () => ({ status: "sent" }));
   }
 
   if (typeof options.url !== "string" || options.url.trim().length === 0) {
@@ -640,27 +714,7 @@ export function createRevalidator(options: RevalidatorOptions): Revalidator {
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  if (
-    typeof timeoutMs !== "number" ||
-    !Number.isFinite(timeoutMs) ||
-    timeoutMs <= 0
-  ) {
-    throw new TypeError(
-      "payload-revalidate: timeoutMs must be a finite number > 0",
-    );
-  }
-
-  const retries = options.retries ?? DEFAULT_RETRIES;
-
-  if (
-    typeof retries !== "number" ||
-    !Number.isInteger(retries) ||
-    retries < 0
-  ) {
-    throw new TypeError(
-      "payload-revalidate: retries must be a finite integer >= 0",
-    );
-  }
+  checkTimeout(timeoutMs);
 
   const log = (options.logger ?? logger).child({
     module: "payload-revalidate",
@@ -669,7 +723,6 @@ export function createRevalidator(options: RevalidatorOptions): Revalidator {
     url: options.url,
     endpoint: options.endpoint ?? REVALIDATE_ENDPOINT,
     timeoutMs,
-    retries,
     secret: options.secret,
     logger: log,
   });

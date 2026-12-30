@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import process from "node:process";
 import { test } from "node:test";
 
 import { withLogContext } from "@nexload-sdk/logger";
@@ -11,6 +12,7 @@ import {
   TIMESTAMP_HEADER,
   verifyRevalidateRequest,
 } from "../dist/index.js";
+import * as sender from "../dist/sender.js";
 
 async function startTestServer(handler) {
   const requests = [];
@@ -172,6 +174,146 @@ test("does not retry 401", async () => {
   }
 });
 
+for (const status of [408, 429, 500]) {
+  test(`retries ${status} and rejects with it in the end`, async () => {
+    const server = await startTestServer((_req, res) => {
+      res.writeHead(status);
+      res.end("{}");
+    });
+
+    try {
+      const { logger, entries } = createTestLogger();
+      const revalidator = createRevalidator({
+        url: server.url,
+        retries: 1,
+        logger,
+      });
+
+      await assert.rejects(
+        () => revalidator.send({ tags: ["products"] }),
+        (err) => err instanceof Error && err.status === status,
+      );
+
+      assert.equal(server.requests.length, 2);
+      assert.deepEqual(
+        entries.map((e) => [e.event, e.level, e.status, e.attempt]),
+        [
+          ["revalidate.request.retried", "warn", status, 1],
+          ["revalidate.request.failed", "error", status, 2],
+        ],
+      );
+    } finally {
+      await server.close();
+    }
+  });
+}
+
+test("a refused connection is retried `retries` times", async () => {
+  const server = await startTestServer(() => {});
+  // The port is free again.
+  await server.close();
+
+  const { logger, entries } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: server.url,
+    retries: 2,
+    logger,
+  });
+
+  await assert.rejects(() => revalidator.send({ tags: ["products"] }));
+  assert.deepEqual(
+    entries.map(({ event }) => event),
+    [
+      "revalidate.request.retried",
+      "revalidate.request.retried",
+      "revalidate.request.failed",
+    ],
+  );
+});
+
+test("the deadline leaves no timer and no listener", async (t) => {
+  // An own deadline: `AbortSignal.timeout()` cannot be cleared.
+  const TIMEOUT_MS = 4321;
+  const setTimer = t.mock.method(globalThis, "setTimeout").mock;
+  const clearTimer = t.mock.method(globalThis, "clearTimeout").mock;
+  const signals = [];
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    signals.push(init.signal);
+
+    return fetch(url, init);
+  });
+  const countTimers = () =>
+    process.getActiveResourcesInfo().filter((name) => name === "Timeout")
+      .length;
+
+  const open = [];
+  const answers = {
+    success: (res) => res.writeHead(200).end("{}"),
+    failure: (res) => res.writeHead(401).end("{}"),
+    timeout: (res) => open.push(res),
+  };
+
+  for (const [name, answer] of Object.entries(answers)) {
+    const server = await startTestServer((_req, res) => answer(res));
+    const timeoutMs = name === "timeout" ? 50 : TIMEOUT_MS;
+    const { logger } = createTestLogger();
+    const revalidator = createRevalidator({
+      url: server.url,
+      timeoutMs,
+      retries: 0,
+      logger,
+    });
+    const before = countTimers();
+
+    await revalidator.send({ tags: ["products"] }).catch(() => {});
+
+    assert.equal(countTimers(), before, name);
+    const deadlines = setTimer.calls.filter(
+      ({ arguments: [, ms] }) => ms === timeoutMs,
+    );
+    assert.equal(deadlines.length, 1, name);
+    assert.ok(
+      clearTimer.calls.some(
+        ({ arguments: [timer] }) => timer === deadlines[0].result,
+      ),
+      name,
+    );
+    assert.equal(signals.at(-1).aborted, name === "timeout", name);
+
+    setTimer.resetCalls();
+    for (const res of open.splice(0)) {
+      res.destroy();
+    }
+    await server.close();
+  }
+});
+
+test("an answer counts when its body cannot be cancelled", async (t) => {
+  const { logger } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: "http://test.invalid",
+    retries: 0,
+    logger,
+  });
+  const cancel = () => Promise.reject(new Error("cancel failed"));
+
+  t.mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    status: 200,
+    body: { cancel },
+  }));
+  await revalidator.send({ tags: ["products"] });
+});
+
+test("the pause between two attempts grows to 5 s at most", () => {
+  assert.ok(sender.backoffMs(1) >= 200 && sender.backoffMs(1) <= 300);
+  assert.ok(sender.backoffMs(2) >= 400 && sender.backoffMs(2) <= 500);
+  for (const attempt of [6, 20, 5000]) {
+    assert.ok(sender.backoffMs(attempt) >= 5000 && sender.backoffMs(attempt) <= 5100);
+  }
+});
+
 test("times out", async () => {
   const openSockets = [];
   const server = createServer((_req, res) => {
@@ -308,7 +450,7 @@ test("flush waits for unawaited in-flight send calls", async () => {
   }
 });
 
-test("throws TypeError for invalid retries or timeoutMs", () => {
+test("throws TypeError for invalid retries, retryForMs or timeoutMs", async () => {
   for (const retries of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
     assert.throws(
       () => createRevalidator({ url: "http://127.0.0.1:3000", retries }),
@@ -316,16 +458,28 @@ test("throws TypeError for invalid retries or timeoutMs", () => {
     );
   }
 
+  for (const retryForMs of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => createRevalidator({ url: "http://127.0.0.1:3000", retryForMs }),
+      TypeError,
+    );
+  }
+
+  const revalidator = createRevalidator({ url: "http://127.0.0.1:3000" });
+
+  // A longer time than 2 ** 31 - 1 ms would end a timer at once.
   for (const timeoutMs of [
     Number.NaN,
     0,
     -100,
+    2 ** 31,
     Number.POSITIVE_INFINITY,
   ]) {
     assert.throws(
       () => createRevalidator({ url: "http://127.0.0.1:3000", timeoutMs }),
       TypeError,
     );
+    await assert.rejects(revalidator.flush({ timeoutMs }), TypeError);
   }
 });
 

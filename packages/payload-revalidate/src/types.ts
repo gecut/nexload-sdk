@@ -60,7 +60,13 @@ export type RevalidatorOptions = {
   logger?: Logger;
   endpoint?: string;
   timeoutMs?: number;
+  /** How many times a failed request is sent again, when the error is temporary. Default: `2`. */
   retries?: number;
+  /**
+   * How long hooks and `enqueue()` keep trying to deliver, in milliseconds, after `retries` are used
+   * up. `send()` does not use it, because its caller waits. Default: `60_000`.
+   */
+  retryForMs?: number;
 };
 
 export type BatchMeta = {
@@ -69,7 +75,28 @@ export type BatchMeta = {
   id?: string | number;
 };
 
-export type Transport = (batch: WireBatch, meta?: BatchMeta) => Promise<void>;
+/** `retry` means that the error is temporary. The caller decides if it sends the batch again. */
+export type SendOutcome =
+  { status: "sent" } | { status: "retry" | "failed"; error: unknown };
+
+export type SendContext = {
+  attempt: number;
+  /** Tells if the caller will send the batch again after a temporary error. */
+  canRetry: () => boolean;
+};
+
+/** What the log entries of one request tell about its targets. */
+export type RequestMeta = BatchMeta & {
+  /** The trace IDs of all its changes, when there are several. */
+  traceIds?: string[];
+};
+
+/** Sends one request. */
+export type Transport = (
+  batch: WireBatch,
+  meta: RequestMeta,
+  context: SendContext,
+) => Promise<SendOutcome>;
 
 export type Revalidator = {
   hooks<S extends CollectionSlug>(
@@ -93,5 +120,9 @@ export type Revalidator = {
    */
   enqueue(req: PayloadRequest, targets: Targets): void;
   send(targets: Targets): Promise<void>;
-  flush(): Promise<void>;
+  /**
+   * Waits until all is delivered, `timeoutMs` at most (default: `5_000`). Resolves to `true` when
+   * nothing waits and nothing was given up meanwhile, and to `false` otherwise.
+   */
+  flush(options?: { timeoutMs?: number }): Promise<boolean>;
 };

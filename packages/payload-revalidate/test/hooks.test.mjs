@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
+import { getLogContext, withLogContext } from "@nexload-sdk/logger";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
 import { createRevalidator } from "../dist/index.js";
@@ -870,5 +872,156 @@ test("the document of a restored global is read from the version row, unless the
   assert.deepEqual(
     calls.map(({ tags }) => tags),
     [["own-field"], ["row:2"]],
+  );
+});
+
+test("a hanging web app holds up neither the commit nor the next save", async () => {
+  let requests = 0;
+  // Accepts connections and never answers.
+  const server = http.createServer(() => {
+    requests += 1;
+  });
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const payload = await makeCommitAwarePayload();
+  const { logger, entries } = createTestLogger();
+  const revalidator = createRevalidator({
+    url: `http://127.0.0.1:${server.address().port}`,
+    timeoutMs: 60_000,
+    retries: 0,
+    retryForMs: 0,
+    logger,
+  });
+  const { afterChange } = revalidator.hooks("products", {
+    tags: ({ doc }) => [`p:${doc.slug}`],
+  });
+
+  try {
+    for (let i = 0; i < 10; i += 1) {
+      await afterChange[0]({
+        doc: { id: i, slug: `s${i}` },
+        previousDoc: {},
+        operation: "create",
+        req: makeReq({ transactionID: `tx-${i}`, payload }),
+        collection: { slug: "products" },
+      });
+      // Would not resolve if the commit waited for the web app.
+      await payload.db.commitTransaction(`tx-${i}`);
+    }
+    if (requests === 0) {
+      await once(server, "request");
+    }
+
+    assert.equal(await revalidator.flush({ timeoutMs: 50 }), false);
+    assert.equal(requests, 1);
+    assert.deepEqual(
+      entries.map(({ event }) => event),
+      ["revalidate.flush.timeout"],
+    );
+  } finally {
+    const closed = new Promise((resolve) => server.close(resolve));
+
+    // Ends the open request, so the lane gives up and stops.
+    server.closeAllConnections();
+    await revalidator.flush();
+    await closed;
+  }
+});
+
+test("flush gives true when all is delivered and false when a batch was given up meanwhile", async () => {
+  let outcome = { status: "sent" };
+  const { logger } = createTestLogger();
+  const revalidator = createRevalidatorWith(
+    { url: "http://test.invalid", logger },
+    async () => outcome,
+  );
+
+  assert.equal(await revalidator.flush(), true);
+
+  revalidator.enqueue(makeReq(), { tags: ["a"] });
+  assert.equal(await revalidator.flush(), true);
+
+  outcome = { status: "failed", error: new Error("refused") };
+  revalidator.enqueue(makeReq(), { tags: ["a"] });
+  assert.equal(await revalidator.flush(), false);
+  // It tells what happened during the call, and not before it.
+  assert.equal(await revalidator.flush(), true);
+
+  void revalidator.send({ tags: ["a"] }).catch(() => {});
+  assert.equal(await revalidator.flush(), false);
+
+  assert.equal(
+    await createRevalidator({ url: undefined, enabled: false }).flush(),
+    true,
+  );
+});
+
+test("flush gives false when a batch is dropped at the wait cap meanwhile", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { logger, entries } = createTestLogger();
+  const { revalidator, calls } = createTestRevalidator({ logger });
+  const results = [];
+
+  revalidator.enqueue(makeReq({ transactionID: "tx-stuck" }), { tags: ["a"] });
+  void revalidator
+    .flush({ timeoutMs: 20_000 })
+    .then((result) => results.push(result));
+  await advance(t, 5100);
+
+  assert.deepEqual(results, [false]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    entries.map(({ event, reason }) => [event, reason]),
+    [["revalidate.batch.dropped", "transaction_open"]],
+  );
+});
+
+test("a batch keeps the trace ID of the save, also after a wait for the transaction", async () => {
+  const { logger, entries } = createTestLogger();
+  const contexts = [];
+  const revalidator = createRevalidatorWith(
+    { url: "http://test.invalid", logger },
+    async () => {
+      contexts.push(getLogContext());
+
+      return { status: "sent" };
+    },
+  );
+  const payload = await makeCommitAwarePayload();
+  const polled = makeReq({ transactionID: "tx-1" });
+  const committed = makeReq({ transactionID: "tx-2", payload });
+
+  withLogContext({ traceId: "trace-polled", userId: "u1" }, () =>
+    revalidator.enqueue(polled, { tags: ["a"] }),
+  );
+  delete polled.transactionID;
+  await revalidator.flush();
+
+  for (const traceId of ["trace-first", "trace-second"]) {
+    withLogContext({ traceId }, () =>
+      revalidator.enqueue(committed, { tags: [traceId] }),
+    );
+  }
+  await withLogContext({ traceId: "trace-of-the-commit" }, () =>
+    payload.db.commitTransaction("tx-2"),
+  );
+  await revalidator.flush();
+
+  assert.deepEqual(contexts, [
+    { traceId: "trace-polled" },
+    { traceId: "trace-first" },
+  ]);
+  assert.deepEqual(
+    entries.map(({ event, traceId, traceIds }) => [event, traceId, traceIds]),
+    [
+      ["revalidate.batch.flushed", "trace-polled", undefined],
+      [
+        "revalidate.batch.flushed",
+        "trace-first",
+        ["trace-first", "trace-second"],
+      ],
+    ],
   );
 });

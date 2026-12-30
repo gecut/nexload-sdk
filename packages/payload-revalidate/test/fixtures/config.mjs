@@ -18,6 +18,7 @@ export async function createFixtureConfig({
   const downRevalidator = createRevalidator({
     url: downUrl,
     retries: 0,
+    retryForMs: 0,
     timeoutMs: 200,
     logger,
   });
