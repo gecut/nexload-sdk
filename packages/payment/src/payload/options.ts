@@ -22,8 +22,13 @@ export { type PaymentEventName, paymentEventNames } from "./collections/shared.j
  * - `onTaskFailed` has `taskId`, `kind`, `attemptId`, `tries` and `error`, and `refundId` for a refund.
  *
  * When `cancelQueued` is true the engine already asks the provider to cancel, so do not give the money back yourself.
- * If that cancel fails for good, `onTaskFailed` comes with the `kind` `cancel` and the same `attemptId`. The provider
- * then still holds the money, and it is yours to settle. When `cancelQueued` is false the engine does nothing about it.
+ * When `cancelQueued` is false the engine does nothing about it.
+ *
+ * If that cancel fails for good, `onTaskFailed` comes with the `kind` `cancel` and the same `attemptId`. The engine has
+ * then stopped trying, and it is yours to settle. It does not mean that the provider still holds the money: a call whose
+ * answer was lost can have worked, as after `GATEWAY_TIMEOUT`, `GATEWAY_ERROR`, `PENDING` or `REPORT_MISSING`, and
+ * `error` names only the last try. So always check at the provider first whether the cancel took effect. If it did not,
+ * either retry the task in the panel or give the money back by hand, never both. The same goes for a failed refund.
  */
 export type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };
 
