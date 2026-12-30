@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { CMSOperationContract } from "../contract/types.js";
 
 import { createInternalError } from "../errors/built-in-errors.js";
-import { CMSOperationError } from "../errors/cms-operation-error.js";
+import { CMSOperationError, isCMSOperationError } from "../errors/cms-operation-error.js";
 import { parseErrorEnvelope } from "../errors/error-envelope.js";
 import { CMSClientTimeoutError } from "../plugins/timeout/cms-client-timeout-error.js";
 import { isTimeoutError } from "../plugins/timeout/is-timeout-error.js";
@@ -33,7 +33,7 @@ export async function parseOperationResponse (
       );
     }
 
-    if (error instanceof CMSOperationError) {
+    if (isCMSOperationError(error)) {
       throw error;
     }
 

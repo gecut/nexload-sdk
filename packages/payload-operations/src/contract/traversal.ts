@@ -91,11 +91,14 @@ function visitTree (
     if (isCMSOperation(value)) {
       const path = `${basePath}/${segments.join("/")}`;
 
-      if (paths.has(path)) {
+      // Payload matches paths without regard to letter case.
+      const matchedPath = path.toLowerCase();
+
+      if (paths.has(matchedPath)) {
         throw new TypeError(`Duplicate operation path: ${path}`);
       }
 
-      paths.add(path);
+      paths.add(matchedPath);
       flattened.push(Object.freeze({
         definition: value,
         name: segments.join("."),
