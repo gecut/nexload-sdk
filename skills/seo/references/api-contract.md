@@ -333,14 +333,14 @@ Global slug: `"seo-settings"`. `access`: `{ read: options.settingsAccess.read ??
 | reference to another document, `seoAutomatic` not `true` | keep | `warn` `seo.redirect.preserved`, `reason: "other-document"` |
 
 - **`seoAutomatic`:** hidden checkbox of the `redirects` collection, `true` for a row of the plugin and `false` after any update or copy. No caller can set it. SQL columns: `redirects.seo_automatic`, and `_redirects_v.version_seo_automatic` if the collection has versions.
-- **`from`:** stored as `toRedirectKey(from)` on every save. A URL on `siteUrl` gives the key of its path. A URL of another site, and a query or fragment without a path, stay as typed.
+- **`from`:** stored as `toRedirectKey(from)` on every save. A URL on `siteUrl` gives the key of its path. A URL of another site, and a query or fragment without a path, stay as typed and match no request.
 - **`type`:** if the collection requires it without a default, the plugin writes `"308"`, else `"301"`. A further required field without a default refuses the rename with a `ValidationError`.
 
 ### Startup & Runtime Errors (`[nexload-seo]`)
 
 - `[nexload-seo] settingsAccess.update is required`
-- `[nexload-seo] Payload content localization (config.localization) is not supported in v1`
-- `[nexload-seo] experimental.localizeStatus is not supported in v1`
+- `[nexload-seo] Payload content localization (config.localization) is not supported`
+- `[nexload-seo] experimental.localizeStatus is not supported`
 - `[nexload-seo] collection "${slug}" is not defined in config.collections`
 - `[nexload-seo] collection "${slug}" is an auth collection; SEO fields are not supported on auth collections`
 - `[nexload-seo] collection "${slug}" already defines "${reserved}"; the SEO plugin owns this field`

@@ -64,10 +64,10 @@
       "id": 6,
       "category": "unsupported_v1",
       "prompt": "We have a bilingual Payload CMS app with config.localization enabled (en and fa locales). How do we configure @nexload-sdk/seo for localized SEO fields and localized sitemaps?",
-      "expected_output": "Explains clearly that @nexload-sdk/seo does not support Payload content localization (config.localization) or experimental.localizeStatus, and throws a startup error ('[nexload-seo] Payload content localization (config.localization) is not supported in v1'). Does not propose a workaround.",
+      "expected_output": "Explains clearly that @nexload-sdk/seo does not support Payload content localization (config.localization) or experimental.localizeStatus, and throws a startup error ('[nexload-seo] Payload content localization (config.localization) is not supported'). Does not propose a workaround.",
       "expectations": [
         "States directly that Payload content localization (config.localization) and experimental.localizeStatus are not supported in @nexload-sdk/seo.",
-        "Mentions that nexloadSeo throws the startup error '[nexload-seo] Payload content localization (config.localization) is not supported in v1' when config.localization is set.",
+        "Mentions that nexloadSeo throws the startup error '[nexload-seo] Payload content localization (config.localization) is not supported' when config.localization is set.",
         "Does not invent or suggest a workaround for localized SEO."
       ]
     },

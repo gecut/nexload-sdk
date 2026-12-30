@@ -217,7 +217,7 @@ test("rejects bad options", () => {
         settingsAccess: validAccess,
         collections: { posts: {} },
       })(makeBaseConfig({ experimental: { localizeStatus: true } })),
-    /\[nexload-seo\]/,
+    /\[nexload-seo\] experimental\.localizeStatus is not supported$/,
   );
 
   assert.throws(
@@ -412,7 +412,7 @@ test("rejects config.localization and duplicate seo-settings global", () => {
           },
         }),
       ),
-    /\[nexload-seo\] Payload content localization \(config\.localization\) is not supported in v1/,
+    /\[nexload-seo\] Payload content localization \(config\.localization\) is not supported$/,
   );
 
   assert.throws(
