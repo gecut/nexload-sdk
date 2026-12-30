@@ -33,7 +33,7 @@ export function postgresCheck(dbPool: Queryable): HealthCheckDefinition {
 }
 ```
 
-A thrown error is reported as `CHECK_THROWN`. A name that is taken throws `HEALTHCHECK_INVALID_CONFIG`; call `unregister(name)` first to replace a check.
+A thrown error is reported as `CHECK_THROWN`. A name that is taken throws `HEALTHCHECK_INVALID_CONFIG`; call `unregister(name)` first to replace a check. It also removes a collector of that name.
 
 ---
 
@@ -75,7 +75,7 @@ With `"auto"` or the Bun adapter the option throws. Call `health.setShutdownStat
 
 ## Serving Health Routes
 
-`@nexload-sdk/healthcheck/http` works on every server that speaks `Request` and `Response`. The Next.js and Bun packages re-export it.
+`@nexload-sdk/healthcheck/http` works on every server that speaks `Request` and `Response`. `healthcheck-bun` re-exports both factories. In Next.js use `createNextHealthRoute`, which is the same function, and `createNextMetricsRoute` of `healthcheck-next`.
 
 ```ts
 import { createHealthRoute } from "@nexload-sdk/healthcheck/http";

@@ -41,4 +41,6 @@ What to do:
 - Name your own labels in the new option `allowedLabels: ["queue"]` when two samples differ only in them.
 - Replace a filter on the OTel attribute `status` with a condition on the value, for example `health.check.status < 1`.
 
+A `component` in `defaultLabels` now stays on the samples of a check without a component. A label value that is not text is written as text and no longer stops the page.
+
 `createNextMetricsRoute` takes `allowedLabels` and `includeDescriptions` too.

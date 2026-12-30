@@ -4,7 +4,7 @@
 
 `createHealthManager(options)` accepts service identity, an optional runtime adapter, environment identity, defaults, scope profiles, checks, and collectors. Register with `register` or `registerCollector`, remove by name with `unregister`, and call `dispose` during teardown. A name that is taken throws `HEALTHCHECK_INVALID_CONFIG`, also in the options. `unregister` removes the check and the collector of a name.
 
-Refused with the same error: a `timeoutMs` or `budgetMs` that is not above 0 and at most 2147483647, a `defaults.concurrency` that is not a whole number of 1 or more (so also `Infinity`), and `retries.attempts` that is not a whole number of 0 or more. `run()` rejects only for a wrong option.
+Refused with the same error: a `timeoutMs` or `budgetMs` that is not above 0 and at most 2147483647, a `defaults.concurrency` that is not a whole number of 1 or more (so also `Infinity`), `retries.attempts` that is not a whole number of 0 or more, and `retries.delayMs` that is negative or not finite. `run()` rejects only for a wrong option.
 
 ## Shutdown
 

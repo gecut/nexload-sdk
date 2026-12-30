@@ -136,8 +136,8 @@ report.status; // "ok" | "degraded" | "unhealthy"
 - **Every check and collector ends on time.** The limit is its own `timeoutMs`, then the one of `run()`, then `defaults.timeoutMs`, then 1000 ms. At the limit `ctx.signal` aborts and the check is reported as `CHECK_TIMEOUT`, also when it ignores the signal.
 - **A call that does not settle blocks the next one.** While it is open, a new call of that check starts only when the old one is older than 30 seconds and older than 10 times its time limit. Until then the check is reported as `CHECK_TIMEOUT`.
 - **`budgetMs` limits the whole run**, retries included. Checks that are still pending at its end are reported as `CHECK_TIMEOUT` and go on for the other callers.
-- **Names are unique.** A second check, or a second collector, with a name that is taken throws `HEALTHCHECK_INVALID_CONFIG`. Call `unregister(name)` first to replace a definition.
-- **Wrong numbers are refused.** `timeoutMs` and `budgetMs` must be above 0 and at most 2147483647, `defaults.concurrency` a whole number of 1 or more, `retries.attempts` a whole number of 0 or more. `run()` rejects only for a wrong option, never for a failed check.
+- **Names are unique.** A second check, or a second collector, with a name that is taken throws `HEALTHCHECK_INVALID_CONFIG`. Call `unregister(name)` first to replace a definition. It removes the check and the collector of that name.
+- **Wrong numbers are refused.** `timeoutMs` and `budgetMs` must be above 0 and at most 2147483647, `defaults.concurrency` a whole number of 1 or more, `retries.attempts` a whole number of 0 or more, `retries.delayMs` a number of 0 or more. `run()` rejects only for a wrong option, never for a failed check.
 
 The end of the time limit does not stop a query that ignores `ctx.signal`. Set the limits of the client too:
 
@@ -432,7 +432,7 @@ export const metrics = createMetricsRoute(health, {
 // readiness.GET(request) and readiness.HEAD(request) return a Response.
 ```
 
-`healthcheck-next` and `healthcheck-bun` re-export these routes. The options are under [Configuration](#configuration).
+`healthcheck-bun` re-exports both factories. `healthcheck-next` has `createNextHealthRoute`, which is `createHealthRoute`, and `createNextMetricsRoute`, which brings the exporters. The options are under [Configuration](#configuration).
 
 ### Probes that call each other
 
@@ -600,7 +600,7 @@ Inside a sentence a URL ends at the first space, and credentials without `://` a
 | Field | Description |
 | --- | --- |
 | `bearerToken` | Expected as `Authorization: Bearer <token>`. White space around the configured token is ignored |
-| `onMissingToken` | `"throw"` (default) refuses an unset or empty token when the route is created. `"unavailable"` answers 503 and runs no check, for a build without the secrets of the runtime |
+| `onMissingToken` | `"throw"` (default) refuses an unset or empty token when the route is created. `"unavailable"` answers 503 and runs no check, for a build without the secrets of the runtime. Needs the key `bearerToken`, also when its value is `undefined` |
 | `basicAuth` | `{ username, password }`. Not together with `bearerToken` |
 | `allowIps`, `allowCidrs` | IPv4 addresses, and ranges with a prefix such as `10.0.0.0/8`. Both need `trustProxy: true` |
 | `trustProxy`, `proxyHeader`, `trustedProxyHops` | Where the client address stands, see [healthcheck-next](../next/README.md#caveats) |

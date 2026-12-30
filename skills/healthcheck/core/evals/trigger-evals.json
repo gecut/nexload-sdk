@@ -9,6 +9,7 @@
   { "query": "Test liveness readiness startup and diagnostics aggregation", "should_trigger": true },
   { "query": "Migrate manager-level redaction and includeDiagnostics usage", "should_trigger": true },
   { "query": "Add a custom RuntimeAdapter to createHealthManager", "should_trigger": true },
+  { "query": "Serve the readiness report from a plain web-standard Request to Response server, no Next.js or Bun", "should_trigger": true },
   { "query": "Write one custom database health check with AbortSignal", "should_trigger": false },
   { "query": "Create a Next.js App Router readiness endpoint", "should_trigger": false },
   { "query": "Parse cgroup v2 memory.max and cpu.max", "should_trigger": false },

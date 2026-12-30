@@ -1,6 +1,6 @@
 ---
 name: healthcheck-core
-description: "Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, profiles, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown lifecycle, or report contracts. Do not use for framework route wiring, exporter formatting, or one custom check in isolation."
+description: "Use when integrating or changing the runtime-neutral @nexload-sdk/healthcheck manager, scopes, aggregation, serialization, built-in checks, collectors, retries, timeouts, shutdown, or report contracts, or its /http routes on a server other than Next.js or Bun. Not for Next.js or Bun routes, exporter formatting, or one custom check in isolation."
 metadata:
   package: "@nexload-sdk/healthcheck"
   audience: consumer
@@ -15,7 +15,7 @@ Build or review the orchestration layer around `@nexload-sdk/healthcheck` withou
 ## Trigger boundary
 
 - Use for `createHealthManager`, manager lifecycle, scope selection, criticality, profiles, report aggregation, JSON serialization, built-in checks, collectors, and the framework-neutral routes of `@nexload-sdk/healthcheck/http`.
-- Do not use for Next.js route files, cgroup implementation, Payload queries, or Prometheus/OTel conversion; use the matching sibling skill.
+- Do not use for Next.js route files, `Bun.serve` wiring, cgroup implementation, Payload queries, or Prometheus/OTel conversion; use the matching sibling skill.
 - Compose with `healthcheck-custom-checks` when adding a new check and with `healthcheck-diagnostics-security` when exposing report data.
 
 ## Source of truth

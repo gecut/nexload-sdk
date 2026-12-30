@@ -89,7 +89,7 @@ const body = toOpenMetricsText(report, {
 - `<prefix>_health_check_duration_milliseconds{check,component,scope,service}`
 - `<prefix>_health_run_duration_milliseconds{scope,service}`
 - `<prefix>_<collector_metric_name>{...}` for every metric in `report.metrics` with a value: a number, `true` as `1`, `false` as `0`, and a text as `1`. `null`, `NaN` and infinite values are left out
-- `<prefix>_health_export_dropped_samples{scope,service}`, only when samples were left out because another one has the same name and labels
+- `<prefix>_health_export_dropped_samples{scope,service}`, only when samples were left out because another one has the same name and labels. The name is reserved: it replaces a collector metric of that name
 
 ### Your own labels
 

@@ -89,7 +89,7 @@ export const health = createHealthManager({
 
 - `workingSetBytes` is the usage without the page cache that the kernel can free at once. `usageRatio` is `workingSetBytes / limitBytes`, so a container that reads many files does not look full. `currentBytes` still has the page cache.
 - `limitBytes` is `null` without a limit, and for a limit above the memory of the host, which never takes effect.
-- When the files give no limit, for example in a nested cgroup, the limit of `process.constrainedMemory()` is used with the resident memory of this process, and `source` is `"process"`. `processLimit: false` turns this off.
+- When the files give no limit, for example in a nested cgroup, the limit of `process.constrainedMemory()` is used with the resident memory of this process, and `source` is `"process"`. `processLimit: false` turns this off. On Bun, which reports the memory of the host when there is no limit, a limit of that size counts as none.
 - When the process may not read the limit file, `memoryCheck()` is `degraded` with `METRIC_UNAVAILABLE`.
 
 `runtime: "auto"` sees only the memory of its own process. Use `nodeRuntimeAdapter()` in a container that runs more than one.

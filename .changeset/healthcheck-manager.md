@@ -10,6 +10,7 @@ Run each check once at a time and end it on time, refuse wrong settings, and tel
 | `defaults.concurrency` | any number, also `Infinity` | a whole number of 1 or more |
 | `timeoutMs` | any number; 0 meant no limit | above 0 and at most 2147483647 |
 | `retries.attempts` | any number | a whole number of 0 or more |
+| `retries.delayMs` | any number | a finite number of 0 or more |
 | Runs of one scope and profile that overlap | each one called every check | they share the running call of a check or collector |
 | A collector that ignores its signal | the run waited for it | it ends at its time limit with `collector.<name>.up = 0`; the `timeoutMs` of `run()` counts for it too |
 | A check in a run of `"all"` | critical only with `critical: true` | critical when it is critical in one of its scopes, so the report can be `unhealthy` |
@@ -30,6 +31,6 @@ A run whose caller aborts during a retry delay now resolves with `CHECK_ABORTED`
 
 The JSON output hides more and never throws:
 
-- URLs in details, resources and error texts lose their user and password, also in connection strings with several hosts and in the middle of a sentence. When the end of a password is not clear, the whole URL becomes `"[redacted-url]"`. Before, only the query and the hash of a text that was a valid URL were removed.
+- URLs in details, resources and error texts lose their user and password, also in connection strings with several hosts and in the middle of a sentence. When the end of a password is not clear, or the host is a list of properties as in `mysql://(host=a,password=b)/db`, the whole URL becomes `"[redacted-url]"`. Before, only the query and the hash of a text that was a valid URL were removed.
 - A name is secret when it contains `token`, `secret`, `password`, `authorization`, `cookie`, `apiKey`, `connectionString`, `databaseUrl` or `dsn`. Before, every name with `connection` or `string` was hidden too, so `connections` and `stringLength` now show their value.
-- A `Map` becomes an object, a `Set` a list, a `bigint` a string an `Error` its name, and a `Date` or a `URL` its text. `"[circular]"` and `"[unserializable]"` stand for the values that cannot be written. Before, a cycle or a `bigint` made the serializer throw, and a `Date` was written as `{}`.
+- A `Map` becomes an object, a `Set` a list, a `bigint` a string, an `Error` its name, and a `Date` or a `URL` its text. `"[circular]"` and `"[unserializable]"` stand for the values that cannot be written. Before, a cycle or a `bigint` made the serializer throw, and a `Date` was written as `{}`.

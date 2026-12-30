@@ -193,7 +193,7 @@ Metrics route options also include `prefix` (default `"nexload"`), `defaultLabel
 | Field | Type | Description |
 | --- | --- | --- |
 | `bearerToken` | `string` | Expected as `Authorization: Bearer <token>`. White space around the configured token is ignored, so a token from a file may end with a line break |
-| `onMissingToken` | `"throw" \| "unavailable"` | `"throw"` (default) refuses an unset or empty token when the route is created. `"unavailable"` answers 503 |
+| `onMissingToken` | `"throw" \| "unavailable"` | `"throw"` (default) refuses an unset or empty token when the route is created. `"unavailable"` answers 503. Needs the key `bearerToken`, also when its value is `undefined` |
 | `basicAuth` | `{ username, password }` | Compared as UTF-8 |
 | `allowIps` | `string[]` | IPv4 addresses |
 | `allowCidrs` | `string[]` | IPv4 ranges with a prefix of 0 to 32, such as `10.0.0.0/8` |

@@ -5,7 +5,7 @@
 For the routes of the core, Next.js and Bun:
 
 - omit `protect` for an intentionally unprotected route; never pass `{}`;
-- bearer token must be nonblank, unless `onMissingToken: "unavailable"` turns a missing one into a 503 per request;
+- bearer token must be nonblank, unless `onMissingToken: "unavailable"` turns a missing one into a 503 per request; that option without the key `bearerToken` is refused;
 - Basic username must be nonblank and password must be non-empty; reject whitespace-only values in application config;
 - bearer and Basic cannot coexist because both use Authorization;
 - `allowIps` and `allowCidrs` require `trustProxy: true`;
