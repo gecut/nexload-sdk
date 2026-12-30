@@ -29,3 +29,18 @@ test("rejects -100, >100, three decimals, non-positive payable", () => {
   assert.throws(() => p(1000, 1.234, money(1, "IRR")), RangeError);
   assert.throws(() => p(1000, -99.99, money(1000, "IRR")), RangeError);
 });
+test("a step below one unit of the invoice counts as one unit", () => {
+  const irt = (base, percent, step) => computePayable({ base: money(base, "IRT"), percent, roundingStep: step });
+
+  assert.deepEqual(irt(1000, -5, money(1, "IRR")).payable, money(950, "IRT"));
+  assert.deepEqual(irt(1000, 0, money(4, "IRR")).payable, money(1000, "IRT"));
+  // 3% of 333 is 9.99: the payable is a whole number of IRT.
+  assert.deepEqual(irt(333, 3, money(1, "IRR")).payable, money(343, "IRT"));
+});
+test("rejects a step that is not positive", () => {
+  for (const unit of ["IRR", "IRT"]) {
+    for (const amount of [0, -1, -10]) {
+      assert.throws(() => computePayable({ base: money(1000, "IRT"), percent: 0, roundingStep: money(amount, unit) }), RangeError, `${amount} ${unit}`);
+    }
+  }
+});
