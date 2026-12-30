@@ -187,6 +187,47 @@ for (const [name, fail] of Object.entries(losers)) {
   });
 }
 
+const lateAnswers = {
+  "times out": { end: losers["times out"], code: "GATEWAY_TIMEOUT" },
+  throws: { end: losers.throws, code: "GATEWAY_ERROR" },
+  "is answered": { end: answer, code: "INVALID_TRANSITION" },
+};
+
+for (const [name, { end, code }] of Object.entries(lateAnswers)) {
+  test(`the same key tells of a payment when the losing start ${name} after the customer paid`, async () => {
+    const bothAsked = Promise.withResolvers();
+    const paid = Promise.withResolvers();
+    let requests = 0;
+    const server = raceServer(async (number, ctx) => {
+      requests = number;
+      if (number === 1) {
+        await bothAsked.promise;
+
+        return answer(number, ctx);
+      }
+      bothAsked.resolve();
+      await paid.promise;
+
+      return end(number, ctx);
+    });
+    const input = await startInput();
+    const starts = [server.start(input), server.start(input)];
+    const settled = Promise.allSettled(starts);
+
+    await assertStillPayable(server, input, await Promise.any(starts));
+    paid.resolve();
+
+    const refusal = (await settled).find((result) => result.status === "rejected")?.reason;
+
+    // The refusal alone looks like the one of an attempt that has ended, so a host must not take a new key yet.
+    assert.equal(refusal?.code, code);
+    assert.equal(refusal.details?.status, undefined);
+    await assert.rejects(server.start(input), (error) => error.code === "INVALID_TRANSITION" && error.details.status === "paid");
+    assert.equal(requests, 2, "the repeated start did not reach the provider");
+    assert.equal((await onlyAttempt(input.invoiceId)).status, "paid");
+  });
+}
+
 test("a start on a server without the adapter gets the redirect of the start that attached first", async () => {
   const server = raceServer(answer);
   const cms = createServiceClient(payload, serviceToken);
