@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
 
 import * as browser from "../dist/index.browser.js";
 import { createTestLogger } from "../dist/testing.js";
@@ -597,6 +598,116 @@ for (const [name, create] of Object.entries(loggers)) {
 
       // Nothing can censor a frozen object that only the instance can reach.
       assert.equal(reqOf(new WrappedRequest(() => frozen)), "[unable to serialize]");
+    }
+  });
+
+  test(`${name}: a frozen object that the request also keeps in a Map is censored in both places`, () => {
+    class Request {
+      _h = Object.freeze({ authorization: SECRET, host: "h" });
+      all = new Map([["h", this._h]]);
+      get headers() {
+        return this._h;
+      }
+      toJSON() {
+        return { own: this._h, listed: { h: this.all.get("h") } };
+      }
+    }
+    class Itself extends Request {
+      toJSON() {
+        return this.all.get("h");
+      }
+    }
+    for (const [redact, host] of [[undefined, "h"], [{ paths: ["req.headers.host"] }, CENSORED]]) {
+      const { lineOf } = setup(redact);
+      const h = { authorization: CENSORED, host };
+
+      for (const wrap of [(req) => (log) => log.info({ req }), (req) => (log) => log.child({ req }).info("m")]) {
+        assert.deepEqual(JSON.parse(lineOf(wrap(new Request()))).req, { own: h, listed: { h } });
+        assert.deepEqual(JSON.parse(lineOf(wrap(new Itself()))).req, h);
+      }
+    }
+  });
+
+  test(`${name}: headers of a tagged class, also inside an error, are censored`, () => {
+    class Headers {
+      authorization = SECRET;
+      host = "HOST";
+      get [Symbol.toStringTag]() {
+        return "ClientHeaders";
+      }
+    }
+    class HeadersWithToJSON extends Headers {
+      toJSON() {
+        return { ...this };
+      }
+    }
+    class Request {
+      constructor(headers) {
+        this.config = { url: "/u", headers };
+      }
+      get headers() {
+        return this.config.headers;
+      }
+    }
+    class WithToJSON extends Request {
+      toJSON() {
+        return { config: this.config };
+      }
+    }
+    class WithError extends Request {
+      toJSON() {
+        return { error: Object.assign(new Error("x"), { config: this.config }) };
+      }
+    }
+    class HoldsError extends Request {
+      error = Object.assign(new Error("x"), { config: this.config });
+    }
+    class HoldsGetter extends Request {
+      toJSON() {
+        const { headers } = this;
+
+        return { get headers() { return headers; }, get text() { return headers.authorization; } };
+      }
+    }
+    for (const redact of [undefined, { paths: ["req.headers.host"] }]) {
+      const { recordOf } = setup(redact);
+
+      for (const Type of [Request, WithToJSON, WithError, HoldsError, HoldsGetter]) {
+        for (const headers of [new Headers(), new HeadersWithToJSON()]) {
+          const req = new Type(headers);
+
+          for (const call of [(log) => log.info({ req }), (log) => log.child({ req }).info("m")]) {
+            // A console shows more than JSON.
+            const shown = inspect(recordOf(call), { depth: 12, getters: true });
+
+            assert.doesNotMatch(shown, /s3cret/, Type.name);
+            assert.match(shown, /\[REDACTED\]/, Type.name);
+            if (redact) assert.doesNotMatch(shown, /HOST/, Type.name);
+          }
+          assert.deepEqual([headers.authorization, headers.host], [SECRET, "HOST"]);
+        }
+      }
+    }
+  });
+
+  test(`${name}: native values with getters do not break a path of two wildcards`, () => {
+    const { entryOf } = setup({ paths: ["*.*.iban"] });
+    const { signal } = new AbortController();
+    const values = {
+      response: new Response("x"), request: new Request("http://a.example/x"), query: new URLSearchParams("a=1"),
+      signal, event: new Event("x"), blob: new Blob(["x"]),
+    };
+
+    for (const [key, value] of Object.entries(values)) {
+      // Bun gives some of them a `toJSON`.
+      const expectedValue = JSON.parse(JSON.stringify(value));
+
+      for (const call of [(log) => log.info({ [key]: value, a: { b: { iban: SECRET } } }), (log) => log.child({ [key]: value, a: { b: { iban: SECRET } } }).info("m")]) {
+        const entry = entryOf(call);
+
+        assert.deepEqual(entry[key], expectedValue, key);
+        assert.deepEqual(entry.a, { b: { iban: CENSORED } });
+      }
     }
   });
 

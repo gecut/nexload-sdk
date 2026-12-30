@@ -1,5 +1,6 @@
 import type { LoggerPaths, Stringify } from "./custom-paths.js";
 
+import { isBrowser } from "./context.node.js";
 import { cloneInstance, copyReadable, copyTree, isObject, replaceObject, setOwn, UNSERIALIZABLE } from "./copy.js";
 import { censorSource, findSymbol, hasGetters, namesOf, pathsOf, readGiven } from "./custom-paths.js";
 import { createHiddenValues } from "./hidden.js";
@@ -106,6 +107,8 @@ export function createRedactor(options: {
 
   /** The objects behind getters are censored in their place while a line is written. */
   const hidden = createHiddenValues();
+  /** Frozen objects, each with its censored copy, for the value that is converted now. */
+  let frozen: [original: object, copy: object][] | undefined;
 
   /**
    * Censors own keys, so that `toJSON` and getters read the censored values. It works on a copy that keeps the
@@ -157,6 +160,7 @@ export function createRedactor(options: {
 
       if (next === child && masked !== child) {
         // It is frozen: only a copy of the objects that hold it can give the censored one.
+        (frozen ??= []).push([child, masked]);
         result = replaceObject(result, child, masked);
         if (result[name] !== masked) throw new Error(UNSERIALIZABLE);
       } else if (next !== child) {
@@ -250,7 +254,7 @@ export function createRedactor(options: {
     if (!hasToJSON && (isBytes || !hasGetters(source))) return finish(source);
     if (source instanceof Date) return new Date(source.getTime()).toJSON();
 
-    const convert = (): unknown => {
+    const convertNow = (): unknown => {
       const before = hidden.count();
       let target = source;
       let hasReadGetter = false;
@@ -260,19 +264,25 @@ export function createRedactor(options: {
 
         if (!censored) return UNSERIALIZABLE;
         ({ target, hasReadGetter } = censored);
+        if (censored.copies.size > 0) frozen = [...censored.copies];
       }
       if (!isBytes) target = maskSource(target);
 
       if (!hasToJSON) {
         const isUnchanged = target === source && hidden.count() === before;
 
-        // A console shows more of an instance than JSON does.
-        if (isUnchanged && (!censorPaths || (!hasReadGetter && isCloneable(source)))) return finish(source);
+        // A console shows more of an instance than JSON does. Only there the instance is better than its properties.
+        if (isUnchanged && (!censorPaths || (isBrowser && !hasReadGetter && isCloneable(source)))) return finish(source);
 
         return finish(censorPaths ? copyTree({ ...target }, false, namesOf(censorPaths)) : { ...target });
       }
 
       let result = (target.toJSON as ToJSON).call(target, key);
+
+      // The value can also hold a frozen object where a copy of the value cannot replace it, such as in a `Map`.
+      for (const [original, copy] of frozen ?? []) {
+        if (isObject(result)) result = replaceObject(result, original, copy);
+      }
 
       // JSON does not call `toJSON` on the result again.
       if (isObject(result) && typeof result.toJSON === "function") result = { ...result, toJSON: undefined };
@@ -281,6 +291,17 @@ export function createRedactor(options: {
       }
 
       return finish(result);
+    };
+
+    const convert = (): unknown => {
+      const outer = frozen;
+
+      frozen = undefined;
+      try {
+        return convertNow();
+      } finally {
+        frozen = outer;
+      }
     };
 
     if (hidden.isActive()) return convert();

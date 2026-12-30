@@ -192,7 +192,7 @@ Your own paths apply to a value with `toJSON` twice: to what `toJSON` reads, and
 > - One path names a key that another path matches with a wildcard, such as `customer.address.zip` and `customer.*.geo.lat`, or `*.a` and `*.*.code`. Use only one of the two forms for a value.
 > - A path goes through a getter of an object that is deeper in the field, such as `order.customer.address.zip` with a getter `address` in the class of `customer`.
 
-A getter of the field itself can give an object that the instance keeps in a private field or a closure, such as the headers of a request. The logger censors that object in its place while it writes the line, for the default paths and for your own, and then puts the values back. Your object is the same after the call. If such an object is frozen and only the instance can reach it, the line has `"[unable to serialize]"` for the field.
+A getter of the field itself can give an object that the instance keeps in a private field or a closure, such as the headers of a request. The logger censors that object in its place while it writes the line, for the default paths and for your own, and then puts the values back. Your object is the same after the call. If such an object is frozen and only the instance can reach it, the line has `"[unable to serialize]"` for the field. In a browser, the console gets a copy of a field that was censored in this way. The copy shows `[Truncated]` after 1000 properties or 8 levels.
 
 ### Error serialization
 
@@ -221,7 +221,7 @@ The `err` serializer never throws, and it copies only these fields, because the 
 | `cause` | At most two nested causes |
 | `errors` | The first three errors of an `AggregateError` |
 
-- Without a message of your own, `msg` is this same safe message.
+- Without a message of your own, `msg` is this same safe message. An `err` that has no `message` gives no `msg`.
 - An object with a string `message`, such as an error from another realm, is written like an `Error`, without a stack. Any other value becomes `{ type, message }`.
 - An `Error` under another top-level key, such as `{ error }`, is written in the same way, but `msg` is not derived from it.
 - An `Error` deeper in the fields, such as `{ job: { error } }`, is not serialized. JSON then writes its own properties, which can include the parameters of a query. Pass errors at the top level.

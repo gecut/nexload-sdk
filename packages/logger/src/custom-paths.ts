@@ -231,6 +231,16 @@ function recordCensoring(source: Fields, censor: Stringify, names: ReadonlySet<P
       view = new Proxy(Object.create(owner === source && names ? null : prototype) as object, {
         has: (_target, key) => key in owner,
         get: (_target, key) => show(owner, key),
+        // Pino lists the properties of what it clones. A wildcard then reads the inherited ones that a loop finds,
+        // such as the getters of a `Request`. The getters of a class are not among them.
+        ownKeys() {
+          for (const _key in prototype) {
+            hasReadGetter = true;
+            break;
+          }
+
+          return [];
+        },
         // An assignment to a clone must not fail on a getter with the same name.
         set: (_target, key, value, clone: object) =>
           Reflect.defineProperty(clone, key, { value, enumerable: true, writable: true, configurable: true }),
@@ -323,9 +333,13 @@ function recordCensoring(source: Fields, censor: Stringify, names: ReadonlySet<P
 export type Censored = {
   /** What `toJSON` must read: the source itself, or a copy with changed properties. */
   target: Fields;
-  /** Whether a path goes through an inherited getter. Pino cannot do this on a clone of an instance with private fields. */
+  /** Whether a path goes, or can go, through an inherited getter. Pino cannot do this on a clone of an instance with private fields. */
   hasReadGetter: boolean;
+  /** The censored copies of objects that cannot change, such as frozen ones. */
+  copies: ReadonlyMap<object, object>;
 };
+
+const noCopies: ReadonlyMap<object, object> = new Map();
 
 /**
  * Censors what `toJSON` reads. Only pino knows the paths of the caller. The own properties change in a copy, as pino
@@ -339,7 +353,7 @@ export function censorSource(source: Fields, censor: Stringify, hidden: HiddenVa
     ? [...names].some((name) => name in source)
     : hasGetters(source) || Object.getOwnPropertyNames(source).some((name) => name !== "toJSON");
 
-  if (!isNamed) return { target: source, hasReadGetter: false };
+  if (!isNamed) return { target: source, hasReadGetter: false, copies: noCopies };
 
   const record = recordCensoring(source, censor, names);
 
@@ -347,9 +361,8 @@ export function censorSource(source: Fields, censor: Stringify, hidden: HiddenVa
 
   const { writes, given, isViewed, changes, hasReadGetter } = record;
 
-  if (writes.size === 0 && !changes) return { target: source, hasReadGetter };
+  if (writes.size === 0 && !changes) return { target: source, hasReadGetter, copies: noCopies };
 
-  /** The censored copies of objects that cannot change, such as frozen ones. */
   const copies = new Map<object, Fields>();
   const replaced = new Set<object>();
 
@@ -453,7 +466,7 @@ export function censorSource(source: Fields, censor: Stringify, hidden: HiddenVa
     if (copies.has(first) && target[name] === first) throw new Error(UNSERIALIZABLE);
   }
 
-  return { target, hasReadGetter };
+  return { target, hasReadGetter, copies };
 }
 
 /**

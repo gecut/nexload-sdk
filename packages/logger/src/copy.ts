@@ -142,9 +142,13 @@ function isPlain(value: object): boolean {
 }
 
 /** Whether a copy of the properties can stand for the object. A `URL`, a `Map` or an error needs its original. */
-function isCopyable(value: Fields, keys: PropertyKey[]): boolean {
-  return Array.isArray(value) || isPlain(value) ||
-    (keys.length > 0 && Object.prototype.toString.call(value) === "[object Object]");
+function isCopyable(value: Fields, keys: PropertyKey[], isDetached: boolean): boolean {
+  if (Array.isArray(value) || isPlain(value)) return true;
+
+  const isUntagged = Object.prototype.toString.call(value) === "[object Object]";
+
+  // An original can give a hidden value back later, so only one without properties stays, such as a `URL`.
+  return isDetached ? isUntagged || keys.length > 0 : isUntagged && keys.length > 0;
 }
 
 /**
@@ -152,13 +156,44 @@ function isCopyable(value: Fields, keys: PropertyKey[]): boolean {
  * if an exact path and a wildcard path meet. What is beyond the limits stays shared with the source.
  *
  * `isDetached` is for a console, which keeps the objects after the hidden values are back in their place. The copy
- * then shares nothing that could hold such a value, and ends at the limits.
+ * then shares no object with own properties, because one of them could lead to such a value, and ends at the limits.
  *
  * With `names`, only these properties of the source are copied, because pino changes no others.
  */
 export function copyTree(source: unknown, isDetached: boolean, names?: ReadonlySet<PropertyKey>): unknown {
   const copies = new Map<object, unknown>();
   let keysLeft = MAX_KEYS;
+
+  /** What JSON would show of an instance while the values are hidden. A copy can lack its private fields. */
+  function copyJson(value: Fields, depth: number): unknown {
+    try {
+      const json = (value.toJSON as () => unknown)();
+
+      return json === value ? copy({ ...value, toJSON: undefined }, depth) : copy(json, depth + 1);
+    } catch {
+      return UNSERIALIZABLE;
+    }
+  }
+
+  /** Copies an own property. A getter of a detached object is read now, because later it would give a hidden value. */
+  function copyProperty(value: Fields, key: PropertyKey, result: Fields, depth: number): void {
+    const property = Object.getOwnPropertyDescriptor(value, key);
+
+    if (!isDetached || !property?.get) {
+      if (isObject(property?.value)) setOwn(result, key, copy(property.value, depth));
+
+      return;
+    }
+
+    let child: unknown;
+
+    try {
+      child = value[key];
+    } catch {
+      child = UNSERIALIZABLE;
+    }
+    setOwn(result, key, copy(child, depth));
+  }
 
   function copy(value: unknown, depth: number): unknown {
     if (!isObject(value)) return value;
@@ -167,12 +202,14 @@ export function copyTree(source: unknown, isDetached: boolean, names?: ReadonlyS
     const isCollection = isDetached && (value instanceof Map || value instanceof Set);
 
     // An instance with `toJSON` can need its private fields.
-    if (!isCollection && !isDetached && !isPlain(value) && typeof value.toJSON === "function") return value;
+    const hasToJSON = !isCollection && !isPlain(value) && typeof value.toJSON === "function";
+
+    if (hasToJSON && !isDetached) return value;
 
     const keys = ArrayBuffer.isView(value) ? [] : Reflect.ownKeys(value);
     const size = isCollection ? value.size : keys.length;
 
-    if (!isCollection && !isCopyable(value, keys)) return value;
+    if (!isCollection && !isCopyable(value, keys, isDetached)) return value;
     if (depth > MAX_DEPTH || size > keysLeft) return isDetached ? TRUNCATED : value;
     keysLeft -= size;
 
@@ -193,14 +230,18 @@ export function copyTree(source: unknown, isDetached: boolean, names?: ReadonlyS
       return set;
     }
 
+    if (hasToJSON) {
+      const json = copyJson(value, depth);
+
+      copies.set(value, json);
+
+      return json;
+    }
+
     const result = cloneInstance(value);
 
     copies.set(value, result);
-    for (const key of keys) {
-      const child = ownValue(value, key);
-
-      if (isObject(child)) setOwn(result, key, copy(child, depth + 1));
-    }
+    for (const key of keys) copyProperty(value, key, result, depth + 1);
 
     return result;
   }

@@ -243,6 +243,37 @@ test("browser logger prints censored copies of what a request keeps behind a get
     }
   }
 
+  // A copy cannot stand for an instance with private fields, so the console gets its JSON form.
+  class Holder {
+    #headers = headers;
+    toJSON() {
+      return { h: this.#headers };
+    }
+  }
+  class Broken {
+    toJSON() {
+      throw new Error("no");
+    }
+  }
+  class Itself {
+    id = 1;
+    toJSON() {
+      return this;
+    }
+  }
+  const mixed = new class extends Request {
+    toJSON() {
+      const url = new URL("http://a.example/x");
+
+      return { holder: new Holder(), broken: new Broken(), itself: new Itself(), url, get bad() { throw new Error("no"); } };
+    }
+  }();
+  const { holder, broken, itself, url, bad } = print(undefined, (log) => log.info({ req: mixed }, "m")).req;
+
+  assert.deepEqual(holder, { h: { authorization: "[REDACTED]", host: "h" } });
+  assert.deepEqual([broken, bad, itself.id], ["[unable to serialize]", "[unable to serialize]", 1]);
+  assert.equal(String(url), "http://a.example/x");
+
   // Behind the limits of the copy the console gets a mark, not the clear object.
   const deep = Array.from({ length: 20 }).reduce((child) => ({ child }), headers);
   const wide = [...Array.from({ length: 5000 }, () => 0), headers];
