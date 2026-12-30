@@ -12,7 +12,7 @@ Runs on the API server. Imports no `payload` (a test checks the built file).
 
 | Export | What it does |
 | --- | --- |
-| `createWorkerLoop({ intervalMs, pass, log, events, startedFields?, label })` | Scheduler of a queue worker: `{ start, tick, stop }`. Passes never overlap, the next pass is set after the last ended, a throwing pass does not stop the schedule. `stop()` before `start()` and `start()` after `stop()` do nothing. |
+| `createWorkerLoop({ intervalMs, pass, log, events, startedFields?, label })` | Scheduler of a queue worker: `{ start, tick, stop, status }`. Passes never overlap and the next one is set after the last ended. A pass or a logger that throws does not stop the schedule. A pass may return `{ more, outcome }`: after `more: true` the next pass follows at once, after `outcome: "failure"` or a throw it waits `intervalMs`. All `tick()` calls made during a pass share one following pass. `status()` tells the state, the start of the running pass and the last result. `stop()` before `start()` and `start()` after `stop()` do nothing. An `intervalMs` that is not above 0 and at most 2147483647 throws a `RangeError`. |
 | `withDeadline(ms, run, onTimeout)` | Runs `run(signal)` and rejects with `onTimeout(ms)` at the deadline, even if `run` ignores the signal. Its timer keeps the process alive and is cleared when `run` settles. An `ms` that is not above 0 and at most 2147483647 (so also `NaN` and `Infinity`) rejects with a `RangeError`, and `run` is not called. |
 | `isAbortLike(error)` | `TimeoutError` or `AbortError` by name. |
 | `adapterErrorFields(error)` | The only parts of an adapter error that may be logged: name and a short upper-case `code`. |
