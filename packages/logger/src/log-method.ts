@@ -1,5 +1,7 @@
 import type pino from "pino";
 
+import type { Redactor } from "./redact.js";
+
 import { errorMessage } from "./serialize-error.js";
 
 type LogMethodHook = NonNullable<NonNullable<pino.LoggerOptions["hooks"]>["logMethod"]>;
@@ -17,14 +19,21 @@ function findError(record: unknown): object | undefined {
 /**
  * Without an explicit message pino writes the raw message of the error as `msg`, with no limit and with the
  * parameters of a failed query. This hook gives pino the message of the serialized error instead.
+ * Pino also writes the other arguments into the message, so they are censored here.
  * It lives in the pino options, so Payload's own logger has it too.
  */
-export function createLogMethod(): LogMethodHook {
+export function createLogMethod(redactor: Redactor): LogMethodHook {
   return function logMethod(args, method) {
+    redactor.adopt(this);
+
     if (args[1] === undefined) {
       const error = findError(args[0]);
 
       if (error) args[1] = errorMessage(error);
+    }
+
+    for (let index = 1; index < args.length; index++) {
+      if (typeof args[index] === "object") args[index] = redactor.argument(args[index]);
     }
 
     method.apply(this, args);

@@ -69,3 +69,30 @@ test("browser logger writes redacted, serialized records without a Node process 
   assert.equal(record.msg, "request failed");
   assert.equal(new Date(record.time).toISOString(), record.time);
 });
+
+test("browser logger censors default and custom paths and keeps native values", async (t) => {
+  const write = t.mock.method(console, "info", () => {});
+  const state = Symbol.for("@nexload-sdk/logger/state");
+  const previous = globalThis[state];
+  delete globalThis[state];
+
+  try {
+    const { configureLogger, logger } = await importBrowser();
+    const fields = { user: { phone: "p", iban: "i", id: 1 }, url: new URL("http://a.example/"), error: new Error("m") };
+
+    for (const redact of [undefined, { paths: ["*.iban"] }]) {
+      configureLogger({ service: "edge", level: "info", redact, force: true });
+      logger.child({ customer: { token: "t" } }).info(fields, "m");
+
+      const [record] = write.mock.calls.at(-1).arguments;
+      assert.deepEqual(record.customer, { token: "[REDACTED]" });
+      assert.deepEqual(record.user, { phone: "[REDACTED]", iban: redact ? "[REDACTED]" : "i", id: 1 });
+      assert.equal(record.url, "http://a.example/");
+      assert.equal(record.error.message, "m");
+      assert.equal(record.service, "edge");
+    }
+    assert.equal(fields.user.phone, "p");
+  } finally {
+    globalThis[state] = previous;
+  }
+});

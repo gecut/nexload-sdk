@@ -9,7 +9,7 @@ import { LEVELS } from "./levels.js";
 import { createLogMethod } from "./log-method.js";
 import { createPrettyStream } from "./pretty.js";
 import { createProxy } from "./proxy.js";
-import { DEFAULT_REDACT_PATHS } from "./redact.js";
+import { createRedactor, DEFAULT_REDACT_PATHS } from "./redact.js";
 import { serializeError } from "./serialize-error.js";
 
 type PinoLogger = pino.Logger<"success">;
@@ -49,10 +49,15 @@ function resolveLevel(): LogLevel {
 }
 
 function buildPinoOptions(options: Partial<LoggerOptions>) {
+  const { paths = [], censor = "[REDACTED]", replaceDefaults = false } = options.redact ?? {};
+  const customPaths = replaceDefaults ? [...paths] : paths.filter((path) => !DEFAULT_REDACT_PATHS.includes(path));
+  const redactor = createRedactor({ censor, defaults: !replaceDefaults, paths: customPaths });
+
   return {
-    redact: { paths: [...(options.redact?.replaceDefaults ? [] : DEFAULT_REDACT_PATHS), ...(options.redact?.paths ?? [])], censor: options.redact?.censor ?? "[REDACTED]" },
+    redact: { paths: customPaths, censor },
     serializers: { err: serializeError },
-    hooks: { logMethod: createLogMethod() },
+    hooks: { logMethod: createLogMethod(redactor) },
+    onChild: redactor.onChild,
     mixin: getLogContext,
     level: options.level ?? resolveLevel(),
     base: {
@@ -64,7 +69,7 @@ function buildPinoOptions(options: Partial<LoggerOptions>) {
       pid: process.pid,
     },
     timestamp: pino.stdTimeFunctions.isoTime,
-    formatters: { level: (label) => ({ level: label }) },
+    formatters: { level: (label) => ({ level: label }), bindings: redactor.fields, log: redactor.fields },
   } satisfies pino.LoggerOptions;
 }
 
@@ -79,14 +84,17 @@ export function createPinoLogger(
   };
 
   if (isBrowser) {
+    const { onChild: _onChild, redact, ...browserOptions } = pinoOptions;
+
     return pino({
-      ...pinoOptions,
+      ...browserOptions,
+      ...(redact.paths.length > 0 ? { redact } : {}),
       browser: {
         asObject: true,
         serialize: ["err", "!stdSerializers.err"],
         formatters: {
           level: pinoOptions.formatters.level,
-          log: (record) => ({ ...pinoOptions.base, ...record }),
+          log: (record) => pinoOptions.formatters.log({ ...pinoOptions.base, ...record }),
         },
       },
     });
@@ -97,7 +105,12 @@ export function createPinoLogger(
       ? createPrettyStream((line) => { process.stdout.write(line); })
       : undefined);
 
-  return pino(pinoOptions, destination);
+  const logger = pino<"success">(pinoOptions, destination);
+
+  // The first child makes the redactor protect the bindings of all later ones, see `onChild` in redact.ts.
+  logger.child({});
+
+  return logger;
 }
 
 export function configureLogger(options: LoggerOptions): Logger {
