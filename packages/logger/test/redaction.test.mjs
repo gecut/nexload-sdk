@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import * as browser from "../dist/index.browser.js";
 import { createTestLogger } from "../dist/testing.js";
 import { importCopy } from "./copies.mjs";
 import { payloadPino } from "./siblings.mjs";
@@ -35,6 +36,29 @@ const loggers = {
 
     return { log, raw: true, withLogContext: sdk.withLogContext, last: () => lines.at(-1) };
   },
+  "Payload's pino in a worker"(redact, base) {
+    const lines = [];
+    browser.configureLogger({ service: "test", redact, base, force: true });
+    const { options } = browser.getPayloadLoggerConfig();
+    const log = payloadPino()(options, { write: (line) => lines.push(line) });
+
+    return { log, raw: true, last: () => lines.at(-1) };
+  },
+  "browser logger"(redact, base) {
+    const records = [];
+    const { info } = console;
+
+    // Pino takes the methods of the console when it creates a logger.
+    console.info = (fields) => { records.push(fields); };
+    try {
+      browser.configureLogger({ service: "test", redact, base, force: true });
+    } finally {
+      console.info = info;
+    }
+
+    // A console also reads the record after the call.
+    return { log: browser.logger, last: () => JSON.stringify(records.at(-1)), lastRecord: () => records.at(-1) };
+  },
 };
 
 function record(value) {
@@ -53,14 +77,20 @@ expected.body = CENSORED;
 
 for (const [name, create] of Object.entries(loggers)) {
   const setup = (redact, base) => {
-    const { log, last, ...rest } = create(redact, base);
+    const { log, last, lastRecord = () => JSON.parse(last()), ...rest } = create(redact, base);
     const lineOf = (call) => {
       call(log);
 
       return last();
     };
 
-    return { log, lineOf, entryOf: (call) => JSON.parse(lineOf(call)), ...rest };
+    const recordOf = (call) => {
+      call(log);
+
+      return lastRecord();
+    };
+
+    return { log, lineOf, recordOf, entryOf: (call) => JSON.parse(lineOf(call)), ...rest };
   };
   const pick = (entry, keys = Object.keys(expected)) => Object.fromEntries(keys.map((key) => [key, entry[key]]));
 
@@ -283,7 +313,7 @@ for (const [name, create] of Object.entries(loggers)) {
         return { h: this[Symbol.for("test.headers")] };
       }
     }
-    const { lineOf } = setup();
+    const { lineOf, raw } = setup();
     const headers = { authorization: CENSORED, host: "h" };
 
     for (const [req, written] of [
@@ -298,7 +328,7 @@ for (const [name, create] of Object.entries(loggers)) {
       for (const call of [(log) => log.info({ req }), (log) => log.child({ req }).info("m")]) {
         assert.deepEqual(JSON.parse(lineOf(call)).req, written);
       }
-      if (name !== "SDK logger") {
+      if (raw) {
         assert.equal(JSON.parse(lineOf((log) => log.info("%j", { req }))).msg, JSON.stringify({ req: written }));
       }
       assert.equal(before.authorization, SECRET);
@@ -478,7 +508,7 @@ for (const [name, create] of Object.entries(loggers)) {
       for (const [redact, host] of [
         [undefined, "h"], [{ paths: ["*.iban"] }, "h"], [{ paths: ["req.headers.host"] }, CENSORED], [{ paths: ["*.headers.host"] }, CENSORED],
       ]) {
-        const { lineOf } = setup(redact);
+        const { lineOf, raw } = setup(redact);
         const headers = { authorization: SECRET, host: "h" };
         const req = new WrappedRequest(keep(headers));
         const written = { request: { headers: { authorization: CENSORED, host } }, text: `${CENSORED} ${host}` };
@@ -486,7 +516,7 @@ for (const [name, create] of Object.entries(loggers)) {
         for (const call of [(log) => log.info({ req }), (log) => log.child({ req }).info("m")]) {
           assert.deepEqual(JSON.parse(lineOf(call)).req, written);
         }
-        if (name !== "SDK logger") {
+        if (raw) {
           assert.equal(JSON.parse(lineOf((log) => log.info("%j", { req }))).msg, JSON.stringify({ req: written }));
         }
         assert.deepEqual(headers, { authorization: SECRET, host: "h" });
@@ -603,17 +633,17 @@ for (const [name, create] of Object.entries(loggers)) {
   });
 
   test(`${name}: a custom path keeps a result of toJSON that is very deep or wide`, () => {
-    const { lineOf } = setup({ paths: ["*.iban"] });
+    const { recordOf } = setup({ paths: ["*.iban"] });
     let list = { id: 0 };
 
     for (let id = 1; id < 20_000; id++) list = { id, next: list };
 
-    const deep = JSON.parse(lineOf((log) => log.info({ value: { toJSON: () => ({ iban: SECRET, list }) } }))).value;
+    const deep = recordOf((log) => log.info({ value: { toJSON: () => ({ iban: SECRET, list }) } })).value;
     assert.equal(deep.iban, CENSORED);
     assert.equal(deep.list.next.id, 19_998);
 
     const wide = Object.fromEntries(Array.from({ length: 5000 }, (_, id) => [`k${id}`, id]));
-    const value = JSON.parse(lineOf((log) => log.info({ value: { toJSON: () => ({ iban: SECRET, wide }) } }))).value;
+    const { value } = recordOf((log) => log.info({ value: { toJSON: () => ({ iban: SECRET, wide }) } }));
     assert.deepEqual(value, { iban: CENSORED, wide });
   });
 
@@ -729,7 +759,7 @@ for (const [name, create] of Object.entries(loggers)) {
 }
 
 // The test logger does not keep the text of a line.
-for (const name of ["SDK logger", "Payload's pino"]) {
+for (const name of ["SDK logger", "Payload's pino", "Payload's pino in a worker"]) {
   test(`${name}: large numbers in bindings stay exact`, () => {
     const { log, last } = loggers[name]();
     const note = "a 12345678901234567890 \"b\"";
@@ -744,7 +774,7 @@ for (const name of ["SDK logger", "Payload's pino"]) {
   });
 }
 
-for (const name of ["test logger", "Payload's pino"]) {
+for (const name of ["test logger", "Payload's pino", "Payload's pino in a worker"]) {
   const setup = (redact) => {
     const { log, last } = loggers[name](redact);
 
