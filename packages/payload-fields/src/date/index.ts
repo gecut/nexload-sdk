@@ -20,7 +20,11 @@ export type JalaliDateFieldOptions = {
   pickerAppearance?: JalaliPickerAppearance
   display?: JalaliDateDisplayOptions
   timeZone?: string
-  /** The first allowed date, Gregorian or Jalali text. Without a time it allows the whole day, or the whole month for `monthOnly`. */
+  /**
+   * The first allowed date, as Gregorian text (`2025-09-24`, `2025-09-24T10:00`, also with an offset) or Jalali text (`1404/07/02`, `1404-07-02`).
+   * Without a time it allows the whole day, or the whole month for `monthOnly`. A Jalali date with a time needs slashes:
+   * `1404/07/02 10:00`. The factory throws for any other text.
+   */
   min?: string
   /** The last allowed date, read like `min`. */
   max?: string

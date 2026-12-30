@@ -14,19 +14,21 @@ type JalaliDay = { year: number, month: number, day: number };
 type DateText = { instant: Date, hasTime: boolean, absolute: boolean };
 
 const JALALI_TEXT = /^(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?:\s+(\d{1,2}:\d{2}))?$/;
+/** The text starts with a year that people write as a Jalali one: 1200 to 1599. */
+const JALALI_YEAR = /^1[2-5]\d{2}/;
+const ISO_IN_JALALI_YEAR = /^1[2-5]\d{2}-/;
 const TIME_WITH_ZONE = /[T ].*(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
 const DATE_ONLY_LENGTH = "2025-09-24".length;
 
-/** With dashes a date is Jalali only without a time and in a year that people write as a Jalali one. An ISO date-time stays Gregorian. */
-function isJalali (year: number, separator: string | undefined, time: string | undefined): boolean {
-  return separator === "/" || (!time && year >= 1200 && year <= 1599);
-}
-
+/**
+ * Slashes are Jalali only, dashes are Jalali without a time and ISO with one.
+ * Outside the Jalali years dashes are Gregorian and slashes are no date.
+ */
 function readDateText (value: string, timeZone: string): DateText | null {
   const text = toEnglishDigits(value.trim());
   const [, year, separator, month, day, time] = text.match(JALALI_TEXT) ?? [];
 
-  if (year && isJalali(Number(year), separator, time)) {
+  if (year && JALALI_YEAR.test(year) && (separator === "/" || !time)) {
     const instant = parseJalaliDate(`${year}/${month}/${day}`, { timeZone, time: time ?? "00:00", });
 
     return instant && { instant, hasTime: Boolean(time), absolute: false, };
@@ -79,15 +81,18 @@ export function dayEdge (
   return edge === "end" ? new Date(midnight.getTime() - 1) : midnight;
 }
 
-/** The instant of a `min` ("start") or `max` ("end"); null when the text is no date. */
+/** The instant of a `min` ("start") or `max` ("end"); null when it is no date text. A configuration in JavaScript can hold any value. */
 export function resolveBound (
-  text: string, edge: "start" | "end", appearance: JalaliPickerAppearance, timeZone: string
+  text: unknown, edge: "start" | "end", appearance: JalaliPickerAppearance, timeZone: string
 ): Date | null {
+  if (typeof text !== "string") return null;
   const read = readDateText(text, timeZone);
 
   if (!read) return null;
   const { absolute, hasTime, instant, } = read;
 
+  // An ISO date-time in such a year is a Jalali date with the wrong separator. As a limit it would refuse every date, or none.
+  if (hasTime && !absolute && ISO_IN_JALALI_YEAR.test(toEnglishDigits(text.trim()))) return null;
   // A field that stores only days has no use for the time of a bound.
   if (absolute || (hasTime && !storesOnlyDays(appearance))) return instant;
   const day = jalaliDay(instant, timeZone);

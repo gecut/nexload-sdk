@@ -140,7 +140,7 @@ test("a value that names its instant is stored as it is, and text that is no dat
     }
     // `new Date` cannot read an offset of only hours, and the database adapters use it.
     assert.equal(await saved("2025-09-24T10:00:00+02", { pickerAppearance }), "2025-09-24T08:00:00.000Z");
-    for (const text of ["1404-13-01", "1404-07-31", "1404-07-02x", "1404/07-02", "1404-7-2 10:00", "1404/07/02 25:00", "2025-02-30", "2025-9-24", "garbage"]) {
+    for (const text of ["1404-13-01", "1404-07-31", "1404-07-02x", "1404/07-02", "1404-7-2 10:00", "1404/07/02 25:00", "2025-02-30", "2025-9-24", "2025/09/24", "2025/09/24 10:00", "1199/12/29", "1600/01/01", "garbage"]) {
       await assert.rejects(saved(text, { pickerAppearance }), (err) => {
         assert.deepEqual(err.data.errors.map((error) => error.message), [messages.en["date.invalid"]], text);
 
@@ -210,9 +210,29 @@ test("bounds that are no dates or in the wrong order throw when the field is mad
   for (const options of [
     { min: "soon" }, { max: "1404/13/01" }, { min: "" }, { max: "1404/07", pickerAppearance: "monthOnly" },
     { min: "1404/07/03", max: "1404/07/02" }, { min: "2025-09-25", max: "1404/07/02" },
+    // A configuration without type checks can hold any value.
+    { min: null }, { max: null }, { max: 1758700800000 }, { min: {} },
   ]) {
     assert.throws(() => jalaliDateField({ name: "d", ...options }), /Invalid Jalali date bounds\./, JSON.stringify(options));
   }
+});
+
+test("a bound in the wrong form for its calendar throws, and never sets a limit in another age", () => {
+  for (const pickerAppearance of ["dayOnly", "monthOnly", "dayAndTime"]) {
+    for (const text of [
+      "2025/09/24", "۲۰۲۵/۰۹/۲۴", "2025/09/24 10:00", "1199/12/29", "1600/01/01",
+      "1404-07-02 10:00", "1404-07-02T10:00", "۱۴۰۴-۰۷-۰۲ ۱۰:۰۰", "1200-01-01 00:00", "1599-12-29 23:59",
+    ]) {
+      for (const side of ["min", "max"]) {
+        assert.throws(() => jalaliDateField({ name: "d", pickerAppearance, [side]: text }), /Invalid Jalali date bounds\./, `${pickerAppearance} ${side} ${text}`);
+      }
+    }
+  }
+  const bounds = { min: "1200/01/01", max: "1599/12/29 23:59", pickerAppearance: "dayAndTime", timeZone: "UTC" };
+  const { clientProps } = jalaliDateField({ name: "d", ...bounds }).admin.components.Field;
+  assert.deepEqual([clientProps.min, clientProps.max], ["1821-03-21T00:00:00.000Z", "2221-03-20T23:59:00.000Z"]);
+  // Text with an offset names its instant itself.
+  assert.equal(jalaliDateField({ name: "d", min: "1404-07-02T10:00:00.000Z" }).validate("2025-09-24", en), true);
 });
 
 test("the Admin field gets the bounds as instants, only when they are set", () => {
