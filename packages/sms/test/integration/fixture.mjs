@@ -7,7 +7,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
-import { buildConfig, createLocalReq, createPayloadRequest, getPayload } from "payload";
+import { buildConfig, createLocalReq, createPayloadRequest, getPayload, handleEndpoints } from "payload";
 
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 import { createOperationsClient } from "@nexload-sdk/payload-operations/client";
@@ -183,17 +183,9 @@ export function serviceClient(payload, serviceToken) {
   });
 }
 
-/** Routes a fetch call to the matching Payload endpoint (mounted under `/api`). */
+/** Answers a fetch call through Payload's own router, as a host does. */
 export async function callEndpoint(payload, url, init) {
-  const request = new Request(url, init);
-  const pathname = new URL(request.url).pathname.replace(/^\/api/, "");
-  const endpoint = payload.config.endpoints.find((candidate) => candidate.method === request.method.toLowerCase() && candidate.path === pathname);
-
-  if (!endpoint) return new Response("Not Found", { status: 404 });
-
-  const req = await createPayloadRequest({ config: payload.config, request });
-
-  return endpoint.handler(req);
+  return handleEndpoints({ config: payload.config, request: new Request(url, init) });
 }
 
 /** Matches an `SmsError` or a defined operation error by code. */

@@ -2,6 +2,7 @@ import type { PayloadRequest } from "payload";
 
 import type { CMSOperationContract } from "../contract/types.js";
 import type { CMSOperationError } from "../errors/cms-operation-error.js";
+import type { CMSDefinedErrorFactories } from "../errors/types.js";
 import type {
   CMSOperationAccess,
   CMSOperationHandler,
@@ -14,39 +15,39 @@ import {
   createInternalError
 } from "../errors/built-in-errors.js";
 import { isCMSOperationError } from "../errors/cms-operation-error.js";
-import {
-  createDefinedErrorFactories,
-  validateDefinedError
-} from "../errors/defined-error.js";
+import { validateDefinedError } from "../errors/defined-error.js";
 import { sanitizeZodIssues } from "../errors/validation-error.js";
 import { type CodecContext, encodeValue, parseValue } from "../internal/codec.js";
-import { DEFAULT_MAX_BODY_BYTES } from "./constants.js";
 import { createErrorResponse, createSuccessResponse } from "./responses.js";
 
-export interface ExecuteOperationOptions {
-  access: CMSOperationAccess
-  definition: CMSOperationContract
-  handler: CMSOperationHandler<CMSOperationContract>
-  maxBodyBytes?: number
-  metadata: CMSOperationMetadata
-  req: PayloadRequest
+/** What a set knows about one operation before a request arrives. */
+export interface OperationEntry {
+  readonly access: CMSOperationAccess
+  readonly definition: CMSOperationContract
+  readonly errors: CMSDefinedErrorFactories<CMSOperationContract>
+  readonly handler: CMSOperationHandler<CMSOperationContract>
+  readonly maxBodyBytes: number
+  readonly metadata: CMSOperationMetadata
 }
 
-export async function executeOperation (options: ExecuteOperationOptions): Promise<Response> {
+export async function executeOperation (
+  entry: OperationEntry,
+  req: PayloadRequest
+): Promise<Response> {
   const context: CodecContext = {
-    async: options.definition.async,
-    name: options.metadata.name,
+    async: entry.definition.async,
+    name: entry.metadata.name,
   };
 
   try {
-    const allowed = await options.access({
-      operation: options.metadata,
-      req: options.req,
+    const allowed = await entry.access({
+      operation: entry.metadata,
+      req,
     });
 
     if (!allowed) {
       return createErrorResponse(
-        options.req, options.req.user
+        req, req.user
           ? createFrameworkError(
             "FORBIDDEN", "Forbidden"
           )
@@ -56,54 +57,53 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
       );
     }
 
-    const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-    const rawInput = await parseRequestInput(options.req, maxBodyBytes);
+    const rawInput = await parseRequestInput(req, entry.maxBodyBytes);
     const inputResult = await parseValue(
-      options.definition.input, rawInput, context
+      entry.definition.input, rawInput, context
     );
 
     if (!inputResult.success) {
       return createErrorResponse(
-        options.req, createInputValidationError(
+        req, createInputValidationError(
           sanitizeZodIssues(inputResult.error.issues), inputResult.error
         )
       );
     }
 
-    const handlerResult = await options.handler({
-      errors: createDefinedErrorFactories(options.definition),
+    const handlerResult = await entry.handler({
+      errors: entry.errors,
       input: inputResult.data,
-      operation: options.metadata,
-      req: options.req,
+      operation: entry.metadata,
+      req,
     });
     let encodedOutput: unknown;
 
     try {
       encodedOutput = await encodeValue(
-        options.definition.output, handlerResult, context
+        entry.definition.output, handlerResult, context
       );
     } catch (error) {
       const internalError = createInternalError(error);
 
-      reportInternalError(options, internalError);
+      reportInternalError(entry, req, internalError);
 
       return createErrorResponse(
-        options.req, internalError
+        req, internalError
       );
     }
 
     return createSuccessResponse(
-      options.req, encodedOutput
+      req, encodedOutput
     );
   } catch (error) {
     const normalizedError = await normalizeHandlerError(
-      error, options.definition, options.metadata.name
+      error, entry.definition, entry.metadata.name
     );
 
-    reportInternalError(options, normalizedError);
+    reportInternalError(entry, req, normalizedError);
 
     return createErrorResponse(
-      options.req, normalizedError
+      req, normalizedError
     );
   }
 }
@@ -113,7 +113,8 @@ export async function executeOperation (options: ExecuteOperationOptions): Promi
  * outcomes and are not logged. Logging never changes the response.
  */
 function reportInternalError (
-  options: ExecuteOperationOptions,
+  entry: OperationEntry,
+  req: PayloadRequest,
   error: CMSOperationError
 ): void {
   if (error.code !== "INTERNAL_SERVER_ERROR") {
@@ -121,7 +122,7 @@ function reportInternalError (
   }
 
   try {
-    const payload = options.req.payload as { logger?: { error?: unknown } } | undefined;
+    const payload = req.payload as { logger?: { error?: unknown } } | undefined;
     const logger = payload?.logger;
 
     if (typeof logger?.error !== "function") {
@@ -133,7 +134,7 @@ function reportInternalError (
       {
         err: error.cause ?? error,
         event: "payload_operations.operation.failed",
-        operation: options.metadata.name,
+        operation: entry.metadata.name,
         outcome: "failure",
       },
       "Operation failed"

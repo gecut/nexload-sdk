@@ -130,7 +130,7 @@ export async function runCases (t, fixture) {
 
   await t.test("a base path that starts with a collection slug is not reachable", async () => {
     const path = "/orders/archive";
-    assert.ok(fixture.payload.config.endpoints.some((endpoint) => endpoint.method === "post" && endpoint.path === path));
+    assert.ok(fixture.payload.config.endpoints.some((endpoint) => endpoint.method === "post" && endpoint.path === "/orders/:operation(archive)"));
 
     const response = await post(path, "{}");
     assert.equal(response.status, 404);
