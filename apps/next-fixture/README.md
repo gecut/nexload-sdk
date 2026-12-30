@@ -8,4 +8,4 @@ pnpm exec turbo run test:app --filter=next-fixture
 
 The suite builds the app once without any environment value, then starts it with `next start` and sends requests. It needs no network.
 
-Files that hold a recipe of a package README are compared with it. Change both together.
+The last case of each group compares the files that hold a recipe with the README of the package. Change both together. `instrumentation.ts` is no copy: it does what the logger README and [Shutdown order](../../docs/architecture/SHUTDOWN.md) show, as far as an app without Payload can.

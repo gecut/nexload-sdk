@@ -173,10 +173,14 @@ export async function run(t, { buildLog }) {
       assert.equal(await readFile(new URL(file, app), "utf8"), readRecipe("packages/healthcheck/next/README.md", file), file);
     }
 
-    // This block has no path of its own, and it stands in a list, so its lines are indented.
-    const postedAt = await readFile(new URL("app/relative/_posted-at.tsx", app), "utf8");
-    const readme = await readFile(new URL("../../packages/persian/README.md", app), "utf8");
+    // These blocks do not name their file. The one of persian stands in a list, so its lines are indented.
+    for (const [file, readme, indent] of [
+      ["app/api/health/diagnostics/route.ts", "packages/healthcheck/next/README.md", ""],
+      ["app/relative/_posted-at.tsx", "packages/persian/README.md", "  "],
+    ]) {
+      const block = `\n${await readFile(new URL(file, app), "utf8")}`.replaceAll(/^(?=.)/gmu, indent);
 
-    assert.ok(readme.includes(postedAt.replaceAll(/^(?=.)/gmu, "  ")), "app/relative/_posted-at.tsx");
+      assert.ok((await readFile(new URL(`../../${readme}`, app), "utf8")).includes(`${block}${indent}\`\`\``), file);
+    }
   });
 }
