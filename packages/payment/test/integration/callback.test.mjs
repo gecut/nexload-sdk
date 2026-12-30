@@ -388,7 +388,7 @@ test("CMS sends `late` only for a late payment", async () => {
   assert.equal((await h.record(late.attemptId, report)).late, true);
   assert.equal((await h.begin(late.attemptId)).late, true);
 
-  // Between the claim of the attempt and the update of its invoice, seen without adapter transactions.
+  // A version that ran without adapter transactions could stop between the claim of the attempt and the update of its invoice.
   const halfway = await redirected();
 
   await h.setColumns("payment-attempts", halfway.attemptId, { status: "paid" });

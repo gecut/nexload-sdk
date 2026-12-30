@@ -7,9 +7,8 @@ import { markDelivered } from "../../dist/payload/index.js";
 import { usesTransactions } from "./fixture.mjs";
 import { paid, setup } from "./verify-helpers.mjs";
 
-// SQLite runs without transactions here, so each conditional update must hold on its own. Postgres runs with them.
 const type = { ...mockDescriptor, type: "mock-deliver", capabilities: { ...mockDescriptor.capabilities, deliver: true } };
-const h = await setup({ methodTypes: [type], transactions: false });
+const h = await setup({ methodTypes: [type], isSerial: true });
 
 test.after(() => h.destroy());
 
@@ -28,8 +27,8 @@ async function deliverTask() {
   return { invoiceId, taskId: String(task.id) };
 }
 
-test("the races run in transactions on Postgres", async () => {
-  assert.equal(await usesTransactions(h.payload), process.env.NEXLOAD_TEST_DB === "postgres");
+test("the races run in transactions", async () => {
+  assert.equal(await usesTransactions(h.payload), true);
 });
 
 test("two workers that claim at once get each task once", async () => {

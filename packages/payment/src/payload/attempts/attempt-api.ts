@@ -69,10 +69,9 @@ export async function loadAttempt(req: PayloadRequest, attemptId: string): Promi
  * Changes an attempt that has one of the statuses `from` and meets every condition, as one update of the columns in
  * `data`. Returns the attempt as this update left it, or null when it did not match.
  *
- * Every move that can meet a payment goes through here. `transition` claims the status and then writes the whole row.
- * Without adapter transactions a payment can be recorded between the two, and the second write would undo it. Because
- * this is a database update, collection hooks do not run, so `data` never holds `authority`: `attachAuthority` stores it with
- * the key that a hook derives from it.
+ * Every move that can meet a payment goes through here: it never writes a column that it does not change, as
+ * `transition` does. Because this is a database update, collection hooks do not run, so `data` never holds `authority`:
+ * `attachAuthority` stores it with the key that a hook derives from it.
  */
 export async function updateAttempt(
   req: PayloadRequest,
@@ -106,8 +105,8 @@ const MAX_REF_RACES = 10;
  * recorded. Only the report that recorded the payment (`isRecorded`) replaces values there. A value of `callbackRef`
  * came through the browser, so it never replaces another one.
  *
- * In a transaction the touch holds the row. Without one, the write needs the status and `updatedAt` that were read,
- * and a report that comes too late reads and merges again.
+ * The touch holds the row until the transaction ends. The write needs the status and `updatedAt` that were read all the
+ * same, and reads and merges again when they changed.
  */
 export async function addProviderRef(
   req: PayloadRequest,

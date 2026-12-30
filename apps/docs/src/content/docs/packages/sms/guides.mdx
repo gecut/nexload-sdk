@@ -221,9 +221,9 @@ The SMS is out when the record is written, so `sendNow` waits for it at most `re
 Stop everything that takes work at the same time, then flush. The waits then do not add up:
 
 ```ts
-// The container is killed 30 s after SIGTERM, so every worker gets the same 20 s, at the same time.
+// The container is killed 30 s after SIGTERM and 5 s go to the load balancer, so every worker gets the same 15 s, at the same time.
 // `server` is the HTTP server, `smsWorker` and `paymentWorker` are the results of `worker()`.
-await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })]);
+await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })]);
 await sms.flush(); // records that `sendNow` left behind; at most 5 s with the `timeoutPlugin` above
 ```
 

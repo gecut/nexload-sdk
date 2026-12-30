@@ -20,7 +20,7 @@ Run the only service that talks to SMS providers. It claims due messages from CM
 2. Server      createSmsServer({ cms, sealPrivateKeys, adapters, templates, logger })
 3. Worker      const worker = sms.worker({ intervalMs }); worker.start();  // one per deployment, one object
 4. OTP         await sms.sendNow({ template: "otp", to, tokens: { token: code } })
-5. Shutdown    await Promise.all([httpServer.stop(), worker.stop({ timeoutMs: 20_000 })]); await sms.flush();  // see Delivery
+5. Shutdown    await Promise.all([httpServer.stop(), worker.stop({ timeoutMs: 15_000 })]); await sms.flush();  // see Delivery
 6. Health      worker.status(): an old runningSince means that a pass hangs
 ```
 

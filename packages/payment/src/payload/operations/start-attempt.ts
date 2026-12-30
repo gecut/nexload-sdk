@@ -9,7 +9,7 @@ import type { InvoiceItem, Redirect } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
-import { findAttemptByIdempotencyKey, isAttemptExpired, loadAttempt, modeOf, type StoredAttempt, type StoredCard, updateAttempt } from "../attempts/attempt-api.js";
+import { findAttemptByIdempotencyKey, isAttemptExpired, loadAttempt, modeOf, type StoredAttempt, type StoredCard } from "../attempts/attempt-api.js";
 import { restartWindow } from "../attempts/clock.js";
 import { assertPaymentPathOpen, type PaymentPathOptions } from "../attempts/payment-path.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
@@ -17,6 +17,7 @@ import { INVOICES_SLUG } from "../collections/invoices.js";
 import { METHODS_SLUG } from "../collections/methods.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
+import { assertInTransaction } from "../db/transactions.js";
 import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { eligibleMethods, type ListMethodsOptions } from "./list-methods.js";
 
@@ -141,14 +142,13 @@ async function replay(
     throw new PaymentError("IDEMPOTENCY_CONFLICT", { attemptId: String(attempt.id), reason: "amount" });
   }
 
-  // A `created` attempt has not reached the provider yet; replaying it lets API start a payment,
-  // so it must pass the same checks as a new one. Later statuses only report where the attempt is.
+  // Both answers send the customer to pay, so the invoice must take a payment as it must for a new start: a `created`
+  // attempt lets API start one, a `redirected` one gives its redirect again. Later statuses only report where the attempt is.
+  if (attempt.status === "created" || attempt.status === "redirected") await assertPaymentPathOpen(req, invoice, options);
+
   // Card-to-card attempts do not expire by TTL: the customer may be mid-transfer.
-  if (attempt.status === "created") {
-    await assertPaymentPathOpen(req, invoice, options);
-    if (attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE && isAttemptExpired(attempt)) {
-      throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
-    }
+  if (attempt.status === "created" && attempt.methodSnapshot.type !== CARD_TO_CARD_TYPE && isAttemptExpired(attempt)) {
+    throw new PaymentError("INVALID_TRANSITION", { attemptId: String(attempt.id), reason: "expired" });
   }
 
   // The method was deleted since: API cannot continue a provider flow without its mode and credentials.
@@ -169,13 +169,11 @@ async function replay(
 
 /**
  * Throws unless the invoice is still `open` now that the new card-to-card attempt is stored, so nobody gets the card of
- * an invoice that was cancelled meanwhile. After this write `cancelInvoice` sees the attempt and ends it. The new
- * attempt is ended here for a database without transactions; elsewhere the throw takes it back.
+ * an invoice that was cancelled meanwhile. After this write `cancelInvoice` sees the attempt and ends it. The throw takes
+ * the new attempt back.
  */
-async function assertStillOpen(req: PayloadRequest, invoice: Invoice, attempt: StoredAttempt): Promise<void> {
+async function assertStillOpen(req: PayloadRequest, invoice: Invoice): Promise<void> {
   if (await touchRow(req, INVOICES_SLUG, invoice.id, ["open"])) return;
-
-  await updateAttempt(req, attempt.id, ["created"], { status: "cancelled" });
 
   const { status } = await loadInvoice(req, invoice.id);
 
@@ -223,7 +221,7 @@ async function createAttempt(req: PayloadRequest, invoice: Invoice, input: Start
     depth: 0,
   })) as unknown as StoredAttempt;
 
-  if (isCardToCard) await assertStillOpen(req, invoice, doc);
+  if (isCardToCard) await assertStillOpen(req, invoice);
 
   return toResult(doc, invoice, method);
 }
@@ -237,6 +235,8 @@ async function createAttempt(req: PayloadRequest, invoice: Invoice, input: Start
 export async function startAttempt(req: PayloadRequest, input: StartAttemptInput, options: StartAttemptOptions): Promise<StartAttemptResult> {
   const ownsTransaction = await initTransaction(req);
   let invoice: Invoice | undefined;
+
+  await assertInTransaction(req);
 
   try {
     invoice = await loadOwnedInvoice(req, input.invoiceId, input.ownerId);
@@ -253,8 +253,7 @@ export async function startAttempt(req: PayloadRequest, input: StartAttemptInput
     // Our own refusals stand. Anything else may be the insert losing the race on `idempotencyScope`.
     // A failed statement aborts a PostgreSQL transaction, so the re-read runs after the rollback, and
     // only when no caller's transaction is still open on this request.
-    // `req.transactionID` can be a promise of no transaction when the adapter runs without them.
-    if (isPaymentError(error) || !invoice || (req.transactionID !== undefined && (await req.transactionID))) throw error;
+    if (isPaymentError(error) || !invoice || req.transactionID) throw error;
 
     const raced = await findAttemptByIdempotencyKey(req, invoice.id, input.idempotencyKey);
 

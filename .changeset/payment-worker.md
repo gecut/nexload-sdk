@@ -21,8 +21,8 @@ A worker that one slow provider cannot hold up, that drains a backlog, tells its
 // before
 await smsWorker.stop();
 await paymentWorker.stop();
-// after: the container is killed 30 s after SIGTERM, so every worker gets the same 20 s, at the same time
-await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 20_000 }), paymentWorker.stop({ timeoutMs: 20_000 })]);
+// after: the container is killed 30 s after SIGTERM and 5 s go to the load balancer, so every worker gets the same 15 s, at the same time
+await Promise.all([server.stop(), smsWorker.stop({ timeoutMs: 15_000 }), paymentWorker.stop({ timeoutMs: 15_000 })]);
 ```
 
 `stop()` cuts off inquiries only when its time is over. A `verify` or a task can move money, so it is never cut off.

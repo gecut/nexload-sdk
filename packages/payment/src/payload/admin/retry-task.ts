@@ -1,6 +1,6 @@
 import type { PayloadRequest } from "payload";
 
-import { claimField, withTransaction } from "@nexload-sdk/payload-db";
+import { claimField } from "@nexload-sdk/payload-db";
 
 import type { AdapterDescriptor } from "../../adapter/types.js";
 
@@ -9,6 +9,7 @@ import { loadAttempt } from "../attempts/attempt-api.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { loadReferencedInvoiceRow } from "../invoices/invoice-api.js";
 import { requeueProviderRefund } from "../refunds/refund-api.js";
 import { withdrawalOf } from "../tasks/finish.js";
@@ -37,7 +38,6 @@ async function assertStillWanted(req: PayloadRequest, taskId: string): Promise<v
  */
 export function retryTask(req: PayloadRequest, taskId: string, options: { methodTypes: readonly AdapterDescriptor[] }): Promise<{ status: TaskStatus }> {
   return withTransaction(req, async () => {
-    // Before the first write, because without adapter transactions a refusal takes nothing back.
     await assertStillWanted(req, taskId);
 
     const task = await moveRow<TaskStatus, StoredTask>(req, TASKS_SLUG, taskId, "failed", {

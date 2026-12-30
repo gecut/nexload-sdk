@@ -134,6 +134,7 @@ See [Paths and TypeScript 6](/nexload-sdk/packages/typescript-config/guides/#pat
 | `payload-operations`, `payload-revalidate`, `sms`, `payment` | set a timeout or interval above 2147483647 ms | refused | Use a value that a timer can hold |
 | `payment` | set `leaseMs` that is not above `adapterTimeoutMs + cmsTimeoutMs` | `RangeError` from `worker()` | Raise it, or leave it out |
 | `payment` | name a `receiptUploadCollection` that is added after `paymentPlugin` | `TypeError` | Add the collection first |
+| `payment` | run on SQLite without `transactionOptions`, on Postgres with `transactionOptions: false`, or on MongoDB | `TypeError` at init | `transactionOptions: {}` on SQLite, with a file and not `:memory:`. Leave the option out on Postgres. MongoDB is not supported |
 | `payload-schema` | have a static default of `""` for a slug, or one outside `minRows` and `maxRows` | fails in `defineEntity` | Remove or correct it |
 | `payload-schema` | write `minimum`, `maximum` or `defaultValue` of a date without seconds | fails when the module loads | `2026-01-01T10:00:00Z` |
 | `payload-schema` | use `payload.blockReferences` in `field.blocks()` | `RESERVED_PAYLOAD_OPTION` | Use `field.native()` |
@@ -410,7 +411,7 @@ Only if you spread `sealedCredentialsField()` into a collection or global with `
 | --- | --- | --- | --- |
 | create or enable a provider method in a seed, a test or the panel | accepted without credentials | 422. A method that is enabled already stays editable | Pass `credentialsInput` |
 | duplicate an enabled method | an enabled copy | refused, because a copy has no credentials | Duplicate with `isEnabled: false` |
-| turned transactions off, or use SQLite | refunds and card approval ran unprotected | they reject with a `TypeError` | No `transactionOptions: false` on Postgres. `transactionOptions: {}` on SQLite |
+| turned transactions off, or use SQLite | each write was stored on its own, and a failure halfway could lose a payment | Payload does not start | See the [database](/nexload-sdk/packages/payment/guides/#database) settings |
 | have hooks of your own on `payment-*` collections | ran for every change | do not run for most moves of an attempt; field hooks see none | Use the [events](/nexload-sdk/packages/payment/guides/#events) |
 | call `cancelInvoice` or `markDelivered` in an after-commit callback | each write was stored | rejects with a `TransactionEndedError` | A new request: `createLocalReq({}, payload)` |
 | run the API on Bun or behind a proxy | – | a callback can be silent for `2 × adapterTimeoutMs + 3 × cmsTimeoutMs`, 60 s by default | Set the [idle timeout](/nexload-sdk/packages/payment/guides/#idle-timeout-of-the-host) of the start and callback routes above it: `server.timeout(request, 65)`, and `proxy_read_timeout` in nginx |
@@ -422,11 +423,13 @@ Only if you spread `sealedCredentialsField()` into a collection or global with `
 | Only if you | Before | After | What to do |
 | --- | --- | --- | --- |
 | start a payment again after an error | `INVALID_TRANSITION` without a status | `INVALID_TRANSITION` with `details.status` | Take a new key only when the status says that the attempt has ended. While it is `verifying` or `paid`, a new key starts a second payment. See [Which idempotency key](/nexload-sdk/packages/payment/guides/#which-idempotency-key) |
+| repeat a start with the key of a customer who has a redirect | the redirect, also when the invoice was closed | `INVOICE_NOT_OPEN` once the invoice is paid or cancelled, `INVOICE_EXPIRED` once it is expired | Show the state of the invoice, and take no new key |
 | show a result page | `status=paid` | also `status=paid&late=1` when the invoice could not take the payment, and `pending` when CMS does not answer | Announce a refund, and read the state again |
 | count open attempts | an abandoned one stayed `redirected` or `verifying` | `expired`, without an event | Read the status, not the events |
 | handle `onAttemptFailed` | only for open attempts | also for one that is `cancelled` or `expired` | Expect it |
 | refund by hand in `onInvoicePaidLate` | always | not when `payload.cancelQueued` is `true`: the engine asks the provider | Check the field, or the money goes back twice |
 | start two provider refunds of one invoice | the second was queued | 409 `REFUND_IN_PROGRESS` | Wait, and send an `idempotencyKey` with your own refund calls |
+| refund through the provider after a manual refund of the same invoice, or retry such a refund | sent, and could pay the manual part twice | 400 `REFUND_NOT_SUPPORTED` with `reason: "prior-manual-refund"` | Refund the rest manually. Provider refunds first and a manual one after them work |
 | have slow event handlers | the customer waited | the operation waits 3 s, the job 30 s. The handler goes on, and in the job it counts as a failed try | Make them safe to run twice |
 | list methods or start one that was disabled, or that has no adapter on the API | listed as available, or started | `available: false`, or `METHOD_UNAVAILABLE` | Register the adapter. Show a new list |
 | refund a part of an invoice that repeats an item id | could name the wrong line | 400 `REFUND_NOT_SUPPORTED` | Give each line its own id |
@@ -465,6 +468,7 @@ Add alerts on these new events:
 - `logger.write.failed`: a log call to fix.
 - `sms.worker.reports_lost` and `sms.report.dropped`: messages that may go out again.
 - `payment.task.paid_attempt_cancelled` and `payment.task.cancel_unconfirmed`: check at the provider whether a paid invoice still has its money.
+- `payment.card_to_card.submitted_late`: a customer reported a card transfer for an invoice that was paid another way or cancelled. Give the money back by hand.
 - `payment.task.pending_long`: a task that the provider has not finished after 3 days.
 - `sms.worker.stop_timed_out` and `payment.worker.stop_timed_out`: the time limit of the shutdown is too short.
 - `revalidate.batch.dropped`: pages that keep old content.

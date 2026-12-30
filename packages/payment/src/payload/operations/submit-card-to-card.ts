@@ -2,18 +2,20 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { transition, withTransaction } from "@nexload-sdk/payload-db";
+import { transition } from "@nexload-sdk/payload-db";
 
 import type { AttemptStatus, InvoiceStatus } from "../../core/status.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
+import { ENDED } from "../attempts/statuses.js";
 import { claimReceipt } from "../card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG } from "../collections/attempts.js";
 import { INVOICES_SLUG } from "../collections/invoices.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
 import { storedIdOf } from "../db/ids.js";
 import { moveRow } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { writeEvent } from "../events/events.js";
 import { type Invoice, loadInvoice, loadOwnedInvoice, readMoney } from "../invoices/invoice-api.js";
 
@@ -51,10 +53,31 @@ export async function loadOwnedCardAttempt(req: PayloadRequest, attemptId: strin
 }
 
 /**
+ * Whether a claim for this attempt can only be money that the shop must give back: the attempt has ended and the invoice
+ * takes no other one. An attempt that was reviewed is not meant, because its claim is stored. Neither is a withdrawn one
+ * on an open invoice, because the customer can start again.
+ */
+function isTooLate(attempt: StoredAttempt, invoice: Invoice): boolean {
+  if (attempt.status !== "cancelled") return ENDED.includes(attempt.status);
+  if (invoice.status === "open") return invoice.expiresAt !== null && invoice.expiresAt.getTime() <= Date.now();
+
+  return invoice.status !== "awaiting-review";
+}
+
+/** The only trace of a transfer that is refused for good, so that somebody gives the money back. */
+function warnTooLate(attempt: StoredAttempt, invoice: Invoice, logger: Logger): void {
+  logger.warn(
+    { event: "payment.card_to_card.submitted_late", attemptId: String(attempt.id), invoiceId: invoice.id, invoiceStatus: invoice.status },
+    "Card-to-card transfer reported too late to be taken; check the account and give the money back",
+  );
+}
+
+/**
  * `submitCardToCard` (spec 7.3 step 2): the customer's claim that they paid. In one transaction the
  * invoice is claimed `open → awaiting-review` (zero rows: another submission holds it, so
  * `REVIEW_PENDING`, or it left `open`, so `INVALID_TRANSITION`), then the attempt
- * `created → awaiting-review` with the claim, and `onCardToCardSubmitted` is written. Invoice expiry
+ * `created → awaiting-review` with the claim, and `onCardToCardSubmitted` is written. A claim that came
+ * after the invoice was paid or closed is refused, and a `warn` is all that tells of the transfer. Invoice expiry
  * is not checked: the customer may already have moved the money, and the reviewer decides. A repeat
  * with the same tracking code returns `awaiting-review`.
  */
@@ -63,7 +86,11 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
     const { attempt, invoice } = await loadOwnedCardAttempt(req, input.attemptId, input.ownerId);
 
     if (attempt.status === "awaiting-review" && attempt.trackingCode === input.trackingCode) return { status: attempt.status, replayed: true };
-    if (attempt.status !== "created") throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, status: attempt.status });
+    if (attempt.status !== "created") {
+      if (isTooLate(attempt, invoice)) warnTooLate(attempt, invoice, options.logger);
+
+      throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, status: attempt.status });
+    }
     if (input.receiptId !== undefined && options.receiptUploadCollection === undefined) {
       throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, reason: "receipts-not-configured" });
     }
@@ -76,6 +103,9 @@ export async function submitCardToCard(req: PayloadRequest, input: SubmitCardToC
 
     if (!held) {
       const current = await loadInvoice(req, invoice.id);
+
+      // Paid or closed another way while the customer sent the money.
+      if (current.status !== "awaiting-review" && current.status !== "open") warnTooLate(attempt, current, options.logger);
 
       throw new PaymentError(current.status === "awaiting-review" ? "REVIEW_PENDING" : "INVALID_TRANSITION", { invoiceId: invoice.id, status: current.status });
     }

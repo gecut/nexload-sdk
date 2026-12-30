@@ -23,9 +23,20 @@ const STATUSES = { ATTEMPT_NOT_FOUND: 404, REFUND_NOT_SUPPORTED: 400, ITEMS_SUM_
 
 type ActionScope = Parameters<typeof adminAction>[0];
 
-/** Admin action on a payment collection: a `PaymentError` becomes a 4xx with its code (404 unknown attempt, 400 refund input, else 409). */
+/** Admin action on a payment collection: a `PaymentError` becomes a 4xx with its code (404 unknown attempt, 400 refund input, else 409). `REFUND_NOT_SUPPORTED` has several causes, so its answer names the `reason` when there is one. */
 function paymentAction(scope: ActionScope, options: { isAdmin: (req: PayloadRequest) => boolean; logger: Logger }, run: (req: PayloadRequest, id: string) => Promise<Response>): Endpoint {
-  return adminAction(scope, { ...options, isRefusal: isPaymentError, statuses: STATUSES, role: "a payment admin" }, run);
+  return adminAction(scope, { ...options, isRefusal: isPaymentError, statuses: STATUSES, role: "a payment admin" }, async (req, id) => {
+    try {
+      return await run(req, id);
+    } catch (error) {
+      const reason = isPaymentError(error) && error.code === "REFUND_NOT_SUPPORTED" ? error.details?.reason : undefined;
+
+      if (typeof reason !== "string") throw error;
+      options.logger.warn({ event: `${scope.event}_refused`, action: scope.action, [scope.idField]: id, code: "REFUND_NOT_SUPPORTED", reason }, `${scope.label} refused`);
+
+      return json(STATUSES.REFUND_NOT_SUPPORTED, { code: "REFUND_NOT_SUPPORTED", reason });
+    }
+  });
 }
 
 const REVIEW_SCOPE = (action: "approve" | "reject"): ActionScope => ({ action, event: "payment.card_to_card.review", idField: "attemptId", label: "Card-to-card review" });
@@ -163,7 +174,7 @@ export function refundEndpoints(options: RefundEndpointOptions): Endpoint[] {
  * that failed for good. Payment admins only; others get 403. 404 for an unknown task, 409 when it
  * is not `failed`, its refund no longer fits (`REFUND_EXCEEDS_PAID`) or another provider refund is
  * queued (`REFUND_IN_PROGRESS`), 400 when its refund can no
- * longer go through the provider (`REFUND_NOT_SUPPORTED`).
+ * longer go through the provider (`REFUND_NOT_SUPPORTED`, for example after a manual refund).
  */
 export function taskRetryEndpoints(options: { isAdmin: (req: PayloadRequest) => boolean; logger: Logger; methodTypes: ReviewOptions["methodTypes"] }): Endpoint[] {
   const log = options.logger;

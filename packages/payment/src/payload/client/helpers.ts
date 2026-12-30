@@ -22,8 +22,17 @@ const ERROR_MESSAGES: Record<string, string> = {
   NETWORK_ERROR: "The server could not be reached. Check the connection and try again.",
 };
 
-/** A readable message for an admin endpoint's error code. */
-export function adminErrorMessage(code: string | undefined): string {
+/** Messages for a refusal whose code does not tell the admin enough. */
+const REASON_MESSAGES: Record<string, string> = {
+  "prior-manual-refund":
+    "برای این فاکتور قبلاً بازگشت وجه دستی ثبت شده است و معلوم نیست آن مبلغ از پنل درگاه برگشته یا نقدی پرداخت شده است. برای آنکه وجهی دو بار برنگردد، بازگشت وجه از طریق درگاه دیگر ممکن نیست. باقی‌ماندهٔ مبلغ را خودتان برگردانید و به‌صورت دستی (Manual) ثبت کنید.",
+};
+
+/** A readable message for the error code of an admin endpoint, or for its `reason` when that says more. */
+export function adminErrorMessage(code: string | undefined, reason?: string): string {
+  const forReason = reason === undefined ? undefined : REASON_MESSAGES[reason];
+
+  if (forReason !== undefined) return forReason;
   if (code === undefined) return "The action failed for an unexpected reason. Try again or check the server logs.";
 
   return ERROR_MESSAGES[code] ?? `The action was refused (${code}).`;
@@ -143,4 +152,13 @@ export function readErrorCode(status: number, body: unknown): string | undefined
   const { code } = body as { code?: unknown };
 
   return typeof code === "string" ? code : undefined;
+}
+
+/** The `reason` that a refused admin call gives beside its code, if any. */
+export function readErrorReason(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+
+  const { reason } = body as { reason?: unknown };
+
+  return typeof reason === "string" ? reason : undefined;
 }

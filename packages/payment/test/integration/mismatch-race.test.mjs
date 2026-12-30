@@ -5,8 +5,7 @@ import { usesTransactions } from "./fixture.mjs";
 import { money, paid, setup } from "./verify-helpers.mjs";
 
 // Own process: a second Payload instance in one process does not get its schema pushed.
-// SQLite runs without transactions here, so the conditional update must hold on its own. Postgres runs with them.
-const c = await setup({ transactions: false });
+const c = await setup({ isSerial: true });
 
 test.after(() => c.destroy());
 
@@ -20,8 +19,8 @@ const mismatches = async (invoiceId) => {
 };
 const cancels = (attemptId) => c.count("payment-tasks", { and: [{ attempt: { equals: attemptId } }, { kind: { equals: "cancel" } }] });
 
-test("the races run in transactions on Postgres", async () => {
-  assert.equal(await usesTransactions(c.payload), process.env.NEXLOAD_TEST_DB === "postgres");
+test("the races run in transactions", async () => {
+  assert.equal(await usesTransactions(c.payload), true);
 });
 
 for (const isEnded of [true, false]) {

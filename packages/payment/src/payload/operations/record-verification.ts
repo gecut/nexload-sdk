@@ -2,8 +2,6 @@ import type { PayloadRequest } from "payload";
 
 import type { Money } from "@nexload-sdk/persian";
 
-import { withTransaction } from "@nexload-sdk/payload-db";
-
 import type { AdapterDescriptor, VerifyStatus } from "../../adapter/types.js";
 
 import { isPaymentError, PaymentError } from "../../core/errors.js";
@@ -12,6 +10,7 @@ import { endAbandoned, rescheduleAttempt, unwatchEnded } from "../attempts/clock
 import { ENDED, VERIFIABLE } from "../attempts/statuses.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { VERIFICATIONS_SLUG } from "../collections/verifications.js";
+import { withTransaction } from "../db/transactions.js";
 import { writeEvent } from "../events/events.js";
 import { readMoney, sameMoney } from "../invoices/invoice-api.js";
 import { insertVerification, markPaid, queueCancelTask, settledStatuses, type SettleOptions, type SettleResult } from "../settle/settle.js";
@@ -290,7 +289,7 @@ export async function recordVerification(
     // Our own refusals stand. Anything else may be the insert losing the race on the unique
     // `successKey`. A failed statement aborts a PostgreSQL transaction, so the re-read runs after
     // the rollback, and only when no caller's transaction is still open on this request.
-    if (isPaymentError(error) || (req.transactionID !== undefined && (await req.transactionID))) throw error;
+    if (isPaymentError(error) || req.transactionID) throw error;
 
     const attempt = await loadAttempt(req, input.attemptId);
 

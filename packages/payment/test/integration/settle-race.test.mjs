@@ -10,13 +10,12 @@ import { defineAdapter, mockDescriptor } from "../../dist/index.js";
 import { createPaymentServer } from "../../dist/server/index.js";
 import { mockAdapter } from "../../dist/server/adapters/index.js";
 
-import { createServiceClient, usesTransactions } from "./fixture.mjs";
+import { createServiceClient, isPostgres, usesTransactions } from "./fixture.mjs";
 import { money, operationCode, paid, setup } from "./verify-helpers.mjs";
 
 // Everything that can meet the payment of an attempt, at the same moment. After each round, whatever came first: one
 // success row for each authority, one paid event for each captured payment, and a `paid` attempt.
-// SQLite runs without transactions here, so each update must hold on its own. Postgres runs with them, as in production.
-const h = await setup({ transactions: false });
+const h = await setup({ isSerial: true });
 
 test.after(() => h.destroy());
 
@@ -134,8 +133,8 @@ async function secondAttempt({ invoiceId, methodId }) {
   return { attemptId, invoiceId, authority };
 }
 
-test("the races run in transactions on Postgres", async () => {
-  assert.equal(await usesTransactions(h.payload), process.env.NEXLOAD_TEST_DB === "postgres");
+test("the races run in transactions", async () => {
+  assert.equal(await usesTransactions(h.payload), true);
 });
 
 test("a callback and the worker confirm one payment", async () => {
@@ -252,10 +251,8 @@ test("two attempts of one invoice that are paid at once: the invoice takes one, 
   }
 });
 
-// The approval holds the invoice between its check and the payment, which only a transaction can do.
-const needsTransactions = { skip: process.env.NEXLOAD_TEST_DB !== "postgres" && "needs transactions" };
-
-test("an approval beside a gateway payment: the invoice takes one of them", needsTransactions, async () => {
+// The approval holds the invoice between its check and the payment.
+test("an approval beside a gateway payment: the invoice takes one of them", async () => {
   const method = await h.payload.create({
     collection: "payment-methods",
     data: { type: "card-to-card", title: "Card", isEnabled: true, mode: "live", cards: [{ number: "6037992222222222", holderName: "A", bankName: "B", isEnabled: true }] },
@@ -286,13 +283,30 @@ test("an approval beside a gateway payment: the invoice takes one of them", need
 
 /**
  * An attach that has read an open attempt, whose time then runs out before the attach writes, beside a list that ends old
- * attempts. `first` is the status that is written first; the other write comes after it, from what it read before.
+ * attempts. `first` is the status that is written first; the other write comes after it, from what it read before. On
+ * SQLite nobody writes while the attach has its transaction, so there the second one begins after the first one ended.
  */
 async function attachAsItExpires(attemptId, first) {
   const { updateOne } = db;
   const attachRead = Promise.withResolvers();
   const listRead = Promise.withResolvers();
   const runs = {};
+  const expire = async () => {
+    await h.setColumns("payment-attempts", attemptId, { expiresAt: new Date(Date.now() - 1_000).toISOString() });
+
+    return h.client.payment.listStuckAttempts({ limit: 100 }, auth);
+  };
+
+  if (!isPostgres) {
+    const run = { redirected: () => h.attach(attemptId), expired: expire };
+
+    for (const status of [first, first === "expired" ? "redirected" : "expired"]) {
+      runs[status] = run[status]();
+      await Promise.allSettled([runs[status]]);
+    }
+
+    return runs;
+  }
 
   db.updateOne = async function (args) {
     const status = args.collection === "payment-attempts" ? args.data.status : undefined;
@@ -313,8 +327,7 @@ async function attachAsItExpires(attemptId, first) {
   try {
     runs.redirected = h.attach(attemptId);
     await Promise.race([attachRead.promise, runs.redirected]);
-    await h.setColumns("payment-attempts", attemptId, { expiresAt: new Date(Date.now() - 1_000).toISOString() });
-    runs.expired = h.client.payment.listStuckAttempts({ limit: 100 }, auth);
+    runs.expired = expire();
     // Also when the list had nothing to end, so that no write waits for ever.
     runs.expired.then(listRead.resolve, listRead.resolve);
     await Promise.allSettled(Object.values(runs));

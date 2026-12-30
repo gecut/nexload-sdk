@@ -2,12 +2,12 @@ import type { PayloadRequest } from "payload";
 
 import type { Logger } from "@nexload-sdk/logger";
 
-import { withTransaction } from "@nexload-sdk/payload-db";
 import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { PaymentError } from "../../core/errors.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
 import { endRowLease } from "../db/move-row.js";
+import { withTransaction } from "../db/transactions.js";
 import { logWithdrawn, onTaskFailed, onTaskSucceeded } from "../tasks/finish.js";
 import { isAccepted, loadTask, MAX_TASK_DELAY_MS, PENDING, type StoredTask, type TaskStatus } from "../tasks/queue.js";
 
