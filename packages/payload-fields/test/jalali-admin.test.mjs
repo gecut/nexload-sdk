@@ -39,6 +39,18 @@ const pressKey = (key, target) => {
 
 const type = (view, text) => view.find("input").props.onChange({ target: { value: text } });
 const byClass = (view, name) => view.all().find((element) => element.props.className === `jalali-date-field__${name}`);
+const settled = () => new Promise((resolve) => { setTimeout(resolve); });
+// Puts the focus on `target` in the field or, without one, somewhere else on the page.
+const placeFocus = (view, target) => {
+  document.activeElement = target ?? {};
+  view.all()[0].props.ref.current = { contains: (element) => element === target };
+};
+const leaveInput = async (view, target) => {
+  view.find("input").props.onBlur();
+  placeFocus(view, target);
+  document.dispatchEvent(new Event("focusout"));
+  await settled();
+};
 const open = (view) => view.find("input").props.onClick();
 // What the calendar calls for a click on 1404/07/03. `detail` is 0 for a key and for assistive technology.
 const chooseDay = (view, detail = 1) => {
@@ -67,7 +79,7 @@ test("an unreadable date is sent", async () => {
   assert.equal(view.state.value, UNREADABLE_ENTRY);
   assert.equal(view.find("input").props.value, "1404/07");
 
-  view.find("input").props.onBlur();
+  await leaveInput(view);
   assert.equal(view.find("input").props.value, "1404/07");
   assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
 
@@ -111,7 +123,7 @@ test("the message waits while a date is only unfinished, because it moves the in
     assert.deepEqual(invalid(), [0, false, undefined], text);
     assert.equal(view.state.value, UNREADABLE_ENTRY);
   }
-  view.find("input").props.onBlur();
+  await leaveInput(view);
   assert.deepEqual(invalid(), [1, true, "field-startsAt-invalid"]);
   // A named mistake stays named until it is gone.
   type(view, "1404/1");
@@ -127,6 +139,81 @@ test("the message waits while a date is only unfinished, because it moves the in
   type(view, "1404/1/");
   view.state.field = { showError: true };
   assert.equal(alerts(view).length, 1, "a refused save names it, also while the input has the focus");
+});
+
+test("no message while the focus moves inside the field, because it would push the pressed day or button away", async () => {
+  const inside = {};
+  const view = await mountDate("dayOnly");
+  open(view);
+  type(view, "1404/07");
+  await leaveInput(view, inside);
+  assert.deepEqual(alerts(view), []);
+  assert.equal(view.state.value, UNREADABLE_ENTRY);
+
+  chooseDay(view);
+  assert.equal(view.find("input").props.value, "1404/07/03");
+  await leaveInput(view);
+  assert.deepEqual(alerts(view), []);
+
+  // The focus leaves the field from the calendar.
+  type(view, "1404/07");
+  await leaveInput(view, inside);
+  assert.deepEqual(alerts(view), []);
+  placeFocus(view);
+  document.dispatchEvent(new Event("focusout"));
+  await settled();
+  assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
+});
+
+test("the message waits for the end of a press, so the pressed button keeps its click", async () => {
+  // Safari gives no focus to a pressed button, so the field cannot tell the clear button from the rest of the page.
+  const pressed = async () => {
+    const view = await mountDate("dayOnly");
+    type(view, "1404/07");
+    const clear = byClass(view, "clear").props.onClick;
+    placeFocus(view);
+    window.dispatchEvent(new Event("pointerdown"));
+    document.dispatchEvent(new Event("focusout"));
+    await settled();
+
+    return { view, clear };
+  };
+  assert.deepEqual(alerts((await pressed()).view), [], "pressed");
+
+  for (const release of ["pointerup", "pointercancel"]) {
+    const { view } = await pressed();
+    window.dispatchEvent(new Event(release));
+    await settled();
+    assert.deepEqual(alerts(view), [messages.fa["date.invalid"]], release);
+  }
+
+  // The click comes right after the release.
+  const { view: released } = await pressed();
+  window.dispatchEvent(new Event("pointerup"));
+  assert.deepEqual(alerts(released), []);
+
+  const { view, clear } = await pressed();
+  window.dispatchEvent(new Event("pointerup"));
+  clear();
+  await settled();
+  assert.equal(view.state.value, null);
+  assert.deepEqual(alerts(view), []);
+});
+
+test("a press outside that closes the calendar brings the message, also when the focus vanished with the calendar", async () => {
+  const view = await mountDate("dayOnly");
+  byClass(view, "control").props.ref.current = { contains: () => false };
+  open(view);
+  type(view, "1404/07");
+  assert.ok(view.find(DayPicker));
+  // The browser sends no event when the focused element is taken away.
+  placeFocus(view);
+  window.dispatchEvent(new Event("pointerdown"));
+  document.dispatchEvent(new Event("pointerdown"));
+  window.dispatchEvent(new Event("pointerup"));
+  await settled();
+  assert.equal(view.find(DayPicker), undefined);
+  assert.deepEqual(alerts(view), [messages.fa["date.invalid"]]);
 });
 
 test("one message", async () => {

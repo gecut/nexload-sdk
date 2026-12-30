@@ -101,6 +101,7 @@
 | `slug/unique-slug.ts` (new) | when to look, one query, free candidate |
 | `internal/text-length.ts` (new) | UTF-16 length check for Zod |
 | `admin/_use-entry-draft.ts` (new) | text of the person while it belongs to the form value |
+| `admin/_use-mistake.ts` (new) | when an unfinished date is named as a mistake: after the focus left the field and the press ended |
 | `admin/_money-entry.ts` (new) | form value to text and back |
 | `admin/_field-box.ts` (new) | class and style of the outer element |
 | `admin/_jalali-calendar.tsx` (new) | calendar popover of the field and the filter |
@@ -536,7 +537,7 @@ jalaliDateField sets components.Filter, except for timeOnly; an own Filter in ov
 - [ ] **Step 2: Postgres.** Schema name `payload_fields_${Date.now()}`, dropped at the end with `lock_timeout = '10s'`; skipped without the URL. Payload pushes an unchanged schema once per process, so each file boots its own config; two boots in one file need `await setImmediate()` from `node:timers/promises` between them, as in `packages/seo/test/integration/fixture.mjs`.
 - [ ] **Step 3: Run** `$T test:sqlite $F` and `PAYLOAD_FIELDS_POSTGRES_URL=… $T test:postgres $F`. Expected: PASS with the same case names. Fix a difference in `src`, not in the case.
 - [ ] **Step 4: Write the browser check** with the setup from "Facts checked during planning": esbuild from `createRequire(import.meta.resolve("@nexload-sdk/bundler"))`, `define` for `process.env.NODE_ENV`, CSS as `empty` except the calendar CSS, no network. Playwright comes from `createRequire` of `/opt/node-tools/` or the normal lookup; without it the script fails with one clear line (it is run by hand and is not part of `test`). Each case runs with `dir="rtl" lang="fa"` and `dir="ltr" lang="en"`:
-  1. date: caret in the middle, type `1403` over the year: text and `selectionStart` are right after each key; blur formats it; the form value is `2024-12-31T08:30:00.000Z` (11 Dey 1403);
+  1. date: caret in the middle, type `1403` over the year: text and `selectionStart` are right after each key; blur formats it; the form value is `2024-12-31T08:30:00.000Z` (11 Dey 1403); after a half-typed `1404/07`, a mouse press of 40 ms on a day of the open calendar chooses it, on the clear button it clears, on a button after the field it reaches that button and then the message shows;
   2. money: caret in the middle of `125,000`, type two digits, then Backspace: caret and value are right; `125,5` alerts after blur;
   3. calendar with `min` and `max`: days outside are disabled and cannot be picked, the last day can; the popover stays inside the window at a width of 390;
   4. filter in the real `WhereBuilder`: type a day, change the operator, add a second condition, remove the first: the query is right after each step;

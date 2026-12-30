@@ -30,6 +30,7 @@ import { UNREADABLE_ENTRY } from "../internal/unreadable-entry.js";
 import { fieldBox } from "./_field-box.js";
 import { JalaliCalendar } from "./_jalali-calendar.js";
 import { useEntryDraft } from "./_use-entry-draft.js";
+import { useMistake } from "./_use-mistake.js";
 import "./jalali-calendar.css";
 
 type Props = {
@@ -159,8 +160,8 @@ export const JalaliDateFieldComponent = ({
   const readOnly = readOnlyProp || field.admin?.readOnly;
   const { i18n, } = useTranslation();
   const lang = resolveLanguage(i18n.language);
-  // The mistake in the draft was named, and it stays named until it is gone.
-  const [reported, setReported] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const [mistake, setMistake] = useMistake(box);
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<CalendarSide>("below");
   const swallowFurtherClicks = useSwallowedClicks();
@@ -175,7 +176,7 @@ export const JalaliDateFieldComponent = ({
   const draft = useEntryDraft(instantKey(value));
   const unreadable = value === UNREADABLE_ENTRY;
   // The message stands above the input, so it must not come and go with each key of a date.
-  const alerting = unreadable && (draft.text === null || reported || Boolean(showError));
+  const alerting = unreadable && (draft.text === null || mistake === "named" || Boolean(showError));
   // Payload unmounts the field of a hidden tab, so after a remount only the initial value is left to read.
   const [lastReadable, setLastReadable] = useState(unreadable ? initialValue : value);
 
@@ -254,7 +255,8 @@ export const JalaliDateFieldComponent = ({
   /** The form gives the value back one render late or later, so the text goes to the draft as well. */
   const enter = (entered: string, next: string | null) => {
     draft.change(entered, instantKey(next));
-    setReported(next === UNREADABLE_ENTRY && (alerting || !UNFINISHED.test(entered)));
+    if (next !== UNREADABLE_ENTRY) setMistake("none");
+    else setMistake(alerting || !UNFINISHED.test(entered) ? "named" : "unnamed");
     setValue(next);
   };
 
@@ -269,8 +271,7 @@ export const JalaliDateFieldComponent = ({
     if (draft.text === null) return;
     const entered = read(draft.text);
 
-    if (entered === UNREADABLE_ENTRY) setReported(true);
-    else draft.settle(inputText(entered) ?? "");
+    if (entered !== UNREADABLE_ENTRY) draft.settle(inputText(entered) ?? "");
   };
 
   const chooseDay = (picked: { year: number, month: number, day: number }, clicks: number) => {
@@ -284,7 +285,7 @@ export const JalaliDateFieldComponent = ({
   };
 
   return (
-    <div {...fieldBox("jalali-date-field", field.admin, Boolean(showError || alerting))}>
+    <div {...fieldBox("jalali-date-field", field.admin, Boolean(showError || alerting))} ref={box}>
       <FieldLabel htmlFor={inputId} label={field.label} localized={field.localized} path={path} required={field.required} />
       {/* FieldError also reads the error of its path from the form state, so an unreadable entry takes the path away. */}
       <FieldError message={errorMessage} path={alerting ? "" : path} showError={showError && !alerting} />
