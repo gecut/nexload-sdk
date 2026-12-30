@@ -136,11 +136,11 @@ The defaults apply to the fields of a call, the bindings of `child()` and `withL
 
 Deeper fields need a path: `user.phone` is censored, but `user.profile.phone` and `users[0].phone` are not. Your paths extend the defaults unless you set `replaceDefaults: true`. A path applies to what the `toJSON` of an instance reads and returns, at each depth, so `users[*].phone` also censors the documents of an ORM in a list.
 
-In the browser and Edge build, a console prints the content of a `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` or `Map`, while JSON writes `{}`. If a default key or a path finds something in such an object, the console gets a plain object with the censored content instead: the entries, or `method` or `status`, `url` and `headers`, without the values of `authorization`, `cookie` and `set-cookie`. Otherwise it gets the object itself.
+In the browser and Edge build, a console prints the content of a `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` or `Map`, while JSON writes `{}`. If such an object is a field and holds a default key, or if one of your paths goes into it, the console gets a plain object with the censored content instead: up to 1000 entries, or `method` or `status`, `url` and `headers`, without the values of `authorization`, `cookie` and `set-cookie`. This is also so if the path finds nothing. A path that goes into another object of the runtime makes a list of a `Set`, and the own properties, mostly `{}`, of a `Blob` or a stream. Otherwise the console gets the object itself.
 
 The package censors the default keys itself, and pino censors your paths. A path that starts with a wildcard, such as `*.iban`, makes pino copy every value of every line. Prefer a path with a name. See [Optimization](../optimization/) for the cost.
 
-Keep log fields limited to IDs and safe metadata, and keep secrets out of message strings. Log chosen fields of a request, not the request: a Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text. In an Edge function, a console also prints a `Request` that is deeper in a field, and the `set-cookie` header of a `Headers`.
+Keep log fields limited to IDs and safe metadata, and keep secrets out of message strings. Log chosen fields of a request, not the request: a Node.js `IncomingMessage` under `req` is written with all its public properties, and its `rawHeaders` list holds the headers in clear text. In an Edge function, a console also prints a `Request` that is deeper in a field.
 
 ---
 

@@ -48,6 +48,7 @@ The defaults cover keys at the top level and one level below it. The package cen
 - A path with a name, such as `customer.address.zip` or `users[*].phone`, adds almost nothing to a line without this field.
 - A path into a list, such as `users[*].phone`, costs under a microsecond for each plain object, and about two microseconds for each instance with `toJSON`. Log the count or the IDs of a long list.
 - A path that starts with a wildcard, such as `*.iban`, makes pino copy every value of every line.
+- In the browser and Edge build, a path that goes into a `Map`, `FormData`, `Headers` or `Set` copies its entries, up to 1000, for each line. A default key in one of the first three does the same. Without them the logger does not read the entries.
 - A path that goes through a getter of a class instance costs several microseconds more for each line with this instance. Log plain fields there.
 - Do not pass `DEFAULT_REDACT_PATHS` with `replaceDefaults: true`. Pino then censors the defaults with its slow wildcard paths.
 

@@ -1,9 +1,9 @@
 export type Fields = Record<PropertyKey, unknown>;
 
 /** A log call must stay cheap, also if a value leads to the whole application. Pino has limits like these too. */
-const MAX_KEYS = 1000;
+export const MAX_KEYS = 1000;
 const MAX_DEPTH = 8;
-const TRUNCATED = "[Truncated]";
+export const TRUNCATED = "[Truncated]";
 
 export const UNSERIALIZABLE = "[unable to serialize]";
 
@@ -135,7 +135,7 @@ export function replaceObject(source: Fields, target: object, replacement: objec
   return copy(source) as Fields;
 }
 
-function isPlain(value: object): boolean {
+export function isPlain(value: object): boolean {
   const prototype = Object.getPrototypeOf(value) as object | null;
 
   return prototype === null || prototype === Object.prototype;
@@ -152,8 +152,8 @@ function isCopyable(value: Fields, keys: PropertyKey[], isDetached: boolean): bo
 }
 
 /**
- * A copy of the result of `toJSON`, because pino does not clone all that it censors: not behind a getter, and not
- * if an exact path and a wildcard path meet. What is beyond the limits stays shared with the source.
+ * A copy of the result of `toJSON`, because pino does not clone all that it censors: not behind a getter. What is
+ * beyond the limits stays shared with the source.
  *
  * `isDetached` is for a console, which keeps the objects after the hidden values are back in their place. The copy
  * then shares no object with own properties, because one of them could lead to such a value, and ends at the limits.

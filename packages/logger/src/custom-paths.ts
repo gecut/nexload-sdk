@@ -46,8 +46,12 @@ type Reach = {
   isAny?: boolean;
   /** Whether `names` are all the properties that a path can change. */
   isExact?: boolean;
-  /** Whether a path goes into the value. If one only ends at it, pino replaces the whole value. */
+  /** Whether a path goes into the value. */
   isEntered?: boolean;
+  /** Whether a path also ends at the value, so that pino replaces the whole value. */
+  isReplaced?: boolean;
+  /** Whether pino clones the value. It writes into the value itself if a name and a wildcard lead to it. */
+  isCloned?: boolean;
   /** For the values of the named properties, and for those of all others. */
   children: Map<PropertyKey, Reach>;
   others?: Reach;
@@ -137,12 +141,22 @@ function readReach(reach: Reach, censor: Stringify): Reach {
   const note = (key: PropertyKey) => {
     if (key !== "toJSON" && typeof key === "string") names.add(key);
   };
-  // What pino finds under a name that no path has. Only a wildcard path makes it look inside.
+  // What pino finds under a name that no path has. Only a wildcard path makes it look inside: for a clone, or for a name.
   const child = new Proxy({}, {
     getPrototypeOf() {
       seen.isAnyRead = true;
 
       return Object.prototype;
+    },
+    has() {
+      seen.isAnyRead = true;
+
+      return false;
+    },
+    get(_target, key) {
+      if (key !== "toJSON" && typeof key === "string") seen.isAnyRead = true;
+
+      return undefined;
     },
   });
   const prototype = new Proxy(Object.create(null) as object, {
@@ -163,7 +177,9 @@ function readReach(reach: Reach, censor: Stringify): Reach {
       return Reflect.defineProperty(clone, key, { value, enumerable: true, writable: true, configurable: true });
     },
   });
-  const probe = Object.create(prototype, { [anyName]: { value: child, enumerable: true } }) as object;
+  const probe = Object.create(prototype, {
+    [anyName]: { value: child, enumerable: true, writable: true, configurable: true },
+  }) as Fields;
 
   try {
     censor(probe);
@@ -174,10 +190,14 @@ function readReach(reach: Reach, censor: Stringify): Reach {
 
   const isWhole = !hasFailed && isObject(result);
 
-  reach.isEntered = seen.isCloned && (hasFailed || isWhole);
-  // The clone of a wildcard path has the censor in the place of the child.
+  // A wildcard at the end of a path puts the censor in the place of the child.
+  const isAnyChanged = probe[anyName] !== child || (isWhole && (result as Fields)[anyName] !== child);
+
+  reach.isCloned = seen.isCloned;
+  reach.isEntered = seen.isCloned || seen.isAnyRead || isAnyChanged || names.size > 0;
+  reach.isReplaced = !hasFailed && !isWhole;
   reach.isAny = seen.isAnyRead;
-  reach.isExact = isWhole && seen.isCloned && (result as Fields)[anyName] === child && !seen.isAnyRead;
+  reach.isExact = isWhole && seen.isCloned && !isAnyChanged && !seen.isAnyRead;
   // Without all the names no property can stand for the others.
   if (!hasFailed) reach.others = createReach();
 
@@ -209,7 +229,7 @@ export function rememberPaths(censor: Stringify, paths: readonly string[]): void
   const isAny = names.delete("*");
 
   knownReach.set(censor, {
-    isRead: true, names, isAny, isExact: !isAny, isEntered: true, children: new Map(), others: createReach(),
+    isRead: true, names, isAny, isExact: !isAny, isEntered: true, isCloned: true, children: new Map(), others: createReach(),
   });
 }
 
@@ -218,6 +238,17 @@ export function canName(censor: Stringify, key: string): boolean {
   const reach = knownReach.get(censor);
 
   return !reach || !readReach(reach, censor).isExact || reach.names.has(key);
+}
+
+/** Whether a path goes into the value that `censor` gets, so that pino clones the value. */
+export function canEnter(censor: Stringify): boolean {
+  const reach = knownReach.get(censor);
+
+  if (!reach) return true;
+
+  const { isEntered, isReplaced } = readReach(reach, censor);
+
+  return isEntered === true && !isReplaced;
 }
 
 function childReach({ names, children, others }: Reach, key: PropertyKey): Reach {
@@ -242,7 +273,8 @@ export function censorIn(censor: Stringify, key: PropertyKey): Stringify {
 
 /**
  * Gives `convert` each object below `source` into which a path goes and that `isSpecial` picks, with the paths inside
- * it. Gives a changed copy, or `source` itself. The cost depends on what the paths reach, not on the size of the objects.
+ * it. Also copies the objects into which pino would write without a clone. Gives a changed copy, or `source` itself.
+ * The cost depends on what the paths reach, not on the size of the objects.
  */
 export function convertAlong(
   source: Fields,
@@ -254,9 +286,18 @@ export function convertAlong(
     // Pino cannot censor a part of bytes or of a date.
     if (!reach.isEntered || ArrayBuffer.isView(value) || value instanceof Date) return value;
 
+    const names = reach.names as Set<string>;
+    // A name also leads to a property that a wildcard does not list.
+    const keys = reach.isAny ? new Set([...Object.keys(value), ...names]) : names;
     let result = value;
 
-    for (const key of reach.isAny ? Object.keys(value) : reach.names as Set<string>) {
+    if (!reach.isCloned) {
+      result = cloneInstance(value);
+      // The setter of an own property can write into the original.
+      for (const key of keys) if (Object.getOwnPropertyDescriptor(value, key)?.set) setOwn(result, key, value[key]);
+    }
+
+    for (const key of keys) {
       const child = Object.hasOwn(value, key) ? value[key] : undefined;
 
       if (!isObject(child)) continue;
@@ -266,7 +307,7 @@ export function convertAlong(
 
       if (!readReach(next, censorChild).isEntered) continue;
 
-      const isConverted = isSpecial(child);
+      const isConverted = !next.isReplaced && isSpecial(child);
 
       if (isConverted) knownReach.set(censorChild, next);
 

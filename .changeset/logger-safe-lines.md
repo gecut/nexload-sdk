@@ -14,6 +14,7 @@ A log call never throws, a line holds no query parameters, and the default redac
 | `err` that is an object with a string `message` | message `[object Object]` | `type`, `message`, `code`, `cause` |
 | `err` that is an `AggregateError` | `type`, `message`, `stack`, `cause` | also `errors`, the first three |
 | `{ error: new Error("m") }` | `{}`, or the own properties of the error | the same record as under `err` |
+| Own paths `customer.name` and `customer.*.zip` together | the censor can be written into your object | your object stays as it is |
 | Own path `users[*].phone`, and instances whose `toJSON` returns an inner object | the phone is written | `[REDACTED]` |
 | `{ user: { phone: undefined } }` | `"phone": "[REDACTED]"` | no `phone` |
 | `getPayloadLoggerConfig().options.redact.paths` | the default paths and yours | only yours; `options` also has `hooks`, `onChild` and more `formatters` |

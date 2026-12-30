@@ -369,7 +369,7 @@ test("a valid trace id is reused, and a new one is a UUID", () => {
   }
 });
 
-const consoleValues = fileURLToPath(new URL("fixtures/console-values.mjs", import.meta.url));
+const fixtureOf = (name) => fileURLToPath(new URL(`fixtures/${name}`, import.meta.url));
 
 /** Runs the fixture in the Edge runtime of Next.js, bundled like a route of it. */
 async function runInEdgeRuntime(file) {
@@ -382,13 +382,14 @@ async function runInEdgeRuntime(file) {
   return execFileSync(process.execPath, ["--eval", code], { input: bundle.text, encoding: "utf8" });
 }
 
+const linesOf = (output) => output.split(/^(?=\{(?: |$))/m).filter(Boolean);
+
 for (const [runtime, run] of [
-  ["Node", () => execFileSync(process.execPath, [consoleValues], { encoding: "utf8" })],
-  ["the Edge runtime of Next.js", () => runInEdgeRuntime(consoleValues)],
+  ["Node", (file) => execFileSync(process.execPath, [file], { encoding: "utf8" })],
+  ["the Edge runtime of Next.js", runInEdgeRuntime],
 ]) {
   test(`the console of ${runtime} prints no sensitive value of a web object`, async () => {
-    const output = await run();
-    const lines = output.split(/^(?=\{$)/m).filter(Boolean);
+    const lines = linesOf(await run(fixtureOf("console-values.mjs")));
 
     assert.equal(lines.length, 24);
     for (const line of lines) {
@@ -396,6 +397,20 @@ for (const [runtime, run] of [
       // The other values must not be lost together with the sensitive one.
       if (!line.includes("record: ")) assert.match(line, /\[REDACTED\]/);
       if (!line.includes("record: ")) assert.match(line, /kept/);
+    }
+  });
+
+  test(`the console of ${runtime} prints each line of a path that finds nothing in a value`, async () => {
+    const lines = linesOf(await run(fixtureOf("console-paths.mjs")));
+
+    assert.equal(lines.length, 13 * 21);
+    for (const line of lines) {
+      assert.doesNotMatch(line, /logger\.write\.failed/);
+      // The path `*.*` censors all that it finds.
+      if (line.includes("kept: ") && !line.includes("*.*: ")) {
+        // The console of Node does not print the headers of a deep response.
+        assert.match(line.replace(/kept: .*/, ""), line.includes(": response") ? /kept|headers: \[Object\]/ : /kept|2020-02-02T/);
+      }
     }
   });
 }
@@ -413,6 +428,7 @@ test("a web object with a sensitive value is printed as a plain object, without 
 
   for (const [fields, written] of [
     [{ headers: headers() }, { headers: censored }],
+    [{ headers: new Headers({ "set-cookie": "s3cret", host: "h" }) }, { headers: { "set-cookie": "[REDACTED]", host: "h" } }],
     [{ req }, { req: { method: "GET", url: "http://a.example/x", headers: censored } }],
     [{ incoming: req }, { incoming: { method: "GET", url: "http://a.example/x", headers: censored } }],
     [{ res: new Response(null, { status: 204, headers: headers() }) }, { res: { status: 204, url: "", headers: censored } }],
@@ -443,4 +459,84 @@ test("a web object without a sensitive value reaches the console as it is", (t) 
   for (const key of ["req", "res", "map", "set"]) assert.equal(last()[key], fields[key], key);
   // On Bun these have a `toJSON`, and the console gets its result.
   for (const key of ["form", "headers", "query"]) assert.deepEqual(last()[key], fields[key].toJSON?.() ?? fields[key], key);
+});
+
+test("a web object into which a path goes is always printed as a plain object", (t) => {
+  const headers = () => new Headers({ host: "h" });
+  const form = new FormData();
+
+  form.append("name", "n");
+
+  const values = [
+    [headers(), { host: "h" }],
+    [new Request("http://a.example/x", { headers: headers() }), { method: "GET", url: "http://a.example/x", headers: { host: "h" } }],
+    [new Response(null, { status: 204, headers: headers() }), { status: 204, url: "", headers: { host: "h" } }],
+    [form, { name: "n" }],
+    [new URLSearchParams("a=1"), { a: "1" }],
+    [new Map([["id", 1]]), { id: 1 }],
+    [new Set([1, { id: 2 }]), [1, { id: 2 }]],
+    [new Blob(["x"]), {}],
+    [new AbortController().signal, {}],
+    [new ReadableStream(), {}],
+  ];
+
+  for (const [path, wrap] of [
+    ["value.iban", (value) => ({ value })],
+    ["*.iban", (value) => ({ value })],
+    ["*.headers.iban", (value) => ({ value })],
+    ["ctx.value.iban", (value) => ({ ctx: { id: 1, value } })],
+    ["*.*.iban", (value) => ({ ctx: { id: 1, value } })],
+    ["list[*].iban", (value) => ({ list: [value] })],
+  ]) {
+    const { logger, last } = capture(t, { redact: { paths: [path] } });
+
+    for (const [value, written] of values) {
+      logger.info(wrap(value), "m");
+      assert.equal(last().msg, "m");
+
+      const { value: field, ctx, list } = last();
+      const printed = list ? list[0] : ctx ? ctx.value : field;
+
+      assert.deepEqual(printed, written, `${path} ${Object.prototype.toString.call(value)}`);
+    }
+  }
+});
+
+test("a path censors the items of a Set in a console", (t) => {
+  const { logger, last } = capture(t, { redact: { paths: ["order.items[*].iban"] } });
+  const items = new Set([{ id: 1, iban: "s3cret" }]);
+
+  logger.info({ order: { items } }, "m");
+  assert.deepEqual(last().order, { items: [{ id: 1, iban: "[REDACTED]" }] });
+  assert.deepEqual([...items], [{ id: 1, iban: "s3cret" }]);
+});
+
+test("a large collection costs a line no copy of all its entries", (t) => {
+  let reads = 0;
+
+  class Counted extends Map {
+    *[Symbol.iterator]() {
+      for (const entry of super[Symbol.iterator]()) {
+        reads += 1;
+        yield entry;
+      }
+    }
+  }
+  const map = new Counted(Array.from({ length: 5000 }, (_, id) => [`k${id}`, id]));
+  const { logger, last } = capture(t);
+
+  logger.info({ map }, "m");
+  assert.equal(last().map, map);
+  assert.equal(reads, 0);
+
+  map.set("phone", "s3cret");
+  logger.info({ map }, "m");
+  assert.ok(reads <= 1001, String(reads));
+  assert.deepEqual([last().map.k0, last().map.k999, last().map.k1000, last().map["..."]], [0, 999, undefined, "[Truncated]"]);
+  assert.doesNotMatch(JSON.stringify(last()), /s3cret/);
+
+  browser.configureLogger({ service: "web", level: "info", force: true, redact: { paths: ["*.iban"] } });
+  logger.info({ set: new Set(map.values()) }, "m");
+  assert.equal(last().set.length, 1001);
+  assert.equal(last().set.at(-1), "[Truncated]");
 });

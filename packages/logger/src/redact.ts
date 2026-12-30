@@ -3,11 +3,11 @@ import type { LoggerPaths, Stringify } from "./custom-paths.js";
 import { isBrowser } from "./context.node.js";
 import { cloneInstance, copyReadable, copyTree, isObject, replaceObject, setOwn, UNSERIALIZABLE } from "./copy.js";
 import {
-  canName, censorIn, censorSource, convertAlong, findSymbol, hasGetters, namesOf, pathsOf, readGiven,
+  canEnter, canName, censorIn, censorSource, convertAlong, findSymbol, hasGetters, namesOf, pathsOf, readGiven,
 } from "./custom-paths.js";
 import { createHiddenValues } from "./hidden.js";
 import { serializeError } from "./serialize-error.js";
-import { contentOf, isBuiltIn, isWebObject } from "./web-objects.js";
+import { contentOf, holdsName, isBuiltIn, isUnclonable } from "./web-objects.js";
 
 const KEYS = ["password", "token", "secret", "apiKey", "authorization", "cookie", "otp", "phone", "mobile", "merchant"];
 const HEADER_KEYS = ["authorization", "cookie"];
@@ -15,6 +15,7 @@ const HEADER_KEYS = ["authorization", "cookie"];
 const WEB_HEADER_KEYS = [...HEADER_KEYS, "set-cookie"];
 // `body` is a sensitive key at the top level and in `req`, but not in other values.
 const KEYS_AND_BODY = [...KEYS, "body"];
+const WEB_KEYS = [...KEYS_AND_BODY, "set-cookie"];
 const NO_KEYS: string[] = [];
 
 export const DEFAULT_REDACT_PATHS: readonly string[] = [
@@ -92,7 +93,10 @@ function isCloneable(source: Fields): boolean {
 
 /** Whether JSON or a console shows something else than the properties of the value. */
 function isConvertible(source: Fields): boolean {
-  return typeof source.toJSON === "function" || (isBrowser && isWebObject(source));
+  // Pino clones a list to a plain one, without the class.
+  if (Array.isArray(source)) return false;
+
+  return typeof source.toJSON === "function" || (isBrowser && isUnclonable(source));
 }
 
 /** `%s` and `%d` of a format string read the original value, only `%j` reads the censored one. */
@@ -240,36 +244,18 @@ export function createRedactor(options: {
     return censorPaths && canName(censorPaths, key) ? censorIn(censorPaths, key) : undefined;
   }
 
-  /** Whether the custom paths change something in this value. */
-  function hasCustomPath(source: Fields, censorPaths: Stringify): boolean {
-    return hidden.run(() => {
-      const before = hidden.count();
-
-      return censorSource(source, censorPaths, hidden)?.target !== source || hidden.count() > before;
-    });
-  }
-
   /**
-   * A console prints the content of a web object, such as `Headers`, and JSON does not. So a console gets the censored
-   * content in the place of the object. Gives nothing if there is nothing to censor in it.
+   * A console prints the content of a web object, such as `Headers`, and JSON does not. So a console gets the content
+   * in the place of the object if a default key is in it, or if pino would clone the object for a path.
+   * Gives nothing in the other cases, without a look at each entry.
    */
   function censorContent(
     source: Fields, finish: (plain: unknown) => unknown, censorPaths: Stringify | undefined,
   ): unknown {
-    const seen = { isMasked: false };
-    const content = contentOf(source, (headers) => {
-      const masked = mask(headers, keysOf(WEB_HEADER_KEYS));
+    if (!isUnclonable(source)) return undefined;
+    if (!(censorPaths && canEnter(censorPaths)) && !(options.defaults && holdsName(source, WEB_KEYS))) return undefined;
 
-      seen.isMasked ||= masked !== headers;
-
-      return masked;
-    });
-
-    if (!content) return undefined;
-
-    const result = finish(content);
-
-    return seen.isMasked || result !== content || (censorPaths && hasCustomPath(content, censorPaths)) ? result : undefined;
+    return finish(contentOf(source, (headers) => mask(headers, keysOf(WEB_HEADER_KEYS))));
   }
 
   /**
@@ -329,7 +315,7 @@ export function createRedactor(options: {
         result = copyTree(isObject(result) && hasGetters(result) ? { ...result } : result, false, namesOf(censorPaths));
       }
 
-      return finish(result);
+      return (isBrowser && isObject(result) ? censorContent(result, finish, censorPaths) : undefined) ?? finish(result);
     };
 
     const convert = (): unknown => {

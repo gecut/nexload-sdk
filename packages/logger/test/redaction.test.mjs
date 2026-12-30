@@ -698,9 +698,17 @@ for (const [name, create] of Object.entries(loggers)) {
       signal, event: new Event("x"), blob: new Blob(["x"]),
     };
 
+    // A console prints the content of these, so the browser build gives it in the place of the object.
+    const contents = {
+      response: { status: 200, url: "", headers: { "content-type": "text/plain;charset=UTF-8" } },
+      request: { method: "GET", url: "http://a.example/x", headers: {} },
+      query: { a: "1" },
+    };
+    const isBrowserBuild = name === "browser logger" || name === "Payload's pino in a worker";
+
     for (const [key, value] of Object.entries(values)) {
       // Bun gives some of them a `toJSON`.
-      const expectedValue = JSON.parse(JSON.stringify(value));
+      const expectedValue = (isBrowserBuild && contents[key]) || JSON.parse(JSON.stringify(value));
 
       for (const call of [(log) => log.info({ [key]: value, a: { b: { iban: SECRET } } }), (log) => log.child({ [key]: value, a: { b: { iban: SECRET } } }).info("m")]) {
         const entry = entryOf(call);
@@ -1177,6 +1185,53 @@ for (const name of ["test logger", "Payload's pino", "Payload's pino in a worker
       assert.deepEqual(JSON.parse(lineOf((log) => log.child({}, { redact }).info({ value }))).value, [written]);
       assert.deepEqual(JSON.parse(JSON.stringify(value)), [{ id: 7, phone: SECRET, address: { zip: SECRET } }]);
     }
+  });
+
+  test(`${name}: a path with a name and one with a wildcard censor the same place, and change no object of the caller`, () => {
+    class Doc {
+      #values;
+      constructor(values) {
+        this.#values = values;
+      }
+      toJSON() {
+        return { ...this.#values };
+      }
+    }
+    const paths = ["value.customer.name", "value.*.address.zip", "*.*.geo.lat"];
+    const values = { id: 1, name: SECRET };
+    const written = { customer: { id: 1, name: CENSORED, address: { zip: CENSORED, city: "c" }, geo: { lat: CENSORED } } };
+    const instances = {
+      customer: new Doc({ ...values, address: new Doc({ zip: SECRET, city: "c" }), geo: new Doc({ lat: SECRET }) }),
+    };
+    const plain = JSON.parse(JSON.stringify(instances));
+    const frozen = JSON.parse(JSON.stringify(instances), (_key, item) => Object.freeze(item));
+
+    for (const order of [paths, paths.toReversed()]) {
+      const { lineOf } = setup({ paths: order });
+
+      for (const value of [instances, plain, frozen]) {
+        const before = JSON.stringify(value);
+
+        assert.deepEqual(JSON.parse(lineOf((log) => log.info({ value }))).value, written);
+        assert.deepEqual(JSON.parse(lineOf((log) => log.child({ value }).info("m"))).value, written);
+        assert.equal(JSON.stringify(value), before);
+      }
+    }
+  });
+
+  test(`${name}: a path goes into a list whose class has a toJSON`, () => {
+    class List extends Array {
+      toJSON() {
+        return [...this];
+      }
+    }
+    const items = List.from([{ id: 1, phone: SECRET }]);
+    const { lineOf } = setup({ paths: ["value.items[*].phone"] });
+
+    assert.deepEqual(JSON.parse(lineOf((log) => log.info({ value: { id: 1, items } }))).value, {
+      id: 1, items: [{ id: 1, phone: CENSORED }],
+    });
+    assert.equal(items[0].phone, SECRET);
   });
 
   test(`${name}: format arguments keep their text and number form`, () => {
