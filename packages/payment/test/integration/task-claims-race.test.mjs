@@ -14,6 +14,7 @@ const h = await setup({ methodTypes: [type], transactions: false });
 test.after(() => h.destroy());
 
 const auth = { headers: { Authorization: `Bearer ${h.serviceToken}` } };
+const report = (body) => h.client.payment.reportTask(body, auth).then((r) => r.status);
 const claim = () => h.client.payment.claimTasks({ limit: 50, leaseMs: 60_000 }, auth).then((r) => r.tasks.map((task) => task.taskId));
 
 async function deliverTask() {
@@ -57,5 +58,25 @@ test("a task that lost its last claim fails once, whoever sees it", async () => 
     assert.equal((await h.find("payment-tasks", { id: { equals: taskId } }))[0].status, "failed");
     assert.equal((await h.getInvoice(invoiceId)).delivery.status, "failed");
     assert.equal(await h.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onTaskFailed" } }] }), 1);
+  }
+});
+
+test("a last report against the end of a lost task: the report counts, or the task fails", async () => {
+  for (let round = 0; round < 10; round += 1) {
+    const { invoiceId, taskId } = await deliverTask();
+    const claimedAt = new Date(Date.now() - 120_000).toISOString();
+
+    await h.setColumns("payment-tasks", taskId, { status: "claimed", claims: 20, claimedAt });
+
+    const late = () => report({ taskId, claimedAt, outcome: "retry", error: "PENDING", result: { refNumber: "R1" } });
+
+    await Promise.all(round % 2 ? [claim(), late(), claim()] : [late(), claim(), claim()]);
+
+    const [row] = await h.find("payment-tasks", { id: { equals: taskId } });
+    const events = await h.count("payment-events", { and: [{ invoice: { equals: invoiceId } }, { name: { equals: "onTaskFailed" } }] });
+    const delivery = (await h.getInvoice(invoiceId)).delivery.status;
+
+    if (row.polls > 0) assert.deepEqual([row.status, row.result, events, delivery], ["queued", { refNumber: "R1" }, 0, "queued"]);
+    else assert.deepEqual([row.status, row.lastError, events, delivery], ["failed", "REPORT_MISSING", 1, "failed"]);
   }
 });

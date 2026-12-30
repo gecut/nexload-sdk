@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { getPayload } from "payload";
+
 import { isPaymentError, mockDescriptor } from "../../dist/index.js";
 import { markDelivered } from "../../dist/payload/index.js";
 
@@ -44,6 +46,9 @@ const makeDue = (taskId) => h.setColumns("payment-tasks", taskId, { runAfter: ag
 /** Ends the lease of a claimed task as time does when its worker is gone. */
 const loseLease = (taskId) => h.setColumns("payment-tasks", taskId, { claimedAt: ago(2 * MINUTE) });
 const deliver = async (invoiceId) => markDelivered(await h.req(), invoiceId, delivery);
+/** Leaves a task as 20 claims without a report leave it, once the last lease has run out. */
+const loseLastClaim = (taskId, columns = {}) => h.setColumns("payment-tasks", taskId, { status: "claimed", claims: 20, claimedAt: ago(2 * MINUTE), ...columns });
+const linesOf = (event, taskId) => h.logs.filter((entry) => entry.event === event && entry.taskId === taskId).map((entry) => entry.level);
 const notPending = (error) => isPaymentError(error) && error.code === "DELIVERY_NOT_PENDING";
 
 async function paidLoan() {
@@ -57,6 +62,29 @@ async function paidLoan() {
   assert.equal(invoice.delivery.status, "pending");
 
   return attempt;
+}
+
+/** Replaces a method of the Payload that answers the client while `run` runs. */
+async function withPayload(method, replacement, run) {
+  // The router boots its own instance under the default key.
+  const payload = await getPayload({ config: h.payload.config });
+  const original = payload[method];
+
+  payload[method] = replacement(original.bind(payload));
+  try {
+    return await run();
+  } finally {
+    payload[method] = original;
+  }
+}
+
+/** The queued cancel of a wrong amount, whose attempt the right amount can still pay. */
+async function mismatched() {
+  const { attemptId, invoiceId } = await h.verifying({ type: "mock-loan", items });
+
+  await h.record(attemptId, paid(money(999_000)));
+
+  return { attemptId, invoiceId, taskId: String((await taskOf(attemptId, "cancel")).id) };
 }
 
 /** A paid invoice with a full provider refund, whose cancel task is queued. */
@@ -358,4 +386,199 @@ test("a cancel of a wrong amount that the provider accepted is followed on the p
   const lines = h.logs.filter((entry) => entry.event === "payment.task.paid_attempt_cancelled" && entry.taskId === cancel.taskId);
 
   assert.deepEqual(lines.map((line) => line.level), ["error"]);
+});
+
+test("a report that arrives while a task at its last claim is ended counts", async () => {
+  for (const early of [{ polls: 0 }, { polls: 1, result: { refNumber: "R1" } }]) {
+    const cancel = await cancelling();
+    const { taskId, invoiceId } = cancel;
+    const task = await claimDue(taskId);
+    const claimedAt = ago(2 * MINUTE);
+
+    await loseLastClaim(taskId, { ...early, claimedAt });
+
+    let reported;
+    const afterRead = (find) => async (args) => {
+      const found = await find(args);
+
+      if (args.collection === "payment-tasks" && !reported && found.docs.some((doc) => String(doc.id) === taskId)) {
+        reported = true;
+        reported = await pending({ ...task, claimedAt });
+      }
+
+      return found;
+    };
+
+    assert.equal((await withPayload("find", afterRead, claimAll)).some((claimed) => claimed.taskId === taskId), false);
+    assert.equal(reported, "queued");
+
+    const row = await taskRow(taskId);
+
+    assert.equal(row.status, "queued");
+    assert.equal(row.lastError, "PENDING");
+    assert.equal(row.polls, early.polls + 1);
+    assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 0);
+    await assertHeld(cancel);
+  }
+});
+
+test("a task that the provider accepted is asked about again after 20 claims without a report", async () => {
+  const cancel = await cancelling();
+  const { taskId, invoiceId } = cancel;
+
+  await pending(await claimDue(taskId));
+
+  // The second round is a row from before the count of polls, which says only in `lastError` that it is accepted.
+  for (const columns of [{}, { polls: null, lastError: "PENDING" }]) {
+    await loseLastClaim(taskId, { runAfter: ago(SECOND), ...columns });
+    assert.equal(await claimOne(taskId), undefined);
+
+    const row = await taskRow(taskId);
+
+    assert.equal(row.status, "queued");
+    assert.equal(row.claims, 0);
+    assert.equal(row.polls, 1);
+    assert.equal(row.lastError, "REPORT_MISSING");
+    assert.ok(Math.abs(Date.parse(row.runAfter) - Date.now() - 6 * HOUR) < 5 * SECOND);
+    await assertHeld(cancel);
+  }
+  assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 0);
+  assert.deepEqual(linesOf("payment.task.report_missing", taskId), ["error", "error"]);
+
+  const task = await claimDue(taskId);
+
+  assert.deepEqual(task.previousResult, { refNumber: "R1" });
+  assert.equal(await report(task, "succeeded"), "succeeded");
+  assert.equal((await refundRow(cancel.refundId)).status, "succeeded");
+});
+
+test("a withdrawn cancel that may have been sent is an error line", async () => {
+  const sent = {
+    timeout: async (taskId) => report(await claimDue(taskId), "retry", { error: "GATEWAY_TIMEOUT" }),
+    lostClaim: async (taskId) => {
+      await claimDue(taskId);
+      await loseLease(taskId);
+    },
+    lastClaim: (taskId) => loseLastClaim(taskId),
+  };
+
+  for (const [name, send] of Object.entries(sent)) {
+    const { attemptId, invoiceId, taskId } = await mismatched();
+
+    await send(taskId);
+    await h.record(attemptId, paid());
+    await makeDue(taskId);
+    assert.equal(await claimOne(taskId), undefined, name);
+
+    const row = await taskRow(taskId);
+
+    assert.equal(row.status, "failed", name);
+    assert.equal(row.lastError, "PAYMENT_CONFIRMED", name);
+    assert.deepEqual(linesOf("payment.task.cancel_unconfirmed", taskId), ["error"], name);
+    assert.deepEqual(linesOf("payment.task.withdrawn", taskId), [], name);
+    assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 0, name);
+  }
+
+  const { attemptId, taskId } = await mismatched();
+
+  await h.record(attemptId, paid());
+  await claimAll();
+  assert.deepEqual(linesOf("payment.task.cancel_unconfirmed", taskId), [], "never sent");
+  assert.deepEqual(linesOf("payment.task.withdrawn", taskId), ["info"], "never sent");
+});
+
+test("a cancel of a wrong amount that fails after the right amount paid the attempt is no event", async () => {
+  for (const { tries, polls = 0, outcome, error, event, level } of [
+    { tries: 0, outcome: "failed", error: "NOT_ALLOWED", event: "payment.task.withdrawn", level: "info" },
+    { tries: 1, polls: 1, outcome: "failed", error: "NOT_ALLOWED", event: "payment.task.withdrawn", level: "info" },
+    { tries: 1, outcome: "failed", error: "NOT_ALLOWED", event: "payment.task.cancel_unconfirmed", level: "error" },
+    { tries: 4, outcome: "retry", error: "GATEWAY_TIMEOUT", event: "payment.task.cancel_unconfirmed", level: "error" },
+  ]) {
+    const { attemptId, invoiceId, taskId } = await mismatched();
+
+    await h.setColumns("payment-tasks", taskId, { tries, polls });
+
+    const task = await claimDue(taskId);
+
+    await h.record(attemptId, paid());
+    assert.equal(await report(task, outcome, { error }), "failed");
+    assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 0);
+    assert.deepEqual(linesOf(event, taskId), [level]);
+  }
+});
+
+test("a delivery that fails after the purchase was cancelled is no event", async () => {
+  for (const isReported of [true, false]) {
+    const { invoiceId, attemptId, taskId } = await cancelling();
+
+    await deliver(invoiceId);
+
+    const tasks = await claimAll();
+    const held = tasks.find((task) => task.attemptId === attemptId && task.kind === "deliver");
+
+    await report(tasks.find((task) => task.taskId === taskId), "succeeded");
+    if (isReported) {
+      assert.equal(await report(held, "failed", { error: "NOT_ALLOWED" }), "failed");
+    } else {
+      await loseLastClaim(held.taskId);
+      assert.equal(await claimOne(held.taskId), undefined);
+    }
+
+    assert.equal((await taskRow(held.taskId)).status, "failed");
+    assert.equal((await h.getInvoice(invoiceId)).delivery.status, "not-required");
+    assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 0);
+    assert.deepEqual(linesOf("payment.task.withdrawn", held.taskId), ["info"]);
+  }
+});
+
+test("one call ends one task at its last claim, and that takes no place of a healthy one", async () => {
+  await claimAll();
+
+  const lost = [await cancelling(), await cancelling(), await cancelling()];
+  const healthy = await cancelling();
+  const failed = async () => (await Promise.all(lost.map(({ taskId }) => taskRow(taskId)))).filter((row) => row.status === "failed").length;
+
+  for (const { taskId } of lost) await loseLastClaim(taskId);
+
+  const { tasks } = await h.client.payment.claimTasks({ limit: 1, leaseMs: MINUTE }, auth);
+
+  assert.deepEqual(tasks.map((task) => task.taskId), [healthy.taskId]);
+  assert.equal(await failed(), 1);
+  await claimAll();
+  assert.equal(await failed(), 2);
+  await claimAll();
+  assert.equal(await failed(), 3);
+});
+
+test("a task that cannot be ended keeps its lease, blocks no other and comes back", async () => {
+  const { taskId, refundId, invoiceId } = await cancelling();
+  const healthy = await cancelling();
+
+  await loseLastClaim(taskId);
+
+  const broken = (update) => async (args) => {
+    if (args.collection === "payment-refunds" && String(args.id) === refundId) throw new Error("The refund cannot be written");
+
+    return update(args);
+  };
+  const tasks = await withPayload("update", broken, claimAll);
+
+  assert.ok(tasks.some((task) => task.taskId === healthy.taskId), "the healthy task goes out");
+  assert.equal(tasks.some((task) => task.taskId === taskId), false);
+  assert.deepEqual(linesOf("payment.task.end_failed", taskId), ["error"]);
+
+  const row = await taskRow(taskId);
+
+  assert.equal(row.status, "claimed");
+  assert.ok(Date.now() - Date.parse(row.claimedAt) < 30 * SECOND, "it has a new lease");
+  assert.equal((await refundRow(refundId)).status, "queued");
+  assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 0);
+
+  await claimAll();
+  assert.equal((await taskRow(taskId)).status, "claimed", "not again before its lease has run out");
+  await loseLease(taskId);
+  await claimAll();
+  assert.equal((await taskRow(taskId)).lastError, "REPORT_MISSING");
+  assert.equal((await refundRow(refundId)).status, "failed");
+  assert.equal((await eventsFor(invoiceId, "onTaskFailed")).length, 1);
 });

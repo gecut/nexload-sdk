@@ -42,12 +42,15 @@ export type StoredTask = {
   updatedAt: string;
 };
 
+/** The longest time that a task waits before it may be claimed again. */
+export const MAX_TASK_DELAY_MS = 6 * 60 * 60_000;
+
 /** The `error` of a report that says: the provider accepted the task, and its answer is not final. */
 export const PENDING = "PENDING";
 
 /**
- * Whether the provider accepted the task. From then on an error is an unknown outcome, so only a final answer or a
- * worker that never reports ends it. A row from before `polls` says it only in `lastError`.
+ * Whether the provider accepted the task. From then on an error is an unknown outcome, so only a final answer
+ * ends it. A row from before `polls` says it only in `lastError`.
  */
 export const isAccepted = (task: StoredTask): boolean => (task.polls ?? 0) > 0 || task.lastError === PENDING;
 

@@ -7,8 +7,8 @@ import { sameInstant } from "@nexload-sdk/plugin-kit/cms";
 
 import { PaymentError } from "../../core/errors.js";
 import { TASKS_SLUG } from "../collections/tasks.js";
-import { onTaskFailed, onTaskSucceeded } from "../tasks/finish.js";
-import { isAccepted, loadTask, PENDING, type StoredTask, type TaskStatus } from "../tasks/queue.js";
+import { logWithdrawn, onTaskFailed, onTaskSucceeded } from "../tasks/finish.js";
+import { isAccepted, loadTask, MAX_TASK_DELAY_MS, PENDING, type StoredTask, type TaskStatus } from "../tasks/queue.js";
 
 /** Tries after which a task that the provider never accepted fails for good, however the worker reports it. */
 export const MAX_TASK_TRIES = 5;
@@ -16,11 +16,10 @@ export const MAX_TASK_TRIES = 5;
 const MAX_ERROR_LENGTH = 500;
 /** After failure or poll number `n` a task waits `2^n x 30 s` before it may be claimed again, and never longer than the limit. */
 const BACKOFF_BASE_MS = 30_000;
-const MAX_POLL_DELAY_MS = 6 * 60 * 60_000;
 /** Age at which a task that the provider accepted and never finished becomes an error line. */
 const PENDING_ALERT_MS = 3 * 24 * 60 * 60_000;
 
-const runAfter = (n: number) => new Date(Date.now() + Math.min(2 ** n * BACKOFF_BASE_MS, MAX_POLL_DELAY_MS)).toISOString();
+const runAfter = (n: number) => new Date(Date.now() + Math.min(2 ** n * BACKOFF_BASE_MS, MAX_TASK_DELAY_MS)).toISOString();
 
 export type ReportTaskInput = {
   taskId: string;
@@ -33,7 +32,14 @@ export type ReportTaskInput = {
 
 export type ReportTaskOptions = { logger: Logger };
 
-type Reported = { status: TaskStatus; applied: boolean; task?: StoredTask; isPaidAttemptCancelled?: boolean };
+type Reported = {
+  status: TaskStatus;
+  applied: boolean;
+  task?: StoredTask;
+  isPaidAttemptCancelled?: boolean;
+  /** Set when the task failed and nobody needed it any more. */
+  withdrawal?: { reason: string; isSent: boolean };
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -63,6 +69,7 @@ async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Repor
   const tries = task.tries + 1;
   let moved: StoredTask | null;
   let isPaidAttemptCancelled = false;
+  let withdrawal: Reported["withdrawal"];
 
   if (input.outcome === "succeeded") {
     moved = await move({ status: "succeeded", lastError: null, ...final });
@@ -79,16 +86,22 @@ async function apply(req: PayloadRequest, input: ReportTaskInput): Promise<Repor
     moved = await move({ status: "queued", tries, claimedAt: null, runAfter: runAfter(tries), lastError: error, ...accepted });
   } else {
     moved = await move({ status: "failed", tries, lastError: error, ...final });
-    if (moved) await onTaskFailed(req, moved, error, result);
+    if (moved) {
+      const reason = await onTaskFailed(req, moved, error, result);
+      // The provider did nothing when it refuses the first call, or the work that it had accepted.
+      const isSent = input.outcome === "retry" || (!isAccepted(task) && (task.tries > 0 || (task.claims ?? 0) > 1));
+
+      if (reason) withdrawal = { reason, isSent };
+    }
   }
 
   if (!moved) return { status: (await loadTask(req, input.taskId))?.status ?? task.status, applied: false };
 
-  return { status: moved.status, applied: true, task: moved, isPaidAttemptCancelled };
+  return { status: moved.status, applied: true, task: moved, isPaidAttemptCancelled, withdrawal };
 }
 
 /** One log line for a report that counted. */
-function logReport(log: Logger, { task, isPaidAttemptCancelled }: Reported & { task: StoredTask }): void {
+function logReport(log: Logger, { task, isPaidAttemptCancelled, withdrawal }: Reported & { task: StoredTask }): void {
   const fields = { taskId: String(task.id), kind: task.kind, tries: task.tries, polls: task.polls ?? 0 };
 
   if (task.status === "succeeded" && isPaidAttemptCancelled) {
@@ -98,6 +111,8 @@ function logReport(log: Logger, { task, isPaidAttemptCancelled }: Reported & { t
     );
   } else if (task.status === "succeeded") {
     log.info({ event: "payment.task.succeeded", ...fields, outcome: "success" }, "Payment task succeeded");
+  } else if (withdrawal) {
+    logWithdrawn(log, task, withdrawal.reason, withdrawal.isSent);
   } else if (task.status === "failed") {
     log.warn({ event: "payment.task.failed", ...fields, outcome: "failure" }, "Payment task failed for good");
   } else if (isAccepted(task) && Date.now() - Date.parse(task.createdAt) > PENDING_ALERT_MS) {
@@ -118,7 +133,8 @@ function logReport(log: Logger, { task, isPaidAttemptCancelled }: Reported & { t
  * - any other `retry`: the same with `tries + 1`. A task that the provider accepted never fails by this, because the
  *   outcome is unknown and a refund that failed frees its amount for another one.
  * - `failed`, or a retry that reaches `MAX_TASK_TRIES` before the provider accepted the task: task `failed`; its refund
- *   or delivery becomes `failed`, and `onTaskFailed` is written. An admin can retry it from the panel.
+ *   or delivery becomes `failed`, and `onTaskFailed` is written, unless nobody needs the task any more. An admin can
+ *   retry it from the panel.
  *
  * Accepted only while the task is still `claimed` under the lease named by `claimedAt`, checked in
  * the same conditional update that moves it. Otherwise (a late report after the lease ran out and

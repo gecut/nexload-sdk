@@ -1,5 +1,7 @@
 import type { PayloadRequest } from "payload";
 
+import type { Logger } from "@nexload-sdk/logger";
+
 import { claimField, transition } from "@nexload-sdk/payload-db";
 
 import { loadAttempt, type StoredAttempt } from "../attempts/attempt-api.js";
@@ -36,6 +38,23 @@ export function withdrawalOf(task: StoredTask, attempt: Pick<StoredAttempt, "id"
   if (cancelsWrongAmount(task) && isPaidBy(invoice, attempt)) return PAYMENT_CONFIRMED;
 
   return undefined;
+}
+
+/**
+ * One log line for a task that ended because of `reason` (`withdrawalOf`). `isSent` says that a call may have reached the
+ * provider without a known outcome. For a cancel that is an error: the paid attempt may have lost its money there.
+ */
+export function logWithdrawn(log: Logger, task: StoredTask, reason: string, isSent: boolean): void {
+  const fields = { taskId: String(task.id), kind: task.kind, attemptId: String(task.attempt), tries: task.tries, code: reason };
+
+  if (task.kind === "cancel" && isSent) {
+    log.error(
+      { event: "payment.task.cancel_unconfirmed", ...fields, outcome: "failure" },
+      "The cancel of a wrong amount may have reached the provider before the attempt was paid; check there whether the paid invoice still has its money",
+    );
+  } else {
+    log.info({ event: "payment.task.withdrawn", ...fields, outcome: "success" }, "Payment task ended, because nobody needs it any more");
+  }
 }
 
 /** Ends the `deliver` tasks of an attempt that no worker holds. `claimTasks` ends the ones that a worker gives back. */
@@ -79,13 +98,21 @@ export async function onTaskSucceeded(req: PayloadRequest, task: StoredTask, res
   return { isPaidAttemptCancelled: isPurchaseCancelled && cancelsWrongAmount(task) };
 }
 
-/** The task failed for good: its refund or delivery is `failed`, and the host gets `onTaskFailed`. */
-export async function onTaskFailed(req: PayloadRequest, task: StoredTask, error: string | null, result?: unknown): Promise<void> {
+/**
+ * The task failed for good: its refund or delivery is `failed`, and the host gets `onTaskFailed`. When nobody needs the
+ * task any more there is nothing for the host to settle: no event, and the reason is returned (`withdrawalOf`).
+ */
+export async function onTaskFailed(req: PayloadRequest, task: StoredTask, error: string | null, result?: unknown): Promise<string | undefined> {
   const refundId = refundIdOf(task);
   const attempt = await loadAttempt(req, String(task.attempt));
 
   if (refundId !== undefined) await failProviderRefund(req, refundId, result);
   if (task.kind === "deliver") await claimField(req, INVOICES_SLUG, attempt.invoice, "delivery_status", ["queued"], "failed");
+
+  // Read after the write above, which waits for a cancel that ends the delivery at the same time.
+  const withdrawal = withdrawalOf(task, attempt, await loadReferencedInvoiceRow(req, attempt.invoice));
+
+  if (withdrawal) return withdrawal;
 
   await writeEvent(req, "onTaskFailed", attempt.invoice, {
     taskId: String(task.id),
@@ -95,4 +122,6 @@ export async function onTaskFailed(req: PayloadRequest, task: StoredTask, error:
     error,
     ...(refundId === undefined ? {} : { refundId }),
   });
+
+  return undefined;
 }

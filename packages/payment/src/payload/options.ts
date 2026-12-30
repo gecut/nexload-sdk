@@ -29,6 +29,9 @@ export { type PaymentEventName, paymentEventNames } from "./collections/shared.j
  * answer was lost can have worked, as after `GATEWAY_TIMEOUT`, `GATEWAY_ERROR`, `PENDING` or `REPORT_MISSING`, and
  * `error` names only the last try. So always check at the provider first whether the cancel took effect. If it did not,
  * either retry the task in the panel or give the money back by hand, never both. The same goes for a failed refund.
+ *
+ * There is no `onTaskFailed` when nobody needs the task any more: the delivery of a purchase that the provider cancelled,
+ * and the cancel of a wrong amount once the right amount paid the attempt.
  */
 export type PaymentEvent = { name: PaymentEventName; invoiceId: string; payload: unknown };
 
