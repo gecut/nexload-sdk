@@ -253,7 +253,7 @@ With `afterCommitPlugin()` installed, `payload.document.created`, `payload.docum
 
 ### Legacy `logOperation` (deprecated)
 
-`logOperation(hookType)` logs `{ collection }` at `info` level with the hook type (`beforeChange`, `afterChange`, `afterDelete`, `afterRead`) as its message. It returns `args.data` when truthy, otherwise `args.doc` when truthy, otherwise `null`. Prefer `auditPlugin` for new code.
+`logOperation(hookType)` logs `{ collection }` at `info` level with the hook type (`beforeChange`, `afterChange`, `afterDelete`, `afterRead`) as its message. `beforeChange` returns `args.data` and the other hook types return `args.doc`, or `null` when there is none. Prefer `auditPlugin` for new code.
 
 ## API
 

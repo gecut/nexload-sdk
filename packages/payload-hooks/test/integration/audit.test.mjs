@@ -10,9 +10,14 @@ import { postgresAdapter } from "@payloadcms/db-postgres";
 import { sqliteAdapter } from "@payloadcms/db-sqlite";
 import { buildConfig, getPayload } from "payload";
 
+import { configureLogger } from "@nexload-sdk/logger";
 import { createTestLogger } from "@nexload-sdk/logger/testing";
 
-import { afterCommitPlugin, auditPlugin } from "../../dist/index.js";
+import {
+  afterCommitPlugin,
+  auditPlugin,
+  logOperation,
+} from "../../dist/index.js";
 import { deferred } from "../fake-payload.mjs";
 import { announceBoot } from "./fixture.mjs";
 
@@ -55,6 +60,11 @@ async function auditConfig({ audit, auditWithoutDrafts, db, steps }) {
           ],
         },
       },
+      {
+        slug: "notes",
+        fields: [title],
+        hooks: { afterChange: [logOperation("afterChange")] },
+      },
       // A create without the name fails.
       {
         slug: "logs",
@@ -74,6 +84,12 @@ async function auditConfig({ audit, auditWithoutDrafts, db, steps }) {
 }
 
 async function runAuditCases(t, { db, dialect, dropDb }) {
+  // `logOperation` has no logger option.
+  configureLogger({
+    destination: { write: () => {} },
+    force: true,
+    service: "test",
+  });
   const { entries, logger } = createTestLogger();
   const withoutDrafts = createTestLogger();
   const steps = {};
@@ -393,6 +409,26 @@ async function runAuditCases(t, { db, dialect, dropDb }) {
         ]);
       }
     });
+
+    await t.test(
+      'payload.create keeps the ID with logOperation("afterChange")',
+      async () => {
+        let created;
+        const given = await audited(async () => {
+          created = await payload.create({
+            collection: "notes",
+            data: { title: "note" },
+          });
+        });
+
+        assert.ok(created.id);
+        assert.equal(created.title, "note");
+        assert.deepEqual(
+          given.map(({ event, id }) => ({ event, id })),
+          [{ event: "payload.document.created", id: created.id }],
+        );
+      },
+    );
   } finally {
     await dropDb?.(payload);
     await payload.destroy();
