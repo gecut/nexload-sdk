@@ -50,13 +50,15 @@ const compiledTitle: Field = facade.field("title");
 const compiledPicked: Field[] = payloadFields(entity).pick(["rows", "title"]);
 const compiledAll: Field[] = payloadFields(entity).all();
 void [compiledTitle, compiledPicked, compiledAll];
-entity.schema(({ fields, pick, z: contextZ }) => contextZ.union([
+entity.schema(({ fields, pick }) => z.union([
   fields.title,
   pick(["status", "title"], { optional: "all", required: ["title"] }).transform(({ title }) => title),
 ]));
 
 defaultIdSchema.parse("id");
 
+// @ts-expect-error the context has no z
+entity.schema(({ z }) => z.string());
 // @ts-expect-error unknown payload key
 payloadFields(entity).field("missing");
 // @ts-expect-error unknown payload key in pick

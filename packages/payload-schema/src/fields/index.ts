@@ -13,7 +13,7 @@ import type {
   UploadField
 } from "payload";
 
-import { z } from "zod";
+import * as z from "zod";
 
 import type {
   AnyCanonicalSchema,

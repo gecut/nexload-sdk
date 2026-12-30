@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 import type {
   AnyCanonicalSchema,
@@ -441,7 +441,7 @@ EntityDefinition<TName, BindRelationshipSchemas<TFields, TRelationshipIdSchema>,
     return (pickOptions?.strict === false ? z.object(shape) : z.strictObject(shape)) as ZodObjectForPickedFields<BoundFields, TKeys, TOptional, TRequired>;
   }) as EntitySchemaContext<BoundFields>["pick"];
 
-  const context = Object.freeze({ fields: fieldSchemas, pick, z, }) as EntitySchemaContext<BoundFields>;
+  const context = Object.freeze({ fields: fieldSchemas, pick }) as EntitySchemaContext<BoundFields>;
   const entity: EntityDefinition<TName, BoundFields, TIdSchema> = {
     name: options.name,
     idSchema: (options.idSchema ?? defaultIdSchema) as TIdSchema,

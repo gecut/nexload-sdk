@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { z } from "zod";
+
 import { defineEntity, field } from "../../dist/index.js";
 import { payloadFields } from "../../dist/payload/index.js";
 
@@ -24,7 +26,7 @@ test("a canonical text field compiles and derives schemas through the public int
   assert.equal(compiled.hooks.beforeValidate.length, 1);
   assert.equal(typeof compiled.hooks.beforeValidate[0], "function");
 
-  const schema = entity.schema(({ fields, z }) => z.strictObject({ title: fields.title }));
+  const schema = entity.schema(({ fields }) => z.strictObject({ title: fields.title }));
   assert.deepEqual(schema.parse({ title: "  Chair  " }), { title: "Chair" });
 });
 

@@ -17,7 +17,7 @@ import type {
   TextField,
   UploadField
 } from "payload";
-import type { z } from "zod";
+import type * as z from "zod";
 
 export type PayloadDataField = Extract<FieldAffectingData, Field>;
 export type AnyCanonicalSchema = z.ZodType<unknown, unknown>;
@@ -434,7 +434,6 @@ export interface EntitySchemaPicker<TFields extends EntityFieldMap> {
 export interface EntitySchemaContext<TFields extends EntityFieldMap> {
   readonly fields: CanonicalSchemaMap<TFields>
   readonly pick: EntitySchemaPicker<TFields>
-  readonly z: typeof import("zod").z
 }
 
 export interface EntityPayloadFacade<TFields extends EntityFieldMap> {

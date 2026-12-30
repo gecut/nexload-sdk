@@ -42,7 +42,7 @@ export const createProductSchema = productEntity.schema(({ pick }) =>
     optional: ["inventory", "category", "coverImage", "description", "gallery"],
   }));
 
-export const productCardSchema = productEntity.schema(({ fields, z: contextZ }) => contextZ.object({
+export const productCardSchema = productEntity.schema(({ fields }) => z.object({
   id: productEntity.idSchema,
   title: fields.title,
   basePrice: fields.basePrice,
