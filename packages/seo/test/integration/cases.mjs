@@ -854,6 +854,48 @@ export async function runSeoCases(t, open) {
       assert.equal(saved.to.url, "/shop/new");
     });
 
+    await t.test("a rename from a path with an encoded # or ? redirects that path only", async () => {
+      for (const [slug, cut] of [["c%23", "c"], ["q%3F", "q"]]) {
+        const from = toRedirectKey(`/blog/${slug}`);
+
+        for (const event of ["seo.redirect.written", "seo.redirect.replaced"]) {
+          const post = await publishPost(payload, slug);
+          const reason = event === "seo.redirect.replaced" ? { reason: "path-reused" } : {};
+
+          assert.deepEqual(await renamePost(payload, post.id, `${cut}-${post.id}`), [
+            { level: "info", event, from, ...reason },
+          ]);
+          assert.equal((await redirectFrom(payload, from)).target, post.id);
+        }
+
+        const { totalDocs } = await payload.count({
+          collection: "redirects",
+          where: { from: { equals: `/blog/${cut}` } },
+        });
+        assert.equal(totalDocs, 0);
+      }
+    });
+
+    await t.test("a redirect from a path with an encoded ? keeps its path when it is saved again", async () => {
+      const row = await payload.create({
+        collection: "redirects",
+        ...asEditor,
+        data: { from: "/x%3Fy", to: { type: "custom", url: "/shop" } },
+      });
+      assert.equal(row.from, toRedirectKey("/x%3Fy"));
+
+      // The admin sends the whole form.
+      for (const url of ["/shop/1", "/shop/2"]) {
+        const saved = await payload.update({
+          collection: "redirects",
+          id: row.id,
+          ...asEditor,
+          data: { from: (await redirectFrom(payload, row.from)).from, to: { type: "custom", url } },
+        });
+        assert.equal(saved.from, row.from);
+      }
+    });
+
     await t.test("a user cannot mark a redirect as automatic", async () => {
       const row = await payload.create({
         collection: "redirects",

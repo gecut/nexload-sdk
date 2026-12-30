@@ -41,6 +41,26 @@ test("toRedirectKey decodes segments but keeps separators and percent literal", 
   assert.equal(toRedirectKey("/old/?x=1#f"), "/old");
 });
 
+test("toRedirectKey keeps an encoded character that would end the path", () => {
+  assert.equal(toRedirectKey("/blog/c%23"), "/blog/c%23");
+  assert.equal(toRedirectKey("/blog/c%3f%3Fd"), "/blog/c%3F%3Fd");
+  assert.equal(toRedirectKey("/blog/a%20b%20"), "/blog/a b%20");
+  assert.equal(toRedirectKey("/old//"), "/old");
+  assert.equal(toRedirectKey("//"), "/");
+});
+
+test("a redirect key is the key of itself", () => {
+  const parts = ["a", "/", "%2F", "?", "%3F", "#", "%23", " ", "%20", "%", "%25", "%FF", "%C2%A0", "س"];
+  const paths = parts.flatMap((a) => parts.flatMap((b) => parts.map((c) => `/x${a}${b}${c}`)));
+
+  for (const path of paths) {
+    const key = toRedirectKey(path);
+
+    assert.equal(toRedirectKey(key), key, path);
+    assert.equal(normalizeRedirectFrom(key, "https://shop.example"), key, `from ${path}`);
+  }
+});
+
 test("assertSiteUrl accepts https origins and http localhost only", () => {
   assert.equal(assertSiteUrl("https://shop.example/"), "https://shop.example");
   assert.equal(assertSiteUrl("http://localhost:3000"), "http://localhost:3000");
@@ -245,6 +265,11 @@ test("normalizeRedirectFrom gives the key that a lookup asks for", () => {
     ["old", "/old"],
     ["/blog/%D8%B3%D9%84%D8%A7%D9%85", "/blog/سلام"],
     ["/old?a=1#top", "/old"],
+    ["/blog/c%23", "/blog/c%23"],
+    ["/x%3Fy", "/x%3Fy"],
+    ["/blog/a%20", "/blog/a%20"],
+    ["/a//", "/a"],
+    ["https://shop.example/x%3Fy?a=1", "/x%3Fy"],
     ["https://shop.example/old/?a=1", "/old"],
     ["https://shop.example/blog/%D8%B3%D9%84%D8%A7%D9%85", "/blog/سلام"],
     ["https://shop.example", "/"],

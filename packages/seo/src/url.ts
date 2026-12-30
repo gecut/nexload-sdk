@@ -130,25 +130,37 @@ export function encodePath(path: string): string {
   return `${encodedPath}?${encodedQuery}`;
 }
 
-/** Normalize a path into a canonical redirect lookup key with decoded segments and preserved separators. */
+function withoutTrailingSlashes(path: string): string {
+  let end = path.length;
+
+  while (path[end - 1] === "/") {
+    end -= 1;
+  }
+
+  return path.slice(0, end);
+}
+
+/**
+ * Normalize a path into a canonical redirect lookup key with decoded segments and preserved separators.
+ * What would read as syntax stays encoded: `%`, `/`, `?`, `#` and whitespace at the end. So a key is the key of itself,
+ * and a stored key can be normalized again.
+ */
 export function toRedirectKey(path: string): string {
   const withoutHash = path.split("#", 1)[0] ?? "";
   const withoutQuery = withoutHash.split("?", 1)[0] ?? "";
-  const withLeadingSlash =
-    withoutQuery === "" ? "/" : withoutQuery.startsWith("/") ? withoutQuery : `/${withoutQuery}`;
-  const trimmed =
-    withLeadingSlash.length > 1 && withLeadingSlash.endsWith("/")
-      ? withLeadingSlash.slice(0, -1)
-      : withLeadingSlash;
+  const trimmed = withoutTrailingSlashes(withoutQuery);
 
-  if (trimmed === "/") {
+  if (trimmed === "") {
     return "/";
   }
 
-  return trimmed
+  const key = (trimmed.startsWith("/") ? trimmed : `/${trimmed}`)
     .split("/")
-    .map((segment) => safeDecode(segment).replace(/%/g, "%25").replace(/\//g, "%2F"))
+    .map((segment) => safeDecode(segment).replace(/[%/?#]/g, encodeURIComponent))
     .join("/");
+  const visible = key.trimEnd();
+
+  return visible + encodeURIComponent(key.slice(visible.length));
 }
 
 /**

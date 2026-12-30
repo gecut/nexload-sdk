@@ -150,8 +150,9 @@ export function toRedirectKey(path: string): string;
 ### `toRedirectKey(path)` Rules
 
 - Strips `#fragment` and `?query`.
-- Ensures a leading `/` and strips a trailing `/` (except `"/"`).
-- Safely decodes each segment (escaping lone `%` as `%25` before `decodeURIComponent`), then escapes `%` as `%25` and `/` as `%2F` inside segments before joining with `/`.
+- Ensures a leading `/` and strips every trailing `/` (except `"/"`).
+- Safely decodes each segment (escaping lone `%` as `%25` before `decodeURIComponent`), then escapes `%`, `/`, `?` and `#` inside segments, and whitespace at the end of the path, before joining with `/`.
+- A key is the key of itself: `toRedirectKey(toRedirectKey(path)) === toRedirectKey(path)`.
 
 ---
 
