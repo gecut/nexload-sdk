@@ -26,6 +26,8 @@ function getDefaultLogger(): Logger {
 
 export type PublicationHandoff = {
   kind: PublicationWriteKind;
+  /** This write may end the publication of a document without `contentUpdatedAt`. Only the stored row can tell. */
+  mayLoseLastPublicDate?: boolean;
   previousPublicPath?: string;
   previousContentUpdatedAt?: string | null;
   previousFreshnessValues?: Record<string, unknown>;
@@ -193,21 +195,24 @@ function createPublicationBeforeChange(
     const wasPublic =
       previousPublic !== null && (!hasDrafts || previousPublic._status === "published");
 
-    Object.assign(
+    const dates = resolvePublicDates({
+      kind,
+      wasPublic,
+      stored: previousPublic,
       incoming,
-      resolvePublicDates({
-        kind,
-        wasPublic,
-        stored: previousPublic,
-        incoming,
-        now: new Date().toISOString(),
-      }),
-    );
+      now: new Date().toISOString(),
+    });
+
+    Object.assign(incoming, dates);
 
     const id = (originalDoc as { id?: unknown } | undefined)?.id ?? incoming.id;
 
     if (id !== undefined && id !== null) {
       const handoff: PublicationHandoff = { kind };
+
+      if (hasDrafts && kind === "draft-only" && wasPublic && !dates.contentUpdatedAt) {
+        handoff.mayLoseLastPublicDate = true;
+      }
 
       if (kind === "public-update") {
         handoff.previousContentUpdatedAt =
@@ -291,6 +296,41 @@ async function findVersionToStamp(params: {
   return fallback.docs[0];
 }
 
+/**
+ * Gives a document that has just left publication its `publishedAt` as `contentUpdatedAt`, if it has none. The next
+ * publish then sees that the document was public before, and sets the current time. A draft saved over a public
+ * document leaves the row public, so it changes nothing here. `beforeChange` cannot tell these two writes apart.
+ */
+async function keepLastPublicDate(params: {
+  collectionSlug: string;
+  id: string | number;
+  doc: Record<string, unknown>;
+  req: Parameters<CollectionAfterChangeHook>[0]["req"];
+}): Promise<void> {
+  const { collectionSlug, id, doc, req } = params;
+  const row = (await req.payload.db.findOne({
+    collection: collectionSlug,
+    where: { id: { equals: id } },
+    req,
+  })) as Record<string, unknown> | null;
+
+  if (!row || row._status === "published" || row.contentUpdatedAt || !row.publishedAt) {
+    return;
+  }
+
+  await req.payload.db.updateOne({
+    collection: collectionSlug,
+    id,
+    // `updatedAt: null` keeps the stored value.
+    data: { contentUpdatedAt: row.publishedAt, updatedAt: null },
+    req,
+  });
+
+  if ("contentUpdatedAt" in doc) {
+    doc.contentUpdatedAt = row.publishedAt;
+  }
+}
+
 function createPublicationAfterChange(
   collection: CollectionConfig,
   collectionOptions: NexloadSeoCollectionOptions,
@@ -310,6 +350,15 @@ function createPublicationAfterChange(
 
     const key = handoffKey(collectionSlug, id);
     const handoff = popStack<PublicationHandoff>(context, key);
+
+    if (handoff?.mayLoseLastPublicDate) {
+      await keepLastPublicDate({
+        collectionSlug,
+        id: id as string | number,
+        doc: doc as Record<string, unknown>,
+        req,
+      });
+    }
 
     if (handoff?.kind !== "public-update") {
       return doc;

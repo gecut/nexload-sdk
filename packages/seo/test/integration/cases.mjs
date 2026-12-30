@@ -469,6 +469,108 @@ export async function runSeoCases(t, open) {
       assert.equal(saved.publishedAt, IMPORTED);
     });
 
+    await t.test("an older document that is unpublished, edited and published again has a new contentUpdatedAt", async () => {
+      const create = (slug) =>
+        payload.create({ collection: "posts", data: { title: slug, slug, content: "Old", _status: "published" } });
+      const older = await create("rp-older");
+      const backfilled = await create("rp-backfilled");
+
+      await undate(payload, "posts", older.id);
+      await undate(payload, "posts", backfilled.id);
+      await payload.db.updateOne({
+        collection: "posts",
+        id: backfilled.id,
+        data: { publishedAt: IMPORTED, updatedAt: null },
+      });
+
+      const unpublished = await payload.update({
+        collection: "posts",
+        where: { id: { in: [older.id, backfilled.id] } },
+        ...asEditor,
+        data: { _status: "draft" },
+      });
+      assert.equal(unpublished.docs.length, 2);
+
+      for (const [id, publishedAt] of [
+        [older.id, older.createdAt],
+        [backfilled.id, IMPORTED],
+      ]) {
+        const result = unpublished.docs.find((doc) => doc.id === id);
+        const row = await payload.findByID({ collection: "posts", id, depth: 0 });
+
+        assert.equal(row._status, "draft");
+        assert.deepEqual(dates(row), { publishedAt, contentUpdatedAt: publishedAt });
+        assert.deepEqual(dates(result), dates(row));
+        assert.equal(row.updatedAt, result.updatedAt);
+
+        await payload.update({ collection: "posts", id, ...asEditor, draft: true, data: { content: "New" } });
+        await sleep(10);
+
+        const before = new Date().toISOString();
+        const republished = await payload.update({
+          collection: "posts",
+          id,
+          ...asEditor,
+          data: { title: "New title", _status: "published" },
+        });
+
+        assert.equal(republished.content, "New");
+        assert.equal(republished.publishedAt, publishedAt);
+        assert.ok(republished.contentUpdatedAt >= before, `${republished.contentUpdatedAt} is before the publish`);
+      }
+    });
+
+    await t.test("a draft over an older published document leaves the row alone until it is published", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Pending", slug: "pending-older", content: "Old", _status: "published" },
+      });
+      await undate(payload, "posts", post.id);
+      const read = () => payload.findByID({ collection: "posts", id: post.id, depth: 0 });
+      const rowBefore = await read();
+
+      await payload.update({
+        collection: "posts",
+        id: post.id,
+        ...asEditor,
+        draft: true,
+        data: { content: "New" },
+      });
+      assert.deepEqual(await read(), rowBefore);
+      await sleep(10);
+
+      const before = new Date().toISOString();
+      const published = await payload.update({
+        collection: "posts",
+        id: post.id,
+        ...asEditor,
+        data: { _status: "published" },
+      });
+
+      assert.equal(published.content, "New");
+      assert.equal(published.publishedAt, post.createdAt);
+      assert.ok(published.contentUpdatedAt >= before, `${published.contentUpdatedAt} is before the publish`);
+    });
+
+    await t.test("a wrong stored date is corrected by a direct write only", async () => {
+      const post = await payload.create({
+        collection: "posts",
+        data: { title: "Import time", slug: "import-time", _status: "published" },
+      });
+      const save = (data) =>
+        payload.update({ collection: "posts", id: post.id, data: { ...data, _status: "published" } });
+
+      assert.equal((await save({ publishedAt: IMPORTED })).publishedAt, post.publishedAt);
+
+      await payload.db.updateOne({
+        collection: "posts",
+        id: post.id,
+        data: { publishedAt: IMPORTED, contentUpdatedAt: IMPORTED, updatedAt: null },
+      });
+
+      assert.deepEqual(dates(await save({})), { publishedAt: IMPORTED, contentUpdatedAt: IMPORTED });
+    });
+
     await t.test("collection without drafts stamps on create", async () => {
       const page = await payload.create({
         collection: "pages",

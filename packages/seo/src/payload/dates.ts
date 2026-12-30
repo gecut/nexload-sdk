@@ -14,6 +14,9 @@ function readDate(value: unknown): unknown {
  * `contentUpdatedAt`. `incoming` holds only dates that the caller may set: the access of both fields drops the others.
  *
  * `wasPublic` says that the stored row was public before this write.
+ *
+ * A publish without a stored `contentUpdatedAt` is a first publish, for example of an imported draft. A document that
+ * leaves publication always gets a `contentUpdatedAt`, so that its next publish is not taken for a first one.
  */
 export function resolvePublicDates(input: {
   kind: PublicationWriteKind;

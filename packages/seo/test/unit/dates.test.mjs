@@ -65,7 +65,9 @@ test("contentUpdatedAt on a publish: now if one is stored, else given, else publ
   assert.equal(publish({ stored: dated, incoming: given }), NOW);
   assert.equal(publish({ incoming: given }), GIVEN_CONTENT);
   assert.equal(publish({ incoming: { publishedAt: GIVEN } }), GIVEN);
+  // An imported draft. A document that was public before has a stored contentUpdatedAt, see the integration cases.
   assert.equal(publish({ stored: { ...undated, publishedAt: STORED } }), STORED);
+  assert.equal(publish({ stored: { ...undated, publishedAt: STORED, contentUpdatedAt: STORED } }), NOW);
   assert.equal(publish({ stored: null }), NOW);
 });
 
