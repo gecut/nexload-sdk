@@ -110,7 +110,7 @@ parseNumber("125,00"); // null: the last group is not finished
 parseNumber("125\n300"); // null: a tab or a line break separates two numbers
 ```
 
-An input that parses on each key gets `null` while the person is still typing `125,000`. Keep the last good value, and show an error only when the field loses focus.
+An input that parses on each key gets `null` while the person is still typing `125,000`. Keep the raw text in the input and treat `null` as "not finished": show the error when the field loses focus or the person submits, and block the save while the text gives `null`. Never save the last good value in its place: for `125,5` that is 125, for `125,0000` it is 125000. An empty text gives `null` too, so check for it first when the field is optional.
 
 `parseNumber` returns a `number` and gives `null` beyond the safe integers. `normalizeNumberText` returns the text itself, `-?\d+(\.\d+)?` in ASCII with every written digit. Use it for a decimal library, a `bigint` or a `numeric` column.
 
@@ -150,7 +150,7 @@ const slug = slugify("کتاب فارسی"); // "کتاب-فارسی"
 
 **Rebuild stored keys** when you upgrade from version 1. An old key holds the old letters, so until it is rebuilt a query with one of these letters can miss its row.
 
-1. Deploy the new version, so that every new write stores a new key.
+1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
 2. Save or recompute every stored key in bounded batches that can restart. Do the same for an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
 3. Check that no old key is left: each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
 
@@ -218,7 +218,7 @@ const relative = formatRelativeTime("2024-03-20T12:00:00+03:30", {
 });
 ```
 
-Text is a date only in ISO form, such as `2024-03-20` or `2024-03-20T12:00:00+03:30`. `toValidDate`, `formatJalali` and `formatRelativeTime` return `null` for all other text; `toJalali` and the start and end functions throw `RangeError`. For another form, parse the text yourself and pass a `Date`: `parseJalaliDate("1404/07/02")` for Jalali text, `new Date(text)` for a format that you know, such as an HTTP date.
+Text is a date only in full ISO form: a four-digit year, a two-digit month and day, and no space around the text, such as `2024-03-20` or `2024-03-20T12:00:00+03:30`. `2024-03`, `2024-3-20` and `2024-03-20` after a space are no dates. `toValidDate`, `formatJalali` and `formatRelativeTime` return `null` for all other text; `toJalali` and the start and end functions throw `RangeError`. For another form, parse the text yourself and pass a `Date`: `parseJalaliDate("1404/07/02")` for Jalali text, `new Date(text)` for a format that you know, such as an HTTP date.
 
 Under 45 seconds returns `همین حالا`. Counts are at least one, so 45–59 seconds displays one minute. At 7 days or more, the label falls back to `formatJalali`.
 
@@ -240,7 +240,9 @@ A relative time depends on the time of the visit. With Cache Components, choose 
   ```
 
 - **From a cached value:** read the time in a function with `"use cache"` and pass it as `now`. The label is then as old as the cache entry.
-- **In the browser:** render the label in a Client Component inside `<Suspense>`, or set it in an effect. A Client Component alone is not enough, because Next.js prerenders it too.
+- **In the browser:** set the label in an effect of a Client Component, and render fixed text before that, such as `formatJalali(date)`. The server and the browser then render the same text first.
+
+A Client Component that calls `formatRelativeTime(date)` while it renders needs `<Suspense>` around it, because Next.js prerenders it too. The server can also render it at request time, and the browser reads its own clock again at hydration. If the label changed in between, for example from 5 to 6 minutes, React reports a text mismatch. Pass `now` from the server as a prop, or use the effect.
 
 ### Provinces and Zod schemas
 

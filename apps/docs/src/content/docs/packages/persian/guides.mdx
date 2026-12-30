@@ -31,7 +31,7 @@ All other text gives `null`: `"125,5"`, `"0,125"`, an unfinished group such as `
 
 ### Parse while somebody types
 
-`125,000` passes through `125,`, `125,0` and `125,00`, which are `null`. Keep the last good value during typing, and show an error only when the field loses focus.
+`125,000` passes through `125,`, `125,0` and `125,00`, which are `null`. Keep the raw text in the input and treat `null` as "not finished": show the error when the field loses focus or the person submits, and block the save while the text gives `null`. Never save the last good value in its place: for `125,5` that is 125, for `125,0000` it is 125000. An empty text gives `null` too, so check for it first when the field is optional.
 
 ### Write a number
 
@@ -72,7 +72,7 @@ Search keys give one form to the spellings that people use for the same word. Do
 
 Version 1 kept the letters of this table in a key. Until a stored key is rebuilt, a query with one of these letters can miss its row.
 
-1. Deploy the new version, so that every new write stores a new key.
+1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
 2. Save or recompute every stored key in bounded batches that can restart. Do the same for an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
 3. Check that no old key is left: each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
 
@@ -127,7 +127,7 @@ const label = formatJalali(date, { format: "short", timeZone: "Asia/Tehran" });
 const gregorian = jalaliToGregorian(1403, 1, 1);
 ```
 
-Supported Jalali years are 1–3176. Outside that range, calendar conversion APIs throw `RangeError`; formatters and parsers return `null`. Date formatters and parsers return `null` for bad input or an invalid time zone. ISO date-only strings are wall midnight and offsetless ISO date-time strings are wall time in `options.timeZone`, defaulting to `Asia/Tehran`. Date-times accept `T` or a space and offsets `Z`, `±HH`, `±HHMM`, or `±HH:MM`. ISO fractional seconds accept 1–9 digits and truncate to milliseconds, with or without an offset. Other text is no date: `toValidDate` and the formatters return `null`, `toJalali` and the start and end functions throw `RangeError`. For another form, parse the text yourself and pass a `Date`: `parseJalaliDate` for Jalali text, `new Date(text)` for a format that you know. Parsing a Jalali date requires a four-digit year and defaults to noon in that zone. Formatting uses deterministic calendar conversion, not the `Intl` Persian calendar; timezone conversion needs `Intl` timezone data.
+Supported Jalali years are 1–3176. Outside that range, calendar conversion APIs throw `RangeError`; formatters and parsers return `null`. Date formatters and parsers return `null` for bad input or an invalid time zone. ISO date-only strings are wall midnight and offsetless ISO date-time strings are wall time in `options.timeZone`, defaulting to `Asia/Tehran`. Date-times accept `T` or a space and offsets `Z`, `±HH`, `±HHMM`, or `±HH:MM`. ISO fractional seconds accept 1–9 digits and truncate to milliseconds, with or without an offset. Text needs a two-digit month and day and no space around it. Other text, also `2024-03`, `2024-3-20` or a date after a space, is no date: `toValidDate` and the formatters return `null`, `toJalali` and the start and end functions throw `RangeError`. For another form, parse the text yourself and pass a `Date`: `parseJalaliDate` for Jalali text, `new Date(text)` for a format that you know. Parsing a Jalali date requires a four-digit year and defaults to noon in that zone. Formatting uses deterministic calendar conversion, not the `Intl` Persian calendar; timezone conversion needs `Intl` timezone data.
 
 ## Relative time
 

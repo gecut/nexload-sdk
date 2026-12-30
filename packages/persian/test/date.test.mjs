@@ -82,7 +82,7 @@ test("ISO wall dates and offset variants", () => {
 });
 test("text that is not ISO shaped is no date", () => {
   for (const text of [
-    "5", "2025", "2025-09", "abc 7", "1404/07/02", "2025/09/24", "Wed, 24 Sep 2025 10:30:05 GMT", "Sep 24, 2025",
+    "5", "2025", "2025-09", "2025-9-24", "abc 7", "1404/07/02", "2025/09/24", "Wed, 24 Sep 2025 10:30:05 GMT", "Sep 24, 2025",
     " 2025-09-24", "2025-09-24\n", "", "+002025-09-24T00:00:00Z", "-000001-01-01T00:00:00Z",
   ]) {
     assert.equal(toValidDate(text), null, text);

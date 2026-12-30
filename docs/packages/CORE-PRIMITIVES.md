@@ -36,7 +36,7 @@ const mobile = normalizeIranMobile("۰۹۱۲۳۴۵۶۷۸۹");
 
 **Numbers.** `parseNumber`, `normalizeNumberText` (`./digits`) and `parseMoney` (`./money`) read one number in one pass. Group separators (`٬`, `,`, `،`, one space character) stand only between groups of three. `"125,5"`, `"0,125"`, an unfinished group, and a tab or a line break between digits give `null`. Negative Persian output of `formatNumber` starts with U+200E U+2212; `digits: "latin"` is for text that a machine reads.
 
-**Dates.** Text is a date only in ISO form. `formatRelativeTime` without `now` is the only clock read of the package: under Next.js Cache Components pass `now` from a cached or request-time value, or render the label in a Client Component inside `<Suspense>`.
+**Dates.** Text is a date only in full ISO form. `formatRelativeTime` without `now` is the only clock read of the package: under Next.js Cache Components pass `now` from a cached or request-time value, or set the label in an effect of a Client Component.
 
 **Memory.** `Intl` formatters are kept for at most 50 time zones and 101 fraction lengths.
 

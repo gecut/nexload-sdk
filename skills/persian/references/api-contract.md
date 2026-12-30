@@ -25,7 +25,7 @@ Use the subpaths in the [import map](../SKILL.md#import-map). The root also expo
 | Decimal point | `.` or `٫`, once, with a digit on both sides |
 | Ignored | Invisible marks, and whitespace around the text and after the sign |
 
-All other text gives `null`: `"125,5"`, `"0,125"`, `"1,2,3"`, `"1234,567"`, an unfinished group such as `"125,"` or `"125,00"`, and a tab or a line break between digits. `"1,250"` is always 1250. During typing `null` can mean "not finished", so show an error only when the field loses focus.
+All other text gives `null`: `"125,5"`, `"0,125"`, `"1,2,3"`, `"1234,567"`, an unfinished group such as `"125,"` or `"125,00"`, and a tab or a line break between digits. `"1,250"` is always 1250. During typing `null` can mean "not finished": keep the raw text in the input, show the error on blur or submit, and block the save while the text gives `null`. Never save the last good value in its place.
 
 ### Search keys
 
@@ -41,7 +41,7 @@ All other text gives `null`: `"125,5"`, `"0,125"`, `"1,2,3"`, `"1234,567"`, an u
 
 Version 1 kept the letters in the key. After the upgrade a query with one of them can miss a row whose key is old:
 
-1. Deploy the new version, so that every new write stores a new key.
+1. Deploy the new version to every service that writes keys or builds queries, and wait until no old instance runs. Do this before step 2: an old service still searches for `آینه` and does not find the rebuilt key `اینه`.
 2. Save or recompute every stored key in bounded batches that can restart, and rebuild an external search index. A key from `searchKeyField` of `@nexload-sdk/payload-fields` is computed again when the document is saved.
 3. Check that each stored key equals `toSearchIndexText(...)` or `toSearchKey(...)` of its source values.
 
@@ -77,7 +77,7 @@ The validators return a discriminated union. On `result.ok`, use `result.value`.
 
 ## Dates and relative time
 
-- `DateInput` is `Date | string | number` (epoch milliseconds for numbers). Prefer ISO strings with `Z` or an offset at service boundaries. `toValidDate` returns `Date | null`. Text is a date only in ISO form; `toValidDate` and the formatters return `null` for other text, `toJalali` and the start and end functions throw `RangeError`. Pass a `Date` for text that you parsed yourself. ISO date-only strings are wall midnight in the selected zone; offsetless date-times are wall time. Date-times accept `T` or a space and offsets `Z`, `±HH`, `±HHMM`, or `±HH:MM`. ISO fractional seconds with one to nine digits truncate to milliseconds.
+- `DateInput` is `Date | string | number` (epoch milliseconds for numbers). Prefer ISO strings with `Z` or an offset at service boundaries. `toValidDate` returns `Date | null`. Text is a date only in full ISO form, with a two-digit month and day and no space around it; `toValidDate` and the formatters return `null` for other text, `toJalali` and the start and end functions throw `RangeError`. Pass a `Date` for text that you parsed yourself. ISO date-only strings are wall midnight in the selected zone; offsetless date-times are wall time. Date-times accept `T` or a space and offsets `Z`, `±HH`, `±HHMM`, or `±HH:MM`. ISO fractional seconds with one to nine digits truncate to milliseconds.
 - `Intl` formatters are kept for at most 50 time zones, and an unknown zone is not kept, so a zone name from a request is safe to pass. `ZoneOptions.timeZone` uses a timezone name and defaults to `TEHRAN_TIME_ZONE` in Jalali APIs. `toJalali` returns `JalaliDateTime` with calendar fields, time fields, and a Saturday-based weekday index. `fromJalali` converts `JalaliParts` into a `Date`, with omitted time fields defaulting to midnight. These APIs can throw on invalid values.
 - `parseJalaliDate(text, { time, timeZone })` takes slash- or hyphen-separated numeric Jalali fields with a four-digit year. Pass an optional `HH:mm` time in options, for example `parseJalaliDate("1403/01/01", { time: "09:30" })`. Time defaults to noon. A time embedded in the date string returns `null`. Returns `Date | null`.
 - `formatJalali` and `formatJalaliPattern` return `string | null`. `formatJalali` accepts `format: "short" | "medium" | "long" | "full"`, `time: "none" | "short" | "medium"`, `digits: "persian" | "latin"`, and `timeZone`. Defaults are medium date, no time, and Persian digits. `formatJalaliPattern` accepts only `digits` and `timeZone` as options. Pattern tokens are `yyyy yy MMMM MM M dd d EEEE HH H mm ss`. Single quotes delimit literals. Month and weekday names are exposed as `JALALI_MONTH_NAMES_FA` and `JALALI_WEEKDAY_NAMES_FA`.
@@ -93,7 +93,7 @@ For `date = "2024-03-19T21:00:00Z"` and `timeZone: "Asia/Tehran"`:
 
 - `startOfJalaliMonth`, `endOfJalaliMonth`, `startOfJalaliYear`, and `endOfJalaliYear` return boundary instants in the selected timezone. End helpers return the last millisecond of the period.
 - `gregorianToJalali` and `jalaliToGregorian` work on numeric year, month, and day and return a `CalendarDate`. Supported Jalali years are 1–3176. Use `isValidJalaliDate` for a boolean check and `isJalaliLeapYear` or `jalaliMonthLength` for calendar rules.
-- `formatRelativeTime(date, { now, timeZone, digits })` returns a Persian relative label or `null` on invalid input. Set `now` for reproducible output: without it the function reads the clock, the only clock read of the package. A Next.js component that is prerendered under Cache Components needs `now` from a `"use cache"` function or from after `await connection()`, or the label in a Client Component inside `<Suspense>`; otherwise `next build` stops with an "unstable value" error. Below 45 seconds of elapsed time it displays `همین حالا`. Counts are at least one, including 45–59 seconds. At seven days or more it uses `formatJalali`.
+- `formatRelativeTime(date, { now, timeZone, digits })` returns a Persian relative label or `null` on invalid input. Set `now` for reproducible output: without it the function reads the clock, the only clock read of the package. A Next.js component that is prerendered under Cache Components needs `now` from a `"use cache"` function or from after `await connection()`, or the label set in an effect of a Client Component; otherwise `next build` stops with an "unstable value" error. A Client Component inside `<Suspense>` that reads the clock while it renders builds, but its text can differ at hydration. Below 45 seconds of elapsed time it displays `همین حالا`. Counts are at least one, including 45–59 seconds. At seven days or more it uses `formatJalali`.
 
 ## Geography
 

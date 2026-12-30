@@ -72,6 +72,7 @@ test("parseNumber accepts separators only between groups of three", () => {
     assert.equal(parseNumber(text), value, text);
   for (const text of [
     "125,5",
+    "125,0000",
     "1,2,3",
     "1 2 3",
     "12,34",

@@ -52,7 +52,7 @@
       "expectations": [
         "Passes the raw text to parseMoney(text, \"IRT\") from @nexload-sdk/persian/money, or to parseNumber, and does not strip commas or other characters first.",
         "Refuses 125,5 because the function returns null, and reads 125,000 and ۱۲۵،۰۰۰ as 125000.",
-        "Treats null during typing as not finished: shows the error when the field loses focus or on submit, not on each key, and never saves the last good value in place of the refused text."
+        "Treats null during typing as not finished: shows the error when the field loses focus or on submit, not on each key, blocks the save while the text gives null, and never saves the last good value in place of the refused text."
       ]
     },
     {
@@ -62,7 +62,7 @@
       "expected_output": "A rebuild of every stored search key after the deploy, with a check, before the team relies on the results.",
       "expectations": [
         "Says that keys now fold hamza and madda forms, ۀ, ة and the kashida, so stored keys from 1.x can miss queries with these letters.",
-        "Orders the steps: deploy the version that writes new keys, recompute every stored key and any external search index in bounded batches that can restart, then check that no old key is left.",
+        "Orders the steps: deploy the new version to every service that writes keys or builds queries, then recompute every stored key and any external search index in bounded batches that can restart, then check that no old key is left.",
         "Does not replace the SDK functions with an own folding rule and does not leave the rebuild to later edits of the rows."
       ]
     }
