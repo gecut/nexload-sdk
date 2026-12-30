@@ -267,7 +267,9 @@ export const seoEndpoints: Endpoint[] = [
 
 ## Web setup
 
-These recipes work with Next.js 16 with and without `cacheComponents: true`. Each route waits for a request with `await connection()` before it reads the CMS or the environment. So `next build` needs neither `CMS_URL` nor `SITE_URL`, and an image that is built once serves the site URL of the server that runs it. Do not read `SITE_URL` in a page, a layout (`metadataBase`) or a route that Next.js prerenders: the output keeps the value of the build.
+These recipes work with Next.js 16 with and without `cacheComponents: true`. Each route waits for a request with `await connection()` before it reads the CMS or the environment. So `next build` needs neither `CMS_URL` nor `SITE_URL`, and an image that is built once serves the site URL of the server that runs it. Do not read `SITE_URL` in a page, a layout (`metadataBase`) or a route that Next.js prerenders: the output keeps the value of the build. Do not read it at module level either, such as `const site = toSeoSite(settings, { url: process.env.SITE_URL! })` at the top of `lib/seo.ts`. `next build` loads that module, so a build without `SITE_URL` fails.
+
+The recipes are for an app without `basePath`: a site URL is an origin without a path. They use `@nexload-sdk/logger` in `proxy.ts`, so add it to the app (`pnpm add @nexload-sdk/logger`).
 
 Do not export `dynamic = "force-dynamic"`. `next build` refuses it with `cacheComponents: true`.
 
@@ -334,7 +336,7 @@ Without `cacheComponents`, leave out `"use cache"`, `cacheTag` and `cacheLife`, 
 ```tsx
 import type { Metadata } from "next";
 import { resolveJsonLd, resolveMetadata } from "@nexload-sdk/seo/next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
@@ -361,7 +363,9 @@ async function Post({ params }: PageProps) {
   await connection();
   const { slug } = await params;
   const route = await getSeoRoute(`/blog/${slug}`);
-  if (route.kind !== "page") notFound();
+  // proxy.ts answers both cases first. They get here only when its own lookup failed.
+  if (route.kind === "redirect") permanentRedirect(route.location);
+  if (route.kind === "missing") notFound();
 
   const jsonLd = resolveJsonLd(route.page, await getSite());
 
@@ -376,7 +380,7 @@ async function Post({ params }: PageProps) {
 }
 ```
 
-This page is streamed, so its status is 200 before the CMS has answered, also when it calls `notFound()`. The 404 of an unknown address comes from `proxy.ts` below.
+This page is streamed, so its status is 200 before the CMS has answered, also when it calls `notFound()` or `permanentRedirect()`. The 404 of an unknown address and the 308 of an old one come from `proxy.ts` below. Keep both calls in the page: when the lookup of `proxy.ts` fails and the page can read the CMS, an old address then still leads to the new one (`<meta http-equiv="refresh">` in the streamed page) and is not marked `noindex`.
 
 ### Sitemap (`app/sitemap.ts`)
 
@@ -424,19 +428,41 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 On the CMS side, check live published routes first, then look up `toRedirectKey(path)` in the `redirects` collection. On the Next.js side, `proxy.ts` answers before the page starts to stream. It sends a permanent redirect with `Cache-Control: no-store`, and the not-found page with the status 404 for an unknown address.
 
 ```ts
+import { logger } from "@nexload-sdk/logger";
 import type { SeoRoute } from "@nexload-sdk/seo";
 import { NextResponse, type NextRequest } from "next/server";
 
-export async function proxy(request: NextRequest) {
-  const path = encodeURIComponent(request.nextUrl.pathname);
-  // If the CMS does not answer, let the page try: it may be in the cache.
-  const res = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${path}`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(3_000),
-  }).catch(() => undefined);
-  if (!res?.ok) return NextResponse.next();
+const log = logger.child({ module: "proxy" });
 
-  const route = (await res.json()) as SeoRoute;
+async function lookUpRoute(path: string): Promise<SeoRoute | undefined> {
+  const startedAt = performance.now();
+  try {
+    const res = await fetch(`${process.env.CMS_URL}/api/seo/route?path=${encodeURIComponent(path)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!res.ok) throw new Error(`The CMS answered ${res.status}`);
+    return (await res.json()) as SeoRoute;
+  } catch (err) {
+    log.warn(
+      {
+        err,
+        event: "cms.lookup.failed",
+        path,
+        outcome: "failure",
+        durationMs: performance.now() - startedAt,
+      },
+      "Route lookup failed, the page answers instead",
+    );
+    return undefined;
+  }
+}
+
+export async function proxy(request: NextRequest) {
+  const route = await lookUpRoute(request.nextUrl.pathname);
+  // Without an answer of the CMS, let the page try: it may be in the cache.
+  if (!route) return NextResponse.next();
+
   if (route.kind === "missing") {
     return NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
   }
@@ -456,7 +482,7 @@ export const config = {
 
 The matcher must hold every address that the CMS answers and no other one. `/blog/:slug` leaves out a list page at `/blog`, which the CMS does not know and `proxy.ts` would answer with 404.
 
-While the CMS is down, a page in the cache is still served. A page that is not in the cache is streamed as an error with the status 200. If a real 503 matters more to you than the cached pages, return `new NextResponse(null, { status: 503 })` instead of `NextResponse.next()` when the lookup fails.
+When the lookup fails or takes longer than 3 seconds, `proxy.ts` writes one `warn` and the page answers. While the CMS is down, a page in the cache is still served. A page that is not in the cache is streamed as an error with the status 200. If a real 503 matters more to you than the cached pages, return `new NextResponse(null, { status: 503 })` instead of `NextResponse.next()` when `route` is `undefined`.
 
 ## Indexing vs crawling
 
@@ -481,12 +507,15 @@ The app owns the HTTP reads, the route lookup and the cache. The package holds n
 | Change in the CMS | Tags |
 | --- | --- |
 | A document is published, changed, renamed, unpublished or deleted | the slug of its collection, such as `posts` |
-| `seo-settings` is saved | `seo-settings` |
+| An author, an image or another document that these documents show is changed | the same slug, such as `posts` |
+| `seo-settings` or an image that it shows is saved | `seo-settings` |
 | A row of `redirects` is saved | none: `proxy.ts` reads the lookup without a cache |
 
-The routes `/sitemap.xml` and `/robots.txt` are made on each request from these entries, so they need no tag or path of their own. If you cache the whole sitemap, give that entry the tags of all its sources and `seo-settings`.
+The routes `/sitemap.xml` and `/robots.txt` are made on each request from these entries, so they need no tag or path of their own. The CMS endpoints read with `depth: 1`, so an entry also holds author names and image URLs. If nobody revalidates the tag, such a change shows only after the hourly refresh of `"hours"`. If you cache the whole sitemap, give that entry the tags of all its sources and `seo-settings`.
 
 [`@nexload-sdk/payload-revalidate`](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-revalidate) sends these tags after the commit, and its handler calls `revalidateTag(tag, "max")`. With `"max"`, the next visit still gets the old entry while Next.js makes the new one. If the CMS is down at that moment, the old entry stays until its `cacheLife` ends, which is one day with `"hours"`.
+
+By default, `"use cache"` keeps its entries in the memory of each server, so one request to revalidate reaches only one of several replicas. Send it to each of them, or share the entries and tags with [`cacheHandlers`](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers); otherwise the other replicas show the change only after their own hourly refresh.
 
 ## Limits
 
