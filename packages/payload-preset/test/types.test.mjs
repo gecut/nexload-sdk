@@ -18,6 +18,7 @@ function check(source) {
     skipLibCheck: true,
     strict: true,
     target: ts.ScriptTarget.ES2022,
+    typeRoots: [path.join(root, 'node_modules/@types')],
     types: ['node'],
   };
   const host = ts.createCompilerHost(options);
