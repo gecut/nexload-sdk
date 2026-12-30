@@ -9,8 +9,10 @@ export type {
   SerializedPayloadSchemaError
 } from "./core/errors.js";
 export type {
+  ArrayFieldDefinition,
   ArrayFieldOptions,
   BlockDefinitionOptions,
+  BlocksFieldDefinition,
   BlocksFieldOptions,
   BooleanFieldOptions,
   DateFieldOptions,
@@ -21,6 +23,7 @@ export type {
   EntitySchemaContext,
   EntitySchemaPicker,
   FieldDefinition,
+  GroupFieldDefinition,
   GroupFieldOptions,
   InferEntityField,
   InferEntityFields,

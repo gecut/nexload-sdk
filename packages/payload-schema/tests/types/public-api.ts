@@ -1,4 +1,4 @@
-import type { Field, TextField } from "payload";
+import type { Field, NamedGroupField, TextField } from "payload";
 import { z } from "zod";
 
 import {
@@ -243,3 +243,96 @@ field.blocks({
 const inspectedBlocks: Record<string, EntityInspection["fields"]> | undefined
   = compositeTypesEntity.inspect().fields.layout?.blocks;
 void inspectedBlocks;
+
+const relationFields = {
+  owner: field.relationship({ relationTo: "users", required: true }),
+  editor: field.relationship({ relationTo: "users" }),
+  legacyOwner: field.relationship({ relationTo: "users", required: true, idSchema: z.number() }),
+  photos: field.upload({ relationTo: "media", hasMany: true, required: true }),
+  subject: field.relationship({ relationTo: ["posts", "users"], required: true }),
+};
+type RelationValues<TId> = {
+  owner: TId;
+  editor?: TId | null;
+  legacyOwner: number;
+  photos: TId[];
+  subject: { relationTo: "posts" | "users"; value: TId };
+};
+const relationContainers = {
+  group: field.group({ fields: relationFields }),
+  nullableGroup: field.group({ nullable: true, fields: relationFields }),
+  rows: field.array({ fields: relationFields }),
+  nullableRows: field.array({ nullable: true, fields: relationFields }),
+  layout: field.blocks({ blocks: { hero: { fields: relationFields }, note: { fields: { text: field.text() } } } }),
+  deep: field.array({
+    required: true,
+    fields: { inner: field.group({ required: true, fields: relationFields }) },
+  }),
+  deepLayout: field.group({
+    fields: { layout: field.blocks({ required: true, blocks: { hero: { fields: relationFields } } }) },
+  }),
+  unknownShape: field.group({ fields: { ...relationFields, raw: field.native({ payload: { type: "json" } }) } }),
+};
+type HeroValues<TId> = RelationValues<TId> & { blockType: "hero"; id?: string; blockName?: string | null };
+type Flat<TValue> = { [TKey in keyof TValue]: TValue[TKey] };
+
+const uuidEntity = defineEntity({
+  name: "NestedUuidRelations",
+  relationshipIdSchema: z.uuid(),
+  fields: relationContainers,
+});
+type UuidFields = typeof uuidEntity.fields;
+const uuidGroup: Exact<z.infer<UuidFields["group"]["schema"]>, RelationValues<string>> = true;
+const uuidNullableGroup: Exact<z.infer<UuidFields["nullableGroup"]["schema"]>, RelationValues<string> | null> = true;
+const uuidRows: Exact<z.infer<UuidFields["rows"]["schema"]>, RelationValues<string>[]> = true;
+const uuidNullableRows: Exact<z.infer<UuidFields["nullableRows"]["schema"]>, RelationValues<string>[] | null> = true;
+type UuidHero = Extract<z.infer<UuidFields["layout"]["schema"]>[number], { blockType: "hero" }>;
+const uuidBlock: Exact<Flat<UuidHero>, Flat<HeroValues<string>>> = true;
+const uuidDeep: Exact<z.infer<UuidFields["deep"]["schema"]>, { inner: RelationValues<string> }[]> = true;
+const uuidDeepBlock: Exact<
+  Flat<z.infer<UuidFields["deepLayout"]["schema"]>["layout"][number]>, Flat<HeroValues<string>>
+> = true;
+const uuidUnknownShape: Exact<UuidFields["unknownShape"]["schema"], undefined> = true;
+void [uuidGroup, uuidNullableGroup, uuidRows, uuidNullableRows, uuidBlock, uuidDeep, uuidDeepBlock, uuidUnknownShape];
+
+const uuidPicked = uuidEntity.schema(({ pick }) => pick(["group", "deep"], { optional: "auto" }));
+const uuidPickedValues: Exact<z.infer<typeof uuidPicked>, {
+  group?: RelationValues<string>;
+  deep: { inner: RelationValues<string> }[];
+}> = true;
+void uuidPickedValues;
+
+type UuidGroupValue = z.infer<UuidFields["group"]["schema"]>;
+// @ts-expect-error relationshipIdSchema also replaces the default ID schema of a nested relationship
+const invalidNestedOwner: UuidGroupValue["owner"] = 1;
+void invalidNestedOwner;
+
+const defaultIdEntity = defineEntity({ name: "NestedDefaultRelations", fields: relationContainers });
+type DefaultIdFields = typeof defaultIdEntity.fields;
+const defaultGroup: Exact<z.infer<DefaultIdFields["group"]["schema"]>, RelationValues<string | number>> = true;
+const defaultDeep: Exact<
+  z.infer<DefaultIdFields["deep"]["schema"]>, { inner: RelationValues<string | number> }[]
+> = true;
+void [defaultGroup, defaultDeep];
+// @ts-expect-error the fields of an entity are frozen
+defaultIdEntity.fields.group = relationContainers.group;
+
+// A container typed as a plain FieldDefinition says nothing about its fields, so binding keeps its schema.
+declare const plainGroup: FieldDefinition<"group", z.ZodType<{ owner: number }>, NamedGroupField, true>;
+const plainGroupEntity = defineEntity({ name: "PlainGroup", relationshipIdSchema: z.uuid(), fields: { plainGroup } });
+const plainGroupValue: Exact<
+  z.infer<typeof plainGroupEntity.fields.plainGroup.schema>, { owner: number }
+> = true;
+void plainGroupValue;
+
+const brandedId = z.union([z.string().brand("UserId"), z.number()]);
+const brandedEntity = defineEntity({
+  name: "BrandedRelations",
+  relationshipIdSchema: brandedId,
+  fields: { owner: field.relationship({ relationTo: "users" }), ...relationContainers },
+});
+const brandedOwner: Exact<z.infer<typeof brandedEntity.fields.owner.schema>, z.infer<typeof brandedId>> = true;
+const brandedNestedOwner: Exact<
+  z.infer<typeof brandedEntity.fields.group.schema>["owner"], z.infer<typeof brandedId>
+> = true;
+void [brandedOwner, brandedNestedOwner];

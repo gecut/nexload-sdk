@@ -1,9 +1,6 @@
 import type {
-  ArrayField,
-  BlocksField,
   CheckboxField,
   DateField,
-  NamedGroupField,
   NumberField,
   RelationshipField,
   RichTextField,
@@ -17,16 +14,17 @@ import * as z from "zod";
 
 import type {
   AnyCanonicalSchema,
-  AnyFieldDefinition,
+  ArrayFieldDefinition,
   ArrayFieldOptions,
   BlockDefinitionOptions,
+  BlocksFieldDefinition,
   BlocksFieldOptions,
   BooleanFieldOptions,
   DateFieldOptions,
   EntityFieldMap,
   FieldDefinition,
+  GroupFieldDefinition,
   GroupFieldOptions,
-  IsFieldRequired,
   MaybeNullable,
   MoneyFieldOptions,
   NativeFieldOptions,
@@ -56,59 +54,6 @@ import { buildRowsSchema } from "../internal/rows-schema.js";
 import { buildTextSchema, minimumTextLength, normalizeSlug } from "../internal/text-schema.js";
 
 type NullableSchema<TValue, TNullable extends boolean> = z.ZodType<MaybeNullable<TValue, TNullable>>;
-type SchemaLessKey<TFields extends EntityFieldMap> = {
-  [TKey in keyof TFields]: TFields[TKey]["schema"] extends AnyCanonicalSchema ? never : TKey
-}[keyof TFields];
-type CompositeChildZodSchema<TField extends AnyFieldDefinition> =
-  TField["schema"] extends AnyCanonicalSchema
-    ? IsFieldRequired<TField> extends true
-      ? TField["schema"]
-      : null extends z.infer<TField["schema"]>
-        ? z.ZodOptional<TField["schema"]>
-        : z.ZodOptional<z.ZodNullable<TField["schema"]>>
-    : never;
-type ObjectSchemaForFields<TFields extends EntityFieldMap> = z.ZodObject<{
-  [TKey in keyof TFields]: CompositeChildZodSchema<TFields[TKey]>
-}>;
-type GroupCanonicalSchema<TFields extends EntityFieldMap, TNullable extends boolean>
-  = SchemaLessKey<TFields> extends never
-    ? TNullable extends true
-      ? z.ZodNullable<ObjectSchemaForFields<TFields>>
-      : ObjectSchemaForFields<TFields>
-    : undefined;
-type ArrayCanonicalSchema<TFields extends EntityFieldMap, TNullable extends boolean>
-  = SchemaLessKey<TFields> extends never
-    ? TNullable extends true
-      ? z.ZodNullable<z.ZodArray<ObjectSchemaForFields<TFields>>>
-      : z.ZodArray<ObjectSchemaForFields<TFields>>
-    : undefined;
-type BlocksHaveSchemaLessChild<TBlocks extends Record<string, BlockDefinitionOptions>> = {
-  [TSlug in keyof TBlocks]: SchemaLessKey<TBlocks[TSlug]["fields"]> extends never ? never : TSlug
-}[keyof TBlocks];
-type BlockMemberShape<TSlug extends string, TFields extends EntityFieldMap> = {
-  blockType: z.ZodLiteral<TSlug>
-  id: z.ZodOptional<z.ZodString>
-  blockName: z.ZodOptional<z.ZodNullable<z.ZodString>>
-} & {
-  [TKey in keyof TFields]: CompositeChildZodSchema<TFields[TKey]>
-};
-type BlockMemberSchema<TSlug extends string, TFields extends EntityFieldMap> = z.ZodObject<
-  BlockMemberShape<TSlug, TFields>
->;
-type BlockUnionOutput<TBlocks extends Record<string, BlockDefinitionOptions>> = {
-  [TSlug in keyof TBlocks & string]: z.infer<BlockMemberSchema<TSlug, TBlocks[TSlug]["fields"]>>
-}[keyof TBlocks & string];
-type BlockUnionInput<TBlocks extends Record<string, BlockDefinitionOptions>> = {
-  [TSlug in keyof TBlocks & string]: z.input<BlockMemberSchema<TSlug, TBlocks[TSlug]["fields"]>>
-}[keyof TBlocks & string];
-type BlocksCanonicalSchema<
-  TBlocks extends Record<string, BlockDefinitionOptions>,
-  TNullable extends boolean
-> = BlocksHaveSchemaLessChild<TBlocks> extends never
-  ? TNullable extends true
-    ? z.ZodNullable<z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>>
-    : z.ZodArray<z.ZodType<BlockUnionOutput<TBlocks>, BlockUnionInput<TBlocks>>>
-  : undefined;
 type RelationshipValue<TRelationTo, THasMany extends boolean, TIdSchema extends AnyCanonicalSchema>
   = TRelationTo extends readonly string[]
     ? THasMany extends true
@@ -725,7 +670,7 @@ function group<
   TNullable extends boolean = false,
   const TRequired extends boolean = false
 > (options: GroupFieldOptions<TFields, TNullable, TRequired>):
-FieldDefinition<"group", GroupCanonicalSchema<TFields, TNullable>, NamedGroupField, TRequired> {
+GroupFieldDefinition<TFields, TNullable, TRequired> {
   const composed = composeObject(options.fields);
   const schema = composed.schema
     ? applyNullable(
@@ -760,7 +705,7 @@ function array<
   TNullable extends boolean = false,
   const TRequired extends boolean = false
 > (options: ArrayFieldOptions<TFields, TNullable, TRequired>):
-FieldDefinition<"array", ArrayCanonicalSchema<TFields, TNullable>, ArrayField, TRequired> {
+ArrayFieldDefinition<TFields, TNullable, TRequired> {
   validateRange(
     "array", "rows", options.minRows, options.maxRows
   );
@@ -806,7 +751,7 @@ function blocks<
   TNullable extends boolean = false,
   const TRequired extends boolean = false
 > (options: BlocksFieldOptions<TBlocks, TNullable, TRequired>):
-FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired> {
+BlocksFieldDefinition<TBlocks, TNullable, TRequired> {
   validateRange(
     "blocks", "rows", options.minRows, options.maxRows
   );
@@ -928,7 +873,7 @@ FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField
       minRows: options.minRows,
       maxRows: options.maxRows,
     }, options
-  )) as FieldDefinition<"blocks", BlocksCanonicalSchema<TBlocks, TNullable>, BlocksField, TRequired>;
+  )) as BlocksFieldDefinition<TBlocks, TNullable, TRequired>;
 }
 
 function richText<
