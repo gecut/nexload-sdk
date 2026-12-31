@@ -20,6 +20,7 @@ const run = async (check, runtime) => {
 /** One check of a cgroup v2 folder that uses this share of its limit. */
 const atRatio = async (t, ratio, options = {}) => run(containerResourceCheck({
   root: await fixture(t, { "memory.current": ratio * 1_000, "memory.max": 1_000 }),
+  platform: "linux",
   ...options,
 }));
 
