@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/typescript-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/agents/
 ## Install matching skills
 

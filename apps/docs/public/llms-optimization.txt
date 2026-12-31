@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/eslint-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/optimization/
 ## Choose the runtime preset
 
@@ -32,7 +32,7 @@ Pass custom rules or ignores as additional arguments to `nexloadConfig`, or comp
 Production choices for @nexload-sdk/healthcheck-bun.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-bun` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/optimization/
 ## Interpret missing memory limits
 
@@ -61,7 +61,7 @@ This adapter is designed for Bun. It reads no Linux cgroup files, so it knows no
 Production choices for @nexload-sdk/healthcheck.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/optimization/
 ## Reserve liveness for the process
 
@@ -94,7 +94,7 @@ Profiles are hints for checks and collectors, not report filters. Use `toHealthJ
 Production choices for @nexload-sdk/healthcheck-next.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-next` v3.2.0
+**Package:** `@nexload-sdk/healthcheck-next` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/next/optimization/
 ## Trust a controlled proxy
 
@@ -127,7 +127,7 @@ Set `budgetMs` below the time limit of the probe. Slow optional checks are then 
 Production choices for @nexload-sdk/healthcheck-node.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-node` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/optimization/
 ## Restrict container details
 
@@ -160,7 +160,7 @@ This adapter uses Node.js APIs and Linux cgroup files. On non-Linux hosts, conta
 Production choices for @nexload-sdk/healthcheck-otel.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/optimization/
 ## Bound attribute cardinality
 
@@ -189,7 +189,7 @@ Collector labels become metric attributes. Review their values before exposing r
 Production choices for @nexload-sdk/healthcheck-payload.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-payload` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-payload` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/payload/optimization/
 ## Bound readiness query cost
 
@@ -218,7 +218,7 @@ Set `expectedMinDocuments` only when an empty collection represents an operation
 Production choices for @nexload-sdk/healthcheck-prometheus.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 
@@ -247,7 +247,7 @@ The allowlist also applies to `defaultLabels` and collector labels. When a dropp
 Production choices for @nexload-sdk/logger.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/optimization/
 ## Cost of a line
 
@@ -320,7 +320,7 @@ A forced logger reconfiguration requires rebuilding Payload configuration create
 Production choices for @nexload-sdk/payload-editor.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-editor` v2.1.0
+**Package:** `@nexload-sdk/payload-editor` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-editor/optimization/
 ## Replace managed features explicitly
 
@@ -353,7 +353,7 @@ The package is ESM-only and intended for Node.js Payload configuration. Add a na
 Production choices for @nexload-sdk/payload-fields.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-fields` v4.3.0
+**Package:** `@nexload-sdk/payload-fields` v5.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/optimization/
 ## Normalize strings before field hooks
 
@@ -390,7 +390,7 @@ The plugin sees collections and globals present when it runs. Place plugins that
 Production choices for @nexload-sdk/payload-hooks.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/optimization/
 ## Declare the auth collection
 
@@ -431,7 +431,7 @@ The plugin does not persist database audit records. Authentication auditing cove
 Production choices for @nexload-sdk/payload-operations.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-operations` v2.1.0
+**Package:** `@nexload-sdk/payload-operations` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-operations/optimization/
 ## Keep outputs encodable
 
@@ -476,7 +476,7 @@ The `./server` subpath needs Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`. The ro
 Production choices for @nexload-sdk/payload-preset.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/optimization/
 ## Initialize logging first
 
@@ -505,7 +505,7 @@ This ESM-only package targets Node.js and Payload configuration. After forced lo
 Production choices for @nexload-sdk/payload-revalidate.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
+**Package:** `@nexload-sdk/payload-revalidate` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/optimization/
 ## Keep hooks non-blocking
 
@@ -542,7 +542,7 @@ After draft saves the hook reads the last published version to find the old tags
 Production choices for @nexload-sdk/payload-schema.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/optimization/
 ## Choose optionality for projections
 
@@ -579,7 +579,7 @@ A stored value that breaks a new rule refuses every later update of its document
 Production choices for @nexload-sdk/payment.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
 ## One worker per deployment
 
@@ -626,7 +626,7 @@ The engine writes the changed columns only and looks for no document locks on th
 Production choices for @nexload-sdk/persian.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/optimization/
 ## Keep currency units explicit
 
@@ -692,7 +692,7 @@ Timezone conversion in `./date` and `./relative` requires host `Intl` timezone d
 Production choices for @nexload-sdk/seal.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
@@ -725,7 +725,7 @@ The browser entry is about 52 kB (minified and gzipped, without React and `@payl
 Production choices for @nexload-sdk/seo.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/optimization/
 ## Size of a sitemap
 
@@ -764,7 +764,7 @@ If you put the whole sitemap in one `"use cache"` function, keep the default `on
 Production choices for @nexload-sdk/sms.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 
@@ -813,7 +813,7 @@ Generate a migration on first install and after each upgrade. The one for the up
 Production choices for @nexload-sdk/typescript-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/optimization/
 ## Extend the runtime preset
 

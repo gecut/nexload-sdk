@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/healthcheck-prometheus.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 

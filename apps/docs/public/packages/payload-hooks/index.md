@@ -3,11 +3,11 @@
 Run side effects after the commit and audit Payload operations with structured log events.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/
 **Package:** `@nexload-sdk/payload-hooks`
 
-**Workspace version:** `3.2.0`
+**Workspace version:** `4.0.0`
 
 After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS.
 

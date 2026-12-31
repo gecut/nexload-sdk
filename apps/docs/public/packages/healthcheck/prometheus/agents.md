@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/healthcheck-prometheus.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/agents/
 ## Install matching skills
 

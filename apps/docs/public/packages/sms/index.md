@@ -3,11 +3,11 @@
 Transactional SMS for Payload CMS: typed templates, a queue and log in Payload, provider traffic and OTP in a separate API service, with Kavenegar and Melipayamak adapters.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/
 **Package:** `@nexload-sdk/sms`
 
-**Workspace version:** `0.1.0`
+**Workspace version:** `0.2.0`
 
 Transactional SMS: typed templates, Payload plugin (providers, queue and log), API server with worker and immediate sends, Kavenegar and Melipayamak adapters.
 

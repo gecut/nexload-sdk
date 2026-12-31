@@ -3,7 +3,7 @@
 Type-aware linting with projectService, customizing factory rules, and migrating from legacy .eslintrc.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/
 ## Type-Aware Linting with `projectService`
 

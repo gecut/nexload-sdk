@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/payload-hooks.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/agents/
 ## Install matching skills
 
@@ -72,7 +72,7 @@ Review my @nexload-sdk/payload-hooks integration against the optimization page. 
 Public after-commit, transaction and audit exports.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/api/
 The inventory is generated from the package source exports.
 
@@ -349,7 +349,7 @@ ESM only. `require()` also loads the package on these Node versions.
 After-commit callbacks, transactions, audit options, events, and migration.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/guides/
 ## Run side effects after commit
 
@@ -555,11 +555,11 @@ The preset also includes `auditPlugin` by default; do not register it twice. See
 Run side effects after the commit and audit Payload operations with structured log events.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/
 **Package:** `@nexload-sdk/payload-hooks`
 
-**Workspace version:** `3.2.0`
+**Workspace version:** `4.0.0`
 
 After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS.
 
@@ -603,7 +603,7 @@ Audit entries of reads are off by default; auth is on for auth collections. See 
 Production choices for @nexload-sdk/payload-hooks.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/optimization/
 ## Declare the auth collection
 

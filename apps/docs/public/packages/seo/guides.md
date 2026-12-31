@@ -3,7 +3,7 @@
 CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, public dates, redirects, Persian URLs, and limits.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/guides/
 ## CMS setup
 

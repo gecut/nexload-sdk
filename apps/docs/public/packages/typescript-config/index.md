@@ -3,11 +3,11 @@
 Strict, modern TypeScript configurations for Node.js, React, Next.js, and Vite applications.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/
 **Package:** `@nexload-sdk/typescript-config`
 
-**Workspace version:** `5.9.3`
+**Workspace version:** `6.0.0`
 
 Shared TypeScript configurations for the Nexload SDK monorepo
 

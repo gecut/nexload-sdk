@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/typescript-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/optimization/
 ## Extend the runtime preset
 

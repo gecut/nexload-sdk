@@ -3,7 +3,7 @@
 Exhaustive field modeling catalog, static vs dynamic defaults, polymorphic relationships, advanced schema derivation, collection layout integration, write validation, troubleshooting, and the 4.0 and 3.0 migrations.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/guides/
 ## The Complete 15-Field Factory Catalog
 

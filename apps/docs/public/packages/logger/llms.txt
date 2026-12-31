@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/logger.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/agents/
 ## Install matching skills
 
@@ -52,7 +52,7 @@ Review my @nexload-sdk/logger integration against the optimization page. Identif
 Public logger signatures, examples, and runtime compatibility.
 
 **Topic:** api
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/api/
 The inventory below is generated from the source entry points. The reference that follows describes the current source contract.
 
@@ -458,7 +458,7 @@ The package is ESM only and needs Node.js `>=22.12.0`, where `require()` also lo
 Configure the logger per runtime and use request context, trace headers, redaction, and error serialization.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/guides/
 ## Configure Once per Runtime
 
@@ -730,11 +730,11 @@ Replace `@nexload-sdk/logger/log-test` with `createTestLogger` from `@nexload-sd
 Configure-once structured logging with request context, trace propagation, and safe defaults.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/
 **Package:** `@nexload-sdk/logger`
 
-**Workspace version:** `5.1.0`
+**Workspace version:** `6.0.0`
 
 Configure-once structured logger for Node, Edge and browser, built on pino, with safe defaults.
 
@@ -809,7 +809,7 @@ configureLogger({ service: "shop-api", release: process.env.RELEASE });
 Production choices for @nexload-sdk/logger.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/optimization/
 ## Cost of a line
 

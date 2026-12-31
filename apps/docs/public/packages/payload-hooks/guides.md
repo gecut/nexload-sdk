@@ -3,7 +3,7 @@
 After-commit callbacks, transactions, audit options, events, and migration.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/guides/
 ## Run side effects after commit
 

@@ -3,11 +3,11 @@
 Persian and Iranian utilities.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/
 **Package:** `@nexload-sdk/persian`
 
-**Workspace version:** `1.2.0`
+**Workspace version:** `2.0.0`
 
 Zero-dependency Persian and Iranian utilities: digits, text, mobile, national code, bank, money, Jalali dates.
 

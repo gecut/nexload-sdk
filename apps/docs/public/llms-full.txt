@@ -798,7 +798,7 @@ Use [Choose a package by task](/nexload-sdk/start/choose-a-package/), [E-commerc
 Configure a coding agent for @nexload-sdk/eslint-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/agents/
 ## Install matching skills
 
@@ -897,7 +897,7 @@ Review my @nexload-sdk/eslint-config integration against the optimization page. 
 Exported configuration entries for @nexload-sdk/eslint-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/api/
 ## Requirements
 
@@ -937,7 +937,7 @@ Use the default nexloadConfig factory with the options `react`, `next`, `payload
 Type-aware linting with projectService, customizing factory rules, and migrating from legacy .eslintrc.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/
 ## Type-Aware Linting with `projectService`
 
@@ -1079,11 +1079,11 @@ This automatically sorts imports according to perfectionist groupings, normalize
 Strict, zero-compromise ESLint 10 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/
 **Package:** `@nexload-sdk/eslint-config`
 
-**Workspace version:** `9.40.0`
+**Workspace version:** `10.0.0`
 
 Shared authoritative ESLint configurations for the Nexload SDK monorepo
 
@@ -1185,7 +1185,7 @@ Requirements: `eslint ^10.4.0`, TypeScript 6.0 or earlier, Node.js `^22.13.0 || 
 Production choices for @nexload-sdk/eslint-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/optimization/
 ## Choose the runtime preset
 
@@ -1214,7 +1214,7 @@ Pass custom rules or ignores as additional arguments to `nexloadConfig`, or comp
 Configure a coding agent for @nexload-sdk/healthcheck-bun.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-bun` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/agents/
 ## Install matching skills
 
@@ -1271,7 +1271,7 @@ Review my @nexload-sdk/healthcheck-bun integration against the optimization page
 Public API symbol reference and runtime compatibility matrix for Healthcheck Bun.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-bun` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -1483,7 +1483,7 @@ Public type exported by @nexload-sdk/healthcheck-bun.
 Monitoring Bun.serve() HTTP servers, tracking active WebSocket connections, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-bun` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/guides/
 ## Protected Diagnostics and Metrics
 
@@ -1562,11 +1562,11 @@ Ensure you pass the return value of `Bun.serve()` into `bunServerMetricsCheck`. 
 Bun runtime adapter and server metrics health check integration for Bun HTTP services.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-bun` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/
 **Package:** `@nexload-sdk/healthcheck-bun`
 
-**Workspace version:** `3.1.0`
+**Workspace version:** `4.0.0`
 
 Bun runtime adapter and Bun server metrics for @nexload-sdk/healthcheck.
 
@@ -1642,7 +1642,7 @@ Requires Bun `>=1.0.0`. The `routes` option of `Bun.serve()` needs Bun 1.2.3 or 
 Production choices for @nexload-sdk/healthcheck-bun.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-bun` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-bun` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/bun/optimization/
 ## Interpret missing memory limits
 
@@ -1671,7 +1671,7 @@ This adapter is designed for Bun. It reads no Linux cgroup files, so it knows no
 Configure a coding agent for @nexload-sdk/healthcheck.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/agents/
 ## Install matching skills
 
@@ -1740,7 +1740,7 @@ Review my @nexload-sdk/healthcheck integration against the optimization page. Id
 Complete public API symbol reference, types, and runtime compatibility matrix for Healthcheck Core.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -2831,7 +2831,7 @@ Public type exported by @nexload-sdk/healthcheck.
 Authoring custom checks, configuring timeouts and retries, status aggregation rules, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/guides/
 ## Authoring Custom Checks
 
@@ -3002,11 +3002,11 @@ The JSON output leaves out messages, causes and details by default. When you tur
 Runtime-neutral service healthcheck manager for liveness, readiness, startup, and diagnostics orchestration.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/
 **Package:** `@nexload-sdk/healthcheck`
 
-**Workspace version:** `5.1.0`
+**Workspace version:** `6.0.0`
 
 Runtime-neutral health orchestration and monitoring report foundation for production services.
 
@@ -3134,7 +3134,7 @@ if (report.status === "unhealthy") {
 Production choices for @nexload-sdk/healthcheck.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/optimization/
 ## Reserve liveness for the process
 
@@ -3167,7 +3167,7 @@ Profiles are hints for checks and collectors, not report filters. Use `toHealthJ
 Inspect a local readiness report.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/healthcheck` v5.1.0
+**Package:** `@nexload-sdk/healthcheck` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/core/playground/
 ## Try it
 
@@ -3188,7 +3188,7 @@ Enter `unhealthy`. The report includes `"status": "unhealthy"`.
 Configure a coding agent for @nexload-sdk/healthcheck-next.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-next` v3.2.0
+**Package:** `@nexload-sdk/healthcheck-next` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/next/agents/
 ## Install matching skills
 
@@ -3245,7 +3245,7 @@ Review my @nexload-sdk/healthcheck-next integration against the optimization pag
 Public API symbol reference and compatibility matrix for Healthcheck Next.js.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck-next` v3.2.0
+**Package:** `@nexload-sdk/healthcheck-next` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/next/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -3348,7 +3348,7 @@ Public type exported by @nexload-sdk/healthcheck-next.
 Setting up liveness, readiness, and protected diagnostics routes in Next.js App Router.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-next` v3.2.0
+**Package:** `@nexload-sdk/healthcheck-next` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/next/guides/
 ## Dual Route Pattern (Liveness & Readiness)
 
@@ -3462,11 +3462,11 @@ With `cacheComponents: true`, Next.js 16 refuses `dynamic`, `revalidate`, `fetch
 Production-ready no-store, zero-cache health and readiness route handlers for Next.js App Router.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-next` v3.2.0
+**Package:** `@nexload-sdk/healthcheck-next` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/next/
 **Package:** `@nexload-sdk/healthcheck-next`
 
-**Workspace version:** `3.2.0`
+**Workspace version:** `4.0.0`
 
 Next.js App Router route factories for @nexload-sdk/healthcheck.
 
@@ -3544,7 +3544,7 @@ Requires Next.js `>=16.4.5 <17.0.0` and Node.js `>=22.12.0`.
 Production choices for @nexload-sdk/healthcheck-next.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-next` v3.2.0
+**Package:** `@nexload-sdk/healthcheck-next` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/next/optimization/
 ## Trust a controlled proxy
 
@@ -3577,7 +3577,7 @@ Set `budgetMs` below the time limit of the probe. Slow optional checks are then 
 Configure a coding agent for @nexload-sdk/healthcheck-node.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-node` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/agents/
 ## Install matching skills
 
@@ -3622,7 +3622,7 @@ Review my @nexload-sdk/healthcheck-node integration against the optimization pag
 Public API symbol reference, functions, and compatibility matrix for Healthcheck Node.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-node` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -3837,7 +3837,7 @@ Public interface exported by @nexload-sdk/healthcheck-node.
 Configuring container resource checks in Docker/Kubernetes, TCP/DNS network probes, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-node` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/guides/
 ## Container Resource Checks in Kubernetes / Docker
 
@@ -3936,11 +3936,11 @@ On macOS or Windows development machines, Linux cgroup controllers do not exist.
 Node.js runtime adapter, cgroup v1/v2 container metrics, process metrics, and TCP/DNS health checks.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-node` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/
 **Package:** `@nexload-sdk/healthcheck-node`
 
-**Workspace version:** `3.1.0`
+**Workspace version:** `4.0.0`
 
 Node.js runtime, process, cgroup, TCP, and DNS adapters for @nexload-sdk/healthcheck.
 
@@ -4023,7 +4023,7 @@ Requires Node.js `>=22.12.0`.
 Production choices for @nexload-sdk/healthcheck-node.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-node` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-node` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/node/optimization/
 ## Restrict container details
 
@@ -4056,7 +4056,7 @@ This adapter uses Node.js APIs and Linux cgroup files. On non-Linux hosts, conta
 Configure a coding agent for @nexload-sdk/healthcheck-otel.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/agents/
 ## Install matching skills
 
@@ -4113,7 +4113,7 @@ Review my @nexload-sdk/healthcheck-otel integration against the optimization pag
 Public API symbol reference and compatibility matrix for Healthcheck OpenTelemetry.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -4184,7 +4184,7 @@ Public interface exported by @nexload-sdk/healthcheck-otel.
 Attaching health metrics to OpenTelemetry spans, semantic conventions, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/guides/
 ## Record Health Metrics with Your OpenTelemetry SDK
 
@@ -4261,11 +4261,11 @@ Collector metrics come from `report.metrics`. Register collectors on the manager
 Export healthcheck reports as OpenTelemetry metrics, log attributes, and span metadata.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/
 **Package:** `@nexload-sdk/healthcheck-otel`
 
-**Workspace version:** `3.1.0`
+**Workspace version:** `4.0.0`
 
 OpenTelemetry-friendly transforms for @nexload-sdk/healthcheck reports.
 
@@ -4333,7 +4333,7 @@ Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 Production choices for @nexload-sdk/healthcheck-otel.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/optimization/
 ## Bound attribute cardinality
 
@@ -4362,7 +4362,7 @@ Collector labels become metric attributes. Review their values before exposing r
 Inspect a local readiness report.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/healthcheck-otel` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-otel` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/otel/playground/
 ## Try it
 
@@ -4383,7 +4383,7 @@ Enter `unhealthy`. The `health.status` metric record has value `0`.
 Configure a coding agent for @nexload-sdk/healthcheck-payload.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-payload` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-payload` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/payload/agents/
 ## Install matching skills
 
@@ -4428,7 +4428,7 @@ Review my @nexload-sdk/healthcheck-payload integration against the optimization 
 Public API symbol reference and compatibility matrix for Healthcheck Payload.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck-payload` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-payload` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/payload/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -4491,7 +4491,7 @@ Public interface exported by @nexload-sdk/healthcheck-payload.
 Probing Payload collections, database latency, lightweight health queries, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-payload` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-payload` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/payload/guides/
 ## Lightweight Readiness Probing
 
@@ -4552,11 +4552,11 @@ If the database goes down, liveness failure will cause continuous pod restarts. 
 Verify Payload CMS database connectivity, collection accessibility, and initialization state.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-payload` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-payload` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/payload/
 **Package:** `@nexload-sdk/healthcheck-payload`
 
-**Workspace version:** `3.1.0`
+**Workspace version:** `4.0.0`
 
 Payload CMS health checks for @nexload-sdk/healthcheck.
 
@@ -4624,7 +4624,7 @@ Requires Payload CMS `>=3.95.0 <4.0.0` and Node.js `^22.23.5 || ^24.22.3 || >=26
 Production choices for @nexload-sdk/healthcheck-payload.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-payload` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-payload` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/payload/optimization/
 ## Bound readiness query cost
 
@@ -4653,7 +4653,7 @@ Set `expectedMinDocuments` only when an empty collection represents an operation
 Configure a coding agent for @nexload-sdk/healthcheck-prometheus.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/agents/
 ## Install matching skills
 
@@ -4710,7 +4710,7 @@ Review my @nexload-sdk/healthcheck-prometheus integration against the optimizati
 Public API symbol reference and compatibility matrix for Healthcheck Prometheus.
 
 **Topic:** api
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -4798,7 +4798,7 @@ Public type exported by @nexload-sdk/healthcheck-prometheus.
 Configuring Prometheus endpoints, metric labels, Grafana alerts, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/guides/
 ## Exposing the `/metrics` Endpoint
 
@@ -4887,11 +4887,11 @@ const body = toPrometheusText(report, { allowedLabels: ["queue"] });
 Serialize healthcheck reports into Prometheus text exposition and OpenMetrics format without heavy SDKs.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/
 **Package:** `@nexload-sdk/healthcheck-prometheus`
 
-**Workspace version:** `3.1.0`
+**Workspace version:** `4.0.0`
 
 Prometheus and OpenMetrics text serializers for @nexload-sdk/healthcheck reports.
 
@@ -4960,7 +4960,7 @@ Requires Node.js `>=22.12.0` or Bun `>=1.0.0`.
 Production choices for @nexload-sdk/healthcheck-prometheus.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/optimization/
 ## Use supported labels
 
@@ -4989,7 +4989,7 @@ The allowlist also applies to `defaultLabels` and collector labels. When a dropp
 Inspect a local readiness report.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/healthcheck-prometheus` v3.1.0
+**Package:** `@nexload-sdk/healthcheck-prometheus` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/healthcheck/prometheus/playground/
 ## Try it
 
@@ -5023,32 +5023,32 @@ Start with a package overview for installation and first use. Follow its guides 
 
 Start with the runtime-neutral core, then add only the runtime, framework, CMS, or exporter integration you need.
 
-* [@nexload-sdk/healthcheck](/nexload-sdk/packages/healthcheck/core/) — Runtime-neutral health orchestration and monitoring report foundation for production services. (v5.1.0)
-* [@nexload-sdk/healthcheck-node](/nexload-sdk/packages/healthcheck/node/) — Node.js runtime, process, cgroup, TCP, and DNS adapters for @nexload-sdk/healthcheck. (v3.1.0)
-* [@nexload-sdk/healthcheck-bun](/nexload-sdk/packages/healthcheck/bun/) — Bun runtime adapter and Bun server metrics for @nexload-sdk/healthcheck. (v3.1.0)
-* [@nexload-sdk/healthcheck-next](/nexload-sdk/packages/healthcheck/next/) — Next.js App Router route factories for @nexload-sdk/healthcheck. (v3.2.0)
-* [@nexload-sdk/healthcheck-prometheus](/nexload-sdk/packages/healthcheck/prometheus/) — Prometheus and OpenMetrics text serializers for @nexload-sdk/healthcheck reports. (v3.1.0)
-* [@nexload-sdk/healthcheck-otel](/nexload-sdk/packages/healthcheck/otel/) — OpenTelemetry-friendly transforms for @nexload-sdk/healthcheck reports. (v3.1.0)
-* [@nexload-sdk/healthcheck-payload](/nexload-sdk/packages/healthcheck/payload/) — Payload CMS health checks for @nexload-sdk/healthcheck. (v3.1.0)
+* [@nexload-sdk/healthcheck](/nexload-sdk/packages/healthcheck/core/) — Runtime-neutral health orchestration and monitoring report foundation for production services. (v6.0.0)
+* [@nexload-sdk/healthcheck-node](/nexload-sdk/packages/healthcheck/node/) — Node.js runtime, process, cgroup, TCP, and DNS adapters for @nexload-sdk/healthcheck. (v4.0.0)
+* [@nexload-sdk/healthcheck-bun](/nexload-sdk/packages/healthcheck/bun/) — Bun runtime adapter and Bun server metrics for @nexload-sdk/healthcheck. (v4.0.0)
+* [@nexload-sdk/healthcheck-next](/nexload-sdk/packages/healthcheck/next/) — Next.js App Router route factories for @nexload-sdk/healthcheck. (v4.0.0)
+* [@nexload-sdk/healthcheck-prometheus](/nexload-sdk/packages/healthcheck/prometheus/) — Prometheus and OpenMetrics text serializers for @nexload-sdk/healthcheck reports. (v4.0.0)
+* [@nexload-sdk/healthcheck-otel](/nexload-sdk/packages/healthcheck/otel/) — OpenTelemetry-friendly transforms for @nexload-sdk/healthcheck reports. (v4.0.0)
+* [@nexload-sdk/healthcheck-payload](/nexload-sdk/packages/healthcheck/payload/) — Payload CMS health checks for @nexload-sdk/healthcheck. (v4.0.0)
 
 ## Payload CMS
 
 Choose semantic fields, explicit Lexical configuration, canonical Payload-and-Zod schemas, or contract-first custom operations.
 
-* [@nexload-sdk/payload-fields](/nexload-sdk/packages/payload-fields/) — Production-grade semantic field factories and Admin integrations for Payload CMS. (v4.3.0)
-* [@nexload-sdk/payload-hooks](/nexload-sdk/packages/payload-hooks/) — After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS. (v3.2.0)
-* [@nexload-sdk/payload-preset](/nexload-sdk/packages/payload-preset/) —  (v1.2.0)
-* [@nexload-sdk/payload-revalidate](/nexload-sdk/packages/payload-revalidate/) — Per-transaction Payload CMS cache revalidation hooks and Next.js route handler. (v1.1.0)
-* [@nexload-sdk/payload-editor](/nexload-sdk/packages/payload-editor/) — Semantic, deterministic Payload Lexical editor configuration. (v2.1.0)
-* [@nexload-sdk/payload-schema](/nexload-sdk/packages/payload-schema/) — Canonical Payload field definitions with reusable Zod schemas. (v3.1.0)
-* [@nexload-sdk/payload-operations](/nexload-sdk/packages/payload-operations/) — Typed custom operations for Payload CMS with the native Payload REST SDK. (v2.1.0)
+* [@nexload-sdk/payload-fields](/nexload-sdk/packages/payload-fields/) — Production-grade semantic field factories and Admin integrations for Payload CMS. (v5.0.0)
+* [@nexload-sdk/payload-hooks](/nexload-sdk/packages/payload-hooks/) — After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS. (v4.0.0)
+* [@nexload-sdk/payload-preset](/nexload-sdk/packages/payload-preset/) —  (v2.0.0)
+* [@nexload-sdk/payload-revalidate](/nexload-sdk/packages/payload-revalidate/) — Per-transaction Payload CMS cache revalidation hooks and Next.js route handler. (v2.0.0)
+* [@nexload-sdk/payload-editor](/nexload-sdk/packages/payload-editor/) — Semantic, deterministic Payload Lexical editor configuration. (v3.0.0)
+* [@nexload-sdk/payload-schema](/nexload-sdk/packages/payload-schema/) — Canonical Payload field definitions with reusable Zod schemas. (v4.0.0)
+* [@nexload-sdk/payload-operations](/nexload-sdk/packages/payload-operations/) — Typed custom operations for Payload CMS with the native Payload REST SDK. (v3.0.0)
 
 ## Developer Tooling & Standards
 
 Shared TypeScript compiler configurations, ESLint 10 Flat Config presets, and canonical architectural standards.
 
-* [@nexload-sdk/typescript-config](/nexload-sdk/packages/typescript-config/) — Shared TypeScript configurations for the Nexload SDK monorepo (v5.9.3)
-* [@nexload-sdk/eslint-config](/nexload-sdk/packages/eslint-config/) — Shared authoritative ESLint configurations for the Nexload SDK monorepo (v9.40.0)
+* [@nexload-sdk/typescript-config](/nexload-sdk/packages/typescript-config/) — Shared TypeScript configurations for the Nexload SDK monorepo (v6.0.0)
+* [@nexload-sdk/eslint-config](/nexload-sdk/packages/eslint-config/) — Shared authoritative ESLint configurations for the Nexload SDK monorepo (v10.0.0)
 
 ## Documentation policy
 
@@ -5061,7 +5061,7 @@ Versions come from workspace manifests. Check pending Changesets before using an
 Configure a coding agent for @nexload-sdk/logger.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/agents/
 ## Install matching skills
 
@@ -5110,7 +5110,7 @@ Review my @nexload-sdk/logger integration against the optimization page. Identif
 Public logger signatures, examples, and runtime compatibility.
 
 **Topic:** api
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/api/
 The inventory below is generated from the source entry points. The reference that follows describes the current source contract.
 
@@ -5516,7 +5516,7 @@ The package is ESM only and needs Node.js `>=22.12.0`, where `require()` also lo
 Configure the logger per runtime and use request context, trace headers, redaction, and error serialization.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/guides/
 ## Configure Once per Runtime
 
@@ -5788,11 +5788,11 @@ Replace `@nexload-sdk/logger/log-test` with `createTestLogger` from `@nexload-sd
 Configure-once structured logging with request context, trace propagation, and safe defaults.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/
 **Package:** `@nexload-sdk/logger`
 
-**Workspace version:** `5.1.0`
+**Workspace version:** `6.0.0`
 
 Configure-once structured logger for Node, Edge and browser, built on pino, with safe defaults.
 
@@ -5867,7 +5867,7 @@ configureLogger({ service: "shop-api", release: process.env.RELEASE });
 Production choices for @nexload-sdk/logger.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/optimization/
 ## Cost of a line
 
@@ -5940,7 +5940,7 @@ A forced logger reconfiguration requires rebuilding Payload configuration create
 Configure a coding agent for @nexload-sdk/payload-editor.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-editor` v2.1.0
+**Package:** `@nexload-sdk/payload-editor` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-editor/agents/
 ## Install matching skills
 
@@ -6009,7 +6009,7 @@ Review my @nexload-sdk/payload-editor integration against the optimization page.
 Public API symbol reference, editor functions, and compatibility matrix for Payload Editor.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-editor` v2.1.0
+**Package:** `@nexload-sdk/payload-editor` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-editor/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -6311,7 +6311,7 @@ Public type exported by @nexload-sdk/payload-editor.
 Selecting presets, defining organization standards, extending with native Lexical blocks, translations, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-editor` v2.1.0
+**Package:** `@nexload-sdk/payload-editor` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-editor/guides/
 ## Built-In Presets Catalog
 
@@ -6517,11 +6517,11 @@ The object does not come from `defineEditorPreset`, is a copy of a preset such a
 Deterministic semantic configuration, presets, and feature sets for Payload CMS's Lexical editor.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-editor` v2.1.0
+**Package:** `@nexload-sdk/payload-editor` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-editor/
 **Package:** `@nexload-sdk/payload-editor`
 
-**Workspace version:** `2.1.0`
+**Workspace version:** `3.0.0`
 
 Semantic, deterministic Payload Lexical editor configuration.
 
@@ -6626,7 +6626,7 @@ In `createEditor({ features: { ... } })`:
 Production choices for @nexload-sdk/payload-editor.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-editor` v2.1.0
+**Package:** `@nexload-sdk/payload-editor` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-editor/optimization/
 ## Replace managed features explicitly
 
@@ -6659,7 +6659,7 @@ The package is ESM-only and intended for Node.js Payload configuration. Add a na
 Configure a coding agent for @nexload-sdk/payload-fields.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-fields` v4.3.0
+**Package:** `@nexload-sdk/payload-fields` v5.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/agents/
 ## Install matching skills
 
@@ -6752,7 +6752,7 @@ Review my @nexload-sdk/payload-fields integration against the optimization page.
 Public API symbol reference, factory function signatures, and compatibility matrix for Payload Fields.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-fields` v4.3.0
+**Package:** `@nexload-sdk/payload-fields` v5.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -7825,7 +7825,7 @@ Public type exported by @nexload-sdk/payload-fields.
 Deep recipes for managed Unicode slugs, Jalali date ranges, integer money fields, Iranian contact & identity, addresses, and schema integration.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-fields` v4.3.0
+**Package:** `@nexload-sdk/payload-fields` v5.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/guides/
 ## Managed Unicode Slugs
 
@@ -8441,11 +8441,11 @@ If adding `slugField` to an existing collection throws a unique constraint datab
 Semantic Payload field factories for Unicode slugs, Jalali dates, integer money, Iranian contact & identity fields, and addresses.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-fields` v4.3.0
+**Package:** `@nexload-sdk/payload-fields` v5.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/
 **Package:** `@nexload-sdk/payload-fields`
 
-**Workspace version:** `4.3.0`
+**Workspace version:** `5.0.0`
 
 Production-grade semantic field factories and Admin integrations for Payload CMS.
 
@@ -8618,7 +8618,7 @@ The field factories use [Persian utilities](/nexload-sdk/packages/persian/) for 
 Production choices for @nexload-sdk/payload-fields.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-fields` v4.3.0
+**Package:** `@nexload-sdk/payload-fields` v5.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-fields/optimization/
 ## Normalize strings before field hooks
 
@@ -8655,7 +8655,7 @@ The plugin sees collections and globals present when it runs. Place plugins that
 Configure a coding agent for @nexload-sdk/payload-hooks.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/agents/
 ## Install matching skills
 
@@ -8724,7 +8724,7 @@ Review my @nexload-sdk/payload-hooks integration against the optimization page. 
 Public after-commit, transaction and audit exports.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/api/
 The inventory is generated from the package source exports.
 
@@ -9001,7 +9001,7 @@ ESM only. `require()` also loads the package on these Node versions.
 After-commit callbacks, transactions, audit options, events, and migration.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/guides/
 ## Run side effects after commit
 
@@ -9207,11 +9207,11 @@ The preset also includes `auditPlugin` by default; do not register it twice. See
 Run side effects after the commit and audit Payload operations with structured log events.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/
 **Package:** `@nexload-sdk/payload-hooks`
 
-**Workspace version:** `3.2.0`
+**Workspace version:** `4.0.0`
 
 After-commit callbacks, shared transactions and identifier-only audit logs for Payload CMS.
 
@@ -9255,7 +9255,7 @@ Audit entries of reads are off by default; auth is on for auth collections. See 
 Production choices for @nexload-sdk/payload-hooks.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-hooks` v3.2.0
+**Package:** `@nexload-sdk/payload-hooks` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-hooks/optimization/
 ## Declare the auth collection
 
@@ -9296,7 +9296,7 @@ The plugin does not persist database audit records. Authentication auditing cove
 Configure a coding agent for @nexload-sdk/payload-operations.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-operations` v2.1.0
+**Package:** `@nexload-sdk/payload-operations` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-operations/agents/
 ## Install matching skills
 
@@ -9365,7 +9365,7 @@ Review my @nexload-sdk/payload-operations integration against the optimization p
 Complete public API symbol reference, entrypoint exports, and runtime compatibility matrix for Payload Operations.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-operations` v2.1.0
+**Package:** `@nexload-sdk/payload-operations` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-operations/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -10298,7 +10298,7 @@ To preserve clean bundle boundaries and prevent leaking Payload server code into
 Advanced multi-resource contract patterns, Payload server endpoints with RBAC, transport plugins, safe error matching, Next.js server actions, and troubleshooting.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-operations` v2.1.0
+**Package:** `@nexload-sdk/payload-operations` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-operations/guides/
 ## Multi-Resource Operations Tree
 
@@ -11333,11 +11333,11 @@ When migrating from ad-hoc Payload REST routes:
 Type-safe custom application operations for Payload CMS with shared Zod contracts and client SDK.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-operations` v2.1.0
+**Package:** `@nexload-sdk/payload-operations` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-operations/
 **Package:** `@nexload-sdk/payload-operations`
 
-**Workspace version:** `2.1.0`
+**Workspace version:** `3.0.0`
 
 Typed custom operations for Payload CMS with the native Payload REST SDK.
 
@@ -11594,7 +11594,7 @@ export async function submitOrder() {
 Production choices for @nexload-sdk/payload-operations.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-operations` v2.1.0
+**Package:** `@nexload-sdk/payload-operations` v3.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-operations/optimization/
 ## Keep outputs encodable
 
@@ -11639,7 +11639,7 @@ The `./server` subpath needs Node.js `^22.23.5 || ^24.22.3 || >=26.13.1`. The ro
 Configure a coding agent for @nexload-sdk/payload-preset.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/agents/
 ## Install matching skills
 
@@ -11684,7 +11684,7 @@ Review my @nexload-sdk/payload-preset integration against the optimization page.
 Public preset exports and runtime constraints.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/api/
 The inventory is generated from the package source exports.
 
@@ -11824,7 +11824,7 @@ Import `payloadFieldsPlugin` from `@nexload-sdk/payload-fields`, and `auditPlugi
 Options, merge rules, ordering, and logging for the Payload preset.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/guides/
 ## Options
 
@@ -11881,11 +11881,11 @@ The `getPayloadLoggerConfig()` bridge maps the SDK `success` threshold to Payloa
 Compose Payload configuration with Nexload defaults.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/
 **Package:** `@nexload-sdk/payload-preset`
 
-**Workspace version:** `1.2.0`
+**Workspace version:** `2.0.0`
 
 [npm](https://www.npmjs.com/package/@nexload-sdk/payload-preset) · [Source](https://github.com/gecut/nexload-sdk/tree/main/packages/payload-preset)
 
@@ -11928,7 +11928,7 @@ Configure the logger before `buildConfig()`. Define collections explicitly, incl
 Production choices for @nexload-sdk/payload-preset.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/optimization/
 ## Initialize logging first
 
@@ -11957,7 +11957,7 @@ This ESM-only package targets Node.js and Payload configuration. After forced lo
 Configure a coding agent for @nexload-sdk/payload-revalidate.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
+**Package:** `@nexload-sdk/payload-revalidate` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/agents/
 ## Install matching skills
 
@@ -12006,7 +12006,7 @@ Upgrade @nexload-sdk/payload-revalidate from version 1 to 2 using payload-revali
 Public exports, wire format, logging events, and runtime constraints.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
+**Package:** `@nexload-sdk/payload-revalidate` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/api/
 The inventory is generated from the package source exports across `.`, `./next`, and `./testing`.
 
@@ -12381,7 +12381,7 @@ An entry of the sender has `collection`, `global` and `id` only when they are eq
 Sender setup, hook composition, expiry, prebuilt pages, visibility rules, delivery, receiver security, testing, and limitations.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
+**Package:** `@nexload-sdk/payload-revalidate` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/guides/
 ## Sender setup
 
@@ -12830,11 +12830,11 @@ await revalidator.flush();
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
+**Package:** `@nexload-sdk/payload-revalidate` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/
 **Package:** `@nexload-sdk/payload-revalidate`
 
-**Workspace version:** `1.1.0`
+**Workspace version:** `2.0.0`
 
 Per-transaction Payload CMS cache revalidation hooks and Next.js route handler.
 
@@ -12930,7 +12930,7 @@ See [guides](./guides/) for hook composition, expiry, visibility rules, delivery
 Production choices for @nexload-sdk/payload-revalidate.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-revalidate` v1.1.0
+**Package:** `@nexload-sdk/payload-revalidate` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-revalidate/optimization/
 ## Keep hooks non-blocking
 
@@ -12967,7 +12967,7 @@ After draft saves the hook reads the last published version to find the old tags
 Configure a coding agent for @nexload-sdk/payload-schema.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/agents/
 ## Install matching skills
 
@@ -13024,7 +13024,7 @@ Review my @nexload-sdk/payload-schema integration against the optimization page.
 Complete public API symbol reference, field factory signatures, entry points, and runtime compatibility matrix for Payload Schema.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/api/
 The complete public API symbol inventory is generated automatically from package source exports:
 
@@ -13955,7 +13955,7 @@ facade.pick(["title"]); // Returns picked Payload Field[] configs
 Exhaustive field modeling catalog, static vs dynamic defaults, polymorphic relationships, advanced schema derivation, collection layout integration, write validation, troubleshooting, and the 4.0 and 3.0 migrations.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/guides/
 ## The Complete 15-Field Factory Catalog
 
@@ -14802,11 +14802,11 @@ field.blocks({
 Define canonical field validation and normalization once, then reuse it across Payload CMS fields and Zod schemas.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/
 **Package:** `@nexload-sdk/payload-schema`
 
-**Workspace version:** `3.1.0`
+**Workspace version:** `4.0.0`
 
 Canonical Payload field definitions with reusable Zod schemas.
 
@@ -14979,7 +14979,7 @@ export const createArticleSchema = articleEntity.schema(({ pick }) =>
 Production choices for @nexload-sdk/payload-schema.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/optimization/
 ## Choose optionality for projections
 
@@ -15016,7 +15016,7 @@ A stored value that breaks a new rule refuses every later update of its document
 Validate product input.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/payload-schema` v3.1.0
+**Package:** `@nexload-sdk/payload-schema` v4.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-schema/playground/
 ## Try it
 
@@ -15037,7 +15037,7 @@ Choose SKU and enter `ab`. The canonical output is `"AB"`.
 Configure a coding agent for @nexload-sdk/payment.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/agents/
 ## Install matching skills
 
@@ -15112,7 +15112,7 @@ Write a gateway adapter for <provider> from its docs with the payment-adapter sk
 Public exports, runtime constraints, error codes and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/api/
 The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
 
@@ -16876,7 +16876,7 @@ Structured logs use `@nexload-sdk/logger` (children `payment.payload` on CMS and
 CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs, the Zibal and SnappPay adapters and custom ones.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/guides/
 The engine runs on two services. CMS (Payload) owns payment state and never talks to a provider. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate one X25519 seal key pair first with the two `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); CMS gets the public key (`NEXLOAD_SEAL_PUBLIC_KEY`), API gets the private key (`NEXLOAD_SEAL_PRIVATE_KEY`). Payment seals under the purpose `nexload:payment`; the same pair can serve other nexload packages in the project.
 
@@ -17531,11 +17531,11 @@ The endpoint behind the panel is `POST /api/payment-invoices/:id/refund` with `{
 Payment engine for Payload CMS: invoices, verified payments, refunds, events and card-to-card, with provider traffic in a separate API service.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/
 **Package:** `@nexload-sdk/payment`
 
-**Workspace version:** `0.1.0`
+**Workspace version:** `0.2.0`
 
 Payment engine: core contracts, Payload plugin, API server and gateway adapters.
 
@@ -17669,7 +17669,7 @@ Mount your own routes that call `payment.listMethods`, `payment.start` and `paym
 Production choices for @nexload-sdk/payment.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
 ## One worker per deployment
 
@@ -17716,7 +17716,7 @@ The engine writes the changed columns only and looks for no document locks on th
 Configure a coding agent for @nexload-sdk/persian.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/agents/
 ## Install matching skills
 
@@ -17761,7 +17761,7 @@ Review my @nexload-sdk/persian integration against the optimization page. Identi
 Persian and Iranian utilities.
 
 **Topic:** api
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/api/
 The inventory is generated from the root and each subpath. See the [guides](../guides/) for canonical values, validation errors and runtime caveats.
 
@@ -19225,7 +19225,7 @@ ESM only. `require()` also loads the package on these Node versions.
 Persian and Iranian utilities.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/guides/
 ## Digits
 
@@ -19439,11 +19439,11 @@ Validation returns `{ ok: true, value }` or `{ ok: false, reason }`. Message con
 Persian and Iranian utilities.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/
 **Package:** `@nexload-sdk/persian`
 
-**Workspace version:** `1.2.0`
+**Workspace version:** `2.0.0`
 
 Zero-dependency Persian and Iranian utilities: digits, text, mobile, national code, bank, money, Jalali dates.
 
@@ -19503,7 +19503,7 @@ See [guides](./guides/) and the [API inventory](./api/).
 Production choices for @nexload-sdk/persian.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/optimization/
 ## Keep currency units explicit
 
@@ -19569,7 +19569,7 @@ Timezone conversion in `./date` and `./relative` requires host `Intl` timezone d
 Try Persian prices, mobile numbers, national codes, cards, Sheba and Jalali dates.
 
 **Topic:** playground
-**Package:** `@nexload-sdk/persian` v1.2.0
+**Package:** `@nexload-sdk/persian` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/persian/playground/
 ## Try it
 
@@ -19602,7 +19602,7 @@ Type a value in Persian, Arabic or Latin digits and pick a mode. Every result co
 Configure a coding agent for @nexload-sdk/seal.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/agents/
 ## Install matching skills
 
@@ -19647,7 +19647,7 @@ Rotate our NEXLOAD_SEAL key pair without breaking stored credentials, using the 
 Public exports, runtime constraints and error codes.
 
 **Topic:** api
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/api/
 The inventory is generated from the package source exports across `.`, `./open`, `./payload` and `./payload/client`.
 
@@ -20039,7 +20039,7 @@ Messages are fixed texts; no message, `cause` or data holds plaintext. `isSealEr
 Keys, sealing and opening, key rotation, the Payload sealed-credentials field and reading tokens server-side.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/guides/
 ## Keys and environment
 
@@ -20187,11 +20187,11 @@ const token = (doc as { sealedCredentials?: string | null } | null)?.sealedCrede
 Seal JSON values to a project public key so only the API opens them; JWE with purpose binding, key rotation and a Payload sealed-credentials field.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/
 **Package:** `@nexload-sdk/seal`
 
-**Workspace version:** `0.1.0`
+**Workspace version:** `0.2.0`
 
 Seal JSON values to a project public key (JWE, X25519) so only the private-key holder can open them, with a Payload sealed-credentials field.
 
@@ -20272,7 +20272,7 @@ const value = await opener.open(token); // parse with your zod schema
 Production choices for @nexload-sdk/seal.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/optimization/
 ## Opener cache
 
@@ -20305,7 +20305,7 @@ The browser entry is about 52 kB (minified and gzipped, without React and `@payl
 Configure a coding agent for @nexload-sdk/seo.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/agents/
 ## Install matching skills
 
@@ -20356,7 +20356,7 @@ Review my @nexload-sdk/seo setup for Persian URLs, noindex vs robots.txt, and wh
 Public exports, runtime constraints, and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/api/
 The inventory is generated from the package source exports across `.`, `./next`, and `./payload`.
 
@@ -20805,7 +20805,7 @@ Structured logs use `@nexload-sdk/logger` child loggers (`{ module: "seo-next" }
 CMS setup, endpoints, Next.js metadata and JSON-LD, sitemap, robots, public dates, redirects, Persian URLs, and limits.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/guides/
 ## CMS setup
 
@@ -21467,11 +21467,11 @@ The plugin does not normalize slugs itself; configure a unique, required slug fi
 SEO contracts, Next.js metadata/sitemap/robots helpers, and a Payload CMS SEO plugin.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/
 **Package:** `@nexload-sdk/seo`
 
-**Workspace version:** `1.1.0`
+**Workspace version:** `2.0.0`
 
 SEO contracts, Next.js metadata/sitemap/robots and a Payload CMS SEO plugin.
 
@@ -21580,7 +21580,7 @@ See [guides](./guides/) for the full CMS endpoints implementation, `sitemap.ts`,
 Production choices for @nexload-sdk/seo.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/optimization/
 ## Size of a sitemap
 
@@ -21619,7 +21619,7 @@ If you put the whole sitemap in one `"use cache"` function, keep the default `on
 Configure a coding agent for @nexload-sdk/sms.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/agents/
 ## Install matching skills
 
@@ -21694,7 +21694,7 @@ Write an SMS adapter for <provider> from its docs with the sms-adapter skill, wi
 Public exports, runtime constraints, error codes and logging events.
 
 **Topic:** api
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/api/
 The inventory is generated from the package source exports across `.`, `./payload`, `./payload/client`, `./server`, `./server/adapters` and `./testing`.
 
@@ -22927,7 +22927,7 @@ Payload logs a refused provider write itself, at `error`. `loggingLevels: { APIE
 Templates, CMS plugin, API server and worker, shutdown, delivery promises, providers, sensitive OTP templates, retention, migrations, testing adapters and errors.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/guides/
 The package runs on two services. CMS (Payload) owns providers, the queue and the log, and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `smsContract` operations with a service token. Generate one X25519 seal key pair first with the `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); SMS seals under the purpose `nexload:sms`.
 
@@ -23367,11 +23367,11 @@ The runner checks the descriptor, that the credentials and mapping schemas accep
 Transactional SMS for Payload CMS: typed templates, a queue and log in Payload, provider traffic and OTP in a separate API service, with Kavenegar and Melipayamak adapters.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/
 **Package:** `@nexload-sdk/sms`
 
-**Workspace version:** `0.1.0`
+**Workspace version:** `0.2.0`
 
 Transactional SMS: typed templates, Payload plugin (providers, queue and log), API server with worker and immediate sends, Kavenegar and Melipayamak adapters.
 
@@ -23512,7 +23512,7 @@ Queue from CMS with `enqueueSms(req, { template, to, tokens })` on the request t
 Production choices for @nexload-sdk/sms.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/sms` v0.1.0
+**Package:** `@nexload-sdk/sms` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/sms/optimization/
 ## One worker per deployment
 
@@ -23561,7 +23561,7 @@ Generate a migration on first install and after each upgrade. The one for the up
 Configure a coding agent for @nexload-sdk/typescript-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/agents/
 ## Install matching skills
 
@@ -23618,7 +23618,7 @@ Review my @nexload-sdk/typescript-config integration against the optimization pa
 Exported configuration entries for @nexload-sdk/typescript-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/api/
 ## Requirements
 
@@ -23648,7 +23648,7 @@ Set extends to the package name followed by a preset subpath, for example @nexlo
 Monorepo project references, overriding compiler options safely, and library declaration builds.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/guides/
 ## Monorepo Setup with Project References
 
@@ -23747,11 +23747,11 @@ If upgrading an existing codebase with many loose types or legacy CommonJS optio
 Strict, modern TypeScript configurations for Node.js, React, Next.js, and Vite applications.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/
 **Package:** `@nexload-sdk/typescript-config`
 
-**Workspace version:** `5.9.3`
+**Workspace version:** `6.0.0`
 
 Shared TypeScript configurations for the Nexload SDK monorepo
 
@@ -23823,7 +23823,7 @@ Requirements: TypeScript 5.5 or later, Node.js `>=22.12.0`.
 Production choices for @nexload-sdk/typescript-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/optimization/
 ## Extend the runtime preset
 

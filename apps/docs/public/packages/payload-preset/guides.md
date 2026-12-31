@@ -3,7 +3,7 @@
 Options, merge rules, ordering, and logging for the Payload preset.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/payload-preset` v1.2.0
+**Package:** `@nexload-sdk/payload-preset` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payload-preset/guides/
 ## Options
 

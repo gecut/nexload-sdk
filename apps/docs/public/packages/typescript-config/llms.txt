@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/typescript-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/agents/
 ## Install matching skills
 
@@ -60,7 +60,7 @@ Review my @nexload-sdk/typescript-config integration against the optimization pa
 Exported configuration entries for @nexload-sdk/typescript-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/api/
 ## Requirements
 
@@ -90,7 +90,7 @@ Set extends to the package name followed by a preset subpath, for example @nexlo
 Monorepo project references, overriding compiler options safely, and library declaration builds.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/guides/
 ## Monorepo Setup with Project References
 
@@ -189,11 +189,11 @@ If upgrading an existing codebase with many loose types or legacy CommonJS optio
 Strict, modern TypeScript configurations for Node.js, React, Next.js, and Vite applications.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/
 **Package:** `@nexload-sdk/typescript-config`
 
-**Workspace version:** `5.9.3`
+**Workspace version:** `6.0.0`
 
 Shared TypeScript configurations for the Nexload SDK monorepo
 
@@ -265,7 +265,7 @@ Requirements: TypeScript 5.5 or later, Node.js `>=22.12.0`.
 Production choices for @nexload-sdk/typescript-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/optimization/
 ## Extend the runtime preset
 

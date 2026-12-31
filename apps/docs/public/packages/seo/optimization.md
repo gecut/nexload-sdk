@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/seo.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/seo` v1.1.0
+**Package:** `@nexload-sdk/seo` v2.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seo/optimization/
 ## Size of a sitemap
 

@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/payment.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/payment` v0.1.0
+**Package:** `@nexload-sdk/payment` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/optimization/
 ## One worker per deployment
 

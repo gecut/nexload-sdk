@@ -3,7 +3,7 @@
 Configure a coding agent for @nexload-sdk/eslint-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/agents/
 ## Install matching skills
 
@@ -102,7 +102,7 @@ Review my @nexload-sdk/eslint-config integration against the optimization page. 
 Exported configuration entries for @nexload-sdk/eslint-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/api/
 ## Requirements
 
@@ -142,7 +142,7 @@ Use the default nexloadConfig factory with the options `react`, `next`, `payload
 Type-aware linting with projectService, customizing factory rules, and migrating from legacy .eslintrc.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/guides/
 ## Type-Aware Linting with `projectService`
 
@@ -284,11 +284,11 @@ This automatically sorts imports according to perfectionist groupings, normalize
 Strict, zero-compromise ESLint 10 Flat Config enforcing clean architecture, deterministic imports, and zero-any rules.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/
 **Package:** `@nexload-sdk/eslint-config`
 
-**Workspace version:** `9.40.0`
+**Workspace version:** `10.0.0`
 
 Shared authoritative ESLint configurations for the Nexload SDK monorepo
 
@@ -390,7 +390,7 @@ Requirements: `eslint ^10.4.0`, TypeScript 6.0 or earlier, Node.js `^22.13.0 || 
 Production choices for @nexload-sdk/eslint-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/eslint-config` v9.40.0
+**Package:** `@nexload-sdk/eslint-config` v10.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/eslint-config/optimization/
 ## Choose the runtime preset
 
@@ -419,7 +419,7 @@ Pass custom rules or ignores as additional arguments to `nexloadConfig`, or comp
 Configure a coding agent for @nexload-sdk/typescript-config.
 
 **Topic:** agents
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/agents/
 ## Install matching skills
 
@@ -476,7 +476,7 @@ Review my @nexload-sdk/typescript-config integration against the optimization pa
 Exported configuration entries for @nexload-sdk/typescript-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/api/
 ## Requirements
 
@@ -506,7 +506,7 @@ Set extends to the package name followed by a preset subpath, for example @nexlo
 Monorepo project references, overriding compiler options safely, and library declaration builds.
 
 **Topic:** guides
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/guides/
 ## Monorepo Setup with Project References
 
@@ -605,11 +605,11 @@ If upgrading an existing codebase with many loose types or legacy CommonJS optio
 Strict, modern TypeScript configurations for Node.js, React, Next.js, and Vite applications.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/
 **Package:** `@nexload-sdk/typescript-config`
 
-**Workspace version:** `5.9.3`
+**Workspace version:** `6.0.0`
 
 Shared TypeScript configurations for the Nexload SDK monorepo
 
@@ -681,7 +681,7 @@ Requirements: TypeScript 5.5 or later, Node.js `>=22.12.0`.
 Production choices for @nexload-sdk/typescript-config.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/optimization/
 ## Extend the runtime preset
 

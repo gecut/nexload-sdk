@@ -3,7 +3,7 @@
 Exported configuration entries for @nexload-sdk/typescript-config.
 
 **Topic:** api
-**Package:** `@nexload-sdk/typescript-config` v5.9.3
+**Package:** `@nexload-sdk/typescript-config` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/typescript-config/api/
 ## Requirements
 

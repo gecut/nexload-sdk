@@ -3,11 +3,11 @@
 Seal JSON values to a project public key so only the API opens them; JWE with purpose binding, key rotation and a Payload sealed-credentials field.
 
 **Topic:** overview
-**Package:** `@nexload-sdk/seal` v0.1.0
+**Package:** `@nexload-sdk/seal` v0.2.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/seal/
 **Package:** `@nexload-sdk/seal`
 
-**Workspace version:** `0.1.0`
+**Workspace version:** `0.2.0`
 
 Seal JSON values to a project public key (JWE, X25519) so only the private-key holder can open them, with a Payload sealed-credentials field.
 

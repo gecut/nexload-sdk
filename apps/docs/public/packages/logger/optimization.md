@@ -3,7 +3,7 @@
 Production choices for @nexload-sdk/logger.
 
 **Topic:** optimization
-**Package:** `@nexload-sdk/logger` v5.1.0
+**Package:** `@nexload-sdk/logger` v6.0.0
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/logger/optimization/
 ## Cost of a line
 
