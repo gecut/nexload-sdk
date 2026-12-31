@@ -19,6 +19,7 @@ import {
   VerifyReportSchema,
 } from "./schemas.js";
 
+export * from "./connection-test.js";
 export * from "./schemas.js";
 
 type ErrorDefinition = { message: string; status: number };
@@ -179,7 +180,13 @@ export const paymentContract = defineCMSOperations({
     beginVerify: operation({
       // `peek: true` reads what a verify would use without moving the attempt, so API can check the
       // callback's authority against the stored one before anything changes.
-      input: z.object({ attemptId: z.string(), peek: z.boolean().optional() }),
+      input: z.object({
+        attemptId: z.string(),
+        peek: z.boolean().optional(),
+        // As in `recordVerification`, stored before API asks the provider, so that it is not lost when API ends in
+        // between. An older CMS ignores it.
+        callbackRef: ProviderRefSchema.optional(),
+      }),
       output: z.discriminatedUnion("state", [
         z.object({
           state: z.literal("verify"),

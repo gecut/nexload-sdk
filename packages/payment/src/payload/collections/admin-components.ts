@@ -31,6 +31,10 @@ export const refundActionField = (): Field =>
 /** Retry, on a task that failed for good (`POST /:id/retry`). */
 export const taskRetryActionField = (): Field => actionField("retryAction", "TaskRetryAction", (data) => data?.status === "failed");
 
+/** Test connection, on a method whose type can check its credentials (`POST /test-connection`). */
+export const connectionTestField = (types: readonly string[]): Field =>
+  actionField("connectionTest", "ConnectionTestAction", (data) => typeof data?.type === "string" && types.includes(data.type));
+
 /** Preset list filters shown above a collection's list table. */
 export function savedFiltersComponent(filters: SavedFilter[]): CustomComponent {
   return { path: componentPath("SavedFilters"), clientProps: { filters } };

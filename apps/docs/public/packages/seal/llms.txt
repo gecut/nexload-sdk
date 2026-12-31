@@ -138,7 +138,7 @@ the whole wiring: only the input field's `beforeChange` writes the sealed and fl
 sealed field's `afterRead` hides its value on every Payload read. Read the token server-side
 through the database adapter (`req.payload.db`). `versions.drafts` is not supported: a write then fails.
 
-[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L296)
+[Source](https://github.com/gecut/nexload-sdk/blob/main/packages/seal/src/payload/sealed-credentials-field.ts#L297)
 
 ## Classes
 

@@ -71,7 +71,8 @@ export type SealedCredentialsField = {
 
 function jsonSchemaOf(key: string, schema: z.ZodType): CredentialsJsonSchema {
   try {
-    return z.toJSONSchema(schema, { io: "input" }) as CredentialsJsonSchema;
+    // zod adds a hidden property with functions, and React warns about it on each render: a client component takes plain data.
+    return structuredClone(z.toJSONSchema(schema, { io: "input" })) as CredentialsJsonSchema;
   } catch (error) {
     throw new TypeError(
       `sealedCredentialsField: the schema for "${key}" cannot be represented as JSON Schema, so the admin panel cannot check it: ${error instanceof Error ? error.message : String(error)}`,

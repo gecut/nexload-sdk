@@ -12,6 +12,10 @@ metadata:
 
 Translate one provider's HTTP API into the engine's adapter contract, so the engine can start, verify, reconcile and refund without knowing the provider. The engine owns state, money rules and retries; the adapter only speaks the provider's wire format.
 
+## Is it there already?
+
+`zibal` and `snapppay` ship: `zibalDescriptor` and `snapppayDescriptor` from `@nexload-sdk/payment` for CMS, `zibalAdapter` and `snapppayAdapter({ category?, commissionType? })` from `@nexload-sdk/payment/server/adapters` for API. Do not write them again. Set-up of each: "Gateway adapters" in the package README.
+
 ## Two modules, always
 
 ```
@@ -33,8 +37,9 @@ CMS imports the descriptor to build the admin form and validate credentials. Imp
 4. verify      → paid / already-verified (with verifiedAmount) | pending | failed | cancelled | retryable
 5. inquiry?    same shape as verify, read-only status check; set capabilities.inquiry
 6. tasks?      deliver / cancel / update → TaskResult; set the matching capability
-7. redact      strip credentials and personal data from raw provider payloads
-8. Test        runAdapterContract with recorded fixtures, including expectError cases
+7. test?       testConnection → ok / failed / unknown; set capabilities.testConnection
+8. redact      strip credentials and personal data from raw provider payloads
+9. Test        runAdapterContract with recorded fixtures, including expectError cases
 ```
 
 ## Rules that fix the usual mistakes
@@ -51,7 +56,11 @@ CMS imports the descriptor to build the admin form and validate credentials. Imp
 | Reading `ctx.invoice` in `verify` or a task | Only `request` gets it. Keep what you need later in `providerRef`. |
 | Trusting the callback's success flag | `outcomeHint` is only a hint. Payment is confirmed only by `verify`/`inquiry`. |
 | Ignoring `ctx.signal` / using global `fetch` | Use `ctx.fetch` and pass `ctx.signal`; the engine enforces deadlines with them. |
+| A throw when the answer of a refund was lost | An error counts as a try, and the fifth one frees the amount of the refund. Read the state; while nobody knows, answer `pending`. |
 | Non-idempotent task calls | `cancel`, `update` and `deliver` may run twice (a lost report re-runs the task). Use the provider's idempotency key or check state first. After a `pending`, `ctx.previous` holds that answer: ask about that work instead of sending it again. |
+| `testConnection` that answers `failed` on a timeout or a 5xx | `failed` only when the provider refused the credentials. Everything else is `unknown`, or throw: an admin would replace good credentials. It must not move money, and `message` never holds a credential value. |
+| `{ ...mockDescriptor, type }` for a real gateway | Write a descriptor of your own. A spread also takes capabilities and timing that are not yours. |
+| A fee on a method whose provider forbids it | `forbidsSurcharge: true` on the descriptor. CMS then refuses a positive `adjustmentPercent`. |
 | Capability flag without the method (or the reverse) | `defineAdapter` throws. Flag exactly what you implement. |
 | Credentials schema with `.refine`, transforms, nesting or nullable fields | The admin panel converts the schema with `z.toJSONSchema`; anything not representable makes the plugin config build throw. Keep it flat. |
 | Putting PII in `providerRef` | `providerRef` is stored on the attempt, readable by the invoice owner. Keep provider ids only. |

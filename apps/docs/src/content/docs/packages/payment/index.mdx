@@ -14,19 +14,19 @@ import { packageByName } from "../../../../lib/package-catalog";
 
 <PackageHero entry={packageByName("@nexload-sdk/payment")} eyebrow="Payments for Payload CMS" />
 
-`@nexload-sdk/payment` is a payment engine split across two services. **CMS** (Payload) owns state: payment methods, invoices, attempts, verifications, refunds, tasks and events, and it makes no outbound network calls. **API** (any Node server) owns provider traffic and reaches CMS only through typed `paymentContract` operations, authenticated with a service token. Provider credentials are sealed with the API's public key, so CMS and its database can never read them.
+`@nexload-sdk/payment` is a payment engine split across two services. **CMS** (Payload) owns state: payment methods, invoices, attempts, verifications, refunds, tasks and events, and it never talks to a provider. **API** (any Node server) owns provider traffic and reaches CMS only through typed `paymentContract` operations, authenticated with a service token. Provider credentials are sealed with the API's public key, so CMS and its database can never read them.
 
-This release ships the core, the Payload plugin, the API server and worker, the card-to-card flow and a deterministic `mock` adapter. Real gateway adapters are not in the package yet; you can write your own (see [guides](./guides/#custom-adapter)).
+This release ships the core, the Payload plugin, the API server and worker, the card-to-card flow, adapters for [Zibal](./guides/#zibal) and [SnappPay](./guides/#snapppay), and a deterministic `mock` adapter for tests. For another gateway you can write your own (see [guides](./guides/#custom-adapter)).
 
 ## Entries
 
 | Entry | Runtime | Purpose |
 | --- | --- | --- |
-| `@nexload-sdk/payment` | Universal, never imports `payload` | `paymentContract`, adapter definitions, `mockDescriptor`, `buildRedirectForm`, `PaymentError`, money and refund helpers, `PAYMENT_SEAL_PURPOSE` |
+| `@nexload-sdk/payment` | Universal, never imports `payload` | `paymentContract`, adapter definitions, `zibalDescriptor`, `snapppayDescriptor`, `mockDescriptor`, `buildRedirectForm`, `PaymentError`, money and refund helpers, `PAYMENT_SEAL_PURPOSE` |
 | `@nexload-sdk/payment/payload` | Payload server | `paymentPlugin`, `createInvoice`, `cancelInvoice`, `markDelivered`, the slugs of the two jobs |
 | `@nexload-sdk/payment/payload/client` | Payload admin panel only | Admin components the plugin's collections reference |
 | `@nexload-sdk/payment/server` | Node, never imports `payload` | `createPaymentServer`, server types |
-| `@nexload-sdk/payment/server/adapters` | Node | `mockAdapter` |
+| `@nexload-sdk/payment/server/adapters` | Node | `zibalAdapter`, `snapppayAdapter`, `mockAdapter` |
 | `@nexload-sdk/payment/testing` | Test code | `runAdapterContract` |
 
 ## Installation
@@ -120,7 +120,7 @@ Mount your own routes that call `payment.listMethods`, `payment.start` and `paym
 - **No HTTP routes on the API side:** you mount `listMethods`, `start`, the callback and card-to-card routes in your own framework.
 - **No receipt upload route:** card-to-card receipts go to your own upload collection; bind each upload to the uploading session.
 - **No jobs by itself:** the plugin registers `payment-redispatch-events` and `payment-card-review-overdue`. Set `schedules`, or queue them yourself, and run the queue.
-- **No real gateway adapters yet:** write one with `defineAdapterDescriptor` and `defineAdapter`.
+- **No other gateways yet:** only Zibal and SnappPay ship. Write another one with `defineAdapterDescriptor` and `defineAdapter`.
 - **No MongoDB:** SQL adapters only.
 
 ## Next steps

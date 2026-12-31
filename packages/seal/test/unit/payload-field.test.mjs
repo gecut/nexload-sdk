@@ -54,6 +54,8 @@ test("fields: names, types, access, component and client props", () => {
   assert.ok(component.clientProps.publicKey.includes("BEGIN PUBLIC KEY"));
   assert.deepEqual(Object.keys(component.clientProps.schemas), ["kavenegar", "mock"]);
   assert.ok(component.clientProps.schemas.kavenegar.properties.apiKey);
+  // React refuses anything but plain data in the props of a client component, a hidden property too.
+  for (const schema of Object.values(component.clientProps.schemas)) assert.deepEqual(Object.getOwnPropertyNames(schema), Object.keys(schema));
   assert.ok(!JSON.stringify(credentials.fields).includes("PRIVATE KEY"));
   const wrapped = sealedCredentialsField({ publicKey, purpose: PURPOSE, schemas, clientComponent: "@acme/pkg/client#Field" });
   assert.equal(wrapped.fields[0].admin.components.Field.path, "@acme/pkg/client#Field");

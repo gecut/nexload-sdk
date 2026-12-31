@@ -24,7 +24,9 @@ Run the only service that talks to payment providers. It opens sealed credential
 4. Checkout    result.kind "redirect": GET → 303 Location; POST → buildRedirectForm(result.redirect)
 5. Worker      payment.worker().start() once per deployment; status() in the health check;
                stop({ timeoutMs }) together with the HTTP server and the other workers
-6. Host        idle timeout of the start and callback routes above 60 s
+6. Test        optional: serviceToken + a POST route → payment.handleConnectionTest(request),
+               for the button "Test connection" of the CMS panel
+7. Host        idle timeout of the start and callback routes above 60 s
 ```
 
 ## Rules that fix the usual mistakes
@@ -38,6 +40,11 @@ Run the only service that talks to payment providers. It opens sealed credential
 | A new key right after `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` or `INVALID_TRANSITION` without `details.status` | Send the same key once more and read `details.status`: another start with this key can have a customer who paid. `INVALID_TRANSITION` without a status a second time: the attempt expired, take a new key. |
 | Expecting the old redirect from a repeated `start` on a closed invoice | A repeated `start` passes the checks of a new one: `INVOICE_NOT_OPEN` or `INVOICE_EXPIRED`. Show the state of the invoice. |
 | Starting again while the status is `verifying` or `paid` | Show the payment. A new key there makes a second payment. |
+| `snapppay` is never `available` | Pass `customer: { mobile }` from the account of the customer to `listMethods` and `start`, and create the invoice with `items`. `eligibility.reason` says `MOBILE_REQUIRED` when the number is missing. |
+| Dropping `eligibility.title` and `eligibility.description`, or rendering them as HTML | Show them next to the method, as text. SnappPay demands it. |
+| A CSRF check, or a session, on the callback route | SnappPay comes back with a POST from another site, without the cookies of the customer. `handleCallback` needs neither. |
+| `adapterTimeoutMs` 15 s with `snapppay` | A verify is up to six calls. Use `30_000`, and an idle timeout of 95 s. |
+| `handleConnectionTest` behind the session of a customer, or without `serviceToken` | Only CMS calls it, with the service token. Without the option it answers 503. |
 | Callback route that accepts only GET | Providers return with GET or POST. Mount both under `callbackUrl`, attempt id as the last segment. |
 | Rendering the callback result yourself | `handleCallback` returns a `303` to `resultUrl` with `attemptId` and `status` (`paid`, `failed`, `cancelled`, `pending`, `error`). Show that page. `late=1` with `paid` means that the invoice did not take the money and a refund follows. |
 | Fulfilling an order from the query of the result page | Anyone can change the query. Read the invoice, or use `onInvoicePaid` on CMS. |

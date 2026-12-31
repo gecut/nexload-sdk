@@ -55,6 +55,17 @@
         "Explains that pending from inquiry can expire an abandoned attempt after its window.",
         "Keeps failed for a final refusal only."
       ]
+    },
+    {
+      "id": 6,
+      "category": "edge",
+      "prompt": "Add a connection test to our adapter. The provider has GET /account that answers 401 for a wrong key and is often down.",
+      "expected_output": "capabilities.testConnection and testConnection using ctx.fetch and ctx.signal; 401 is failed with a Persian message and a code; 5xx, timeouts and unreadable answers are unknown or thrown; no credential in message.",
+      "expectations": [
+        "Sets the capability and the method together.",
+        "Returns failed only for the 401, and unknown or a throw for everything else.",
+        "Puts no credential value in message or code."
+      ]
     }
   ]
 }

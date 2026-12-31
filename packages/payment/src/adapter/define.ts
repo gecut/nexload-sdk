@@ -5,7 +5,7 @@ import type { AdapterCapabilities, AdapterDescriptor, AdapterImplementation, Pay
 const TYPE_PATTERN = /^[a-z][a-z0-9-]*$/;
 const RESERVED_TYPES = new Set(["card-to-card"]);
 const CALLBACK_AUTHORITIES = new Set<AdapterDescriptor["callbackAuthority"]>([undefined, "required", "none"]);
-const CAPABILITY_KEYS = ["inquiry", "eligibility", "deliver", "cancel", "update"] as const satisfies readonly (keyof AdapterCapabilities)[];
+const CAPABILITY_KEYS = ["inquiry", "eligibility", "deliver", "cancel", "update", "testConnection"] as const satisfies readonly (keyof AdapterCapabilities)[];
 
 export function defineAdapterDescriptor<C extends z.ZodObject>(d: AdapterDescriptor<C>): Readonly<AdapterDescriptor<C>> {
   if (!TYPE_PATTERN.test(d.type)) throw new Error(`Invalid adapter type "${d.type}"`);

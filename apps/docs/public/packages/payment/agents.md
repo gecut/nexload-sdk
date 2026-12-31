@@ -7,7 +7,7 @@ Configure a coding agent for @nexload-sdk/payment.
 **Canonical page:** https://gecut.github.io/nexload-sdk/packages/payment/agents/
 ## Install matching skills
 
-Install the skills whose triggers match the task. Most projects need `payment-cms` and `payment-api`; add `payment-adapter` only when writing a gateway adapter.
+Install the skills whose triggers match the task. Most projects need `payment-cms` and `payment-api`; add `payment-adapter` only when writing a gateway adapter; Zibal and SnappPay ship with the package.
 
 ### payment-cms
 

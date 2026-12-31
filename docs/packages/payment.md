@@ -7,7 +7,7 @@ Payment engine for Payload CMS projects. Source of truth: `packages/payment/src/
 | Owns | Does not own |
 | --- | --- |
 | Invoices, attempts, verifications, refunds, tasks and events as Payload collections (`payment-*`). | Orders, carts, fulfilment. The host reacts to events and calls `createInvoice` / `markDelivered`. |
-| Provider calls through adapters, on the API side only. | Real gateway adapters. Only `mock` ships; each gateway is a follow-up with the contract suite as its gate. |
+| Provider calls through adapters, on the API side only: `zibal`, `snapppay` and `mock` ship. | Adapters for other gateways. What is known about them, and what the engine lacks for each, is in [the research index](../research/payment-gateways/README.md). |
 | Sealed provider credentials, through `@nexload-sdk/seal` (purpose `nexload:payment`). | Key storage. The host keeps the private key in API env. |
 | Card-to-card review in the admin panel. | Receipt upload route. The host uploads to its own collection. |
 
@@ -19,7 +19,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
                   +--> provider (adapter, outbound only here)                +--> events --> host handlers
 ```
 
-- CMS makes no outbound network calls. API reaches CMS only through `paymentContract` operations mounted under `/operations` of Payload's API route.
+- CMS never talks to a provider. Its only outbound request is the connection test, to the project's own API, and only when `connectionTest` is set. API reaches CMS only through `paymentContract` operations mounted under `/operations` of Payload's API route.
 - Entry points: `.` (contract, adapter helpers, core, `PAYMENT_SEAL_PURPOSE`), `./payload`, `./payload/client` (admin components), `./server`, `./server/adapters`, `./testing`. `.`, `./server`, `./server/adapters` and `./testing` never import `payload`; `./payload` never imports `./server`.
 - Money is `Money` from `@nexload-sdk/persian` everywhere. Unit conversion happens only inside an adapter.
 - Status transitions come from the private `@nexload-sdk/payload-db`, and the worker loop, deadline, credentials opening and admin-endpoint wrapper from the private `@nexload-sdk/plugin-kit`. Both are bundled into `dist`; no public `.d.ts` or built file names them.
@@ -34,6 +34,7 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - `startAttempt` refuses `PRICE_CHANGED` when the payable amount moved after listing, and `IDEMPOTENCY_CONFLICT` when a key is reused for another method or amount.
 - `failAttempt` ends only a `created` attempt. When two starts with one key race, the loser gets the redirect of the winner.
 - A callback whose parsed `authority` differs from the stored one changes no state and redirects with `status=error`. One without an authority changes no state either and answers `pending`, unless the descriptor says `callbackAuthority: "none"`. Attempt ids can be guessed, so an id alone may not move anything.
+- What a callback brings (`callbackRef`) is stored by `beginVerify`, before API asks the provider, and goes with `recordVerification` too, for an older CMS.
 - A callback whose adapter `parseCallback` throws redirects with `status=error`; only the error name and code are logged.
 - A provider success must carry `verifiedAmount`. Without it the answer is retryable, never a mismatch. `AMOUNT_MISMATCH` compares after unit conversion.
 - A wrong-amount success for an attempt that already ended (failed, cancelled, expired) is recorded once: a failed verification row, `onAttemptFailed` with both amounts and, for a type with `requiresItems`, one `cancel` for the amount the provider holds. The attempt keeps its status, and the right amount can still pay it.
@@ -73,9 +74,40 @@ browser --> API (createPaymentServer) --paymentContract + service token--> CMS (
 - Attempts the reconciler cannot serve (method deleted, no API adapter) get a new time and are logged at error (`payment.attempt.method_missing`, `payment.attempt.adapter_missing`), so they never block newer ones.
 - Events: 3 s inline limit per handler, 30 s in the job, backoff from 1 minute to 1 hour in `nextDispatchAt`, no last try. A row without it is due 60 s after its last change.
 
+## Connection test
+
+```text
+browser (seals the form) --> CMS POST /payment-methods/test-connection (isAdmin) --service token--> API handleConnectionTest --> adapter.testConnection --> provider
+```
+
+- CMS has no private key, so API opens the credentials. Neither side stores or logs them; the log has type, mode, status and code.
+- The sealed token comes from the form, or from the stored method when the form has none. Stored credentials are tested only as the type of their method.
+- `failed` means that the credentials cannot work. No answer, a fault or a wrong setup is `unknown`: an admin must not replace good credentials because a provider was down.
+- The address is in the config of the host and never in the request. Neither request follows a redirect, because it carries the service token or the credentials.
+- An older API without the route answers 404, which is `API_ROUTE_MISSING` and not a failure of the credentials.
+- `mock` declares no `testConnection`: hosts spread `mockDescriptor` into their own adapters, and a new capability there breaks them.
+
+## Shipped adapters
+
+The facts and their sources are in `docs/research/payment-gateways/2026-12-31/`: `zibal.md`, and appendix B of `bnpl.md` for SnappPay. Both were written from documents and tested against simulated providers only.
+
+| Decision | Reason |
+| --- | --- |
+| Zibal: a `201`, or any verify answer that is not a full success, is settled by an inquiry | the body of "already verified" is not documented and has no sure amount |
+| Zibal: without a callback "not paid" and "refused" are `retryable` for 12 hours | nothing says how long its page works or that unverified money goes back; `pending` would end the attempt after its window |
+| Zibal: no `cancel` | the refund API needs a second credential and corporate banking |
+| SnappPay: the status decides, never an error code | the current list of codes is not published |
+| SnappPay: no verify without a callback that said OK | it is not documented what a verify does to a payment that nobody made |
+| SnappPay: the transaction id is random, not the attempt id | SnappPay refuses short numbers and ids that it has seen |
+| SnappPay: a cancel or update with an unknown outcome is `pending`, and a refusal after that is `failed` | a counted error would end the refund and free its amount, although the customer may have the money |
+| SnappPay: `paymentToken` is in `providerRef`, which the owner can read | it is no personal data and does nothing without the access token of the shop |
+| SnappPay: another amount after the settle is `retryable` with an error line, not `AMOUNT_MISMATCH` | the engine would cancel the purchase, and the meaning of that amount is not documented |
+| Shared code is in `server/adapters/gateway.ts` | one place for the JSON request, codes and masking; it follows no redirect |
+
 ## Change checklist
 
 - New adapter: `defineAdapterDescriptor` + `defineAdapter`, pass `runAdapterContract` with recorded fixtures. Descriptor goes to CMS `methodTypes`, implementation to API `adapters`.
+- A capability for an adapter that ships: hosts spread shipped descriptors (`{ ...mockDescriptor, type }`), so a new flag on one is a breaking change.
 - New contract operation: add to `src/contract`, handler in `src/payload/operations`, call from `src/server` through `callCms`, which has the deadline. Datetimes use `z.iso.datetime()` (UTC `Z`).
 - A new contract field: add it to `test/integration/mixed-versions.test.mjs`, which runs the 0.1.0 schemas on either side.
 - Migrations on Postgres hosts: first install needs one for every `payment-*` collection (all are new), and each new stored field needs another. Null in a new column must have a meaning, so that old rows need no data migration. With receipts: hidden `paymentOwner` on the receipt collection and a unique `receipt` on attempts.

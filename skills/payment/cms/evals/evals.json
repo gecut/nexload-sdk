@@ -55,6 +55,17 @@
         "Checks at the provider before a manual refund after onTaskFailed.",
         "Makes the handler idempotent, because events are delivered at least once."
       ]
+    },
+    {
+      "id": 6,
+      "category": "happy_path",
+      "prompt": "Let our admins check the Zibal merchant code in the Payload panel before they enable the method.",
+      "expected_output": "connectionTest: { url } on paymentPlugin with an absolute, preferably internal address; serviceToken and a POST route with handleConnectionTest on API; payload generate:importmap. Mentions the unpaid test session in the Zibal panel.",
+      "expectations": [
+        "Sets connectionTest on CMS and serviceToken plus a handleConnectionTest route on API, with the same token.",
+        "Does not call Zibal from CMS or open credentials there.",
+        "Runs payload generate:importmap and says that unknown is not a refusal of the credentials."
+      ]
     }
   ]
 }

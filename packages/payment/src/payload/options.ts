@@ -58,6 +58,12 @@ export type PaymentPluginOptions = {
   methodTypes: readonly AdapterDescriptor[];
   cardToCard?: { enabled: boolean };
   /**
+   * Adds a "Test connection" button to the methods whose type can check its credentials. `url` is the address of the
+   * route where API mounts `handleConnectionTest`, as CMS reaches it. CMS sends the sealed credentials there with
+   * `serviceToken`, so API needs the same `serviceToken`. This is the only request that CMS sends.
+   */
+  connectionTest?: { url: string };
+  /**
    * Upload collection for card-to-card receipts. It must be in the config already when `paymentPlugin` runs, or the
    * build of the config throws a `TypeError`. Without it, attempts have no `receipt` field.
    */
@@ -99,6 +105,7 @@ export type ResolvedPaymentOptions = Readonly<{
   isAdmin: (req: PayloadRequest) => boolean;
   methodTypes: readonly AdapterDescriptor[];
   cardToCardEnabled: boolean;
+  connectionTestUrl: string | undefined;
   receiptUploadCollection: string | undefined;
   roundingStep: Money;
   blockWhileVerifying: boolean;
@@ -143,6 +150,12 @@ export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPa
     types.add(descriptor.type);
   }
 
+  const connectionTestUrl = options.connectionTest?.url;
+
+  if (options.connectionTest && !(typeof connectionTestUrl === "string" && URL.canParse(connectionTestUrl) && /^https?:$/.test(new URL(connectionTestUrl).protocol))) {
+    throw new TypeError("paymentPlugin: connectionTest.url must be an absolute http or https URL.");
+  }
+
   const attemptTtlMs = options.attemptTtlMs ?? DEFAULT_ATTEMPT_TTL_MS;
   const overdueDeliveryMs = options.overdueDeliveryMs ?? DEFAULT_OVERDUE_DELIVERY_MS;
 
@@ -160,6 +173,7 @@ export function resolvePaymentOptions(options: PaymentPluginOptions): ResolvedPa
     isAdmin,
     methodTypes: [...methodTypes],
     cardToCardEnabled: options.cardToCard?.enabled === true,
+    connectionTestUrl,
     receiptUploadCollection: options.receiptUploadCollection,
     roundingStep: money(roundingStep.amount, roundingStep.unit),
     blockWhileVerifying: options.blockWhileVerifying === true,

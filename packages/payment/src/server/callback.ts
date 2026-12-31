@@ -56,9 +56,9 @@ function resultResponse(runtime: ServerRuntime, attemptId: string, { status, lat
   return new Response(null, { status: 303, headers: { Location: location.toString(), "Cache-Control": "no-store" } });
 }
 
-async function beginVerify(runtime: ServerRuntime, attemptId: string, peek: boolean) {
+async function beginVerify(runtime: ServerRuntime, attemptId: string, options: { peek?: true; callbackRef?: Record<string, unknown> }) {
   try {
-    return await runtime.callCms((signal) => runtime.cms.beginVerify(peek ? { attemptId, peek } : { attemptId }, { signal }));
+    return await runtime.callCms((signal) => runtime.cms.beginVerify({ attemptId, ...options }, { signal }));
   } catch (error) {
     // Translate CMS refusals; the callback boundary logs once. A CMS that did not answer in time refused nothing.
     throw isPaymentError(error) && error.code !== "CMS_TIMEOUT" ? new CallbackRefused(error) : error;
@@ -68,8 +68,8 @@ async function beginVerify(runtime: ServerRuntime, attemptId: string, peek: bool
 /**
  * Verifies with the provider synchronously (spec 7.2 step 8) and records the result. A thrown or
  * timed-out verify is an unknown outcome: it is recorded `retryable`, which leaves the attempt
- * `verifying` for the reconciler, never `failed`. `callbackRef` goes with every report, because a later
- * inquiry or refund can need a value that only the callback had.
+ * `verifying` for the reconciler, never `failed`. `callbackRef` goes with every report too, for a CMS that
+ * does not take it from `beginVerify` yet: a later inquiry or refund can need a value that only the callback had.
  */
 async function verifyAndRecord(
   runtime: ServerRuntime,
@@ -155,7 +155,7 @@ async function parse(runtime: ServerRuntime, attemptId: string, adapter: Payment
  * answers `pending`, and the reconciler finds a payment. A descriptor with `callbackAuthority: "none"` skips that.
  */
 async function resolve(runtime: ServerRuntime, attemptId: string, request: Request): Promise<CallbackResult> {
-  const peeked = await beginVerify(runtime, attemptId, true);
+  const peeked = await beginVerify(runtime, attemptId, { peek: true });
 
   if (peeked.state === "final") return { status: resultStatus(peeked.status), late: peeked.late };
 
@@ -185,12 +185,11 @@ async function resolve(runtime: ServerRuntime, attemptId: string, request: Reque
     return { status: "pending" };
   }
 
-  const begun = await beginVerify(runtime, attemptId, false);
-
-  if (begun.state === "final") return { status: resultStatus(begun.status), late: begun.late };
-
   // Without the authority anyone could have sent these values, so they are not kept.
   const callbackRef = hasAuthority ? safeCallbackRef(callback.providerRef, runtime.log, { attemptId, provider }) : undefined;
+  const begun = await beginVerify(runtime, attemptId, callbackRef ? { callbackRef } : {});
+
+  if (begun.state === "final") return { status: resultStatus(begun.status), late: begun.late };
 
   return verifyAndRecord(runtime, attemptId, adapter, begun, callback, callbackRef);
 }

@@ -7,11 +7,15 @@ import { z } from "zod";
 
 import { createSealer } from "@nexload-sdk/seal";
 
-import { defineAdapterDescriptor, mockDescriptor, PAYMENT_SEAL_PURPOSE } from "../../dist/index.js";
+import { defineAdapterDescriptor, mockDescriptor, PAYMENT_SEAL_PURPOSE, snapppayDescriptor, zibalDescriptor } from "../../dist/index.js";
 import {
   adminActionUrl,
   adminErrorMessage,
   buildRefundBody,
+  collectionActionUrl,
+  connectionTestBody,
+  connectionTestSubject,
+  connectionTestView,
   newIdempotencyKey,
   readErrorCode,
   readErrorReason,
@@ -28,7 +32,7 @@ const keys = generateKeyPairSync("x25519", {
 });
 const OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
 
-const buildConfig = (methodTypes) =>
+const buildConfig = (methodTypes, options = {}) =>
   paymentPlugin({
     sealPublicKey: keys.publicKey,
     serviceToken: randomBytes(32).toString("base64url"),
@@ -37,6 +41,7 @@ const buildConfig = (methodTypes) =>
     methodTypes,
     cardToCard: { enabled: true },
     overdueDeliveryMs: OVERDUE_MS,
+    ...options,
   })({ collections: [{ slug: "users", auth: true, fields: [] }] });
 
 const descriptor = (type, credentials) =>
@@ -179,7 +184,7 @@ test("payload/client bundle keeps 'use client' and imports no payload server cod
   assert.equal(reached.includes("openCredentials"), false);
   assert.equal(reached.includes("@nexload-sdk/seal/open"), false);
 
-  for (const name of ["SealedCredentialsField", "CardReviewActions", "RefundAction", "TaskRetryAction", "SavedFilters"]) {
+  for (const name of ["SealedCredentialsField", "CardReviewActions", "RefundAction", "TaskRetryAction", "ConnectionTestAction", "SavedFilters"]) {
     assert.match(bundle, new RegExp(`export\\s*\\{[^}]*\\b${name}\\b`, "s"));
   }
 });
@@ -289,4 +294,63 @@ test("readInvoiceItems reads invoice lines from Payload form state", () => {
     { id: "b", title: "Pen", quantity: 1 },
   ]);
   assert.deepEqual(readInvoiceItems({}), []);
+});
+
+test("the connection test is there only when the host turned it on, and shows only for a type that can test", async () => {
+  const methodsOf = async (types, options) => (await buildConfig(types, options)).collections.find((candidate) => candidate.slug === "payment-methods");
+  const on = { connectionTest: { url: "http://api:3000/payment/connection-test" } };
+  const names = (methods) => methods.fields.map((candidate) => candidate.name);
+  const paths = (methods) => (methods.endpoints || []).map((endpoint) => `${endpoint.method} ${endpoint.path}`);
+  const off = await methodsOf([zibalDescriptor]);
+  const shown = await methodsOf([mockDescriptor, zibalDescriptor, snapppayDescriptor], on);
+  const button = shown.fields.find((candidate) => candidate.name === "connectionTest");
+
+  assert.equal(names(off).includes("connectionTest"), false);
+  assert.deepEqual(paths(off), []);
+  assert.deepEqual(paths(shown), ["post /test-connection"]);
+  assert.equal(button.type, "ui");
+  assert.equal(button.admin.components.Field, `${CLIENT}#ConnectionTestAction`);
+  assert.equal(names(shown).indexOf("connectionTest"), names(shown).indexOf("hasCredentials") + 1);
+  assert.deepEqual(["zibal", "snapppay", "mock", "card-to-card", undefined].map((type) => button.admin.condition({ type })), [true, true, false, false, false]);
+  assert.equal(names(await methodsOf([mockDescriptor], on)).includes("connectionTest"), false);
+
+  for (const url of ["/payment/test", "ftp://x.test", "", undefined]) await assert.rejects(async () => buildConfig([zibalDescriptor], { connectionTest: { url } }), TypeError);
+});
+
+test("connectionTestBody sends the token of the form, else the id of the saved method, else nothing", () => {
+  const form = { id: 7, type: "zibal", mode: "live", credentialsInput: null, hasStored: true };
+
+  assert.deepEqual(connectionTestBody(form), { type: "zibal", mode: "live", id: 7 });
+  assert.deepEqual(connectionTestBody({ ...form, credentialsInput: "token" }), { type: "zibal", mode: "live", credentialsInput: "token" });
+  assert.deepEqual(connectionTestBody({ ...form, id: undefined, hasStored: false, credentialsInput: "token" }), { type: "zibal", mode: "live", credentialsInput: "token" });
+  // What the field holds while the typed values are not valid or not sealed yet.
+  assert.equal(connectionTestBody({ ...form, credentialsInput: "invalid" }), undefined);
+  assert.equal(connectionTestBody({ ...form, hasStored: false }), undefined);
+  assert.equal(connectionTestBody({ ...form, id: undefined }), undefined);
+});
+
+test("a test result belongs to the values that were tested and to one saved state", () => {
+  const stored = { type: "zibal", mode: "live", credentialsInput: null, savedAt: "2026-01-01T00:00:00.000Z" };
+  const subject = connectionTestSubject(stored);
+
+  assert.equal(connectionTestSubject({ ...stored, credentialsInput: undefined }), subject);
+  for (const change of [{ type: "snapppay" }, { mode: "sandbox" }, { credentialsInput: "token" }]) assert.notEqual(connectionTestSubject({ ...stored, ...change }), subject);
+  // Typed, saved, and the field is empty again: the stored credentials are other ones now.
+  assert.notEqual(connectionTestSubject({ ...stored, savedAt: "2026-01-01T00:01:00.000Z" }), subject);
+});
+
+test("connectionTestView shows the message of the adapter, else one for the code, and never calls a failed call a refusal", () => {
+  assert.equal(connectionTestView(200, { status: "ok" }).status, "ok");
+  assert.deepEqual(connectionTestView(200, { status: "failed", code: "ZIBAL_RESULT_102", message: "پیام" }), { status: "failed", text: "پیام (ZIBAL_RESULT_102)" });
+  assert.match(connectionTestView(200, { status: "failed", code: "SEAL_KEY_UNKNOWN" }).text, /کلید/);
+  assert.match(connectionTestView(200, { status: "unknown", code: "HTTP_502" }).text, /\(HTTP_502\)$/);
+  assert.deepEqual(connectionTestView(undefined, undefined), { status: "unknown", text: adminErrorMessage("NETWORK_ERROR") });
+  assert.deepEqual(connectionTestView(403, { code: "FORBIDDEN" }), { status: "unknown", text: adminErrorMessage("FORBIDDEN") });
+  assert.equal(connectionTestView(500, { status: "ok" }).status, "unknown");
+  assert.equal(connectionTestView(200, null).status, "unknown");
+  assert.match(connectionTestView(400, { code: "CREDENTIALS_MISSING" }).text, /ذخیره/);
+});
+
+test("collectionActionUrl joins serverURL, api route, collection and action", () => {
+  assert.equal(collectionActionUrl({ serverURL: "https://cms.example.com/", api: "/api" }, "payment-methods", "test-connection"), "https://cms.example.com/api/payment-methods/test-connection");
 });

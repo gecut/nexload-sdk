@@ -10,7 +10,7 @@ metadata:
 
 ## Purpose
 
-Make Payload the single owner of payment state. CMS stores methods, invoices, attempts, verifications, refunds, tasks and events, and never talks to a provider. Provider traffic belongs to the API service (`payment-api`).
+Make Payload the single owner of payment state. CMS stores methods, invoices, attempts, verifications, refunds, tasks and events, and never talks to a provider. Its only outbound request is the connection test, to your own API, when `connectionTest` is set. Provider traffic belongs to the API service (`payment-api`).
 
 ## Decision flow
 
@@ -21,7 +21,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
                Transactions are required: transactionOptions: {} on SQLite, never `false` on
                Postgres. Without them the plugin stops Payload at init with a TypeError.
 3. Plugin      paymentPlugin({ sealPublicKey, serviceToken, ownerCollection, isAdmin, methodTypes,
-               cardToCard?, receiptUploadCollection?, events?, schedules? }) from "@nexload-sdk/payment/payload".
+               cardToCard?, receiptUploadCollection?, connectionTest?, events?, schedules? }) from "@nexload-sdk/payment/payload".
 4. Migration   Postgres with migrations → generate one now, and one after each upgrade.
 5. Sell        createInvoice(req, ...) inside the transaction that creates the order.
 6. React       events.onInvoicePaid (idempotent) fulfils the order.
@@ -35,7 +35,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 | Mistake | Do this instead |
 |---|---|
 | Putting `NEXLOAD_SEAL_PRIVATE_KEY` in the CMS env | CMS gets only `sealPublicKey` (SPKI PEM string). The private key lives only in API. |
-| Calling a provider, or `fetch`, from a Payload hook | CMS never makes outbound calls. Queue work; the API worker runs it. |
+| Calling a provider, or `fetch`, from a Payload hook | CMS never talks to a provider. Queue work; the API worker runs it. |
 | Creating the invoice after the order commits | `createInvoice(req, ...)` with the same `req`, inside the order's transaction. |
 | Sending `items` that do not add up | Sum of `quantity × unitPrice` must equal `amount`, or `ITEMS_SUM_MISMATCH`. |
 | Plain numbers for prices | `money(value, "IRT" | "IRR")` from `@nexload-sdk/persian`, always. |
@@ -52,6 +52,10 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 | Creating an enabled method in a seed or a test without `credentialsInput` | Refused with 422 (`INVALID_CREDENTIALS`, reason `missing`). Pass `credentialsInput`, or `isEnabled: false`. A copy never has credentials. |
 | Editing mode or credentials of a method that customers use | Create a new method and disable the old one. Open payments are verified with the credentials of their method. |
 | A provider refund after a manual one | Refused: `REFUND_NOT_SUPPORTED`, reason `prior-manual-refund`, also for a retry. Refund the rest manually. Provider first, manual after it works. |
+| `connectionTest: { url }` with the public address of the shop, or a relative path | An absolute address that CMS can reach, best an internal one. The route on API is `handleConnectionTest`, with the same `serviceToken`. |
+| The button "Test connection" does not show | Run `payload generate:importmap`; the type must be one that can test (`zibal`, `snapppay`, or your own with `testConnection`). |
+| New credentials because a test said `unknown` | `unknown` is about the connection or the set-up. Read the code. Only `failed` is about the credentials. |
+| A fee (`adjustmentPercent` above 0) on `snapppay` | Refused, SnappPay forbids it. A discount works. |
 | Two invoice lines with one item id | Give each line its own id, or a partial provider refund is `REFUND_NOT_SUPPORTED`. |
 | `paymentPlugin` before the plugin that adds the receipt collection | The collection must exist first, or the build throws a `TypeError`. |
 | Following a payment with collection hooks on `payment-attempts` | They do not run when an attempt is verified, paid or ended. Use `events`. |
@@ -76,7 +80,7 @@ Make Payload the single owner of payment state. CMS stores methods, invoices, at
 
 ## Credentials
 
-Admins enter provider credentials on a payment method. The browser validates them against the adapter's schema and seals them under purpose `nexload:payment` (`@nexload-sdk/seal`); CMS stores only the sealed token. A credentials schema that cannot be converted to JSON Schema makes the config build throw: that is an adapter problem (`payment-adapter`), not a CMS one.
+Admins enter provider credentials on a payment method. The browser validates them against the adapter's schema and seals them under purpose `nexload:payment` (`@nexload-sdk/seal`); CMS stores only the sealed token. With `connectionTest: { url }` the admin can check them with a button before the save: CMS sends the sealed token to API, which asks the provider. A credentials schema that cannot be converted to JSON Schema makes the config build throw: that is an adapter problem (`payment-adapter`), not a CMS one.
 
 ## Reference routing
 

@@ -10,8 +10,9 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/server/`
 | `sealPrivateKeys` | required | PKCS#8 PEM strings, or `{ pem, kid }`. List old keys after the new one during rotation. |
 | `callbackUrl` | required | Absolute. Each attempt returns to `<callbackUrl>/<attemptId>`. |
 | `resultUrl` | required | Absolute. Browser lands here after a callback. |
-| `adapters` | required | `mockAdapter()` from `./server/adapters`, or your own. One type twice throws. |
+| `adapters` | required | `zibalAdapter`, `snapppayAdapter({ category?, commissionType? })`, `mockAdapter()` from `./server/adapters`, or your own. One type twice throws. |
 | `logger` | required | `@nexload-sdk/logger` logger. |
+| `serviceToken` | none | Only for `handleConnectionTest`. At least 32 characters, the token that CMS has. |
 | `fetch` | global | Fetch handed to adapters. |
 | `credentialsTtlMs` | 60 s | In-memory credentials cache. |
 | `adapterTimeoutMs` | 15 s | Deadline for a provider `request`, `verify`, `inquiry` or task, and for reading a callback. |
@@ -24,11 +25,13 @@ A timeout that a timer cannot hold throws a `RangeError` at creation.
 
 | Method | Returns |
 | --- | --- |
-| `listMethods({ invoiceId, ownerId, customer? })` | `{ invoice, methods }`; each method has `methodId`, `type`, `title`, `payable`, `adjustment`, `mode` and `available` (false when no adapter is registered for the type, or the provider's eligibility check said no, failed or timed out). `adjustment.amount` is negative for a discount. |
+| `listMethods({ invoiceId, ownerId, customer? })` | `{ invoice, methods }`; each method has `methodId`, `type`, `title`, `payable`, `adjustment`, `mode` and `available` (false when no adapter is registered for the type, or the provider's eligibility check said no, failed or timed out). `adjustment.amount` is negative for a discount. `eligibility` (`title?`, `description?`, `reason?`) is there when the provider said something. |
 | `start({ invoiceId, methodId, ownerId, idempotencyKey, expectedPayable, customer? })` | `{ kind: "redirect", attemptId, redirect }` / `{ kind: "card-to-card", attemptId, card: { number, holderName, bankName }, payable }` / `{ kind: "awaiting-review", attemptId, payable }` |
 | `handleCallback(attemptId, request)` | `Response`, `303` to `resultUrl` with `attemptId`, `status` and, for a payment that the invoice did not take, `late=1`. The body may have at most 64 KiB. |
 | `submitCardToCard({ attemptId, ownerId, trackingCode, payerCardLast4, paidAt, receiptId? })` | `{ status }` |
 | `withdrawCardToCard({ attemptId, ownerId })` | `{ status }` |
+| `testConnection({ type, mode, sealedCredentials })` | `{ status: "ok" \| "failed" \| "unknown", code?, message? }`. Never throws. |
+| `handleConnectionTest(request)` | `Response`: 200 with that result, 400, 401, or 503 without `serviceToken`. POST from CMS only. |
 | `worker({ intervalMs?, leaseMs?, runPass? })` | `{ start(), tick(), stop({ timeoutMs?, signal? }), status() }`; nothing runs before `start()` |
 
 `redirect` is `{ method: "GET", url }` or `{ method: "POST", url, fields }`. `customer` is `{ mobile, nationalCode? }`, used by adapters with an eligibility check (BNPL); it is never sent to CMS. Hide or disable methods with `available: false`.
@@ -74,6 +77,9 @@ return payment.handleCallback(attemptId, request);
 | `payment.provider.verified_amount_missing` | error | Adapter returned success without `verifiedAmount`; treated as retryable. |
 | `payment.provider.result_invalid` | error | Adapter returned a field of the wrong type; `fields` names it. |
 | `payment.provider.task_blocked` | error | The provider accepted a task, but its adapter or credentials are gone. |
+| `payment.provider.amount_mismatched` | error | SnappPay settled a purchase with another amount than ours. Not recorded, not cancelled: check it in the SnappPay panel. |
+| `payment.provider.order_mismatched` | error | Zibal names another order for a payment. Not recorded. |
+| `payment.connection.tested` | info, warn when not `ok` | An admin tested credentials. |
 | `payment.callback.authority_missing` | warn | Callback without an authority; nothing changed. |
 | `payment.callback.authority_mismatched` | error | Callback for another authority; nothing changed. |
 | `payment.reconcile.failed`, `payment.tasks.failed` | error | The pass could not reach CMS. |

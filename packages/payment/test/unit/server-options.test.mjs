@@ -73,3 +73,12 @@ test("a descriptor says whether its provider sends the authority back", () => {
   assert.equal(defineAdapterDescriptor({ ...mockDescriptor, callbackAuthority: "required" }).callbackAuthority, "required");
   assert.throws(() => defineAdapterDescriptor({ ...mockDescriptor, callbackAuthority: "optional" }), /callbackAuthority/);
 });
+
+test("a service token that is too short is refused, so an empty variable never opens the connection test route", async () => {
+  for (const serviceToken of ["", "x".repeat(31), 42]) assert.throws(() => create({ serviceToken }), TypeError);
+  assert.ok(create({ serviceToken: "x".repeat(32) }));
+
+  const response = await create().handleConnectionTest(new Request("https://api.example.test/t", { method: "POST", headers: { Authorization: "Bearer undefined" } }));
+
+  assert.equal(response.status, 503);
+});

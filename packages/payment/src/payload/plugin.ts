@@ -14,10 +14,11 @@ import { guardReceiptCollection } from "./card-to-card/receipt-access.js";
 import { ATTEMPTS_SLUG, attemptsCollection } from "./collections/attempts.js";
 import { eventsCollection } from "./collections/events.js";
 import { INVOICES_SLUG, invoicesCollection } from "./collections/invoices.js";
-import { methodsCollection } from "./collections/methods.js";
+import { METHODS_SLUG, methodsCollection } from "./collections/methods.js";
 import { refundsCollection } from "./collections/refunds.js";
 import { TASKS_SLUG, tasksCollection } from "./collections/tasks.js";
 import { verificationsCollection } from "./collections/verifications.js";
+import { connectionTestEndpoint } from "./connection-test/endpoint.js";
 import { assertTransactions } from "./db/transactions.js";
 import { redispatchEventsTask } from "./events/jobs.js";
 import { EVENT_RUNTIME_KEY } from "./events/runtime.js";
@@ -57,6 +58,7 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       reviewerCollection: reviewerCollection(config, options.ownerCollection),
       methodTypes: options.methodTypes,
       cardToCardEnabled: options.cardToCardEnabled,
+      connectionTestEnabled: options.connectionTestUrl !== undefined,
       receiptUploadCollection: options.receiptUploadCollection,
       sealPublicKey: options.sealPublicKey,
       overdueDeliveryMs: options.overdueDeliveryMs,
@@ -72,6 +74,9 @@ export function paymentPlugin(pluginOptions: PaymentPluginOptions): Plugin {
       [ATTEMPTS_SLUG]: cardToCardReviewEndpoints(adminOptions),
       [INVOICES_SLUG]: refundEndpoints(adminOptions),
       [TASKS_SLUG]: taskRetryEndpoints(adminOptions),
+      ...(options.connectionTestUrl === undefined
+        ? {}
+        : { [METHODS_SLUG]: [connectionTestEndpoint({ ...adminOptions, url: options.connectionTestUrl, serviceToken: options.serviceToken, sealPublicKey: options.sealPublicKey })] }),
     };
     const { receiptUploadCollection } = options;
 

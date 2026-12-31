@@ -127,7 +127,7 @@ Current-version documentation for 22 Nexload SDK packages.
 - [payload-schema — Playground](/nexload-sdk/packages/payload-schema/playground.md) — Validate product input. [@nexload-sdk/payload-schema v3.1.0] [topic: playground]
 - [payment — Agent usage](/nexload-sdk/packages/payment/agents.md) — Configure a coding agent for @nexload-sdk/payment. [@nexload-sdk/payment v0.1.0] [topic: agents]
 - [API Reference & Compatibility](/nexload-sdk/packages/payment/api.md) — Public exports, runtime constraints, error codes and logging events. [@nexload-sdk/payment v0.1.0] [topic: api]
-- [Production Guides & Recipes](/nexload-sdk/packages/payment/guides.md) — CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs and custom adapters. [@nexload-sdk/payment v0.1.0] [topic: guides]
+- [Production Guides & Recipes](/nexload-sdk/packages/payment/guides.md) — CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs, the Zibal and SnappPay adapters and custom ones. [@nexload-sdk/payment v0.1.0] [topic: guides]
 - [Overview & Quick Start](/nexload-sdk/packages/payment/index.md) — Payment engine for Payload CMS: invoices, verified payments, refunds, events and card-to-card, with provider traffic in a separate API service. [@nexload-sdk/payment v0.1.0] [topic: overview]
 - [payment — Optimization](/nexload-sdk/packages/payment/optimization.md) — Production choices for @nexload-sdk/payment. [@nexload-sdk/payment v0.1.0] [topic: optimization]
 - [persian — Agent usage](/nexload-sdk/packages/persian/agents.md) — Configure a coding agent for @nexload-sdk/persian. [@nexload-sdk/persian v1.2.0] [topic: agents]

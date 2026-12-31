@@ -34,6 +34,8 @@ export type CollectionContext = {
   reviewerCollection: string;
   methodTypes: readonly AdapterDescriptor[];
   cardToCardEnabled: boolean;
+  /** Whether the "Test connection" button is on: the host told where API answers it. */
+  connectionTestEnabled: boolean;
   receiptUploadCollection: string | undefined;
   sealPublicKey: string;
   /** Age after which a paid invoice's pending delivery counts as overdue (the "Delivery overdue" filter). */

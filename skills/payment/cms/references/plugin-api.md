@@ -10,13 +10,14 @@ Source of truth: `packages/payment/README.md` and `packages/payment/src/payload/
 | `serviceToken` | yes | none | At least 32 characters. API sends `Authorization: Bearer <token>`. |
 | `ownerCollection` | yes | none | Collection that owns invoices. |
 | `isAdmin` | yes | none | `(req) => boolean`. Payment admin check. |
-| `methodTypes` | yes | none | Adapter descriptors (`mockDescriptor`, your own). `card-to-card` is reserved; duplicates throw. |
+| `methodTypes` | yes | none | Adapter descriptors (`zibalDescriptor`, `snapppayDescriptor`, `mockDescriptor`, your own). `card-to-card` is reserved; duplicates throw. |
 | `cardToCard` | no | `{ enabled: false }` | Enables the `card-to-card` method type. |
 | `receiptUploadCollection` | no | none | Upload collection for receipts. Adds hidden `paymentOwner` to it. Must be in the config before the plugin, else `TypeError`. |
 | `roundingStep` | no | `money(1, "IRT")` | Payable rounding step. |
 | `attemptTtlMs` | no | 30 min | Gateway `created` attempts older than this expire. Not card-to-card. |
 | `overdueDeliveryMs` | no | 7 days | Age for the "Delivery overdue" admin filter. |
 | `blockWhileVerifying` | no | `false` | A new payment is `VERIFICATION_IN_PROGRESS` while another one of the invoice is being verified. |
+| `connectionTest` | no | none | `{ url }`, absolute: the `handleConnectionTest` route of API. Adds the button "Test connection" and `POST /api/payment-methods/test-connection` (payment admins). Needs `payload generate:importmap`, no migration. |
 | `events` | no | none | Host event handlers. |
 | `schedules` | no | none | `{ redispatchEvents?, reviewOverdue? }`, each a Payload `schedule` list. Adds the global `payload-jobs-stats` and `payload_jobs.meta`: needs a migration. |
 | `onSettled` | no | none | Called after each payment operation, refused ones included. |

@@ -4,6 +4,7 @@ import { type CredentialsInputRejection, type SealedCredentialsField, sealedCred
 
 import { PaymentError } from "../../core/errors.js";
 import { PAYMENT_SEAL_PURPOSE } from "../../core/seal.js";
+import { connectionTestField } from "./admin-components.js";
 import { ADMIN_GROUP, moneyField } from "./fields.js";
 import { refusal } from "./refusal.js";
 import { CARD_TO_CARD_TYPE, type CollectionContext } from "./shared.js";
@@ -79,6 +80,21 @@ function credentialsPart(options: CollectionContext): SealedCredentialsField | u
   });
 }
 
+/** `validateAdjustmentPercent`, and no surcharge for a provider that forbids one. */
+function adjustmentValidator({ methodTypes }: CollectionContext) {
+  const withoutSurcharge = new Set(methodTypes.filter((descriptor) => descriptor.forbidsSurcharge === true).map((descriptor) => descriptor.type));
+
+  return (value: unknown, { siblingData }: { siblingData: unknown }): true | string => {
+    const type = (siblingData as MethodData)?.type;
+
+    if (typeof value === "number" && value > 0 && type !== undefined && withoutSurcharge.has(type)) {
+      return `${type} does not allow a higher price than for cash. Use 0, or a negative percent for a discount.`;
+    }
+
+    return validateAdjustmentPercent(value);
+  };
+}
+
 export function methodsCollection(options: CollectionContext): CollectionConfig {
   const { access } = options;
   const typeOptions = [
@@ -87,6 +103,7 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
   ];
   const isCardToCard = (data: Record<string, unknown> | undefined) => data?.type === CARD_TO_CARD_TYPE;
   const credentials = credentialsPart(options);
+  const testableTypes = options.connectionTestEnabled ? options.methodTypes.filter(({ capabilities }) => capabilities.testConnection === true).map(({ type }) => type) : [];
 
   return {
     slug: METHODS_SLUG,
@@ -105,13 +122,14 @@ export function methodsCollection(options: CollectionContext): CollectionConfig 
         type: "number",
         defaultValue: 0,
         required: true,
-        validate: validateAdjustmentPercent,
+        validate: adjustmentValidator(options),
         admin: { step: 0.01, description: "Percent added to (or, negative, taken off) the invoice amount. -100 < x <= 100." },
       },
       moneyField("minAmount"),
       moneyField("maxAmount"),
       { name: "mode", type: "select", required: true, defaultValue: "sandbox", options: ["sandbox", "live"] },
       ...(credentials?.fields ?? []),
+      ...(testableTypes.length > 0 ? [connectionTestField(testableTypes)] : []),
       {
         name: "cards",
         type: "array",

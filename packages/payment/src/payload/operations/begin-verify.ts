@@ -6,7 +6,7 @@ import type { AdapterDescriptor } from "../../adapter/types.js";
 import type { AttemptStatus } from "../../core/status.js";
 
 import { PaymentError } from "../../core/errors.js";
-import { loadAttempt, modeOf, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
+import { addProviderRef, loadAttempt, modeOf, type StoredAttempt, updateAttempt } from "../attempts/attempt-api.js";
 import { hastenVerifying, watchEnded } from "../attempts/clock.js";
 import { ENDED } from "../attempts/statuses.js";
 import { CARD_TO_CARD_TYPE } from "../collections/shared.js";
@@ -15,6 +15,8 @@ import { settledStatuses } from "../settle/settle.js";
 import { readMethodRow, relationId } from "./start-attempt.js";
 
 export type BeginVerifyOptions = { methodTypes: readonly AdapterDescriptor[] };
+
+export type BeginVerifyInput = { attemptId: string; peek?: boolean; callbackRef?: Record<string, unknown> };
 
 export type BeginVerifyResult =
   | {
@@ -81,10 +83,12 @@ async function enterVerifying(req: PayloadRequest, attempt: StoredAttempt): Prom
  *
  * An attempt that was already `verifying` and whose delay had grown is asked about soon again (`hastenVerifying`).
  *
+ * A `callbackRef` is stored before the provider is asked (`addProviderRef`): when API ends in between, the worker needs it.
+ *
  * With `peek` nothing moves: a `redirected` attempt is reported as it would verify. API peeks first
  * to compare the callback's authority with the stored one, so a forged callback changes no state.
  */
-export async function beginVerify(req: PayloadRequest, input: { attemptId: string; peek?: boolean }, options: BeginVerifyOptions): Promise<BeginVerifyResult> {
+export async function beginVerify(req: PayloadRequest, input: BeginVerifyInput, options: BeginVerifyOptions): Promise<BeginVerifyResult> {
   const loaded = await loadAttempt(req, input.attemptId);
   const attempt = input.peek === true ? loaded : await enterVerifying(req, loaded);
   const verifiable = attempt.status === "verifying" || ENDED.includes(attempt.status) || (input.peek === true && attempt.status === "redirected");
@@ -101,7 +105,11 @@ export async function beginVerify(req: PayloadRequest, input: { attemptId: strin
   // Deleted since the start: there are no credentials to verify with.
   if (!method) throw new PaymentError("INVALID_TRANSITION", { attemptId: input.attemptId, reason: "METHOD_UNAVAILABLE" });
 
+  let { providerRef } = attempt;
+
   if (input.peek !== true) {
+    if (input.callbackRef) ({ providerRef } = await addProviderRef(req, attempt.id, {}, { callbackRef: input.callbackRef }));
+
     const timing = options.methodTypes.find((candidate) => candidate.type === attempt.methodSnapshot.type)?.timing;
 
     await (ENDED.includes(attempt.status) ? watchEnded : hastenVerifying)(req, attempt, timing);
@@ -114,6 +122,6 @@ export async function beginVerify(req: PayloadRequest, input: { attemptId: strin
     mode: modeOf(attempt, method),
     sealedCredentials: method.sealedCredentials ?? null,
     authority: attempt.authority,
-    ...(attempt.providerRef ? { providerRef: attempt.providerRef } : {}),
+    ...(providerRef ? { providerRef } : {}),
   };
 }

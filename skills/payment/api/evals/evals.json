@@ -55,6 +55,17 @@
         "Keeps the same key after a network error or CMS_TIMEOUT.",
         "Does not start a new payment while the attempt is verifying or paid."
       ]
+    },
+    {
+      "id": 6,
+      "category": "trap",
+      "prompt": "We added snapppayAdapter() to createPaymentServer, but SnappPay never shows as available in our checkout.",
+      "expected_output": "listMethods and start need customer.mobile from the signed-in customer's account and the invoice needs items; read eligibility.reason; check that the API server's IP is registered at SnappPay.",
+      "expectations": [
+        "Passes customer: { mobile } from the authenticated account to listMethods and start.",
+        "Reads eligibility.reason and the invoice items before changing anything else.",
+        "Shows eligibility title and description as text."
+      ]
     }
   ]
 }

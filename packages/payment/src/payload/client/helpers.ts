@@ -38,6 +38,72 @@ export function adminErrorMessage(code: string | undefined, reason?: string): st
   return ERROR_MESSAGES[code] ?? `The action was refused (${code}).`;
 }
 
+/** What a connection test ended with, by its code. A message of the adapter says more and wins over these. */
+const CONNECTION_MESSAGES: Record<string, string> = {
+  API_NOT_CONFIGURED: "سرویس API توکن serviceToken را ندارد، پس تست اتصال در آن خاموش است.",
+  API_REFUSED_TOKEN: "سرویس API توکن CMS را نپذیرفت. serviceToken دو سرویس باید یکی باشد.",
+  API_ROUTE_MISSING: "مسیر تست اتصال در سرویس API پیدا نشد. connectionTest.url و نسخهٔ API را بررسی کنید.",
+  API_UNREACHABLE: "سرویس API پاسخ نداد. روشن بودن آن و connectionTest.url را بررسی کنید.",
+  API_UNUSABLE_ANSWER: "پاسخ سرویس API قابل استفاده نبود. connectionTest.url و لاگ API را بررسی کنید.",
+  CREDENTIALS_MISSING: "برای این درگاه هنوز اطلاعات اتصال ذخیره یا وارد نشده است.",
+  GATEWAY_TIMEOUT: "درگاه در زمان مقرر پاسخ نداد. اتصال سرور API به درگاه و ثبت IP آن را بررسی کنید.",
+  INVALID_CREDENTIALS: "اطلاعات اتصال کامل نیست یا قالب آن درست نیست.",
+  METHOD_NOT_FOUND: "این روش پرداخت دیگر وجود ندارد.",
+  METHOD_UNAVAILABLE: "آداپتور این درگاه در سرویس API ثبت نشده است.",
+  SEAL_INVALID: "سرویس API نتوانست اطلاعات اتصال را باز کند. آن را دوباره وارد کنید.",
+  SEAL_KEY_UNKNOWN: "کلید خصوصی سرویس API با کلید عمومی CMS جفت نیست.",
+  TEST_CREDENTIALS_IN_LIVE: "این اطلاعات آزمایشی است و در حالت live پذیرفته نمی‌شود.",
+  TEST_NOT_SUPPORTED: "نسخهٔ آداپتور این درگاه در سرویس API تست اتصال ندارد.",
+};
+
+const CONNECTION_FALLBACKS = {
+  ok: "اتصال برقرار است و درگاه این اطلاعات را پذیرفت.",
+  failed: "درگاه این اطلاعات را نپذیرفت.",
+  unknown: "نتیجهٔ روشنی به دست نیامد. این به‌معنای نادرست بودن اطلاعات نیست.",
+} as const;
+
+export type ConnectionTestView = { status: keyof typeof CONNECTION_FALLBACKS; text: string };
+
+/** The line that the panel shows for the answer of the connection test endpoint, or for a call that failed. */
+export function connectionTestView(status: number | undefined, body: unknown): ConnectionTestView {
+  const { status: result, code, message } = (typeof body === "object" && body !== null ? body : {}) as { status?: unknown; code?: unknown; message?: unknown };
+  const known = status === 200 && (result === "ok" || result === "failed" || result === "unknown") ? result : "unknown";
+  const reason = typeof code === "string" ? code : undefined;
+
+  if (status === undefined) return { status: known, text: adminErrorMessage("NETWORK_ERROR") };
+  if (status === 401 || status === 403) return { status: known, text: adminErrorMessage(status === 401 ? "SESSION_EXPIRED" : "FORBIDDEN") };
+
+  const text = typeof message === "string" ? message : (reason !== undefined && CONNECTION_MESSAGES[reason]) || CONNECTION_FALLBACKS[known];
+
+  return { status: known, text: reason === undefined ? text : `${text} (${reason})` };
+}
+
+/**
+ * The request of a connection test from the values of the form, or undefined while there is nothing to test: typed
+ * credentials that are not valid yet, or none at all. `credentialsInput` holds the token that the browser sealed.
+ */
+export function connectionTestBody(form: { id?: number | string | undefined; type: unknown; mode: unknown; credentialsInput: unknown; hasStored: boolean }): Record<string, unknown> | undefined {
+  const { id, type, mode, credentialsInput, hasStored } = form;
+  const token = typeof credentialsInput === "string" && credentialsInput !== "" ? credentialsInput : undefined;
+
+  if (token === "invalid" || (token === undefined && !(hasStored && id !== undefined))) return undefined;
+
+  return { type, mode, ...(token === undefined ? { id } : { credentialsInput: token }) };
+}
+
+/**
+ * What a test result belongs to, as a text to compare. The time of the last save is a part of it: a save empties
+ * `credentialsInput`, so without the time a result for the old credentials would show again beside the new ones.
+ */
+export function connectionTestSubject(form: { type: unknown; mode: unknown; credentialsInput: unknown; savedAt: unknown }): string {
+  return JSON.stringify([form.type, form.mode, form.credentialsInput, form.savedAt].map((value) => value ?? null));
+}
+
+/** URL of an endpoint of a collection: `POST <serverURL><api>/<collection>/<action>`. */
+export function collectionActionUrl(routes: { serverURL: string; api: string }, collection: string, action: string): string {
+  return `${routes.serverURL.replace(/\/+$/, "")}${routes.api}/${collection}/${action}`;
+}
+
 /** URL of an admin action endpoint: `POST <serverURL><api>/<collection>/<id>/<action>`. */
 export function adminActionUrl(routes: { serverURL: string; api: string }, collection: string, id: number | string, action: string): string {
   const base = routes.serverURL.replace(/\/+$/, "");

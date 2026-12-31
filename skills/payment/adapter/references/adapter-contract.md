@@ -9,9 +9,10 @@ type AdapterDescriptor<C extends z.ZodObject> = {
   type: string;                       // unique; "card-to-card" is reserved
   unit: "IRR" | "IRT";                // provider wire unit
   credentials: C;                     // flat z.object, JSON-Schema representable
-  capabilities: { inquiry?: true; eligibility?: true; deliver?: true; cancel?: true; update?: true };
+  capabilities: { inquiry?: true; eligibility?: true; deliver?: true; cancel?: true; update?: true; testConnection?: true };
   timing: { verifyDeadlineMs: number; reconcileAfterMs: number };
   requiresItems: boolean;             // true for BNPL that needs line items; the engine then cancels a wrong or late payment itself
+  forbidsSurcharge?: boolean;         // CMS refuses a positive adjustmentPercent
   callbackAuthority?: "required" | "none"; // default "required"; "none" only for a provider that never sends it
   testCredentials?: (c: z.output<C>) => boolean;
 };
@@ -48,7 +49,8 @@ type AdapterImplementation<C> = {
   request(ctx): Promise<{ authority: string; redirect: Redirect; providerRef?: Record<string, unknown> }>;
   verify(ctx): Promise<VerifyResult>;
   inquiry?(ctx): Promise<VerifyResult>;
-  eligibility?(ctx): Promise<{ eligible: boolean; reason?: string }>;
+  eligibility?(ctx): Promise<{ eligible: boolean; reason?: string; title?: string; description?: string }>; // title and description: text for the customer
+  testConnection?(ctx: { credentials; mode; callbackUrl; fetch; signal; logger }): Promise<{ status: "ok" | "failed" | "unknown"; code?: string; message?: string }>;
   deliver?(ctx & { delivery: { deliveredAt: Date; invoiceNumber: string; products: string[] } }): Promise<TaskResult>;
   cancel?(ctx): Promise<TaskResult>;
   update?(ctx): Promise<TaskResult>;
@@ -80,9 +82,11 @@ Status meaning:
 
 `cardMasked` must be masked by you (never a full card number). `providerData` passes through `redact` before storage.
 
+`testConnection` runs for an admin, without an attempt, for at most 10 s. `failed` only when the provider refused the credentials; `message` is Persian text for the admin. A throw becomes `unknown` with the `code` of the error.
+
 ## The `mock` adapter
 
-`mockDescriptor` (root entry, for CMS) and `mockAdapter({ scenarios })` (`./server/adapters`, for API). Deterministic, scenarios keyed by attempt id: `paid` (default), `failed`, `cancelled`, `pending`, `timeout`, `mismatch`. Use it for host integration tests.
+`mockDescriptor` (root entry, for CMS) and `mockAdapter({ scenarios })` (`./server/adapters`, for API). Deterministic, scenarios keyed by attempt id: `paid` (default), `failed`, `cancelled`, `pending`, `timeout`, `mismatch`. Use it for host integration tests. It has no `testConnection`.
 
 ## Contract suite
 

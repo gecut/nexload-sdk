@@ -5,12 +5,14 @@ import type { PrivateKeyInput } from "@nexload-sdk/seal/open";
 import { adapterErrorFields } from "@nexload-sdk/plugin-kit/api";
 import { createOpener } from "@nexload-sdk/seal/open";
 
-import type { InvoiceItem, PaymentAdapter, Redirect, RequestResult } from "../adapter/types.js";
+import type { ConnectionTestResult, EligibilityResult, InvoiceItem, PaymentAdapter, Redirect, RequestResult } from "../adapter/types.js";
+import type { ConnectionTestInput } from "../contract/connection-test.js";
 import type { AttemptStatus, InvoiceStatus } from "../core/status.js";
 
 import { isPaymentError, PaymentError, type PaymentErrorCode } from "../core/errors.js";
 import { PAYMENT_SEAL_PURPOSE } from "../core/seal.js";
 import { createCallbackHandler } from "./callback.js";
+import { createConnectionTester, createConnectionTestHandler } from "./connection-test.js";
 import { cmsCaller, contextFor, credentialsFor, isTimeout, type PaymentCmsClient, type ServerRuntime, withDeadline } from "./runtime.js";
 import { createWorker, type PaymentWorker, type WorkerOptions } from "./worker.js";
 
@@ -43,6 +45,11 @@ export type PaymentServerOptions = {
    * have done it: repeat a `start` with the same key. A callback answers `pending`.
    */
   cmsTimeoutMs?: number;
+  /**
+   * The token that `paymentPlugin` has as `serviceToken`. Only `handleConnectionTest` needs it: CMS sends it there, and
+   * without it that route answers 503.
+   */
+  serviceToken?: string;
 };
 
 export type ListedMethod = {
@@ -57,6 +64,11 @@ export type ListedMethod = {
   mode: "sandbox" | "live";
   /** False when no adapter is registered here for the type, or when the provider's eligibility check said no, failed or timed out. */
   available: boolean;
+  /**
+   * What the provider said in its eligibility check, when there was one. Show `title` and `description` to the customer
+   * as text. `reason` says why the answer was no, such as `MOBILE_REQUIRED`; it is missing when the check failed.
+   */
+  eligibility?: { title?: string; description?: string; reason?: string };
 };
 
 export type ListMethodsResult = {
@@ -102,6 +114,16 @@ export type PaymentServer = {
   handleCallback(attemptId: string, request: Request): Promise<Response>;
   submitCardToCard(input: SubmitCardToCardInput): Promise<{ status: AttemptStatus }>;
   withdrawCardToCard(input: WithdrawCardToCardInput): Promise<{ status: AttemptStatus }>;
+  /**
+   * Asks a provider whether it accepts credentials, sealed as CMS holds them. No attempt is made and no money moves. It
+   * never throws. For a host that has its own way to call it; `handleConnectionTest` is the route for CMS.
+   */
+  testConnection(input: ConnectionTestInput): Promise<ConnectionTestResult>;
+  /**
+   * The route that the "Test connection" button of the admin panel reaches through CMS (`paymentPlugin({ connectionTest })`).
+   * Mount it for `POST`. It answers 401 without the service token.
+   */
+  handleConnectionTest(request: Request): Promise<Response>;
   /** The reconciler and task worker (spec 7.6). It does nothing until `start()`; run one per deployment. */
   worker(options?: WorkerOptions): PaymentWorker;
 };
@@ -146,6 +168,22 @@ function deadline(name: string, value: number | undefined, fallback: number): nu
   return ms;
 }
 
+const MIN_SERVICE_TOKEN_LENGTH = 32;
+
+/** The rule of `paymentPlugin`. An empty variable of the environment must not become a token that anyone can send. */
+function assertServiceToken(token: string | undefined): void {
+  if (token !== undefined && (typeof token !== "string" || token.length < MIN_SERVICE_TOKEN_LENGTH)) {
+    throw new TypeError(`createPaymentServer: serviceToken must have at least ${MIN_SERVICE_TOKEN_LENGTH} characters`);
+  }
+}
+
+/** The texts of an eligibility answer, without what the adapter left out. */
+function eligibilityTexts({ title, description, reason }: EligibilityResult): Pick<ListedMethod, "eligibility"> {
+  const texts = Object.fromEntries(Object.entries({ title, description, reason }).filter(([, text]) => typeof text === "string" && text !== ""));
+
+  return Object.keys(texts).length > 0 ? { eligibility: texts } : {};
+}
+
 /**
  * The API side of the payment engine (spec 4, 7.1 to 7.3, 7.6). It reaches CMS only through the
  * `paymentContract` operations client, opens sealed credentials in memory and talks to providers
@@ -154,6 +192,7 @@ function deadline(name: string, value: number | undefined, fallback: number): nu
 export function createPaymentServer(options: PaymentServerOptions): PaymentServer {
   assertUrl("callbackUrl", options.callbackUrl);
   assertUrl("resultUrl", options.resultUrl);
+  assertServiceToken(options.serviceToken);
 
   const cmsTimeoutMs = deadline("cmsTimeoutMs", options.cmsTimeoutMs, 10_000);
   const runtime: ServerRuntime = {
@@ -189,7 +228,11 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     }
   }
 
-  async function isEligible(method: Omit<ListedMethod, "available">, sealed: string | null, input: ListMethodsInput): Promise<boolean> {
+  async function checkEligibility(
+    method: Omit<ListedMethod, "available">,
+    sealed: string | null,
+    input: ListMethodsInput,
+  ): Promise<Pick<ListedMethod, "available" | "eligibility">> {
     const adapter = runtime.adapters.get(method.type);
     const startedAt = Date.now();
 
@@ -203,7 +246,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
         check(contextFor(runtime, adapter, { credentials, mode: method.mode, attempt: { id: "" }, amount: method.payable, customer: input.customer }, signal)),
       );
 
-      return result.eligible;
+      return { available: result.eligible, ...eligibilityTexts(result) };
     } catch (error) {
       // Handled: the method is shown as unavailable instead of failing the whole list (spec 7.1).
       runtime.log.warn(
@@ -219,7 +262,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
         "Eligibility check failed; method shown as unavailable",
       );
 
-      return false;
+      return { available: false };
     }
   }
 
@@ -229,7 +272,7 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     const methods = await Promise.all(
       listed.methods.map(async ({ sealedCredentials, ...method }) => ({
         ...method,
-        available: hasAdapter(method.type) && (!method.eligibilityCheck || (await isEligible(method, sealedCredentials, input))),
+        ...(hasAdapter(method.type) && method.eligibilityCheck ? await checkEligibility(method, sealedCredentials, input) : { available: hasAdapter(method.type) }),
       })),
     );
     const missing = [...new Set(methods.map((method) => method.type).filter((type) => !hasAdapter(type)))];
@@ -390,12 +433,16 @@ export function createPaymentServer(options: PaymentServerOptions): PaymentServe
     return requestRedirect(started, input);
   }
 
+  const testConnection = createConnectionTester(runtime);
+
   return {
     listMethods,
     start,
     handleCallback: createCallbackHandler(runtime),
     submitCardToCard: (input) => runtime.callCms((signal) => runtime.cms.submitCardToCard(input, { signal })),
     withdrawCardToCard: (input) => runtime.callCms((signal) => runtime.cms.withdrawCardToCard(input, { signal })),
+    testConnection,
+    handleConnectionTest: createConnectionTestHandler(runtime, options.serviceToken, testConnection),
     worker: createWorker(runtime),
   };
 }

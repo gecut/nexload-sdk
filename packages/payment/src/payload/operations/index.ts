@@ -6,7 +6,7 @@ import type { paymentContract } from "../../contract/index.js";
 
 import { isPaymentError } from "../../core/errors.js";
 import { attachAuthority, type AttachAuthorityInput } from "./attach-authority.js";
-import { beginVerify } from "./begin-verify.js";
+import { beginVerify, type BeginVerifyInput } from "./begin-verify.js";
 import { claimTasks } from "./claim-tasks.js";
 import { failAttempt } from "./fail-attempt.js";
 import { listMethods } from "./list-methods.js";
@@ -52,7 +52,7 @@ export function createOperationHandlers(options: StartAttemptOptions & CardToCar
       startAttempt: withPaymentErrors(({ req, input }) => startAttempt(req, input as StartAttemptInput, options)),
       attachAuthority: withPaymentErrors(({ req, input }) => attachAuthority(req, input as AttachAuthorityInput, options)),
       failAttempt: withPaymentErrors(({ req, input }) => failAttempt(req, input as { attemptId: string; code: string })),
-      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as { attemptId: string; peek?: boolean }, options)),
+      beginVerify: withPaymentErrors(({ req, input }) => beginVerify(req, input as BeginVerifyInput, options)),
       recordVerification: withPaymentErrors(({ req, input }) => recordVerification(req, input as RecordVerificationInput, options)),
       submitCardToCard: withPaymentErrors(({ req, input }) => submitCardToCard(req, input as SubmitCardToCardInput, options)),
       withdrawCardToCard: withPaymentErrors(({ req, input }) => withdrawCardToCard(req, input as { attemptId: string; ownerId: string }, options)),

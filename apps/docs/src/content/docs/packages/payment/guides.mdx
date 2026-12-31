@@ -1,6 +1,6 @@
 ---
 title: "Production Guides & Recipes"
-description: "CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs and custom adapters."
+description: "CMS plugin, API server and worker, invoices, routes, web checkout, card-to-card, events, delivery, jobs, the Zibal and SnappPay adapters and custom ones."
 sidebar:
   label: "Production Guides & Recipes"
   order: 2
@@ -8,7 +8,7 @@ package: payment
 topic: guides
 ---
 
-The engine runs on two services. CMS (Payload) owns payment state and makes no outbound calls. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate one X25519 seal key pair first with the two `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); CMS gets the public key (`NEXLOAD_SEAL_PUBLIC_KEY`), API gets the private key (`NEXLOAD_SEAL_PRIVATE_KEY`). Payment seals under the purpose `nexload:payment`; the same pair can serve other nexload packages in the project.
+The engine runs on two services. CMS (Payload) owns payment state and never talks to a provider. The API service owns provider traffic and reaches CMS only through `paymentContract` operations with a service token. Generate one X25519 seal key pair first with the two `openssl` commands in the [seal guide](/nexload-sdk/packages/seal/guides/); CMS gets the public key (`NEXLOAD_SEAL_PUBLIC_KEY`), API gets the private key (`NEXLOAD_SEAL_PRIVATE_KEY`). Payment seals under the purpose `nexload:payment`; the same pair can serve other nexload packages in the project.
 
 ## CMS setup
 
@@ -53,6 +53,7 @@ Options:
 | `blockWhileVerifying` | no | `false` | Refuses a new payment with `VERIFICATION_IN_PROGRESS` while another payment of the invoice is being verified, so a customer whose result is still open is less likely to pay twice. It refuses starts, also repeated ones, and redirects only: who is at a provider with a second redirect already can still pay there, and that comes as `onInvoicePaidLate`. It ends 5 minutes after the provider's verify window. Turn it on only when API runs the same version. |
 | `attemptTtlMs` | no | 30 minutes | A gateway attempt that got no redirect within this time expires. Card-to-card attempts do not expire. |
 | `overdueDeliveryMs` | no | 7 days | Age after which a pending delivery is listed as overdue. |
+| `connectionTest` | no | none | `{ url }`: turns on the button "Test connection", see [Connection test](#connection-test). |
 | `events` | no | none | Host event handlers, see [Events](#events). |
 | `schedules` | no | none | Payload schedules for the two jobs, see [Scheduling jobs](#scheduling-jobs). |
 | `onSettled` | no | none | Called after each call of a payment operation, also for a refused one, with `operation`, `req`, `durationMs`, `status`, `code` and `error`. The response does not wait for it. |
@@ -95,6 +96,50 @@ Writing credentials through the Local API with an object value works too: CMS th
 A method of a provider type can be enabled only while it has credentials: enabling it, creating it enabled or changing its type is refused otherwise (`INVALID_CREDENTIALS`, reason `missing`). A copy of a method never has credentials, so duplicate it with `isEnabled: false`, or disable the source first. A refused credentials input or a refused enabling is a Payload `APIError` (422) with a Persian message for the admin and `data: { code, ... }`; the `PaymentError` is its `cause`.
 
 For the admin panel path, the credentials schema is converted with `z.toJSONSchema(..., { io: "input" })` and rebuilt with `z.fromJSONSchema`. `.refine` and transforms do not survive that round trip, so keep credential schemas to flat primitives and enums. A schema that cannot be converted makes the plugin config build throw. Nested objects and nullable props are not editable in the panel. API parses the opened credentials with the real schema when it uses them.
+
+### Connection test
+
+An admin who enters credentials can check them before a customer does. The button "Test connection" is under the credentials of a method whose adapter can test: `zibal` and `snapppay`. It tests the values in the form, or the stored credentials when the form has no new ones. Nothing is saved.
+
+CMS cannot open credentials and never talks to a provider, so it asks your API. Turn it on in both places:
+
+```ts
+// CMS: the full address of the route on your API, best an internal one.
+paymentPlugin({
+  // ...
+  connectionTest: { url: "http://api:3000/payment/connection-test" },
+});
+
+// API: the same token that CMS has.
+const payment = createPaymentServer({
+  // ...
+  serviceToken: process.env.PAYMENT_SERVICE_TOKEN!,
+});
+
+// POST /payment/connection-test
+return payment.handleConnectionTest(request);
+```
+
+Run `payload generate:importmap` after it, for `@nexload-sdk/payment/payload/client#ConnectionTestAction`. It needs no database migration.
+
+| Result | Meaning |
+| --- | --- |
+| `ok` | The provider accepted the credentials. |
+| `failed` | They cannot work: the provider refused them, API cannot open them, or they are test credentials in `live` mode. |
+| `unknown` | Nobody can say: no answer, a fault at the provider, or a wrong setup between CMS and API. The code tells which. |
+
+| Code of an `unknown` result | Look at |
+| --- | --- |
+| `API_UNREACHABLE` | the `url`, and whether CMS can reach it |
+| `API_ROUTE_MISSING` | the route: API is older, or mounts it at another path |
+| `API_REFUSED_TOKEN` | `serviceToken` is not the same on both sides |
+| `API_NOT_CONFIGURED` | `createPaymentServer` has no `serviceToken` |
+| `METHOD_UNAVAILABLE` | the adapter is not in `adapters` on API |
+
+- The endpoint of CMS, `POST /api/payment-methods/test-connection`, is only for `isAdmin`. The route of API accepts only the service token. For a check of your own on API, call `payment.testConnection({ type, mode, sealedCredentials })`.
+- API waits at most 10 s for the provider, and CMS 15 s for API.
+- **The test of `zibal` leaves one unpaid session of 10,000 IRR with the order id `connection-test` in the Zibal panel.** Zibal has no call that only checks a merchant. Nobody gets the address of that session. In return the test also checks the IP of the server and the domain of the callback.
+- A result of `ok` says nothing about the callback and the verify. Make one real payment before you open the shop.
 
 ## API setup
 
@@ -139,6 +184,7 @@ paymentWorker.start();
 | `callbackUrl`, `resultUrl` | required | Absolute URLs. |
 | `adapters` | required | Registered adapters. Registering one type twice throws. |
 | `logger` | required | A `@nexload-sdk/logger` logger. |
+| `serviceToken` | none | The token that CMS has, at least 32 characters. Only for `handleConnectionTest`, see [Connection test](#connection-test). |
 | `fetch` | global `fetch` | Fetch handed to adapters. |
 | `credentialsTtlMs` | 60 s | How long opened credentials stay in memory. |
 | `adapterTimeoutMs` | 15 s | Deadline for a provider `request`, `verify`, `inquiry` or task, and for reading and parsing a callback. |
@@ -275,7 +321,9 @@ await payment.withdrawCardToCard({ attemptId, ownerId });
 
 Route paths are yours to choose; mount the callback under the `callbackUrl` you configured, with the attempt id as the last segment. Providers return with GET or POST, so accept both.
 
-In the list, `adjustment.amount` is negative for a discount. `available` is `false` when no adapter is registered for the type, or when the provider's eligibility check said no, failed or timed out.
+In the list, `adjustment.amount` is negative for a discount. `available` is `false` when no adapter is registered for the type, or when the provider's eligibility check said no, failed or timed out. `eligibility` is there when the provider said something: `title` and `description` are text for the customer, and `reason` is a code when the method is not available.
+
+Credit methods such as [SnappPay](#snapppay) need the mobile number: pass `customer: { mobile }` to `listMethods` and to `start`, from the account of the signed-in customer. It goes to the provider only, never to CMS.
 
 `start` refuses with `PRICE_CHANGED` when the payable amount changed since `listMethods` (compare against `expectedPayable`), and with `IDEMPOTENCY_CONFLICT` when the `idempotencyKey` was used for another method or another amount.
 
@@ -447,6 +495,60 @@ const jobs = {
 };
 ```
 
+## Gateway adapters
+
+A descriptor goes to `methodTypes` on CMS and its adapter to `adapters` on API:
+
+```ts
+// CMS
+import { snapppayDescriptor, zibalDescriptor } from "@nexload-sdk/payment";
+
+paymentPlugin({ /* ... */ methodTypes: [zibalDescriptor, snapppayDescriptor] });
+
+// API
+import { snapppayAdapter, zibalAdapter } from "@nexload-sdk/payment/server/adapters";
+
+createPaymentServer({ /* ... */ adapters: [zibalAdapter, snapppayAdapter()], adapterTimeoutMs: 30_000 });
+```
+
+| | `zibal` | `snapppay` |
+| --- | --- | --- |
+| Kind | card gateway | credit purchase in installments |
+| Credentials | `merchant` | `baseUrl`, `clientId`, `clientSecret`, `username`, `password` |
+| Callback | GET | POST |
+| Needs from you | nothing | invoice `items`, and `customer.mobile` in `listMethods` and `start` |
+| Provider refund | none, refund by hand | full (`cancel`) and partial (`update`) |
+| `adjustmentPercent` above 0 | allowed | refused |
+| Connection test | yes | yes |
+
+Both send amounts in IRR and convert from the unit of the invoice. Both were built from the documents of the provider and tested against a simulated one, not against the live service: make a test payment, a cancelled payment and, for SnappPay, a refund with your own account before you open the shop.
+
+### Zibal
+
+- The merchant `zibal` is Zibal's test merchant. It works in `sandbox` mode only; `start` refuses it in `live`.
+- Register the IP of your API server and the domain of `callbackUrl` in the Zibal panel. Zibal wants an Iranian IP. Redirect the customer from a page of the registered domain, because Zibal checks the `Referer`: do not set `Referrer-Policy: no-referrer` on it.
+- The order id in the panel is the attempt id. The type and the id of `ref` are in the description. `customer.mobile` is optional and lets Zibal offer the saved cards of the customer.
+- A refusal of the bank ends an attempt when the customer comes back. An attempt that nobody came back from stays open for about 15 hours and not only for the verify window, because Zibal documents neither how long its page works nor what happens to money that nobody verified. It blocks no other payment. A payment that broke off at the bank (`ZIBAL_STATUS_11`) stays open up to 72 hours, the time in which banks give such money back.
+- Zibal's refund API needs another token and a contract, so this adapter does not use it. Give the money back in the Zibal panel or by hand and record a manual refund.
+
+### SnappPay
+
+- `baseUrl` comes from the merchant portal, another one for stage and for production. It must be `https`. SnappPay gives the production access after it has reviewed a demo of your checkout.
+- Register the IPs of your API servers in the portal, at most three. SnappPay does not answer other IPs, which looks like a timeout.
+- **Pass `customer: { mobile }` from the account of the signed-in customer** to `listMethods` and `start`. Without it the method is not available (`eligibility.reason` is `MOBILE_REQUIRED`).
+- Show `eligibility.title` and `eligibility.description` of the method in the checkout, SnappPay demands it. They are text of the provider: render them as text, never as HTML.
+- An invoice needs `items`. The amount may be below their sum (a discount) and never above it, because SnappPay forbids a fee for its own method. The plugin refuses a method with a positive `adjustmentPercent`.
+- SnappPay wants a category and a commission type for each item. An invoice has none, so all items get the same: `snapppayAdapter({ category: "general", commissionType: 100 })` are the defaults. Your contract says which values are right.
+- The callback is a POST from another site. It carries no session cookie with `SameSite=Lax`, and a CSRF check on that route would refuse it. `handleCallback` needs neither.
+- A verify is up to six calls in a row, so give `adapterTimeoutMs` 30 s and the idle timeout of the callback route 95 s, see [Idle timeout of the host](#idle-timeout-of-the-host). A payment that did not end in time is finished by the worker.
+- A purchase that the invoice could not take, because it was paid another way, cancelled or expired, is cancelled at SnappPay by the engine itself, see [When money must go back](#when-money-must-go-back).
+- A refund whose answer was lost stays queued until SnappPay's status says whether it was done. The log has `payment.task.pending_long` after 3 days.
+- When SnappPay reports another amount than ours for a settled purchase, the engine does not record it and does not cancel it. The log has `payment.provider.amount_mismatched`: look at the purchase in the SnappPay panel.
+
+### Other gateways
+
+Zarinpal, Behpardakht Mellat, Digipay, TorobPay and SalamPay have no adapter yet. What is known about them is in [`docs/research/payment-gateways`](https://github.com/gecut/nexload-sdk/blob/main/docs/research/payment-gateways/README.md). For one of your own see [Custom adapter](#custom-adapter).
+
 ## Custom adapter
 
 An adapter has two parts: a descriptor that CMS can import (no network code), and an implementation that only API imports. `defineAdapter` joins them.
@@ -497,11 +599,13 @@ export const exampleAdapter = defineAdapter(exampleDescriptor, {
 - `failed` and `cancelled` are final.
 - Return `authority` from `parseCallback` whenever the provider sends one, and throw when it should be there and is not. A callback without one changes nothing. Set `callbackAuthority: "none"` on the descriptor only for a provider that never sends it: then anyone who knows an attempt id can start a verify of that attempt.
 - `ctx.invoice` (`id`, and the `ref` that you gave `createInvoice`) is there only for `request`, for the order id that a provider shows in its panel.
-- Provider task calls (`cancel`, `update`, `deliver`) must be idempotent: a task whose report failed runs again. After a `pending`, the next call gets that answer as `ctx.previous`: ask about that work then, instead of sending it again.
+- Provider task calls (`cancel`, `update`, `deliver`) must be idempotent: a task whose report failed runs again. After a `pending`, the next call gets that answer as `ctx.previous`: ask about that work then, instead of sending it again. Answer `pending` also when the call may have worked and nobody knows: an error counts as a try, and the fifth one ends a refund and frees its amount.
 - Leave out a field that the provider did not send, and pass text as text. A field of the wrong type is left out of the record and named in `payment.provider.result_invalid`.
 - Never put personal data in `providerRef`. It is stored on the attempt, which the invoice owner can read.
 - Adapter errors are logged as their `name` and `code` only, so a thrown message never reaches the log; put what an operator needs in a short upper-case `code`.
-- `eligibility` runs before an attempt exists, so `attempt.id` is `""`.
+- `eligibility` runs before an attempt exists, so `attempt.id` is `""`. Its `title` and `description` go to the customer, `reason` is a code.
+- `testConnection` gets only `credentials`, `mode`, `callbackUrl`, `fetch`, `signal` and `logger`. Return `failed` only when the provider refused the credentials, with a Persian `message` for the admin. Everything else is `unknown`, or throw. It must not move money. Never put a value of the credentials in `message`.
+- `forbidsSurcharge: true` on the descriptor makes CMS refuse a positive `adjustmentPercent` for the type.
 - Credential schemas must be representable as JSON Schema, see [Credentials in the admin panel](#credentials-in-the-admin-panel).
 
 Run the adapter contract suite against recorded fixtures:
