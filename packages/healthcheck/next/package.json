@@ -1,6 +1,6 @@
 {
   "name": "@nexload-sdk/healthcheck-next",
-  "version": "3.2.0",
+  "version": "4.0.0",
   "description": "Next.js App Router route factories for @nexload-sdk/healthcheck.",
   "keywords": [
     "nextjs",

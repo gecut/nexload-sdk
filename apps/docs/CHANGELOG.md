@@ -1,5 +1,31 @@
 # docs
 
+## 1.0.5
+
+### Patch Changes
+
+- Updated dependencies [4ef0e3e]
+- Updated dependencies [4ef0e3e]
+- Updated dependencies [4ef0e3e]
+- Updated dependencies [4ef0e3e]
+- Updated dependencies [4ef0e3e]
+- Updated dependencies [4ef0e3e]
+- Updated dependencies [0c0011f]
+- Updated dependencies [0c0011f]
+- Updated dependencies [7dc5ddf]
+- Updated dependencies [7dc5ddf]
+- Updated dependencies [7dc5ddf]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+  - @nexload-sdk/healthcheck@6.0.0
+  - @nexload-sdk/healthcheck-prometheus@4.0.0
+  - @nexload-sdk/healthcheck-otel@4.0.0
+  - @nexload-sdk/persian@2.0.0
+  - @nexload-sdk/payload-schema@4.0.0
+
 ## 1.0.4
 
 ### Patch Changes

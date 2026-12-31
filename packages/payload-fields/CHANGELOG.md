@@ -1,5 +1,292 @@
 # @nexload-sdk/payload-fields
 
+## 5.0.0
+
+### Major Changes
+
+- 0c0011f: Move to the current platform: Payload 3.95, Next.js 16.4.5, Zod 4.6 and current Node.js patches. This 0.x minor contains breaking changes for `payment`, `seal` and `sms`.
+
+  Update the Node.js image first. Then update Payload, Next.js, React and Zod together with these packages.
+
+  | Range                                | Before                                                                         | After                                             |
+  | ------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------- |
+  | `payload`, `@payloadcms/*`           | `>=3.85.0 <4.0.0`; `payload-editor` `>=3.68.5 <4`; `healthcheck-payload` `>=3` | `>=3.95.0 <4.0.0`                                 |
+  | `react`, `react-dom`                 | `^19.0.1 \|\| ^19.1.2 \|\| ^19.2.1`                                            | `~19.0.9 \|\| ~19.1.10 \|\| ~19.2.9 \|\| ^19.3.1` |
+  | `next` (`seo`, `payload-revalidate`) | `>=16.0.0 <17`                                                                 | `>=16.4.5 <17.0.0`                                |
+  | `zod`                                | `>=4.1.0 <5.0.0`; `payment`, `seal`, `sms` `>=4.2.0 <5.0.0`                    | `>=4.6.0 <5.0.0`                                  |
+  | Node.js                              | `>=20.9.0`, or not stated                                                      | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1`           |
+
+  Each package has only the ranges of the peers that it uses. The reasons: before Payload 3.95.0 a failed `COMMIT` looks like success, an earlier Next.js 16 is outside the range of Payload itself, and Zod 4.5 keeps the last parsed value of a recursive schema in memory. Payload 3.97.0 and Next.js 16.5.2 or later are recommended.
+
+  **`payload-fields` with `payload-schema`.** Before, the optional peer was `>=3.0.0`. Now it is `^4.0.0`: `payload-fields` 5 works with `payload-schema` 4, the two majors of this release. Update both packages together.
+
+  **`payment` with `payload-hooks`.** Before, the optional peer was `^3.2.0`. Now it is `^4.0.0`, so `payload-hooks` 3 gives a peer conflict. Update both packages together.
+
+  **`payment` and `sms` with `payload-operations`.** An application that builds its client with `createOperationsClient` updates `@nexload-sdk/payload-operations` to 3 in the same step. Version 2 refuses the new contracts when the client is created, with `Invalid operation leaf: payment.listMethods.async` or `sms.claimMessages.async`. `payload-operations` is a normal dependency of both packages, not a peer, so the package manager installs a second copy and does not warn.
+
+  **`payload-fields` and the calendar.** The Persian calendar comes from `@daypicker/persian` 10 and `react-day-picker` 10. Before, `react-day-picker/persian` of version 9. An application that uses the calendar itself changes the import:
+
+  ```ts
+  import { DayPicker } from "react-day-picker/persian"; // before
+  import { DayPicker } from "@daypicker/persian"; // after
+  ```
+
+  **Localized numbers.** Payload 3.90 and later refuses an update with `locale: "all"` in a collection that has a localized number field, `moneyField` included, also when the save does not touch the field. Write one locale at a time:
+
+  ```ts
+  // before
+  await payload.update({
+    collection,
+    id,
+    data: { price: { fa: 7, en: 8 } },
+    locale: "all",
+  });
+  // after
+  await payload.update({ collection, id, data: { price: 7 }, locale: "fa" });
+  await payload.update({ collection, id, data: { price: 8 }, locale: "en" });
+  ```
+
+  **`payload-editor` collections.** Payload 3.90 and later enforces `allowedCollections` of `upload` and `relationship` on the server. A save that holds a node of another collection is refused, and such a node is not populated. Before you narrow the list, move or remove the nodes of the collections that leave it.
+
+  **`payload-editor` and Lexical.** Payload 3.90 moved Lexical from 0.41 to 0.50. Import Lexical in your own `extendFeatures` through `@payloadcms/richtext-lexical/lexical/*`, not from `lexical` or `@lexical/*`.
+
+  The packages no longer ship declaration maps, which pointed to sources that are not in the package.
+
+- 1605be6: Keep the cursor in the Admin inputs, and give the page and the styles of the host control over the fields.
+
+  |                                                                                                     | Before                                                         | After                                                                                                 |
+  | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+  | Typing in the middle of a date or an amount                                                         | the cursor jumps to the end                                    | it stays                                                                                              |
+  | `125,5` typed or pasted as an amount                                                                | `1255`                                                         | unreadable, the save is refused                                                                       |
+  | Amount that the config or the permissions lock                                                      | a read-only `<input>`                                          | `<span class="money-field__text">`                                                                    |
+  | Message about an unreadable amount or date                                                          | after the input, with each key                                 | before the input, after the press or the key that leaves the field; still a direct child of the field |
+  | Date input                                                                                          | `dir="ltr"`                                                    | the direction of the page                                                                             |
+  | Placeholder of an empty date                                                                        | `yyyy/MM/dd`                                                   | an example such as `۱۴۰۵/۰۱/۳۱`, or `admin.placeholder`                                               |
+  | Calendar style                                                                                      | outside a cascade layer                                        | in `@layer payload-default`                                                                           |
+  | Clear button while the form loads or saves                                                          | gone                                                           | disabled                                                                                              |
+  | `admin.className`, `style`, `width` and `placeholder` of a slug, date, amount or Iranian text field | ignored                                                        | used                                                                                                  |
+  | `IRR` field shown in toman                                                                          | the last digit in rials is hidden, and an undone edit loses it | one decimal in the input                                                                              |
+  | A linked cell in a list in a drawer                                                                 | opens the whole document                                       | chooses the row                                                                                       |
+  | A failed slug generator                                                                             | nothing to see                                                 | a message below the button                                                                            |
+
+  What to do, in the CSS and the tests of your panel:
+
+  ```css
+  /* before */
+  .money-field:has(> input:read-only) {
+    background: none;
+  }
+  .jalali-date-field__input {
+    direction: rtl;
+  }
+  .jalali-date-field > p[role="alert"] {
+    order: -1;
+  }
+
+  /* after: the last two rules can go */
+  .money-field:has(> .money-field__text) {
+    background: none;
+  }
+  ```
+
+  - `.money-field > input + span` does not match a locked amount. Use `.money-field__currency`.
+  - A class that you set in `admin.className` now reaches the page. Check that its rules fit.
+  - Rules for the calendar can move into a layer of your own. The ones without a layer still win.
+  - A test that expects the message while somebody types must leave the field first.
+
+  New classes: `money-field__text`, `money-field__currency`, `money-field__error`, `jalali-date-field__error`, `slug-field-component__control` and `slug-field-component__error`. The amount is in the first HTML of the server now.
+
+- 1605be6: Read date text and bounds in the time zone of the field, and tell Jalali text from Gregorian text. The time zone of the server no longer counts. With `timeZone: "Asia/Tehran"`:
+
+  |                                                                    | Before                                               | After                                                           |
+  | ------------------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------- |
+  | `"1404-07-02"`                                                     | a Gregorian date in the year 1404                    | 2 Mehr 1404                                                     |
+  | `"2025/09/24"`, also typed in the Admin                            | a Jalali date in the year 2025                       | refused                                                         |
+  | `"2025-09-24"` typed in the Admin                                  | a Jalali date in the year 2025                       | refused                                                         |
+  | `"2025-09-24T10:00"`                                               | 10:00 on the clock of the server                     | 10:00 in Tehran                                                 |
+  | `"2025-09-24"` with `dayOnly` or `monthOnly`                       | midnight in UTC                                      | noon in Tehran, of that day or of the first of its Jalali month |
+  | `"2025-09-24"` with `dayAndTime`                                   | midnight in UTC                                      | midnight in Tehran                                              |
+  | `"1404/07/02 25:00"` with `dayOnly`                                | the wrong time is ignored                            | refused                                                         |
+  | `max: "2025-09-24"` with `dayOnly`                                 | refuses that day                                     | allows that day                                                 |
+  | `max: "2025-09-24"` with `dayAndTime` or `timeOnly`                | refuses everything after 00:00 of that day           | allows the whole day                                            |
+  | `min: "2025-09-24"` with `monthOnly`                               | refuses Mehr, which began on 23 September            | allows Mehr                                                     |
+  | `max: "2025-09-24T10:00"` with `dayOnly`                           | refuses that day, which is stored as noon            | ignores the time and allows that day                            |
+  | `max: "1404/07/02"` or `"1404-07-02"`                              | a Gregorian bound, which refuses every date of today | a Jalali bound                                                  |
+  | `max: "2025/09/24"` or `"1404-07-02 10:00"`                        | a Gregorian bound                                    | throws `Invalid Jalali date bounds.` when the module loads      |
+  | `"\u200e1404/07/02"`, with an invisible mark of right-to-left text | refused                                              | 2 Mehr 1404, also in the Admin input and the list filter        |
+
+  What to do:
+
+  - Write a Gregorian date with dashes, and a Jalali date with a time with slashes.
+  - Look at each `min` and `max` without a time, in every appearance. A bound now allows its whole day, or its whole month with `monthOnly`.
+  - Remove a day that you added to `max` of a `dayOnly` field, because the last day was refused:
+
+    ```ts
+    jalaliDateField({ name: "day", max: "2025-09-25" }); // before: 24 September was the last day
+    jalaliDateField({ name: "day", max: "2025-09-24" }); // after, or max: "1404/07/02"
+    ```
+
+  - Write the time where `max` of a `dayAndTime` field is an exact end. Without it, the field accepts one more day than before:
+
+    ```ts
+    jalaliDateField({
+      name: "deadline",
+      pickerAppearance: "dayAndTime",
+      max: "2025-09-25",
+    }); // before: the end was 00:00 of 25 September
+    jalaliDateField({
+      name: "deadline",
+      pickerAppearance: "dayAndTime",
+      max: "2025-09-25T00:00",
+    }); // after, for the same end
+    ```
+
+  - Check clients that send text without `Z` or an offset. An instant with one of them is stored as before.
+  - Look for stored dates in the Gregorian years 1200 to 1599. They came from Jalali text with dashes.
+
+  The calendar of the Admin now offers no day outside `min` and `max`.
+
+- 8854f64: Store a localized Iranian text field in its canonical form with `locale: "all"` too, and leave a unique one out of a duplicate.
+
+  |                                                                                                               | Before                                                                     | After                                  |
+  | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------- |
+  | `create({ locale: "all", data: { mobile: { fa: "+98 912 345 6789" } } })` with a localized field              | the text of the client stored                                              | `09123456789` stored                   |
+  | A duplicate of a document with a unique mobile, landline, national code, legal ID, postal code, card or Sheba | refused as an invalid number, or stored as `09123456789 - Copy` in a draft | the field is empty                     |
+  | The same, when the field is also required                                                                     | refused as an invalid number                                               | refused with "This field is required." |
+  | `z.input` of a `schemaFields` field, Iranian text or not                                                      | `unknown`                                                                  | typed like the value                   |
+
+  What to do:
+
+  - Send a new value with the duplicate of a document that has a required unique Iranian text field: `payload.duplicate({ collection, id, data: { mobile } })`. Without one it is refused with "This field is required.".
+  - Set `overrides: { hooks: { beforeDuplicate: [...] } }` where a copy needs another value. A hook that you set there works as before.
+  - Look for drafts that hold a number with " - Copy" at its end.
+  - Write one locale at a time when the container is localized and not the field, such as `{ type: "group", localized: true }` or a named tab. Payload runs no hook for each locale in it, so `locale: "all"` still stores the text of the client there.
+
+  - Fix the new type errors where a form or a typed client passes a value of the wrong type to a schema built with `schemaFields`. Such a value was already refused at run time.
+
+  A unique `ltrTextField` still gets " - Copy" from Payload.
+
+- 1605be6: Read the text of an amount exactly, or refuse it. Before, Payload stored the digits before the first separator or word, and the parser joined groups of any length.
+
+  |                                                                                  | Before                                | After                                              |
+  | -------------------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------- |
+  | `create({ data: { price: "125,000 تومان" } })` with `payloadFieldsPlugin()`      | `125` stored                          | refused at `price`                                 |
+  | `"125هزار"` or `"125_000"` with the plugin                                       | `125` stored                          | refused                                            |
+  | `"125,5"` or `"1,2,3"` with the plugin                                           | `1255` or `123` stored                | refused                                            |
+  | `"1,250.50"` for an integer amount, with the plugin                              | `1` stored                            | refused; a draft without validation keeps `1250.5` |
+  | `"125,000"` in a group without a name                                            | `125` stored                          | `125000` stored                                    |
+  | `parseMoneyToMinorUnits("125,5", "IRT")`                                         | `1255`                                | throws a `TypeError`                               |
+  | `parseMoneyToMinorUnits("۱۲۵،۰۰۰", "IRT")`, Persian comma                        | throws a `TypeError`                  | `125000`                                           |
+  | `moneyField({ display: { digits: "latin" } })`                                   | Persian digits                        | Latin digits                                       |
+  | "Equals 1250" in the list filter of an `IRR` field with `displayCurrency: "IRT"` | finds 1,250 rials, shown as 125 toman | finds 1,250 toman                                  |
+
+  What to do:
+
+  - Send a number of minor units, or text whose separators stand between groups of three digits:
+
+    ```ts
+    await payload.create({
+      collection: "products",
+      data: { price: "125,000 تومان" },
+    }); // before
+    await payload.create({ collection: "products", data: { price: 125000 } }); // after
+    ```
+
+  - Pass raw text to `parseMoneyToMinorUnits`. Code that strips separators first brings the wrong amounts back:
+
+    ```ts
+    parseMoneyToMinorUnits(text.replaceAll(",", ""), "IRT"); // before
+    parseMoneyToMinorUnits(text, "IRT"); // after; a TypeError means "not an amount"
+    ```
+
+  - Remove `digits: "latin"` where the panel must keep Persian digits. A `locale` that you set still wins.
+  - Run `pnpm payload generate:importmap` for the new list filter, `@nexload-sdk/payload-fields/admin/money-filter`. It reads an amount in the currency that the list shows. Until then, and for an amount in any container (a group, a tab, a `row` or a `collapsible`, with or without a name), Payload shows its own filter, which takes minor units of the stored currency. Links with a filter keep their meaning, because the query still holds minor units.
+  - Send `blockType` with each row of a `blocks` field. Without it an amount is read only when every block that has the name uses it as an amount.
+  - Look for amounts that an older version cut, for example prices under 1,000 in a table of large ones.
+
+  The plugin is still needed for text: without it Payload stores `"125,000"` as `125` before any hook of the field runs. It does not read money in the blocks of a rich text.
+
+  Fixed: a negative amount reads its own text again, and with Latin digits its minus stays in front of the digits in an RTL panel. A refusal names a field whose label is a function by that label. `formatMoney` keeps its last 50 number formats, so a list no longer builds one for each cell.
+
+- 1605be6: Never store an empty slug, find a free slug with one query, and keep the slug of every locale free.
+
+  |                                                                                                  | Before                                                                   | After                                                                                                      |
+  | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+  | A title without a letter or a digit, such as `"!!!"`, on a create                                | `""` stored, and the second such document is refused                     | `null`                                                                                                     |
+  | The same title on an update                                                                      | `""` stored                                                              | the stored slug stays                                                                                      |
+  | A cleared slug                                                                                   | `""`                                                                     | `null`                                                                                                     |
+  | The 51st equal slug                                                                              | the save fails                                                           | a random suffix, such as `-3f9c1a7e`                                                                       |
+  | A slug that a document in the trash has                                                          | the save fails                                                           | the next number                                                                                            |
+  | A taken slug when an `afterRead` hook changes the slug that is read                              | a number                                                                 | a random suffix                                                                                            |
+  | Drafts with one title from `drafts.autosave` that are published together from the list           | all of them stay drafts                                                  | each gets its number                                                                                       |
+  | A publication in one locale when another document has the slug of another locale                 | refused at `slug`, without the name of the locale                        | the other locale gets the next number                                                                      |
+  | A duplicate of a document with a localized slug                                                  | `Novel - Copy` in the other locales, and the second duplicate is refused | `Novel-2`, `Novel-3`                                                                                       |
+  | A create or update with `locale: "all"` and localized fields                                     | `null`, or the slug as it was typed; a search key becomes `""`           | each locale is stored like a save of its own                                                               |
+  | `regenerateOnSourceChange: false`, and the title comes after the first save or in another locale | no slug                                                                  | a slug from that title                                                                                     |
+  | A `generator` that gives no slug                                                                 | an empty slug                                                            | `500` with a log record, and a message in the Admin                                                        |
+  | A query for each update                                                                          | always, and up to 50 for a new slug                                      | none when the slug stays, else one, and one for each other locale that a publication or a duplicate stores |
+  | Length of `schemaFields.ltrText`                                                                 | code points: `"👍"` counts 1                                             | UTF-16 units, as in Payload: `"👍"` counts 2                                                               |
+
+  What to do:
+
+  - Look for `null` too. An old row keeps its `""` until its next save:
+
+    ```ts
+    // before
+    where: {
+      slug: {
+        equals: "";
+      }
+    }
+    // after
+    where: {
+      or: [{ slug: { equals: null } }, { slug: { equals: "" } }];
+    }
+    ```
+
+  - Remove hooks that turn an empty slug into `null`. On MongoDB, test two documents without a slug: its unique index can count `null` as a value.
+  - Run a save again when it is refused at the slug: two requests at the same moment can still choose the same one, and the unique index refuses the second.
+  - Use a function for `regenerateOnSourceChange` together with `drafts.autosave`, such as `(storedDocument) => !storedDocument.publishedAt`. With `false` the first title that an autosave sends, maybe half of it, now gives the slug for good. Before, such a document had none.
+  - Save the documents again that a write with `locale: "all"` left without a slug or a search key, but no published document that has a newer draft:
+
+    ```ts
+    await payload.update({ collection: "books", id, data: {}, locale: "all" });
+    ```
+
+  - Write one locale at a time when the container is localized and not the field, such as `{ type: "group", localized: true }` or a named tab. Payload runs no hook for each locale in it, so `locale: "all"` still leaves the slug and the search key `null` there.
+  - Raise `maxLength` of `schemaFields.ltrText` where people write emoji up to the limit. The schema now also uses `minLength` and `maxLength` of its `overrides`.
+  - Rebuild the stored keys of `searchKeyField`, because `@nexload-sdk/persian` builds other keys now. Do it after every service runs the new version. The README has one statement for PostgreSQL that saves no document. Do not use `payload.update` for a published document that has a newer draft: it would lose its publication.
+
+  A draft whose slug another document took in the meantime now gets a suffix when it is published.
+
+  `./schema` imports Zod as a namespace. A browser bundle of it goes from 502,983 to 147,689 bytes (esbuild, minified).
+
+### Minor Changes
+
+- 1605be6: Add a Jalali list filter and Jalali dates for existing fields.
+
+  - `payloadFieldsPlugin({ jalaliDates: true })` gives every date of the config the Jalali input, cell and list filter: collections with their timestamps, globals, shared blocks and the dates of earlier plugins. It adds no field, column or index. `{ timeZone, display, field }` changes it, and `field` can leave a date out.
+  - `withJalaliDates(fields, options)` does the same for one list of fields.
+  - `jalaliDateField` has a list filter, `@nexload-sdk/payload-fields/admin/jalali-date-filter`. Remove `disableListFilter` where you set it because of the Gregorian filter. Payload shows it only for top-level fields.
+  - `searchKeyField({ index: false })` leaves out the B-tree index. On PostgreSQL the save of a key over some 1,300 Persian characters can fail with it.
+
+  Run `pnpm payload generate:importmap` after the update. Until then Payload shows its own filter.
+
+### Patch Changes
+
+- Updated dependencies [0c0011f]
+- Updated dependencies [0c0011f]
+- Updated dependencies [7dc5ddf]
+- Updated dependencies [7dc5ddf]
+- Updated dependencies [7dc5ddf]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+- Updated dependencies [e771ab1]
+  - @nexload-sdk/persian@2.0.0
+  - @nexload-sdk/payload-schema@4.0.0
+
 ## 4.3.0
 
 ### Minor Changes
